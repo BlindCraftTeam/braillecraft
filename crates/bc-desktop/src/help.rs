@@ -240,8 +240,8 @@ pub fn dialog(id: i32) {
 }
 
 /// The help on the web, which Help, Translate Help opens: the web build's help, whose page offers the help in another
-/// language through an online translation service. INFERENCE: the address is where the web build is published
-/// (the owner may move it).
+/// language through an online translation service. The address is the help published on GitHub Pages by the
+/// help-pages job of the build (owner's choice, 2026-10-19).
 pub const ONLINE_HELP: &str = "https://blindcraftteam.github.io/braillecraft/help/index.html";
 
 /// Help, Translate Help (3204): the online help in the browser, with the program's interface language (English,
