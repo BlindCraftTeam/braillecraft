@@ -3216,6 +3216,61 @@
       <size>52,13d</size>
     </object>
   </object>
+  <object class="wxDialog" name="dlg1056">
+    <title>Install Word Template</title>
+    <size>192,162d</size>
+    <style>wxDEFAULT_DIALOG_STYLE</style>
+    <object class="wxButton" name="c4">
+      <label>&amp;Yes</label>
+      <pos>89,142d</pos>
+      <size>45,12d</size>
+    </object>
+    <object class="wxButton" name="c5">
+      <label>&amp;No</label>
+      <pos>139,142d</pos>
+      <size>45,12d</size>
+    </object>
+    <object class="wxStaticText" name="c6">
+      <label></label>
+      <pos>8,8d</pos>
+      <size>176,57d</size>
+    </object>
+    <object class="wxStaticText" name="c7">
+      <label>This template change will not affect existing Word or BrailleCraft documents.</label>
+      <pos>8,70d</pos>
+      <size>176,57d</size>
+    </object>
+    <object class="wxCheckBox" name="c8">
+      <label>Do not ask this again</label>
+      <pos>8,130d</pos>
+      <size>176,9d</size>
+    </object>
+  </object>
+  <object class="wxDialog" name="dlg1057">
+    <title>Install Word Template</title>
+    <size>192,102d</size>
+    <style>wxDEFAULT_DIALOG_STYLE</style>
+    <object class="wxButton" name="c4">
+      <label>&amp;Yes</label>
+      <pos>89,82d</pos>
+      <size>45,12d</size>
+    </object>
+    <object class="wxButton" name="c5">
+      <label>&amp;No</label>
+      <pos>139,82d</pos>
+      <size>45,12d</size>
+    </object>
+    <object class="wxStaticText" name="c6">
+      <label></label>
+      <pos>8,8d</pos>
+      <size>176,57d</size>
+    </object>
+    <object class="wxCheckBox" name="c8">
+      <label>Do not ask this again</label>
+      <pos>8,70d</pos>
+      <size>176,9d</size>
+    </object>
+  </object>
   <object class="wxDialog" name="dlg1058">
     <title>Install JAWS Scripts</title>
     <size>192,111d</size>

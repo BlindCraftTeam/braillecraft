@@ -15,6 +15,9 @@ pub struct TemplateEntry {
     pub file: String,
     /// The name File, New shows.
     pub name: String,
+    /// A template the user made (Document, Create Template): its file, a text template (.dxt text) or a document
+    /// file; None for a shipped one.
+    pub path: Option<PathBuf>,
 }
 
 /// The template File, New selects when no default has been chosen.
@@ -23,6 +26,9 @@ pub const BUILT_IN_DEFAULT: &str = "English (UEB) - basic";
 pub struct Templates {
     folder: PathBuf,
     pub entries: Vec<TemplateEntry>,
+    /// The contents styles of the folder's tocdef.txt (none when it is missing or wrong), for a document-file
+    /// template's ContentsStyle name.
+    pub tocdef: Vec<crate::toc::TocStyle>,
 }
 
 impl Templates {
@@ -40,9 +46,36 @@ impl Templates {
             if f.len() < 3 {
                 return Err(format!("{}: {line}", path.display()));
             }
-            entries.push(TemplateEntry { code: f[0].to_lowercase(), file: f[1].to_string(), name: f[2].to_string() });
+            entries.push(TemplateEntry { code: f[0].to_lowercase(), file: f[1].to_string(), name: f[2].to_string(), path: None });
         }
-        Ok(Templates { folder, entries })
+        let tocdef = std::fs::read_to_string(folder.join(TOCDEF)).ok().and_then(|t| crate::toc::parse(&t).ok()).unwrap_or_default();
+        Ok(Templates { folder, entries, tocdef })
+    }
+
+    /// The folder of the shipped templates.
+    pub fn folder(&self) -> &Path {
+        &self.folder
+    }
+
+    /// The templates of the user's folders put before the shipped ones (`folders`: the user's own, then the shared
+    /// one), so a name is found there first (spec B13.3's order); each *.dxt file, named by its file name without
+    /// ".dxt", in the order of the folder's names.
+    pub fn with_user_folders(mut self, folders: &[PathBuf]) -> Templates {
+        self.entries.retain(|e| e.path.is_none());
+        let mut user = Vec::new();
+        for (k, f) in folders.iter().enumerate() {
+            for (name, path) in dxt_files(f) {
+                user.push(TemplateEntry { code: String::new(), file: format!("user{k}"), name, path: Some(path) });
+            }
+        }
+        user.append(&mut self.entries);
+        self.entries = user;
+        self
+    }
+
+    /// The templates of one of the user's folders, by `folder` (as `with_user_folders` was given it).
+    pub fn in_folder(&self, folder: &Path) -> Vec<&TemplateEntry> {
+        self.entries.iter().filter(|e| e.path.as_deref().and_then(Path::parent) == Some(folder)).collect()
     }
 
     /// The template of that name (as File, New shows it), whatever the case of its letters.
@@ -50,18 +83,85 @@ impl Templates {
         self.entries.iter().find(|e| e.name.eq_ignore_ascii_case(name))
     }
 
-    /// The template file's text.
+    /// The template file's text; a document-file template as the text template it would be written as.
     pub fn text(&self, entry: &TemplateEntry) -> Result<String, String> {
-        let path = self.folder.join(format!("{}.template", entry.file));
-        std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))
+        let path = entry.path.clone().unwrap_or_else(|| self.folder.join(format!("{}.template", entry.file)));
+        let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        Ok(template_text(&bytes, &self.tocdef, &entry.name))
     }
 
-    /// The names in alphabetical order, as File, New lists them.
+    /// The text and codes a document-file template holds (running text), when it holds any.
+    pub fn body(&self, entry: &TemplateEntry) -> Option<String> {
+        let doc = crate::dxfile::read(&std::fs::read(entry.path.as_ref()?).ok()?).ok()?;
+        (!doc.text.is_empty()).then_some(doc.text)
+    }
+
+    /// The names in alphabetical order, as File, New lists them; a name in more than one folder once.
     pub fn names_sorted(&self) -> Vec<String> {
         let mut names: Vec<String> = self.entries.iter().map(|e| e.name.clone()).collect();
         names.sort_by_key(|n| n.to_lowercase());
+        names.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
         names
     }
+}
+
+/// The file of contents styles beside the shipped templates.
+pub const TOCDEF: &str = "tocdef.txt";
+
+/// The *.dxt files of a folder (any case of the extension) by name, sorted by name; none when it cannot be read.
+fn dxt_files(folder: &Path) -> Vec<(String, PathBuf)> {
+    let mut out: Vec<(String, PathBuf)> = std::fs::read_dir(folder)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.is_file() && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("dxt")))
+        .filter_map(|p| Some((p.file_stem()?.to_string_lossy().into_owned(), p)))
+        .collect();
+    out.sort_by_key(|(n, _)| n.to_lowercase());
+    out
+}
+
+/// A template file's text: a text template as it is (read as Latin-1 when it is not UTF-8), a document file (the
+/// binary template Create Template writes when setups or text are included) as the text template of its settings
+/// and styles, its ContentsStyle named from `tocdef`.
+pub fn template_text(bytes: &[u8], tocdef: &[crate::toc::TocStyle], name: &str) -> String {
+    if let Ok(doc) = crate::dxfile::read(bytes) {
+        let number = crate::toc::from_settings(&doc.settings).0;
+        let header = dxt_header(&doc, &crate::toc::style_name(number, tocdef));
+        let styles: Vec<(String, String, String)> = doc.styles.clone();
+        return crate::internal::decode(&write_dxt(&header, &styles, &format!("{name}.dxt")));
+    }
+    match std::str::from_utf8(bytes) {
+        Ok(t) => t.to_string(),
+        Err(_) => bytes.iter().map(|&b| b as char).collect(),
+    }
+}
+
+/// The longest template name (151 characters).
+pub const NAME_MAX: usize = 151;
+
+/// A template name as Create Template and Delete Template check it: empty (2828), longer than 151 characters
+/// (2830), holding "/", ":" or "\\" (2416; the other characters a file name cannot hold fail when the file is
+/// written). Answers the message.
+pub fn name_problem(name: &str) -> Option<String> {
+    if name.is_empty() {
+        Some("The template name is empty.".into())
+    } else if name.chars().count() > NAME_MAX {
+        Some(format!("The template name is too long. It must not be greater than {NAME_MAX} characters."))
+    } else if name.contains(['/', ':', '\\']) {
+        Some(INVALID_NAME.into())
+    } else {
+        None
+    }
+}
+
+/// Message 2416.
+pub const INVALID_NAME: &str = "The filename is invalid. You cannot use any of the following characters in a file name: \\ / ? : * \" > < |";
+
+/// The names Delete Template refuses (2720), whatever the case of their letters.
+pub fn is_default_name(name: &str) -> bool {
+    ["Standard Format", "Textbook Format"].iter().any(|n| n.eq_ignore_ascii_case(name))
 }
 
 /// The value of a "Key: Value" setting of a template's text, before its styles.
@@ -583,5 +683,52 @@ mod tests {
                 assert!(setting(&text, k).is_some(), "{}: {k}", e.name);
             }
         }
+    }
+
+    #[test]
+    fn name_checks() {
+        assert_eq!(name_problem("").as_deref(), Some("The template name is empty."));
+        assert!(name_problem(&"a".repeat(152)).unwrap().starts_with("The template name is too long"));
+        assert!(name_problem(&"a".repeat(151)).is_none());
+        for n in ["a/b", "a:b", "a\\b"] {
+            assert_eq!(name_problem(n).as_deref(), Some(INVALID_NAME), "{n}");
+        }
+        assert!(name_problem("a?b").is_none());
+        assert!(is_default_name("standard format") && is_default_name("TEXTBOOK FORMAT") && !is_default_name("Standard"));
+    }
+
+    #[test]
+    fn find_order_user_common_shipped() {
+        let dir = std::env::temp_dir().join(format!("bc-templates-{}", std::process::id()));
+        let (user, shared) = (dir.join("user"), dir.join("shared"));
+        std::fs::create_dir_all(&user).unwrap();
+        std::fs::create_dir_all(&shared).unwrap();
+        let mut h = header();
+        h.hyphenation = 0;
+        std::fs::write(user.join("Mine.dxt"), write_dxt(&h, &[st("p.", "\x1cp\x1f", "")], "Mine.dxt")).unwrap();
+        std::fs::write(shared.join("Mine.dxt"), write_dxt(&header(), &[], "Mine.dxt")).unwrap();
+        std::fs::write(shared.join(format!("{BUILT_IN_DEFAULT}.dxt")), write_dxt(&h, &[], "x.dxt")).unwrap();
+        // A document-file template: read back as the text template of its settings and styles.
+        let mut doc = new_doc();
+        doc.styles = vec![st("q.", "\x1cq\x1f", "")];
+        doc.text = "Hello".into();
+        std::fs::write(shared.join("Binary.dxt"), crate::dxfile::write(&doc)).unwrap();
+        let t = shipped().with_user_folders(&[user.clone(), shared.clone()]);
+        assert_eq!(t.entries.len(), 226 + 4);
+        let mine = t.by_name("mine").unwrap();
+        assert_eq!(mine.path.as_deref(), Some(user.join("Mine.dxt").as_path()));
+        assert_eq!(hyphenation(&t.text(mine).unwrap()), 0);
+        // A shared template of a shipped name is found before the shipped one.
+        assert!(t.by_name(BUILT_IN_DEFAULT).unwrap().path.is_some());
+        assert_eq!(t.names_sorted().len(), 226 + 2);
+        assert_eq!(t.in_folder(&user).len(), 1);
+        assert_eq!(t.in_folder(&shared).len(), 3);
+        let binary = t.by_name("Binary").unwrap();
+        let text = t.text(binary).unwrap();
+        assert!(text.starts_with("| Binary.dxt\n-braillecraft-template 1\n") && text.contains("\nContentsStyle: BANA Textbook\n"), "{text}");
+        assert_eq!(styles(&text).lookup(b"q.", 0), Some(b"\x1cq\x1f".to_vec()));
+        assert_eq!(t.body(binary).as_deref(), Some("Hello"));
+        assert_eq!(t.body(mine), None);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

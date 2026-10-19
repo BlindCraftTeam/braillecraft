@@ -1,0 +1,108 @@
+# tocdef.txt - the contents styles of Layout, Table of Contents
+#
+# Each entry is a quoted name and its settings between braces; the dialog lists the
+# entries in this order and a document keeps the number of its entry (from 1), so
+# new entries go at the end. To retire an entry, empty its name and its braces and
+# keep both. Keys: SuspendRefPageNums, RemoveInternalNewlines, CenterTopLevel,
+# NumberTopLevel (false or true); OneLevelLeft, OneLevelRunover, OneLevelRight,
+# MultiLevelLeft, MultiLevelLeftIncrement, MultiLevelRunover, MultiLevelRight
+# (cells); MultiLevelUseMaxRunover (false or true); GuideDots (Dot_3, Dot_5, Dot_6,
+# Dots_36); Use (braille, print, both); NumPos ("Right" or "Last2" to "Last7");
+# EndCodes (codes put after a new table); CenteredHeading, LeftColumnHeading,
+# RightColumnHeading (read, not used).
+
+# 0
+"BANA Textbook"
+{
+  SuspendRefPageNums      = false
+  RemoveInternalNewlines  = false
+  CenterTopLevel          = false
+  NumberTopLevel          = true
+  OneLevelLeft            = 1
+  OneLevelRunover         = 4
+  OneLevelRight           = 6
+  MultiLevelLeft          = 1
+  MultiLevelLeftIncrement = 2
+  MultiLevelRunover       = 2
+  MultiLevelUseMaxRunover = false
+  MultiLevelRight         = 6
+  GuideDots               = DOT_5
+  Use                     = print
+  CenteredHeading         = "Contents"
+  LeftColumnHeading       = "Chapter"
+  RightColumnHeading      = "Page"
+  NumPos                  = "Right"
+  EndCodes                = "[top]"
+}
+
+# 1
+"Francais standard"
+{
+  SuspendRefPageNums      = true
+  RemoveInternalNewlines  = true
+  CenterTopLevel          = false
+  NumberTopLevel          = true
+  OneLevelLeft            = 1
+  OneLevelRunover         = 4
+  OneLevelRight           = 6
+  MultiLevelLeft          = 1
+  MultiLevelLeftIncrement = 2
+  MultiLevelRunover       = 4
+  MultiLevelUseMaxRunover = false
+  MultiLevelRight         = 6
+  GuideDots               = DOT_3
+  Use                     = braille
+  CenteredHeading         = "Sommaire"
+  LeftColumnHeading       = ""
+  RightColumnHeading      = ""
+  NumPos                  = "Right"
+  EndCodes                = "[top]"
+}
+
+# 2
+"UK Basic"
+{
+  SuspendRefPageNums      = false
+  RemoveInternalNewlines  = false
+  CenterTopLevel          = false
+  NumberTopLevel          = true
+  OneLevelLeft            = 1
+  OneLevelRunover         = 3
+  OneLevelRight           = 6
+  MultiLevelLeft          = 1
+  MultiLevelLeftIncrement = 2
+  MultiLevelRunover       = 2
+  MultiLevelUseMaxRunover = true
+  MultiLevelRight         = 6
+  GuideDots               = DOTS_36
+  Use                     = braille
+  CenteredHeading         = "Contents"
+  LeftColumnHeading       = "Chapter"
+  RightColumnHeading      = "Page"
+  NumPos                  = "Last4"
+  EndCodes                = "[hds][q~\"33333333333][hde]"
+}
+
+# 3
+"UK Book"
+{
+  SuspendRefPageNums      = false
+  RemoveInternalNewlines  = false
+  CenterTopLevel          = false
+  NumberTopLevel          = true
+  OneLevelLeft            = 1
+  OneLevelRunover         = 3
+  OneLevelRight           = 6
+  MultiLevelLeft          = 1
+  MultiLevelLeftIncrement = 2
+  MultiLevelRunover       = 2
+  MultiLevelUseMaxRunover = true
+  MultiLevelRight         = 6
+  GuideDots               = DOTS_36
+  Use                     = braille
+  CenteredHeading         = "Contents"
+  LeftColumnHeading       = "Chapter"
+  RightColumnHeading      = "Page"
+  NumPos                  = "Last4"
+  EndCodes                = "[hds][q~\"33333333333][hde][top]"
+}

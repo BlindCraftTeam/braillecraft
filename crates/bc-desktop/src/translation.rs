@@ -148,6 +148,19 @@ pub fn hyphen_table(choice: u8, print: bool) -> Option<bc_core::hyphen::HyphenTa
     })
 }
 
+/// The Word style maps shipped (tables/word-styles/*.map), by name, sorted: Create Template's list 17.
+pub fn word_map_names() -> Vec<String> {
+    let Some(folder) = HYPHENS.with(|h| h.borrow().clone()).and_then(|h| h.parent().map(|p| p.join("word-styles"))) else { return Vec::new() };
+    let mut names: Vec<String> = std::fs::read_dir(folder)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| e.path().file_name()?.to_str()?.strip_suffix(".map").map(str::to_string))
+        .collect();
+    names.sort();
+    names
+}
+
 /// The Word style map a template names: its "word:mws" pseudo-style's text, as a program data file name.
 pub fn word_map_of_template(name: &str) -> String {
     let text = TEMPLATES.with(|t| {
@@ -178,10 +191,55 @@ pub fn load(folder: &Path) -> Result<usize, String> {
 
 /// Reads the document templates from `folder` (File, New lists them; documents take their styles).
 pub fn load_templates(folder: &Path) -> Result<usize, String> {
-    let t = Templates::open(folder)?;
+    let t = Templates::open(folder)?.with_user_folders(&user_template_folders(folder));
     let n = t.entries.len();
     TEMPLATES.with(|s| *s.borrow_mut() = Some(t));
     Ok(n)
+}
+
+/// The folders of the templates users make: the user's own (Save for Me Only), then the shared one (Share with
+/// Others) under the shipped templates' folder `shipped`.
+pub fn user_template_folders(shipped: &Path) -> Vec<std::path::PathBuf> {
+    bc_core::paths::user_templates_dir().into_iter().chain([bc_core::paths::shared_templates_dir(shipped)]).collect()
+}
+
+/// The user's own templates folder and the shared one, when the templates were loaded.
+pub fn template_folders() -> Option<(Option<std::path::PathBuf>, std::path::PathBuf)> {
+    with_templates(|t| t.map(|t| (bc_core::paths::user_templates_dir(), bc_core::paths::shared_templates_dir(t.folder()))))
+}
+
+/// Reads the user's template folders again (after a template was made or removed); the styles kept by template
+/// name are read again too.
+pub fn reload_user_templates() {
+    TEMPLATES.with(|s| {
+        let mut s = s.borrow_mut();
+        if let Some(t) = s.take() {
+            let folders = user_template_folders(t.folder());
+            *s = Some(t.with_user_folders(&folders));
+        }
+    });
+    STYLES.with(|s| s.borrow_mut().clear());
+}
+
+/// The contents styles of tocdef.txt beside the templates (none when it was not read).
+pub fn tocdef() -> Vec<bc_core::toc::TocStyle> {
+    with_templates(|t| t.map(|t| t.tocdef.clone()).unwrap_or_default())
+}
+
+/// The tocdef.txt file beside the templates.
+pub fn tocdef_path() -> Option<std::path::PathBuf> {
+    with_templates(|t| t.map(|t| t.folder().join(bc_core::templates::TOCDEF)))
+}
+
+/// A template's Table of Contents settings (its Contents* keys) and its text and codes, by its name.
+pub fn template_contents(name: &str) -> Option<(i64, bc_core::toc::TocStyle, Option<String>)> {
+    with_templates(|t| {
+        let t = t?;
+        let e = t.by_name(name)?;
+        let header = templates::DxtHeader::from_text(&t.text(e).ok()?);
+        let (number, own) = bc_core::toc::from_header(&header, &t.tocdef);
+        Some((number, own, t.body(e)))
+    })
 }
 
 /// Runs `f` with the document templates (none when they were not found).

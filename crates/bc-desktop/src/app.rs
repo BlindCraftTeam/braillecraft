@@ -684,6 +684,7 @@ impl App {
             // Spell Check and Find Misspelling work on a print document only (spec 37 7).
             self.menus.enable(1220, false);
             self.menus.enable(1221, false);
+            self.menus.enable(1413, false);
             return;
         };
         let print = d.kind == DocKind::Print;
@@ -702,6 +703,8 @@ impl App {
         m.enable(1301, !v.codes);
         m.enable(1220, print);
         m.enable(1221, print);
+        // Layout, Generate Table of Contents works on a braille document only (spec 27 117).
+        m.enable(1413, !print);
         m.check(
             match hyphen {
                 Hyphen::None => 2901,

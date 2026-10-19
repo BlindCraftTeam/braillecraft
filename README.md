@@ -203,6 +203,23 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   [lps] and [lpr], the decimal character, the left-margin adjustment [svlma], the relative form of [hi] and its
   paragraph values, [skn], page parity [sd], magazine paragraphs [pm], anticipatory heads and print numbers [svant],
   the word-break modes [wb-no] and [wb-cb], and a print page beginning on the last lines of a page.
+- **Templates and Table of Contents.** Document, Create Template keeps the document's settings and styles as a
+  template, for the user alone (Templates in the settings folder) or shared with others (Shared in the program's
+  templates folder; in the browser, kept with the other settings): a text template, or with the printer or embosser
+  setup or the document's text included a document file. It checks the name, asks before replacing a template, can
+  make the new one the default, and its Table of Contents Options button opens the Table of Contents settings.
+  Document, Delete Template removes one of those templates after asking; the shipped ones stay. File, New lists the
+  user's templates with the shipped ones, and a new document takes its template's Contents settings. Layout, Generate
+  Table of Contents (braille documents) offers the contents styles of `templates/tocdef.txt` or Custom settings,
+  adds the rp codes (reference points) to the heading styles when they lack them, and puts the table at the caret (above
+  a style the caret is inside), followed by the style's end codes; a later run replaces the table it made. The
+  entries are the headings' reference points with their braille or print page numbers, guide dots and the
+  document's headings, laid out twice so the numbers allow for the table's own pages (about 4 s for a 5,900-page
+  book).
+- **Word add-in.** On Windows and macOS, when Word is installed, BrailleCraft offers at start-up to put its Word
+  add-in (BrailleCraft.dotm, built from `packaging/word`) in Word's Startup folder, and to update or replace it when
+  the copies differ; its macro marks where each Word page starts as a comment the Word import reads as a print page
+  break.
 - **Web build.** File, New offers the template list with Mark as Default, Hide, Show Template Always, Region and Show
   Hidden Templates, kept in the browser as the desktop program keeps them; the import dialog has the same list; a
   PEF file opens straight into a braille document.
@@ -468,7 +485,7 @@ step does. The installers are made by the scripts in `packaging` (WiX 5 on Windo
 | `ui-web` | The web interface: menus and dialogs generated from the desktop program's tables. |
 | `ui-native` | The desktop dialogs as XRC resources. |
 | `tables` | The translation tables in BrailleCraft's own source format, with `index.tsv` and `languages.tsv`. |
-| `templates` | The document templates. |
+| `templates` | The document templates, and `tocdef.txt`, the contents styles of the Table of Contents. |
 | `embossers` | The embosser models. |
 | `help` | The help: its pages, contents (`contents.hhc`), index (`index.hhk`) and search list (`search.json`, written and checked by `tools/help/build_help.py`), and the web build's help viewer (`index.html`). |
 | `ui/fonts` | The braille and SimBraille screen fonts ("BrailleCraft North American", "BrailleCraft Sim North American"), one pair per braille encoding; encodings that show the same cells share a pair. |
@@ -476,7 +493,7 @@ step does. The installers are made by the scripts in `packaging` (WiX 5 on Windo
 | `scripts/nvda` | The NVDA add-on (packed by `tools/nvda/make_addon.py`). |
 | `scripts/voiceover` | The VoiceOver scripts for macOS (compiled, with `BrailleCraft.voprefs`, by `tools/voiceover/build.py`). |
 | `scripts/orca` | The Orca script for Linux, with its installer. |
-| `packaging` | Icons and the installers for Windows, macOS and Linux. |
+| `packaging` | Icons and the installers for Windows, macOS and Linux; `packaging/word` holds the Word add-in's macro source and the script that builds it (`make_dotm.py`). |
 | `tools` | The generators for menus, dialogs, fonts, icons, templates, language lists and the web tables. |
 | `vendor/wxdragon-sys` | wxDragon's wxWidgets binding with what BrailleCraft needs added: printing, the drawn editing window with its text for screen readers on each system (UI Automation, the macOS accessibility interface, ATK), the Cursor Locator, About box texts a screen reader reaches by Tab, and F1 and the help page for systems without a browser engine. The list is in `CHANGES-BrailleCraft.txt`. |
 | `vendor/pdf-extract` | The PDF text reader, with marked content, font descent and figures reported for PDF import. The list is in `CHANGES-BrailleCraft.txt`. |

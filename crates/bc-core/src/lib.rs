@@ -54,6 +54,7 @@ pub mod style_level;
 pub mod table_cmd;
 pub mod table_list;
 pub mod templates;
+pub mod toc;
 pub mod translated_line;
 pub mod unimap;
 

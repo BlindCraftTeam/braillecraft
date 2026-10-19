@@ -718,7 +718,10 @@ fn expand(code: &str, styles: Option<&StyleTable>, out: &mut Pieces, depth: usiz
     }
     let style = code.strip_prefix("es~").map(|n| (n, 0)).or_else(|| code.strip_prefix("ee~").map(|n| (n, 1)));
     if let (Some((name, which)), Some(table), true) = (style, styles, depth < 4) {
-        if let Some(codes) = table.lookup(name.as_bytes(), which) {
+        // A style the document does not have named TOC:marker. (the codes around a generated table of contents) is
+        // looked up as "contents." (spec B14.5).
+        let codes = table.lookup(name.as_bytes(), which).or_else(|| (name == crate::toc::MARKER).then(|| table.lookup(b"contents.", which)).flatten());
+        if let Some(codes) = codes {
             let text: String = codes.iter().map(|&b| match b {
                 0x1c => '[',
                 0x1f => ']',

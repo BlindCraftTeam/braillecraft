@@ -34,6 +34,7 @@ mod spelling;
 mod tabs;
 mod translation;
 mod update_check;
+mod word_template;
 
 use std::path::{Path, PathBuf};
 
@@ -246,6 +247,10 @@ fn main() {
         #[cfg(windows)]
         if let Some(dir) = resource_dir("jaws", "../../scripts/jaws", "braillecraft-desktop.jss") {
             commands::jaws_start_up(&dir);
+        }
+        // Windows and macOS: BrailleCraft's Word add-in, offered for Word's Startup folder when Word is found.
+        if let Some(dir) = resource_dir("word", "../../packaging/word", "BrailleCraft.dotm") {
+            word_template::start_up(&dir);
         }
         // The command line is read now: --control PORT starts the control channel (control.rs) with the window,
         // as does the Global, MCP Server setting; the files it names are opened once the window is up.

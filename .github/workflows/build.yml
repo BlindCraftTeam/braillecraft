@@ -89,6 +89,8 @@ jobs:
           # The help (help/: pages, contents, index, search list), which the help viewer reads beside the program.
           cp -r help dist/BrailleCraft/help
           cp -r scripts/jaws dist/BrailleCraft/jaws
+          # The Word add-in (packaging/word), built from its macro source; offered for Word at start-up (Windows, macOS).
+          python3 packaging/word/make_dotm.py dist/BrailleCraft/word
           # The NVDA add-on (scripts/nvda) packed as one .nvda-addon file, its Python compiled on the way.
           python3 tools/nvda/make_addon.py dist/BrailleCraft/nvda
           # The Orca script with its installer and notes (scripts/orca).

@@ -303,13 +303,14 @@ impl Log {
     }
 }
 
-/// The few registry calls the check needs (advapi32).
-mod reg {
+/// The few registry calls the check needs (advapi32); word_template.rs reads Office's keys with them.
+pub(crate) mod reg {
     use super::*;
     use std::ffi::c_void;
 
     pub type Hkey = *mut c_void;
     pub const HKEY_LOCAL_MACHINE: Hkey = 0x8000_0002u32 as usize as Hkey;
+    pub const HKEY_CURRENT_USER: Hkey = 0x8000_0001u32 as usize as Hkey;
     const KEY_READ: u32 = 0x20019;
     /// The 32-bit registry view, where JAWS registers itself (its keys are opened with this view).
     const KEY_WOW64_32KEY: u32 = 0x0200;

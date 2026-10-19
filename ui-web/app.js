@@ -180,10 +180,9 @@ async function templateText() {
   if (defaultTemplate === null || defaultTemplateName !== want) {
     defaultTemplateName = want;
     try {
-      const index = await (await fetch("templates/index.tsv")).text();
-      const rows = index.split("\n").map((l) => l.split("\t"));
-      const row = rows.find((c) => (c[2] ?? "").trim() === want) ?? rows.find((c) => (c[2] ?? "").trim() === "English (UEB) - basic");
-      defaultTemplate = row ? await (await fetch(`templates/${row[1]}.template`)).text() : "";
+      const list = await templateNames();
+      const t = list.find((t) => t.name === want) ?? list.find((t) => t.name === "English (UEB) - basic");
+      defaultTemplate = t ? await templateFileText(t) : "";
     } catch {
       defaultTemplate = "";
     }
@@ -644,6 +643,8 @@ function showStatus() {
   menubar.querySelector('[data-id="1503"]')?.setAttribute("aria-disabled", String(!inTable));
   // Spell Check and Find Misspelling work on a print document only (spec 37 7).
   for (const id of [1220, 1221]) menubar.querySelector(`[data-id="${id}"]`)?.setAttribute("aria-disabled", String(doc.kind !== "print"));
+  // Layout, Generate Table of Contents: braille documents only.
+  menubar.querySelector('[data-id="1413"]')?.setAttribute("aria-disabled", String(doc.kind !== "braille"));
 }
 
 // Edit, Highlight: from where it was turned on, the selection follows the caret.
@@ -2568,13 +2569,56 @@ async function templateNames() {
         .filter((l) => l.trim() && !l.startsWith("#"))
         .map((l) => l.split("\t"))
         .filter((c) => c.length >= 3)
-        .map((c) => ({ code: c[0].trim(), file: c[1], name: c[2].trim() }))
-        .sort((a, b) => a.name.localeCompare(b.name));
+        .map((c) => ({ code: c[0].trim(), file: c[1], name: c[2].trim() }));
     } catch {
       templateList = [];
     }
+    // The user's templates (Document, Create Template) first, so a name is found there before a shipped one; each
+    // name listed once.
+    const seen = new Set();
+    templateList = [...userTemplates(), ...templateList]
+      .filter((t) => !seen.has(t.name.toLowerCase()) && seen.add(t.name.toLowerCase()))
+      .sort((a, b) => a.name.localeCompare(b.name));
   }
   return templateList;
+}
+
+// The templates made with Document, Create Template, kept in this browser (the desktop program's two template
+// folders): UserTemplates lists them as {name, shared}; each one's file is kept under Template.<u|s>.<name>, a text
+// template as it is, a document-file template as "b64:" and its bytes in base64.
+function userTemplates() {
+  return store.json("UserTemplates", []).map((t) => ({ code: "", file: null, name: t.name, user: true, shared: !!t.shared }));
+}
+const userTemplateKey = (name, shared) => `Template.${shared ? "s" : "u"}.${name}`;
+function bytesToBase64(bytes) {
+  let s = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+const base64ToBytes = (b) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0));
+// The text of template `t` (an entry of templateNames): a shipped one fetched, a user's one from the store.
+async function templateFileText(t) {
+  if (!t.user) return (await fetch(`templates/${t.file}.template`)).text();
+  const kept = store.get(userTemplateKey(t.name, t.shared)) ?? "";
+  return kept.startsWith("b64:") ? core.template_file_text(base64ToBytes(kept.slice(4)), await tocdefText(), t.name) : kept;
+}
+// tocdef.txt beside the templates (the contents styles of Layout, Table of Contents), read once; "" when missing.
+let tocdef = null;
+async function tocdefText() {
+  if (tocdef === null) {
+    try {
+      const r = await fetch("templates/tocdef.txt");
+      tocdef = r.ok ? await r.text() : "";
+    } catch {
+      tocdef = "";
+    }
+  }
+  return tocdef;
+}
+// The user's templates changed: the lists are read again.
+function userTemplatesChanged() {
+  templateList = null;
+  defaultTemplate = null;
 }
 
 // The template list of a dialog and its buttons (make default, hide, show always, region, show hidden), as File,
@@ -2972,9 +3016,8 @@ async function importFiles() {
 async function templateTextNamed(name) {
   if (!name) return templateText();
   try {
-    const index = await (await fetch("templates/index.tsv")).text();
-    const row = index.split("\n").map((l) => l.split("\t")).find((c) => (c[2] ?? "").trim() === name);
-    return row ? await (await fetch(`templates/${row[1]}.template`)).text() : templateText();
+    const t = (await templateNames()).find((t) => t.name === name);
+    return t ? await templateFileText(t) : templateText();
   } catch {
     return templateText();
   }
@@ -3315,12 +3358,18 @@ async function chooseFrom(title, prompt, items, selected = 0) {
 async function documentFile() {
   if (!doc.file && doc.template) {
     try {
-      doc.file = core.new_document(doc.kind === "braille", editorText(), await (await fetch(`templates/${doc.template.file}.template`)).text());
+      const text = await templateFileText(doc.template);
+      doc.file = core.new_document(doc.kind === "braille", editorText(), text);
+      doc.file.set_template_contents(text, await tocdefText());
     } catch {
       // The template could not be read: the default template, as for a new document.
     }
   }
-  doc.file ??= core.new_document(doc.kind === "braille", editorText(), await templateText());
+  if (!doc.file) {
+    const text = await templateText();
+    doc.file = core.new_document(doc.kind === "braille", editorText(), text);
+    doc.file.set_template_contents(text, await tocdefText());
+  }
   return doc.file;
 }
 
@@ -4160,9 +4209,7 @@ async function checkForUpdates() {
   const text = `BrailleCraft ${v} is available${have}.  This web build takes it when the site it is served from is updated.  The download for the desktop program is on the release page, ${release.html_url}.  Open the release page?`;
   if (await messageBox(text, true)) window.open(release.html_url, "_blank", "noopener");
 }
-const PLANNED_TEMPLATES = "Templates are built with the BrailleCraft document format in step 7 of the plan.";
 const PLANNED_PICTURES = "Pictures are built after the core features of version 1.";
-const PLANNED_FORMATTER = "This needs the page formatter, built in step 8 of the plan.";
 
 // Puts `text` in place of the selection as text (pasted, a file's, a sign): brackets in it are text, as typed ones
 // are; the caret goes after it.
@@ -5083,16 +5130,214 @@ async function pageNumbering() {
   showStatus();
 }
 
-// Document, Create Template (dialog 1028): templates are built with the document format (as in the desktop program).
-async function createTemplate() {
-  const { result } = await showDialog(1028, {
+// The rp codes check before the Table of Contents dialog (message 3809): Yes adds [rpsN] and [rpeN] to the three
+// heading styles.
+async function tocRpCheck(file) {
+  const family = file.toc_rp_family();
+  if (family < 0) return;
+  if (!(await yesNo("This document does not have the rp codes in the header styles needed to generate a table of contents. Choose Yes to have BrailleCraft add them."))) return;
+  file.add_rp_codes(family);
+  doc.dirty = true;
+  lastLine = null;
+}
+
+// Layout, Table of Contents' dialog 1055 (the desktop program's toc_dialog; spec B14.7): OK keeps the style number,
+// the Custom values and the TOC:* styles in the document. Answers the style the table is made with (TocStyle as the
+// core takes it), or null after Cancel.
+let tocdefErrorShown = false;
+async function tocDialog(file) {
+  const info = JSON.parse(file.toc_dialog(await tocdefText()));
+  if (info.error && !tocdefErrorShown) await message(info.error);
+  tocdefErrorShown = true;
+  const DETAILS = [8, 9, 12, 13, 16, 18, 20, 23, 25, 27, 30, 28, 40, 44, 38, 42];
+  const NUMBERS = [[11, "lowest"], [16, "one_left"], [18, "one_runover"], [20, "one_right"], [23, "multi_left"], [25, "multi_increment"], [27, "multi_runover"], [30, "multi_right"]];
+  const CHECKS = [[8, "suspend"], [9, "remove_newlines"], [12, "center_top"], [13, "number_top"], [28, "max_runover"]];
+  const custom = (d) => info.numbers[Math.max(0, d.get(7)?.selectedIndex ?? info.numbers.length - 1)] < 0;
+  const show = (d, k) => {
+    const v = info.values[k];
+    for (const [id, key] of CHECKS) d.setChecked(id, v[key]);
+    for (const [id, key] of NUMBERS) d.setText(id, String(v[key]));
+    d.setItems(38, info.guide, Math.max(0, info.guide_chars.indexOf(v.guide)));
+    const last = /^Last(\d+)/.exec(v.numpos);
+    const n = last ? Number(last[1]) : 0;
+    d.setItems(40, info.places, n >= 2 && n <= 7 ? n - 1 : 0);
+    d.setItems(42, info.uses, Math.min(1, v.page_numbers));
+    d.setText(44, v.end_codes);
+    for (const id of DETAILS) d.enable(id, info.numbers[k] < 0);
+  };
+  const low = "The highlighted value must be a number, with a value at least %d.";
+  const high = "The highlighted value must be a number, with a value at most %d.";
+  const refuse = async (d, id, text) => {
+    await message(text);
+    d.get(id)?.focus();
+    d.get(id)?.select?.();
+    return false;
+  };
+  const inRange = async (d, id, min, max) => {
+    const n = numberField(d.text(id));
+    if (n === null) return refuse(d, id, "The number entered is not valid.");
+    if (n < min) return refuse(d, id, low.replace("%d", String(min)));
+    if (n > max) return refuse(d, id, high.replace("%d", String(max)));
+    return true;
+  };
+  const { result, d } = await showDialog(1055, {
     setup(d) {
-      d.setItems(10, ["English (UEB) - Standard", "English (UEB) - Textbook Format"]);
-      d.setRadio([19, 20], 0);
-      d.get(18)?.addEventListener("click", () => message(PLANNED_TEMPLATES));
+      d.setItems(7, info.items, info.selected);
+      show(d, info.selected);
+      [32, 34, 36].forEach((id, k) => d.setText(id, info.headings[k]));
+      d.get(7)?.addEventListener("change", () => show(d, d.get(7).selectedIndex));
+    },
+    onOk: async (d) => {
+      if (custom(d)) {
+        for (const [id, min, max] of [[18, 0, 8], [27, 0, 8], [16, 1, 8], [23, 1, 8], [25, 0, 8], [20, 0, 10], [30, 0, 10]]) {
+          if (!(await inRange(d, id, min, max))) return false;
+        }
+        if (d.text(44).length > 100) return refuse(d, 44, "The text is too long.");
+      }
+      for (const id of [32, 34, 36]) if (d.text(id).length > 100) return refuse(d, id, "The text is too long.");
+      return inRange(d, 11, 1, 99);
     },
   });
-  if (result === "ok") await message(PLANNED_TEMPLATES);
+  if (result !== "ok") return null;
+  const k = Math.max(0, d.get(7)?.selectedIndex ?? info.numbers.length - 1);
+  const number = info.numbers[k];
+  const own = { ...info.values[info.values.length - 1] };
+  for (const [id, key] of CHECKS) own[key] = d.checked(id);
+  for (const [id, key] of NUMBERS) own[key] = numberField(d.text(id)) ?? 0;
+  own.guide = info.guide_chars[Math.max(0, d.get(38)?.selectedIndex ?? 1)];
+  own.page_numbers = Math.max(0, d.get(42)?.selectedIndex ?? 0);
+  const place = Math.max(0, d.get(40)?.selectedIndex ?? 0);
+  own.numpos = place === 0 ? "Right" : `Last${place + 1}`;
+  own.end_codes = d.text(44);
+  own.name = "Custom";
+  file.set_toc(number, JSON.stringify(own), [32, 34, 36].map((id) => d.text(id)));
+  doc.dirty = true;
+  lastLine = null;
+  // A named style keeps its values in tocdef; only Include Levels comes from the dialog for this table.
+  return number < 0 ? own : { ...info.values[k], lowest: own.lowest };
+}
+
+// Layout, Generate Table of Contents (1413; spec B14.5): the rp check, dialog 1055, then the table from the laid-out
+// document at the caret, or in place of the one generated before.
+async function tableOfContents() {
+  if (!core || doc.kind !== "braille") return;
+  const file = await documentFile();
+  await tocRpCheck(file);
+  const style = await tocDialog(file);
+  if (!style) return;
+  const text = storedText();
+  const caret = editor.selectionEnd;
+  if (file.toc_asks_inside_style(text, caret) && !(await yesNo("The cursor is inside a style. The table of contents will be inserted above the style."))) return;
+  core.set_page_numbering(Uint32Array.from(file.page_numbers));
+  const r = JSON.parse(file.table_of_contents(text, caret, JSON.stringify(style), doc.cells, doc.lines));
+  if (r.missing) await message("BrailleCraft has no recorded print page numbers for this document, so the table of contents will not include them. If you imported this document from Microsoft Word, then try checking the \"Mark print page breaks\" option.");
+  const loaded = core.editor_load(r.running);
+  setEditorText(fromNA(loaded));
+  core.editor_convert(editorText());
+  editor.setSelectionRange(r.caret, r.caret);
+  doc.dirty = true;
+  lastLine = null;
+  showStatus();
+  showTranslatedLine();
+}
+
+// Document, Create Template (2612, dialog 1028; spec B13.1): the document's settings and styles (and, as chosen, its
+// printer and embosser setups and its text) kept in this browser as a template, for this user or shared (the web
+// keeps both in the same store, apart by name).
+async function createTemplate() {
+  if (!core) return;
+  const file = await documentFile();
+  const names = (await templateNames()).map((t) => t.name);
+  let flags = 2;
+  const kind = (d) => {
+    d.show(21, flags === 0x32);
+    d.show(22, flags !== 0x32);
+  };
+  const { result, d } = await showDialog(1028, {
+    setup(d) {
+      d.setItems(10, names);
+      d.setRadio([19, 20], 0);
+      d.setChecked(11, true);
+      d.setChecked(12, true);
+      d.enable(13, editorText().length > 0);
+      // The Word style maps are the desktop program's (its import reads them); the web build's import takes the
+      // template's own.
+      for (const id of [15, 16, 17]) d.enable(id, false);
+      d.setText(8, "Untitled Template");
+      kind(d);
+      for (const [id, bit] of [[11, 0x20], [12, 0x10], [13, 0x01]]) {
+        d.get(id)?.addEventListener("change", () => {
+          flags ^= bit;
+          kind(d);
+        });
+      }
+      d.get(10)?.addEventListener("change", () => d.setText(8, d.selected(10) ?? ""));
+      d.get(18)?.addEventListener("click", async () => {
+        await tocRpCheck(file);
+        await tocDialog(file);
+      });
+    },
+    onOk: async (d) => {
+      const name = d.text(8);
+      const problem = core.template_name_problem(name);
+      const invalid = problem.startsWith("The filename is invalid");
+      if (problem && !invalid) {
+        await message(problem);
+        return false;
+      }
+      if (names.some((n) => n.toLowerCase() === name.toLowerCase()) && !(await yesNo("A template of that name already exists. Would you like to overwrite it?"))) return false;
+      if (invalid) {
+        await message(problem);
+        return false;
+      }
+      return true;
+    },
+  });
+  if (result !== "ok") return;
+  const name = d.text(8);
+  const shared = d.radio([19, 20]) === 1;
+  const bytes = file.template_bytes(storedText(), name, flags, await tocdefText());
+  const kept = flags === 0x32 ? new TextDecoder("latin1").decode(bytes) : `b64:${bytesToBase64(bytes)}`;
+  const list = store.json("UserTemplates", []).filter((t) => !(t.name === name && !!t.shared === shared));
+  list.push({ name, shared });
+  store.set(userTemplateKey(name, shared), kept);
+  store.set("UserTemplates", JSON.stringify(list));
+  if (store.get(userTemplateKey(name, shared)) !== kept) {
+    await message("Error writing new template file.");
+    await message("Unable to create template.");
+    return;
+  }
+  if (d.checked(14)) store.set("DefaultTemplate", name);
+  userTemplatesChanged();
+}
+
+// Document, Delete Template (2613, dialog 1048; spec B13.3): one of the templates made in this browser removed after
+// its question.
+async function deleteTemplate() {
+  if (!core) return;
+  const list = store.json("UserTemplates", []);
+  const names = list.map((t) => t.name);
+  if (!names.length) await message("There are no templates to delete.");
+  const { result, d } = await showDialog(1048, {
+    setup(d) {
+      d.setItems(7, names, names.length ? 0 : null);
+      d.get(7)?.addEventListener("dblclick", () => d.get(7)?.closest("form")?.requestSubmit?.());
+    },
+  });
+  const k = d.get(7)?.selectedIndex ?? -1;
+  if (result !== "ok" || k < 0) return;
+  const t = list[k];
+  if (core.template_is_default(t.name)) {
+    await message("The default templates cannot be removed.");
+    return;
+  }
+  const question = t.shared
+    ? `The template "${t.name}" is Shared with Others. Are you sure that you want to remove it?`
+    : `Are you sure that you want to remove the template: "${t.name}"?`;
+  if (!(await yesNo(question))) return;
+  store.set(userTemplateKey(t.name, t.shared), null);
+  store.set("UserTemplates", JSON.stringify(list.filter((_, i) => i !== k)));
+  userTemplatesChanged();
 }
 
 // Table, Create Table and Table Properties (dialog 1062): the table settings, kept as the dialog's memory; Create
@@ -5532,7 +5777,7 @@ const COMMANDS = {
   1409: setPageNumber,
   1410: () => headerFooter(HEADER),
   1411: () => headerFooter(FOOTER),
-  1413: () => message(PLANNED_FORMATTER),
+  1413: tableOfContents,
   1416: codeList,
   1301: () => fittedView((v) => (v.full_page = !v.full_page)),
   1303: () => fittedView((v) => (v.font = "print")),
@@ -5568,7 +5813,7 @@ const COMMANDS = {
   2609: modifyStyle,
   2610: deleteStyle,
   2612: createTemplate,
-  2613: () => message(PLANNED_TEMPLATES),
+  2613: deleteTemplate,
   2901: () => setHyphen(2901),
   2902: () => setHyphen(2902),
   2903: () => setHyphen(2903),

@@ -45,6 +45,8 @@ pub const DIALOGS: &[(i32, i32, i32, &[(i32, Ctl)])] = &[
     (1053, 190, 74, &[(4, Ctl::Static), (5, Ctl::Button), (2, Ctl::Button), (7, Ctl::Check)]),
     (1054, 190, 83, &[(1, Ctl::Button), (5, Ctl::Static), (6, Ctl::Check)]),
     (1055, 312, 237, &[(1, Ctl::Button), (2, Ctl::Button), (6, Ctl::Static), (7, Ctl::Combo), (8, Ctl::Check), (9, Ctl::Check), (10, Ctl::Static), (11, Ctl::Text), (12, Ctl::Check), (13, Ctl::Check), (14, Ctl::Box), (15, Ctl::Static), (16, Ctl::Text), (17, Ctl::Static), (18, Ctl::Text), (19, Ctl::Static), (20, Ctl::Text), (21, Ctl::Box), (22, Ctl::Static), (23, Ctl::Text), (24, Ctl::Static), (25, Ctl::Text), (26, Ctl::Static), (27, Ctl::Text), (28, Ctl::Check), (29, Ctl::Static), (30, Ctl::Text), (31, Ctl::Static), (32, Ctl::Text), (33, Ctl::Static), (34, Ctl::Text), (35, Ctl::Static), (36, Ctl::Text), (37, Ctl::Static), (38, Ctl::Combo), (39, Ctl::Static), (40, Ctl::Combo), (41, Ctl::Static), (42, Ctl::Combo), (43, Ctl::Static), (44, Ctl::Text)]),
+    (1056, 192, 162, &[(4, Ctl::Button), (5, Ctl::Button), (6, Ctl::Static), (7, Ctl::Static), (8, Ctl::Check)]),
+    (1057, 192, 102, &[(4, Ctl::Button), (5, Ctl::Button), (6, Ctl::Static), (8, Ctl::Check)]),
     (1058, 192, 111, &[(4, Ctl::Button), (5, Ctl::Button), (6, Ctl::Static), (7, Ctl::Static), (8, Ctl::Check)]),
     (1060, 320, 132, &[(1, Ctl::Button), (2, Ctl::Button), (6, Ctl::Static), (7, Ctl::Text), (8, Ctl::Static), (9, Ctl::Text), (10, Ctl::Check), (11, Ctl::Static), (12, Ctl::Text), (13, Ctl::Static), (14, Ctl::Text)]),
     (1061, 220, 182, &[(4, Ctl::Button), (5, Ctl::Button), (6, Ctl::Button), (7, Ctl::Static), (8, Ctl::List)]),

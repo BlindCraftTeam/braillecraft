@@ -1413,6 +1413,147 @@ impl Document {
     pub fn remove_style(&mut self, name: &str) {
         self.0.styles.retain(|s| s.0 != name);
     }
+
+    /// The ending codes of style `name` (running text), None when the document has none.
+    fn style_end(&self, name: &str) -> Option<String> {
+        self.0.styles.iter().find(|s| s.0.eq_ignore_ascii_case(name)).map(|s| s.2.clone())
+    }
+
+    /// Sets style `name` (added at the end when missing); both codes empty removes it.
+    fn put_style(&mut self, name: &str, begin: &str, end: &str) {
+        self.0.styles.retain(|s| !s.0.eq_ignore_ascii_case(name));
+        if !begin.is_empty() || !end.is_empty() {
+            self.0.styles.push((name.to_string(), begin.to_string(), end.to_string()));
+        }
+    }
+
+    /// Layout, Table of Contents' dialog 1055 (spec B14.7), as the desktop program fills it, from tocdef.txt's text:
+    /// JSON {"error" (tocdef's message, empty when it was read), "items" (names, Custom last), "numbers" (each
+    /// item's style number, -1 Custom), "selected", "values" (each item's bc_core::toc::TocStyle, codes as the
+    /// dialog shows them), "headings" (fields 32, 34, 36), "guide", "places", "uses" (the three lists)}.
+    pub fn toc_dialog(&self, tocdef: &str) -> String {
+        use bc_core::toc;
+        let (tocdef, error) = match toc::parse(tocdef) {
+            Ok(t) => (t, String::new()),
+            Err(e) => (Vec::new(), e.message("tocdef.txt")),
+        };
+        let (number, own) = toc::from_settings(&self.0.settings);
+        let own = toc::effective(-1, &own, &[], &self.style_end(toc::NUMPOS_STYLE).unwrap_or_default(), &self.style_end(toc::END_STYLE).unwrap_or_default());
+        let mut items: Vec<(String, i64)> = tocdef.iter().enumerate().filter(|(_, s)| !s.name.is_empty()).map(|(i, s)| (s.name.clone(), i as i64 + 1)).collect();
+        items.push((toc::CUSTOM.into(), -1));
+        let selected = items.iter().position(|i| i.1 == number).unwrap_or(items.len() - 1);
+        let values: Vec<toc::TocStyle> = items
+            .iter()
+            .map(|i| {
+                let t = toc::entry(i.1, &tocdef).cloned().unwrap_or_else(|| own.clone());
+                toc::TocStyle { end_codes: codes_for_dialog(&t.end_codes), ..t }
+            })
+            .collect();
+        let heading = |style: &str, default: &str| self.style_end(style).map(|e| codes_for_dialog(&e)).unwrap_or_else(|| default.to_string());
+        serde_json::json!({
+            "error": error,
+            "items": items.iter().map(|i| &i.0).collect::<Vec<_>>(),
+            "numbers": items.iter().map(|i| i.1).collect::<Vec<_>>(),
+            "selected": selected,
+            "values": values,
+            "headings": [heading(toc::TITLE_STYLE, toc::DEFAULT_TITLE), heading(toc::LEFT_STYLE, toc::DEFAULT_LEFT), heading(toc::RIGHT_STYLE, toc::DEFAULT_RIGHT)],
+            "guide": toc::GUIDE_NAMES,
+            "guide_chars": toc::GUIDE_CHARS,
+            "places": toc::numpos_items(),
+            "uses": toc::USE_NAMES,
+        })
+        .to_string()
+    }
+
+    /// The heading styles family (0 "h1".., 1 "h1."..) whose rp codes are missing (message 3809); -1 when none are.
+    pub fn toc_rp_family(&self) -> i32 {
+        bc_core::toc::missing_rp_codes(|n| self.0.styles.iter().find(|s| s.0.eq_ignore_ascii_case(n)).map(|s| s.1.clone())).map_or(-1, |k| k as i32)
+    }
+
+    /// Adds [rpsN] and [rpeN] to the three heading styles of `family`.
+    pub fn add_rp_codes(&mut self, family: usize) {
+        for (i, name) in bc_core::toc::RP_STYLES[family.min(1)].iter().enumerate() {
+            if let Some(s) = self.0.styles.iter_mut().find(|s| s.0.eq_ignore_ascii_case(name)) {
+                (s.1, s.2) = bc_core::toc::with_rp_codes(i + 1, &s.1, &s.2);
+            }
+        }
+    }
+
+    /// Dialog 1055's OK: the style number (-1 Custom) and, for Custom, the values (`own`, a TocStyle as JSON, codes
+    /// as the dialog shows them) kept in the document with TOC:end and TOC:numpos; the three heading fields as the
+    /// TOC:title, TOC:left and TOC:right styles.
+    pub fn set_toc(&mut self, number: i64, own: &str, headings: Vec<String>) -> Result<(), JsError> {
+        use bc_core::toc;
+        let own: toc::TocStyle = serde_json::from_str(own).map_err(|e| JsError::new(&e.to_string()))?;
+        let own = toc::TocStyle { end_codes: Shown::marked(&own.end_codes).to_running(), ..own };
+        let custom = number < 0;
+        self.put_style(toc::END_STYLE, "", if custom { &own.end_codes } else { "" });
+        self.put_style(toc::NUMPOS_STYLE, "", if custom { &own.numpos } else { "" });
+        for ((style, begin), end) in [(toc::TITLE_STYLE, toc::TITLE_BEGIN), (toc::LEFT_STYLE, toc::LEFT_BEGIN), (toc::RIGHT_STYLE, toc::RIGHT_BEGIN)].into_iter().zip(&headings) {
+            self.put_style(style, begin, &Shown::marked(end).to_running());
+        }
+        toc::put_settings(&mut self.0.settings, number, custom.then_some(&own));
+        Ok(())
+    }
+
+    /// Whether generating asks 3811 first (the caret, a UTF-16 place in `text`, inside a style, no table yet).
+    pub fn toc_asks_inside_style(&self, text: &str, caret: u32) -> bool {
+        bc_core::toc::asks_inside_style(&shown_of(text), char_pos(text, caret))
+    }
+
+    /// Generates the table of contents of `text` (editor form) with the style `style` (TocStyle JSON, codes as the
+    /// dialog shows them; the style the dialog answered), laid out `cells` by `lines` with the document's styles.
+    /// JSON {"running" (the new text, running form), "caret" (UTF-16), "missing" (the 2838 note), "entries"}.
+    pub fn table_of_contents(&self, text: &str, caret: u32, style: &str, cells: u32, lines: u32) -> Result<String, JsError> {
+        use bc_core::toc;
+        let t: toc::TocStyle = serde_json::from_str(style).map_err(|e| JsError::new(&e.to_string()))?;
+        let t = toc::TocStyle { end_codes: Shown::marked(&t.end_codes).to_running(), ..t };
+        let doc = shown_of(text);
+        let headings = toc::Headings {
+            title: self.style_end(toc::TITLE_STYLE),
+            left: self.style_end(toc::LEFT_STYLE).unwrap_or_default(),
+            right: self.style_end(toc::RIGHT_STYLE).unwrap_or_default(),
+        };
+        let (layout, styles) = (page_layout(cells, lines, true), style_table(&self.0));
+        let g = toc::generate(&doc, char_pos(text, caret), &t, &headings, cells as usize, &mut |s| bc_core::format::format(s, &layout, Some(&styles)));
+        let mut out = doc.slice(0, g.from);
+        out.push(&g.insert);
+        out.push(&doc.slice(g.to, doc.text.chars().count()));
+        Ok(serde_json::json!({ "caret": utf16_pos(&out.text, g.caret), "missing": g.missing_print, "entries": g.entries, "running": out.to_running() }).to_string())
+    }
+
+    /// Document, Create Template's file (B13): with `flags` 0x32 (no printer setup, no embosser setup, no text) the
+    /// text template, else the document file with what the flags leave in (bit 0x20 set: no printer setup, 0x10: no
+    /// embosser setup, 0x01: the text, `text` in editor form).
+    pub fn template_bytes(&self, text: &str, name: &str, flags: u32, tocdef: &str) -> Vec<u8> {
+        let mut doc = DxDocument { text: shown_of(text).to_running(), ..self.0.clone() };
+        if flags == 0x32 {
+            let tocdef = bc_core::toc::parse(tocdef).unwrap_or_default();
+            let number = bc_core::toc::from_settings(&doc.settings).0;
+            let header = bc_core::templates::dxt_header(&doc, &bc_core::toc::style_name(number, &tocdef));
+            return bc_core::templates::write_dxt(&header, &doc.styles, &format!("{name}.dxt"));
+        }
+        if flags & 1 == 0 {
+            doc.text.clear();
+            doc.caret = 0;
+        }
+        if flags & 0x10 != 0 {
+            doc.embosser.clear();
+            doc.layout = None;
+        }
+        if flags & 0x20 != 0 {
+            doc.print_page = dxfile::PRINT_PAGE_DEFAULT;
+        }
+        dxfile::write(&doc)
+    }
+
+    /// A new document takes its template's Contents* settings (B14), the template's text and tocdef.txt's.
+    pub fn set_template_contents(&mut self, template: &str, tocdef: &str) {
+        let tocdef = bc_core::toc::parse(tocdef).unwrap_or_default();
+        let (number, own) = bc_core::toc::from_header(&bc_core::templates::DxtHeader::from_text(template), &tocdef);
+        bc_core::toc::put_settings(&mut self.0.settings, number, Some(&own));
+        self.0.settings[84..86].copy_from_slice(&(own.page_numbers.clamp(0, 2) as u16).to_be_bytes());
+    }
 }
 
 /// Style codes in running text as a dialog shows them, each code in brackets (the desktop program's own).
@@ -1425,6 +1566,25 @@ fn codes_for_dialog(running: &str) -> String {
             c => c,
         })
         .collect()
+}
+
+/// A user's template file as a template's text (bc_core::templates::template_text): a document-file template as
+/// the text template of its settings and styles.
+#[wasm_bindgen]
+pub fn template_file_text(bytes: &[u8], tocdef: &str, name: &str) -> String {
+    bc_core::templates::template_text(bytes, &bc_core::toc::parse(tocdef).unwrap_or_default(), name)
+}
+
+/// Create Template's name check (2828, 2830, 2416); empty when the name is accepted.
+#[wasm_bindgen]
+pub fn template_name_problem(name: &str) -> String {
+    bc_core::templates::name_problem(name).unwrap_or_default()
+}
+
+/// Delete Template refuses this name (2720).
+#[wasm_bindgen]
+pub fn template_is_default(name: &str) -> bool {
+    bc_core::templates::is_default_name(name)
 }
 
 /// Document, Add Style: the message shown about the name typed (empty when it is accepted); with `bypass`

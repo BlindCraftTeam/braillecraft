@@ -52,7 +52,7 @@ def xrc_dialogs(path, mapping_path):
 
 # Licensing, activation, registration and vendor-specific prompts are not part of BrailleCraft.
 SKIP = {1000, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011, 1012, 1013, 1014, 1015,
-        1056, 1057, 1059, 1070}
+        1059, 1070}
 # The embosser setup's printer-driver installation and first-run wizard pages (10006 to 10016) are a later queue line
 # (BrailleCraft queue line 10, M3b); the setup sheet itself is 10000 to 10004, and 10005 is the start-up autoprobe's
 # list of embossers found.
@@ -90,6 +90,11 @@ TEXTS = {
                "BrailleCraft to work better with JAWS.",
     (1058, 7): "Would you like to install the script files?  (Any existing BrailleCraft script files will be backed "
                "up.)",
+    # Install Word Template (crates/bc-desktop/src/word_template.rs): the question is put in 6 when the dialog
+    # opens; 1056's note keeps its first sentence only (the second speaks of another program).
+    (1056, 6): "",
+    (1056, 7): "This template change will not affect existing Word or BrailleCraft documents.",
+    (1057, 6): "",
     # Embosser setup sheet.
     (10000, 6): "BrailleCraft",
     (10001, 19): "(BrailleCraft will prompt if this is blank)",

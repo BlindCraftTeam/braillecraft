@@ -20,9 +20,7 @@ use bc_core::find;
 use bc_core::table_list::TableList;
 
 // Messages for parts of the program that later build steps bring. They say what is missing and where it comes.
-const PLANNED_TEMPLATES: &str = "Templates are built with the BrailleCraft document format in step 7 of the plan.";
 const PLANNED_PICTURES: &str = "Pictures are built after the core features of version 1.";
-const PLANNED_FORMATTER: &str = "This needs the page formatter, built in step 8 of the plan.";
 
 // ------------------------------------------------------------------ messages
 
@@ -821,7 +819,7 @@ pub fn run(id: i32, checked: bool) {
         1409 => set_page_number(),
         1410 => header_footer(&HEADER),
         1411 => header_footer(&FOOTER),
-        1413 => message(PLANNED_FORMATTER),
+        1413 => table_of_contents(),
         1416 => code_list(),
         1910 if has_doc => new_paragraph(),
         1701..=2404 if has_doc => insert_code(id),
@@ -846,7 +844,7 @@ pub fn run(id: i32, checked: bool) {
         2609 => modify_style(),
         2610 => delete_style(),
         2612 => create_template(),
-        2613 => message(PLANNED_TEMPLATES),
+        2613 => delete_template(),
 
         3101 => {
             if global_setup_allowed(bc_core::printer_setup::GLOBAL_EMBOSSER_WARNING) {
@@ -1075,6 +1073,7 @@ pub(crate) fn apply_template(key: u64, name: &str) {
     let tables = translation::template_tables(name);
     let styles = translation::template_style_list(name);
     let numbers = translation::template_page_numbers(name);
+    let contents = translation::template_contents(name);
     let hyphen = match translation::template_hyphenation(name) {
         0 => app::Hyphen::None,
         1 => app::Hyphen::Dashes,
@@ -1092,6 +1091,15 @@ pub(crate) fn apply_template(key: u64, name: &str) {
             a.docs[i].page_numbers = numbers;
             a.docs[i].template = name.to_string();
             a.docs[i].last_line_key.clear();
+            // The template's Contents* settings (B14), and the text and codes a template made with them holds.
+            if let Some((number, own, body)) = contents {
+                let s = &mut a.docs[i].file_settings;
+                bc_core::toc::put_settings(s, number, Some(&own));
+                s[84..86].copy_from_slice(&(own.page_numbers.clamp(0, 2) as u16).to_be_bytes());
+                if let Some(body) = body {
+                    a.docs[i].set_shown(&Shown::from_running(&body));
+                }
+            }
         }
         a.refresh_menus();
     });
@@ -5030,15 +5038,435 @@ fn delete_style() {
     }
 }
 
-fn create_template() {
-    let d = open_dialog(1028, None);
-    d.set_items(10, &["English (UEB) - Standard", "English (UEB) - Textbook Format"], None);
-    d.set_radio(&[19, 20], 0);
-    d.on_button(18, || message(PLANNED_TEMPLATES));
+
+/// The ending codes of the active document's style `name` (running text); None when it has no such style.
+fn style_end(name: &str) -> Option<String> {
+    app::with(|a| a.doc().and_then(|d| d.styles.iter().find(|s| s.name.eq_ignore_ascii_case(name)).map(|s| s.end.clone())))
+}
+
+/// Sets the active document's style `name` to these codes, added at the end when it has none; both empty removes it
+/// (spec B14.6).
+fn put_style(name: &str, begin: &str, end: &str) {
+    app::with(|a| {
+        let Some(d) = a.doc_mut() else { return };
+        d.styles.retain(|s| !s.name.eq_ignore_ascii_case(name));
+        if !begin.is_empty() || !end.is_empty() {
+            d.styles.push(Style { name: name.to_string(), nested: !name.ends_with('.'), begin: begin.to_string(), end: end.to_string() });
+        }
+        d.dirty = true;
+        d.last_line_key.clear();
+    });
+}
+
+/// tocdef.txt read once a run; its error (2836, 2842, 2846) shown the first time only. The styles (none after an
+/// error: the dialog then lists Custom alone).
+fn tocdef_checked() -> Vec<bc_core::toc::TocStyle> {
+    thread_local!(static SHOWN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+    if !SHOWN.with(|s| s.replace(true)) {
+        if let Some(path) = translation::tocdef_path() {
+            let file = path.display().to_string();
+            match std::fs::read_to_string(&path) {
+                Err(_) => message(&format!("Can't open file {file}.")),
+                Ok(text) => {
+                    if let Err(e) = bc_core::toc::parse(&text) {
+                        message(&e.message(&file));
+                    }
+                }
+            }
+        }
+    }
+    translation::tocdef()
+}
+
+/// The rp codes check before the dialog (spec B14.3, 3809): Yes adds [rpsN] and [rpeN] to the three heading styles.
+fn toc_rp_check() {
+    let family = app::with(|a| {
+        let d = a.doc()?;
+        bc_core::toc::missing_rp_codes(|n| d.styles.iter().find(|s| s.name.eq_ignore_ascii_case(n)).map(|s| s.begin.clone()))
+    });
+    let Some(k) = family else { return };
+    if !yes_no(bc_core::toc::RP_QUESTION) {
+        return;
+    }
+    app::with(|a| {
+        let Some(d) = a.doc_mut() else { return };
+        for (i, name) in bc_core::toc::RP_STYLES[k].iter().enumerate() {
+            if let Some(s) = d.styles.iter_mut().find(|s| s.name.eq_ignore_ascii_case(name)) {
+                (s.begin, s.end) = bc_core::toc::with_rp_codes(i + 1, &s.begin, &s.end);
+            }
+        }
+        d.dirty = true;
+        d.last_line_key.clear();
+    });
+}
+
+/// The detail controls of dialog 1055, enabled for Custom only (spec B14.7).
+const TOC_DETAILS: [i32; 16] = [8, 9, 12, 13, 16, 18, 20, 23, 25, 27, 30, 28, 40, 44, 38, 42];
+
+/// Dialog 1055 shows a contents style's values.
+fn toc_show(d: &Dlg, t: &bc_core::toc::TocStyle, custom: bool) {
+    for (id, on) in [(8, t.suspend), (9, t.remove_newlines), (12, t.center_top), (13, t.number_top), (28, t.max_runover)] {
+        d.set_checked(id, on);
+    }
+    for (id, v) in [(11, t.lowest), (16, t.one_left), (18, t.one_runover), (20, t.one_right), (23, t.multi_left), (25, t.multi_increment), (27, t.multi_runover), (30, t.multi_right)] {
+        d.set_text(id, &v.to_string());
+    }
+    if let Some(g) = bc_core::toc::GUIDE_CHARS.iter().position(|&c| c == t.guide) {
+        d.select(38, g as u32);
+    }
+    d.select(40, bc_core::toc::numpos_item(&t.numpos) as u32);
+    if let Ok(u) = u32::try_from(t.page_numbers).map(|u| u.min(1)) {
+        d.select(42, u);
+    }
+    d.set_text(44, &translation::codes_for_dialog(&t.end_codes));
+    for id in TOC_DETAILS {
+        d.enable(id, custom);
+    }
+}
+
+/// Layout, Table of Contents' dialog 1055 on the active document (spec B14.7); OK writes the document's contents
+/// style number, its Custom values, and the TOC:title, TOC:left, TOC:right (and for Custom TOC:end, TOC:numpos)
+/// styles. Answers the style the table is made with, None after Cancel.
+fn toc_dialog() -> Option<bc_core::toc::TocStyle> {
+    use bc_core::toc::{self, TocStyle};
+    use std::rc::Rc;
+    let tocdef = tocdef_checked();
+    let (number, own) = app::with(|a| a.doc().map(|d| toc::from_settings(&d.file_settings)))?;
+    let numpos = style_end(toc::NUMPOS_STYLE).unwrap_or_default();
+    let end_codes = style_end(toc::END_STYLE).unwrap_or_default();
+    let own = toc::effective(-1, &own, &[], &numpos, &end_codes);
+    // The list: tocdef's named entries, then Custom; each with its style number (-1 Custom).
+    let mut items: Vec<(String, i64)> = tocdef.iter().enumerate().filter(|(_, s)| !s.name.is_empty()).map(|(i, s)| (s.name.clone(), i as i64 + 1)).collect();
+    items.push((toc::CUSTOM.to_string(), -1));
+    let at = items.iter().position(|i| i.1 == number).unwrap_or(items.len() - 1);
+    let d = open_dialog(1055, None);
+    let names: Vec<&str> = items.iter().map(|i| i.0.as_str()).collect();
+    d.set_items(7, &names, Some(at as u32));
+    d.set_items(38, &toc::GUIDE_NAMES, None);
+    let places = toc::numpos_items();
+    d.set_items(40, &places.iter().map(String::as_str).collect::<Vec<_>>(), None);
+    d.set_items(42, &toc::USE_NAMES, None);
+    // What each item shows: its tocdef entry, or the document's own values for Custom.
+    let shown: Rc<Vec<TocStyle>> = Rc::new(items.iter().map(|i| toc::entry(i.1, &tocdef).cloned().unwrap_or_else(|| own.clone())).collect());
+    toc_show(&d, &shown[at], items[at].1 < 0);
+    for (id, style, default) in [(32, toc::TITLE_STYLE, toc::DEFAULT_TITLE), (34, toc::LEFT_STYLE, toc::DEFAULT_LEFT), (36, toc::RIGHT_STYLE, toc::DEFAULT_RIGHT)] {
+        d.set_text(id, &style_end(style).map(|e| translation::codes_for_dialog(&e)).unwrap_or_else(|| default.to_string()));
+    }
+    let items = Rc::new(items);
+    let copy = |d: &Dlg| Dlg { id: d.id, dialog: d.dialog, page: d.page };
+    let (dc, it, sh) = (copy(&d), items.clone(), shown.clone());
+    d.on_select(7, move || {
+        if let Some(k) = dc.selection(7) {
+            toc_show(&dc, &sh[k as usize], it[k as usize].1 < 0);
+        }
+    });
+    const LOW: &str = "The highlighted value must be a number, with a value at least %d.";
+    const HIGH: &str = "The highlighted value must be a number, with a value at most %d.";
+    const LONG: &str = "The text is too long.";
+    let it = items.clone();
+    d.check_on_ok(move |d| {
+        let custom = d.selection(7).is_none_or(|k| it[k as usize].1 < 0);
+        let long = |id: i32| (d.text(id).chars().count() > toc::CODES_MAX).then(|| (id, LONG.to_string()));
+        if custom {
+            for (id, min, max) in toc::RANGES {
+                if let Some(p) = check_range(d, id, min, max, LOW, HIGH) {
+                    return Some(p);
+                }
+            }
+            if let Some(p) = long(44) {
+                return Some(p);
+            }
+        }
+        for id in [32, 34, 36] {
+            if let Some(p) = long(id) {
+                return Some(p);
+            }
+        }
+        let (id, min, max) = toc::LEVELS_RANGE;
+        check_range(d, id, min, max, LOW, HIGH)
+    });
     let ok = d.show() == 1;
+    let k = d.selection(7).map_or(items.len() - 1, |k| k as usize);
+    let n = |id: i32| bc_core::number_field::whole_number(&d.text(id)).unwrap_or(0);
+    let fields = TocStyle {
+        name: toc::CUSTOM.into(),
+        suspend: d.checked(8),
+        remove_newlines: d.checked(9),
+        center_top: d.checked(12),
+        number_top: d.checked(13),
+        one_left: n(16),
+        one_runover: n(18),
+        one_right: n(20),
+        multi_left: n(23),
+        multi_increment: n(25),
+        multi_runover: n(27),
+        max_runover: d.checked(28),
+        multi_right: n(30),
+        guide: d.selection(38).and_then(|g| toc::GUIDE_CHARS.get(g as usize).copied()).unwrap_or(own.guide),
+        page_numbers: d.selection(42).map_or(own.page_numbers, i64::from),
+        lowest: n(11),
+        numpos: toc::numpos_of_item(d.selection(40).unwrap_or(0) as usize),
+        end_codes: translation::codes_from_dialog(&d.text(44)),
+    };
+    let headings = [32, 34, 36].map(|id| translation::codes_from_dialog(&d.text(id)));
     d.destroy();
-    if ok {
-        message(PLANNED_TEMPLATES);
+    if !ok {
+        return None;
+    }
+    let number = items[k].1;
+    let block = if number < 0 {
+        put_style(toc::END_STYLE, "", &fields.end_codes);
+        put_style(toc::NUMPOS_STYLE, "", &fields.numpos);
+        fields.clone()
+    } else {
+        // A named style keeps its values in tocdef; only Include Levels is taken from the dialog for this table.
+        put_style(toc::END_STYLE, "", "");
+        put_style(toc::NUMPOS_STYLE, "", "");
+        TocStyle { lowest: fields.lowest, ..shown[k].clone() }
+    };
+    for ((style, begin), end) in [(toc::TITLE_STYLE, toc::TITLE_BEGIN), (toc::LEFT_STYLE, toc::LEFT_BEGIN), (toc::RIGHT_STYLE, toc::RIGHT_BEGIN)].into_iter().zip(&headings) {
+        put_style(style, begin, end);
+    }
+    app::with(|a| {
+        if let Some(doc) = a.doc_mut() {
+            toc::put_settings(&mut doc.file_settings, number, (number < 0).then_some(&fields));
+            doc.dirty = true;
+        }
+    });
+    Some(block)
+}
+
+/// Layout, Generate Table of Contents (1413, spec B14.5): the rp check, dialog 1055, then the table made from the
+/// laid-out document, put in at the caret or in place of the one generated before, as one undo step.
+fn table_of_contents() {
+    let braille = app::with(|a| a.doc().map(|d| d.kind == DocKind::Braille));
+    if braille != Some(true) {
+        return;
+    }
+    toc_rp_check();
+    let Some(t) = toc_dialog() else { return };
+    let Some((shown, caret, cells, lines, numbers, styles, hyphen)) =
+        app::with(|a| a.doc().map(|d| (d.shown(), d.caret(), d.cells, d.lines, d.page_numbers, d.styles.clone(), d.hyphen)))
+    else {
+        return;
+    };
+    if bc_core::toc::asks_inside_style(&shown, caret) && !yes_no(bc_core::toc::INSIDE_STYLE_QUESTION) {
+        return;
+    }
+    let headings = bc_core::toc::Headings {
+        title: style_end(bc_core::toc::TITLE_STYLE),
+        left: style_end(bc_core::toc::LEFT_STYLE).unwrap_or_default(),
+        right: style_end(bc_core::toc::RIGHT_STYLE).unwrap_or_default(),
+    };
+    let (_, layout, table) = app::layout_for(cells, lines, numbers, true, &styles, hyphen);
+    let g = bc_core::toc::generate(&shown, caret, &t, &headings, cells as usize, &mut |s| bc_core::format::format(s, &layout, Some(&table)));
+    if g.missing_print {
+        message(bc_core::toc::NO_PRINT_NUMBERS);
+    }
+    app::with(|a| {
+        if let Some(i) = a.active {
+            a.edit_by(i, |e| {
+                e.replace(g.from, g.to, &g.insert);
+                Shown::default()
+            });
+        }
+    });
+    select_range(g.caret as i64, g.caret as i64);
+}
+
+/// The template file name of Create Template's name, in the folder chosen.
+fn template_path(folder: &Path, name: &str) -> std::path::PathBuf {
+    folder.join(format!("{name}.dxt"))
+}
+
+/// Writes the active document as template `name` in `folder` (spec B13.1): a text template when `flags` is 0x32
+/// (no printer setup, no embosser setup, no text), else a document file with what the flags leave in. Errors: the
+/// name the system refuses (2416, the dialog stays), any other (2822).
+fn write_template(folder: &Path, name: &str, flags: u32) -> Result<(), (bool, String)> {
+    let key = app::with(|a| a.doc().map(|d| d.key)).ok_or((false, String::new()))?;
+    let bytes = if flags == 0x32 {
+        let (header, styles) = app::with(|a| {
+            let d = a.doc()?;
+            let doc = document_bytes(d.key, 1).and_then(|b| bc_core::dxfile::read(&b).ok())?;
+            let number = bc_core::toc::from_settings(&doc.settings).0;
+            Some((bc_core::templates::dxt_header(&doc, &bc_core::toc::style_name(number, &translation::tocdef())), doc.styles))
+        })
+        .ok_or((false, String::new()))?;
+        bc_core::templates::write_dxt(&header, &styles, &format!("{name}.dxt"))
+    } else {
+        let mut doc = document_bytes(key, 1).and_then(|b| bc_core::dxfile::read(&b).ok()).ok_or((false, String::new()))?;
+        if flags & 1 == 0 {
+            doc.text.clear();
+            doc.caret = 0;
+        }
+        if flags & 0x10 != 0 {
+            doc.embosser.clear();
+            doc.layout = None;
+        }
+        if flags & 0x20 != 0 {
+            doc.print_page = bc_core::dxfile::PRINT_PAGE_DEFAULT;
+        }
+        bc_core::dxfile::write(&doc)
+    };
+    let failed = |e: std::io::Error| (e.kind() == std::io::ErrorKind::InvalidInput || e.raw_os_error() == Some(123), "Error writing new template file.".to_string());
+    std::fs::create_dir_all(folder).map_err(failed)?;
+    std::fs::write(template_path(folder, name), bytes).map_err(|e| {
+        let (invalid, text) = failed(e);
+        (invalid, if invalid { bc_core::templates::INVALID_NAME.to_string() } else { text })
+    })
+}
+
+/// Document, Create Template (2612, dialog 1028; spec B13.1): the active document's settings and styles (and, as
+/// chosen, its printer and embosser setups and its text) kept as a template for the user or shared with others.
+fn create_template() {
+    use std::cell::Cell;
+    use std::rc::Rc;
+    if app::with(|a| a.doc().is_none()) {
+        return;
+    }
+    let Some((user, shared)) = translation::template_folders() else { return };
+    let saved_map = app::with(|a| a.doc().and_then(|d| d.styles.iter().find(|s| s.name == "word:mws").cloned()));
+    let d = open_dialog(1028, None);
+    let names = translation::with_templates(|t| t.map(|t| t.names_sorted()).unwrap_or_default());
+    d.set_items(10, &names.iter().map(String::as_str).collect::<Vec<_>>(), None);
+    let maps = translation::word_map_names();
+    if !maps.is_empty() {
+        let at = saved_map.as_ref().and_then(|m| maps.iter().position(|n| n.eq_ignore_ascii_case(&m.begin))).unwrap_or(0);
+        d.set_items(17, &maps.iter().map(String::as_str).collect::<Vec<_>>(), Some(at as u32));
+        d.set_checked(15, saved_map.is_some());
+        d.enable(16, saved_map.is_some());
+        d.enable(17, saved_map.is_some());
+    }
+    d.set_radio(&[19, 20], 0);
+    d.set_checked(11, true);
+    d.set_checked(12, true);
+    d.enable(13, app::with(|a| a.doc().is_some_and(|d| !d.ed.doc.text.is_empty())));
+    d.set_text(8, "Untitled Template");
+    let flags = Rc::new(Cell::new(2u32));
+    let copy = |d: &Dlg| Dlg { id: d.id, dialog: d.dialog, page: d.page };
+    let kind = |d: &Dlg, f: u32| {
+        d.set_shown(21, f == 0x32);
+        d.set_shown(22, f != 0x32);
+    };
+    kind(&d, flags.get());
+    for (id, bit) in [(11, 0x20), (12, 0x10), (13, 0x01)] {
+        let (dc, f) = (copy(&d), flags.clone());
+        d.on_check(id, move || {
+            f.set(f.get() ^ bit);
+            kind(&dc, f.get());
+        });
+    }
+    let (dc, names2) = (copy(&d), names.clone());
+    d.on_select(10, move || {
+        if let Some(k) = dc.selection(10) {
+            dc.set_text(8, &names2[k as usize]);
+        }
+    });
+    let dc = copy(&d);
+    d.on_check(15, move || {
+        let on = dc.checked(15);
+        dc.enable(16, on);
+        dc.enable(17, on);
+    });
+    d.on_button(18, || {
+        toc_rp_check();
+        toc_dialog();
+    });
+    let (f, maps2) = (flags.clone(), maps.clone());
+    d.check_on_ok(move |d| {
+        // The Word style map, put in the document for the template only (it is put back afterwards).
+        match d.checked(15).then(|| d.selection(17).and_then(|k| maps2.get(k as usize))).flatten() {
+            Some(m) => put_style("word:mws", m, ""),
+            None => put_style("word:mws", "", ""),
+        }
+        let name = d.text(8);
+        if let Some(problem) = bc_core::templates::name_problem(&name).filter(|p| p != bc_core::templates::INVALID_NAME) {
+            return Some((8, problem));
+        }
+        let exists = translation::with_templates(|t| t.is_some_and(|t| t.by_name(&name).is_some()));
+        if exists && !yes_no("A template of that name already exists. Would you like to overwrite it?") {
+            return Some((8, String::new()));
+        }
+        if name.contains(['/', ':', '\\']) {
+            return Some((8, bc_core::templates::INVALID_NAME.to_string()));
+        }
+        let folder = if d.checked(19) { user.clone() } else { Some(shared.clone()) };
+        let Some(folder) = folder else { return Some((8, "Error writing new template file.".into())) };
+        match write_template(&folder, &name, f.get()) {
+            Ok(()) => {
+                translation::reload_user_templates();
+                if d.checked(14) {
+                    settings_store::save_default_template(&name);
+                }
+                None
+            }
+            Err((true, text)) => Some((8, text)),
+            Err((false, text)) => {
+                if !text.is_empty() {
+                    message(&text);
+                }
+                message("Unable to create template.");
+                None
+            }
+        }
+    });
+    d.show();
+    d.destroy();
+    // The document's word:mws style as it was before (B13.1 item 2).
+    match saved_map {
+        Some(s) => put_style("word:mws", &s.begin, &s.end),
+        None => put_style("word:mws", "", ""),
+    }
+}
+
+/// Document, Delete Template (2613, dialog 1048; spec B13.3): a template of the user's folder or the shared one,
+/// removed after its question (1028, or 1030 for a shared one).
+fn delete_template() {
+    let Some((user, shared)) = translation::template_folders() else { return };
+    let names: Vec<String> = translation::with_templates(|t| {
+        let t = t?;
+        let mut v: Vec<String> = user.iter().flat_map(|u| t.in_folder(u)).chain(t.in_folder(&shared)).map(|e| e.name.clone()).collect();
+        v.dedup();
+        Some(v)
+    })
+    .unwrap_or_default();
+    let d = open_dialog(1048, None);
+    d.set_items(7, &names.iter().map(String::as_str).collect::<Vec<_>>(), (!names.is_empty()).then_some(0));
+    if let Some(list) = d.win(7).and_then(|w| w.as_widget::<ListBox>()) {
+        let dialog = d.dialog;
+        list.on_item_double_clicked(move |_| dialog.end_modal(wxdragon::id::ID_OK));
+    }
+    if names.is_empty() {
+        message("There are no templates to delete.");
+    }
+    let ok = d.show() == 1;
+    let name = d.selected_text(7).unwrap_or_default();
+    d.destroy();
+    if !ok || name.is_empty() {
+        return;
+    }
+    if bc_core::templates::is_default_name(&name) {
+        message("The default templates cannot be removed.");
+        return;
+    }
+    let Some(path) = translation::with_templates(|t| t.and_then(|t| t.by_name(&name)).and_then(|e| e.path.clone())) else {
+        message("Unable to remove template file.");
+        return;
+    };
+    // INFERENCE (B13 STILL UNKNOWN 1): 1028 for the user's own template, 1030 for a shared one.
+    let own = user.as_deref().is_some_and(|u| path.parent() == Some(u));
+    let question = if own {
+        format!("Are you sure that you want to remove the template: \"{name}\"?")
+    } else {
+        format!("The template \"{name}\" is Shared with Others. Are you sure that you want to remove it?")
+    };
+    if !yes_no(&question) {
+        return;
+    }
+    if std::fs::remove_file(&path).is_err() {
+        message("Unable to remove template file.");
+    } else {
+        translation::reload_user_templates();
     }
 }
 

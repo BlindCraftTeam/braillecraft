@@ -21,6 +21,18 @@ pub fn settings_dir() -> Option<PathBuf> {
     })
 }
 
+/// The folder of the templates a user makes for themselves (Document, Create Template, "Save for Me Only"): Templates
+/// in the settings folder, as the settings folder holds the user's other files.
+pub fn user_templates_dir() -> Option<PathBuf> {
+    settings_dir().map(|d| d.join("Templates"))
+}
+
+/// The folder of templates shared with the computer's other users ("Share with Others"): Shared under the program's
+/// templates folder `templates` (INFERENCE: written only where the program's folder can be written to).
+pub fn shared_templates_dir(templates: &Path) -> PathBuf {
+    templates.join("Shared")
+}
+
 /// A data folder (tables, templates, embossers, ...) found beside the running program: next to the executable, in
 /// the macOS bundle's Resources, under ../share/braillecraft, or, for a program run from its build tree, at
 /// `source` (a path relative to the workspace root, found by walking up from the executable to the Cargo.toml that

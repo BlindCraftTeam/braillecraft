@@ -133,4 +133,26 @@ fn main() {
     println!("braille layout: {:.2} s, {} pages, peak {} MB", t.elapsed().as_secs_f64(), pages.len(), peak_rss_mb());
     println!("  pages hold: {}; live {} MB", pages_report(&pages), live_rss_mb());
     println!("first braille line: {:?}", pages.first().and_then(|p| p.lines.first()).map(|l| l.text.clone()).unwrap_or_default());
+
+    // With BC_TOC set: Layout, Generate Table of Contents over the braille document with the template's first tocdef
+    // style (two whole layouts and the table's entries), caret at the start (spec B14, large documents).
+    if std::env::var_os("BC_TOC").is_some() {
+        drop(pages);
+        let style = templates.tocdef.first().cloned().unwrap_or_default();
+        let headings = bc_core::toc::Headings::default();
+        let before = live_rss_mb();
+        let t = Instant::now();
+        let layout = Layout::braille(40, 25);
+        let g = bc_core::toc::generate(&braille_shown, 0, &style, &headings, 40, &mut |s| format(s, &layout, Some(&styles)));
+        println!(
+            "table of contents ({}): {:.2} s, {} entries, {} characters inserted, peak {} MB, live before {} MB, after {} MB",
+            style.name,
+            t.elapsed().as_secs_f64(),
+            g.entries,
+            g.insert.text.chars().count(),
+            peak_rss_mb(),
+            before,
+            live_rss_mb()
+        );
+    }
 }
