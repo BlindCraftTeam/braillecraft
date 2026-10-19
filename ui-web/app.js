@@ -641,6 +641,15 @@ function showStatus() {
   const inTable = core.editor_in_table(editor.selectionStart);
   menubar.querySelector('[data-id="1501"]')?.setAttribute("aria-disabled", String(inTable));
   menubar.querySelector('[data-id="1503"]')?.setAttribute("aria-disabled", String(!inTable));
+  // Layout, Picture's Align and resolution items follow the picture at the caret and the document's embosser.
+  if (catalog) {
+    const model = (doc.embosser ? loadSetup(doc.embosser) : null)?.model ?? "";
+    for (const [id, on, checked] of JSON.parse(catalog.picture_menu(model, core.editor_code_at(editor.selectionStart)))) {
+      const item = menubar.querySelector(`[data-id="${id}"]`);
+      item?.setAttribute("aria-disabled", String(!on));
+      item?.setAttribute("aria-checked", String(checked));
+    }
+  }
   // Spell Check and Find Misspelling work on a print document only (spec 37 7).
   for (const id of [1220, 1221]) menubar.querySelector(`[data-id="${id}"]`)?.setAttribute("aria-disabled", String(doc.kind !== "print"));
   // Layout, Generate Table of Contents: braille documents only.
@@ -1599,6 +1608,7 @@ async function editSetup(setup, cat) {
     s.et_speaks_on = device.checked(8);
     s.seek_top_of_form = device.checked(9);
     s.tiger_legacy = device.checked(24);
+    s.separate_graphics = (device.checked(10) ? 1 : 0) | (device.checked(11) ? 2 : 0);
     s.interpoint_enabled = device.checked(34);
     s.encoding = device.selected(37) ?? s.encoding;
     s.high_punctuation = device.chosenIn(39, lists.cases) === 1;
@@ -1765,6 +1775,10 @@ function fillSheet(general, device, advanced, s, cat, lists, models) {
   device.setChecked(8, !!s.et_speaks_on);
   device.setChecked(9, s.seek_top_of_form);
   device.setChecked(24, !!s.tiger_legacy);
+  // Force new page before and after graphics: SeparateGraphics bits 1 and 2 (the model's until the page is kept).
+  const separate = s.separate_graphics ?? Math.min(3, Math.max(0, cat.number(s.model, "SeparateGraphics")));
+  device.setChecked(10, (separate & 1) !== 0);
+  device.setChecked(11, (separate & 2) !== 0);
   device.setChecked(34, s.interpoint_enabled);
   let encodings = cat.encodings(s.model);
   if (!encodings.length) encodings = ["North American English"];
@@ -4209,7 +4223,51 @@ async function checkForUpdates() {
   const text = `BrailleCraft ${v} is available${have}.  This web build takes it when the site it is served from is updated.  The download for the desktop program is on the release page, ${release.html_url}.  Open the release page?`;
   if (await messageBox(text, true)) window.open(release.html_url, "_blank", "noopener");
 }
-const PLANNED_PICTURES = "Pictures are built after the core features of version 1.";
+
+// Layout, Picture (spec 39): Add reads a picture file (.brg, .sig, .vim or any text file) into [gd~] codes at the
+// caret, each with the description asked for, which the status line gives; Align and the dot resolutions change
+// the picture at the caret. The browser's file dialog takes no title of its own.
+function addPicture() {
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = ".bpx,.brg,.sig,.vim,*/*";
+  input.addEventListener("change", async () => {
+    const file = input.files[0];
+    if (!file || !core) return;
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const read = JSON.parse(core.picture_file(file.name, bytes, ""));
+    if (read.message) return message(read.message);
+    if (editor.selectionStart !== editor.selectionEnd && !(await yesNo("Are you sure you want to delete the selected text and replace it with the picture you've just chosen?"))) return;
+    const alt = await askText("Describe the picture for readers who cannot see it:", file.name.replace(/\.[^.]*$/, ""), 1000);
+    if (alt === null) return;
+    for (const code of JSON.parse(core.picture_file(file.name, bytes, alt)).codes) insertRunningCode(code);
+  });
+  input.click();
+}
+
+// Puts one code, brackets as the document holds them (0x1C and 0x1F), in place of the selection; the caret goes
+// after it.
+function insertRunningCode(code) {
+  const at = editor.selectionStart;
+  insertText(code);
+  core.editor_mark_running(at, code, code);
+  lastLine = null;
+  showStatus();
+  showTranslatedLine();
+}
+
+function pictureItem(id) {
+  if (!core) return;
+  const at = editor.selectionStart;
+  const code = core.editor_code_at(at);
+  const next = code ? core.picture_command(id, code) : "";
+  if (!next) return;
+  editor.focus();
+  editor.setSelectionRange(at, at + code.length + 2);
+  insertRunningCode(next);
+  editor.setSelectionRange(at, at);
+  showStatus();
+}
 
 // Puts `text` in place of the selection as text (pasted, a file's, a sign): brackets in it are text, as typed ones
 // are; the caret goes after it.
@@ -5915,8 +5973,10 @@ async function run(id, menuLabel, itemLabel) {
   // The Layout menu's code items and the pictures items (ranges, as in the desktop program).
   if (id >= 1701 && id <= 2404) {
     insertCode(id);
-  } else if (id >= 2501 && id <= 2511) {
-    await message(PLANNED_PICTURES);
+  } else if (id === 2501) {
+    addPicture();
+  } else if (id >= 2503 && id <= 2511) {
+    pictureItem(id);
   } else if (id >= LANGUAGE_BASE && id < LANGUAGE_BASE + 400) {
     await chooseLanguage(id - LANGUAGE_BASE);
   } else if (id >= COURSE_BASE && id < COURSE_BASE + COURSE_MAX) {

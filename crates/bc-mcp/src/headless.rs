@@ -848,7 +848,7 @@ impl Headless {
                 let lines = params.get("lines").and_then(Value::as_u64).map_or(self.doc.lines, |l| l as u32);
                 let copies = params.get("copies").and_then(Value::as_u64).unwrap_or(1).max(1) as u32;
                 let pages = self.pages(Some(cells), Some(lines));
-                let sides: Vec<Option<Vec<String>>> = pages.iter().map(|p| Some(p.lines.iter().map(|l| l.text.clone()).collect())).collect();
+                let sides: Vec<Option<Vec<String>>> = pages.iter().map(|p| Some(bc_core::picture::side_lines(p, |t| t.to_string()))).collect();
                 let options = bc_core::emboss::Options { cells, lines, ..bc_core::emboss::Options::default() };
                 let bytes = bc_core::emboss::job(&options, &sides, copies);
                 let mut result = json!({"bytes": bytes.len(), "pages": pages.len(), "base64": crate::base64(&bytes)});

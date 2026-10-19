@@ -218,6 +218,7 @@ impl Image {
                 text: self.cells[k].iter().map(|c| c.0).collect(),
                 sources: self.cells[k].iter().map(|c| c.1).collect(),
                 marks: self.marks[k].iter().copied().collect(),
+                graphic: None,
             })
             .collect()
     }

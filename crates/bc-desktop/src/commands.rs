@@ -19,9 +19,6 @@ use bc_core::doctext::{codes_properly_marked, style_codes_problem, style_name_pr
 use bc_core::find;
 use bc_core::table_list::TableList;
 
-// Messages for parts of the program that later build steps bring. They say what is missing and where it comes.
-const PLANNED_PICTURES: &str = "Pictures are built after the core features of version 1.";
-
 // ------------------------------------------------------------------ messages
 
 pub fn message(text: &str) {
@@ -702,6 +699,72 @@ fn insert_code(id: i32) {
     }
 }
 
+/// Layout, Picture, Add (spec 39 section 1.3): a picture file (title 3120, the braille graphics types then All
+/// Files); .jpg, .gif and .png refused with 2420, .bpx with BrailleCraft's own message; with a selection, question 1012
+/// first. Each picture of the file goes in at the caret as one [gd~] code with the description asked for (BrailleCraft's
+/// addition, so a screen reader and the status line can give it). A file with no picture shows 2682 (BrailleCraft's
+/// choice: the program this follows says nothing).
+fn add_picture() {
+    let f = app::frame();
+    let dialog = FileDialog::builder(&f)
+        .with_message(bc_core::picture::TITLE)
+        .with_wildcard(&format!("{}|*.bpx;*.brg;*.sig;*.vim|All Files (*.*)|*", bc_core::picture::FILTER_NAME))
+        .with_style(FileDialogStyle::Open | FileDialogStyle::FileMustExist)
+        .build();
+    let path = (dialog.show_modal() == wxdragon::id::ID_OK).then(|| dialog.get_path()).flatten();
+    dialog.destroy();
+    let Some(path) = path else { return };
+    if let Some(m) = bc_core::picture::refusal(&path) {
+        message(&m);
+        return;
+    }
+    let Ok(bytes) = std::fs::read(&path) else {
+        message(&unable_to_open(Path::new(&path)));
+        return;
+    };
+    let pictures = bc_core::picture::read_picture_file(&bytes);
+    if pictures.is_empty() {
+        message(bc_core::picture::NO_PICTURES);
+        return;
+    }
+    let selected = app::with(|a| a.doc().is_some_and(|d| {
+        let (from, to) = d.selection();
+        from != to
+    }));
+    if selected && !yes_no(bc_core::picture::REPLACE_QUESTION) {
+        return;
+    }
+    let stem = Path::new(&path).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let Some(alt) = crate::dlg::ask_text(&f, bc_core::picture::DESCRIBE, &stem, 1000) else { return };
+    let alt: String = alt.chars().filter(|c| !matches!(c, '\u{1c}' | '\u{1f}' | '\n')).collect();
+    let mut put = Shown::default();
+    for mut p in pictures {
+        p.alt = alt.clone();
+        put.push(&p.shown());
+    }
+    insert_shown(&put);
+}
+
+/// Layout, Picture, Align (2503 to 2505) and dot resolution (2507 to 2511) on the [gd~] picture at the caret: its
+/// alignment character or resolution name changed; nothing elsewhere. The caret stays before the code.
+fn picture_item(id: i32) {
+    app::with(|a| {
+        let Some(i) = a.active else { return };
+        let at = a.docs[i].caret();
+        let Some(code) = a.docs[i].ed.doc.code_at(at) else { return };
+        let new = if id <= 2505 { bc_core::picture::align_command(&code, id) } else { bc_core::picture::resolution_command(&code, id) };
+        let Some(new) = new else { return };
+        let end = at + code.chars().count() + 2;
+        let put = Shown::from_running(&format!("\u{1c}{new}\u{1f}"));
+        a.edit_by(i, move |e| {
+            let removed = e.replace(at, end, &put);
+            e.set_caret(at);
+            removed
+        });
+        a.update_status();
+    });
+}
+
 // ------------------------------------------------------------------ the command table
 
 /// Runs the command with this id. `checked` is the new state of a check item.
@@ -823,7 +886,8 @@ pub fn run(id: i32, checked: bool) {
         1416 => code_list(),
         1910 if has_doc => new_paragraph(),
         1701..=2404 if has_doc => insert_code(id),
-        2501..=2511 => message(PLANNED_PICTURES),
+        2501 if has_doc => add_picture(),
+        2503..=2505 | 2507..=2511 if has_doc => picture_item(id),
 
         1501 | 1503 if has_doc => table_command(),
 
@@ -2776,19 +2840,16 @@ pub fn emboss_with(skip: Option<u32>) {
             .iter()
             .map(|p| {
                 p.map(|p| {
-                    pages[p]
-                        .lines
-                        .iter()
-                        .map(|l| {
-                            enc.text_to_cells(&l.text)
-                                .chars()
-                                .map(|c| match (c as u32).checked_sub(0x2800).filter(|n| *n < 64) {
-                                    Some(cell) => bc_core::emboss::NA_CELLS[cell as usize] as char,
-                                    None => c,
-                                })
-                                .collect()
-                        })
-                        .collect()
+                    // A picture goes as its rows (bc_core::picture::side_lines), already braille ASCII.
+                    bc_core::picture::side_lines(&pages[p], |t| {
+                        enc.text_to_cells(t)
+                            .chars()
+                            .map(|c| match (c as u32).checked_sub(0x2800).filter(|n| *n < 64) {
+                                Some(cell) => bc_core::emboss::NA_CELLS[cell as usize] as char,
+                                None => c,
+                            })
+                            .collect()
+                    })
                 })
             })
             .collect()
@@ -2843,6 +2904,19 @@ pub fn emboss_with(skip: Option<u32>) {
         return;
     }
     let options = emb::job_options(&setup, &model, &layout, cells, lines, copies);
+    // A Tiger (not in Legacy Mode) to a printer is driven through the system's printer driver, which embosses what is
+    // drawn (spec 06 section 9.6): each side is drawn as its dots, text and pictures alike, on every system.
+    if let (bc_core::emboss_setup::TIGER_DRIVER, bc_core::emboss_setup::Output::Printer(printer)) = (setup.driver(&model), &setup.output) {
+        // Hundredths of a millimetre to twips (1440 to the inch, 2540 hundredths).
+        let twips = |v: u32| (i64::from(v) * 1440 / 2540) as i32;
+        let dots = bc_core::emboss::tiger_pages(&options, &sides).into_iter().map(|p| p.into_iter().map(|(x, y)| (twips(x), twips(y))).collect()).collect::<Vec<_>>();
+        // INFERENCE: 1.5 mm dots; the driver turns what is drawn into its own dots.
+        let job = crate::print::InkJob { title: name.clone(), pages: vec![Vec::new(); dots.len()], face: String::new(), height: 240, dots, dot: twips(150) };
+        if !matches!(crate::print::run_ink(printer, job, copies), crate::print::Outcome::Printed | crate::print::Outcome::Cancelled) {
+            message(&bc_core::emboss_out::Failure::Printer(format!("the printer \"{printer}\" could not be printed to")).message());
+        }
+        return;
+    }
     // A ManualInterpoint embosser with interpoint on embosses the fronts, then after prompt 3761 the backs (spec 25
     // 19): two braille passes, each a whole job to the same output; to a file the second pass replaces the first.
     use bc_core::emboss::Sides;
@@ -3067,7 +3141,7 @@ fn ink_job(
             })
             .collect()
     });
-    crate::print::InkJob { title: name.to_string(), pages: ink_pages, face: setup.interline_font.clone(), height }
+    crate::print::InkJob { title: name.to_string(), pages: ink_pages, face: setup.interline_font.clone(), height, dots: Vec::new(), dot: 0 }
 }
 
 /// File, Translate: a NEW document made from the open one, which is left untouched. A print document becomes a

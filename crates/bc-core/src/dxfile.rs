@@ -914,6 +914,17 @@ mod tests {
     }
 
     #[test]
+    fn picture_codes_are_kept_in_the_body() {
+        // A [gd~] picture, its description included, is body text: written and read back byte for byte (spec 39
+        // section 3; the extra block holds the document's printer, no picture).
+        let code = "\u{1c}gd~vp:c3x2~ab{{c{~alt:A cat\u{1f}";
+        let doc = DxDocument { text: format!("x{code}y"), ..read(&sample(0, b"abc")).unwrap() };
+        let back = read(&write(&doc)).unwrap();
+        assert_eq!(back.text, doc.text);
+        assert_eq!(crate::picture::GdPicture::parse(&code[1..code.len() - 1]).unwrap().alt, "A cat");
+    }
+
+    #[test]
     fn embosser_name_and_other_sections_are_kept() {
         let mut doc = read(&sample(0, b"abc")).unwrap();
         doc.embosser = "Index Everest-D V5".into();

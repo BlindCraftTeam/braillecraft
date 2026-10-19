@@ -2173,7 +2173,7 @@ pub fn layout_braille(text: &str, cells: usize, lines: usize) -> String {
 #[wasm_bindgen]
 pub fn emboss_job(text: &str, cells: u32, lines: u32, copies: u32) -> Vec<u8> {
     let pages = bc_core::format::format(&shown_of(text), &bc_core::format::Layout::braille(cells as usize, lines as usize), None);
-    let sides: Vec<Option<Vec<String>>> = pages.iter().map(|p| Some(p.lines.iter().map(|l| l.text.clone()).collect())).collect();
+    let sides: Vec<Option<Vec<String>>> = pages.iter().map(|p| Some(bc_core::picture::side_lines(p, |t| t.to_string()))).collect();
     let options = bc_core::emboss::Options { cells, lines, ..bc_core::emboss::Options::default() };
     bc_core::emboss::job(&options, &sides, copies)
 }
@@ -2184,6 +2184,48 @@ thread_local! {
     static NUMBERING: std::cell::Cell<[u32; 5]> = const { std::cell::Cell::new([0; 5]) };
     /// The active document's hyphenation table (Document, Hyphen Table), which its pages are laid out with.
     static HYPHEN: std::cell::RefCell<Option<bc_core::hyphen::HyphenTable>> = const { std::cell::RefCell::new(None) };
+    /// The embosser setup's SeparateGraphics and whether it drives an Index, which a braille document's pictures
+    /// are laid out with (spec 39 section 5); set by each embossing job's setup.
+    /// shortcut: the last job's setup, not the default one; upgrade when the web keeps a default setup in the core.
+    static PICTURES: std::cell::Cell<(u8, bool)> = const { std::cell::Cell::new((0, false)) };
+}
+
+/// Layout, Picture, Add (spec 39 section 1.3): the pictures of picture file `name`'s bytes, each with description
+/// `alt`, as JSON {"codes": [code text, brackets included, ...]}, or {"message": text} when the file is refused or
+/// holds no picture.
+#[wasm_bindgen]
+pub fn picture_file(name: &str, bytes: &[u8], alt: &str) -> String {
+    if let Some(m) = bc_core::picture::refusal(name) {
+        return serde_json::json!({ "message": m }).to_string();
+    }
+    let pictures = bc_core::picture::read_picture_file(bytes);
+    if pictures.is_empty() {
+        return serde_json::json!({ "message": bc_core::picture::NO_PICTURES }).to_string();
+    }
+    let alt: String = alt.chars().filter(|c| *c != bc_core::doctext::OPEN && *c != bc_core::doctext::CLOSE && *c != '\n').collect();
+    let codes: Vec<String> = pictures.into_iter().map(|mut p| {
+        p.alt = alt.clone();
+        p.encode()
+    }).collect();
+    serde_json::json!({ "codes": codes }).to_string()
+}
+
+/// Layout, Picture, Align (2503 to 2505) and dot resolution (2507 to 2511) on code `code` at the caret (its text
+/// between brackets): the new code text, brackets included, or empty when the command does nothing there.
+#[wasm_bindgen]
+pub fn picture_command(id: i32, code: &str) -> String {
+    let new = if (2503..=2505).contains(&id) { bc_core::picture::align_command(code, id) } else { bc_core::picture::resolution_command(code, id) };
+    new.map(|c| format!("{}{c}{}", bc_core::doctext::OPEN, bc_core::doctext::CLOSE)).unwrap_or_default()
+}
+
+/// The code at the editor's caret (a UTF-16 place), its text between brackets; empty when the caret is not at a
+/// code's start.
+#[wasm_bindgen]
+pub fn editor_code_at(caret: u32) -> String {
+    EDITOR.with(|e| {
+        let e = e.borrow();
+        e.shown.code_at(char_pos(&e.shown.text, caret)).unwrap_or_default()
+    })
 }
 
 /// The hyphenation table file (under tables/hyphenation, without ".hct") for a document's Hyphen Table choice (0
@@ -2303,6 +2345,9 @@ fn page_layout(cells: u32, lines: u32, braille: bool) -> bc_core::format::Layout
     layout.print_numbers_odd = bc_core::format::Corner::from_code(n[3]);
     layout.first_number_shown = n[4].max(1) as usize;
     layout.hyphen = HYPHEN.with(|h| h.borrow().clone());
+    if braille {
+        (layout.separate_graphics, layout.index_graphics) = PICTURES.with(|p| p.get());
+    }
     layout
 }
 
@@ -2453,6 +2498,13 @@ impl Embossers {
         find_model(&self.0, label).is_some_and(|m| m.flag(key))
     }
 
+    /// The Picture items for the code at the caret (its text between brackets, empty for none) and the model `label`:
+    /// JSON [[id, enabled, checked], ...] (bc_core::picture::menu_state).
+    pub fn picture_menu(&self, label: &str, code: &str) -> String {
+        let caps = find_model(&self.0, label).map(bc_core::picture::Caps::of).unwrap_or_default();
+        serde_json::json!(bc_core::picture::menu_state(Some(code).filter(|c| !c.is_empty()), caps)).to_string()
+    }
+
     /// A model's number property (SubModel and the like); 0 when it has none.
     pub fn number(&self, label: &str, key: &str) -> i32 {
         find_model(&self.0, label).and_then(|m| m.number(key)).unwrap_or(0) as i32
@@ -2557,8 +2609,9 @@ impl Embossers {
     ) -> Result<(bc_core::emboss::Options, Vec<Option<Vec<String>>>, bc_core::emboss::Sides), JsError> {
         let (s, l) = parse(setup, layout)?;
         let model = find_model(&self.0, &s.model).ok_or_else(|| JsError::new("Embosser not found."))?;
+        PICTURES.with(|p| p.set((s.separate_graphics(model), s.driver(model).contains("Index"))));
         let laid = laid_out(text, cells, lines, braille);
-        let side = |p: &bc_core::format::Page| p.lines.iter().map(|l| l.text.clone()).collect::<Vec<String>>();
+        let side = |p: &bc_core::format::Page| bc_core::picture::side_lines(p, |t| t.to_string());
         let sides: Vec<Option<Vec<String>>> = if pages.is_empty() {
             laid.iter().map(|p| Some(side(p))).collect()
         } else {

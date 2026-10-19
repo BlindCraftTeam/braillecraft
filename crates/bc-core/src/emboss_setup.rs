@@ -94,6 +94,10 @@ pub struct Setup {
     /// embosser (spec A17.6).
     #[serde(default)]
     pub tiger_legacy: bool,
+    /// Device Settings: Force new page before graphics (10) and after graphics (11), SeparateGraphics bits 1 and 2;
+    /// None until the page is first kept, which takes the model's SeparateGraphics.
+    #[serde(default)]
+    pub separate_graphics: Option<u8>,
 }
 
 /// The driver that sends a job.
@@ -516,6 +520,7 @@ impl Setup {
             et_speaks_manage: false,
             et_speaks_on: false,
             tiger_legacy: false,
+            separate_graphics: None,
         }
     }
 
@@ -570,8 +575,14 @@ impl Setup {
             text_delay: new.text_delay,
             control_delay: new.control_delay,
             tiger_legacy: new.tiger_legacy,
+            separate_graphics: new.separate_graphics,
             ..self.clone()
         }
+    }
+
+    /// SeparateGraphics, 0 to 3 (dxemb clamps it so): the setup's, else the model's.
+    pub fn separate_graphics(&self, model: &Model) -> u8 {
+        self.separate_graphics.unwrap_or_else(|| model.number("SeparateGraphics").unwrap_or(0).clamp(0, 3) as u8).min(3)
     }
 
     /// The name the setup is listed under: its own, else its model's.
@@ -935,6 +946,7 @@ pub fn job_options(s: &Setup, model: &Model, layout: &Layout, cells: u32, lines:
         close_sync: Vec::new(),
         copies_by_embosser: index && level >= 4 && copies > 1,
         typewriter: driver == "Emb_Typewriter_EmbosserDriver",
+        graphics: crate::emboss::Graphics::of(model, driver, level.into()),
         form_lines: form.map_or(lines + layout.top_margin, |f| f.maximum.1),
         // The setup's PageWrap: its full page choice off (a new setup takes the model's, spec A17.9).
         page_wrap: !s.eop_on_full_page,

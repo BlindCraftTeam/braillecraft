@@ -158,15 +158,15 @@ const M11: &[Entry] = &[
 const M12: &[Entry] = &[
     Entry::Item(2501, "&Add...", Kind::Normal),
     Entry::Separator,
-    Entry::Item(2503, "Align &Left", Kind::Normal),
-    Entry::Item(2504, "Align &Center", Kind::Normal),
-    Entry::Item(2505, "Align &Right", Kind::Normal),
+    Entry::Item(2503, "Align &Left", Kind::Check),
+    Entry::Item(2504, "Align &Center", Kind::Check),
+    Entry::Item(2505, "Align &Right", Kind::Check),
     Entry::Separator,
-    Entry::Item(2507, "2.5 mm dot resolution", Kind::Normal),
-    Entry::Item(2508, "2.0 mm dot resolution", Kind::Normal),
-    Entry::Item(2509, "1.6 mm dot resolution", Kind::Normal),
-    Entry::Item(2510, "1.3 mm dot resolution", Kind::Normal),
-    Entry::Item(2511, "1.0 mm dot resolution", Kind::Normal),
+    Entry::Item(2507, "2.5 mm dot resolution", Kind::Check),
+    Entry::Item(2508, "2.0 mm dot resolution", Kind::Check),
+    Entry::Item(2509, "1.6 mm dot resolution", Kind::Check),
+    Entry::Item(2510, "1.3 mm dot resolution", Kind::Check),
+    Entry::Item(2511, "1.0 mm dot resolution", Kind::Check),
 ];
 
 const M3: &[Entry] = &[

@@ -216,6 +216,17 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   entries are the headings' reference points with their braille or print page numbers, guide dots and the
   document's headings, laid out twice so the numbers allow for the table's own pages (about 4 s for a 5,900-page
   book).
+- **Pictures.** Layout, Picture, Add reads a braille graphics file (.brg, .sig, .vim or any text file of braille
+  rows) and puts each picture in it at the caret as one [gd~] code, with a description you give; the status line
+  and screen readers give that description and the picture's size, and the coded view shows the code as [gd].
+  .jpg, .gif and .png are refused, and so is .bpx (a picture of another program's format). Align Left, Center and
+  Right and the 2.5, 2.0 and 1.6 mm dot resolutions change the picture at the caret, and are checked by it; a
+  resolution the embosser cannot emboss is greyed. A picture takes its height in lines, goes whole to the next page
+  when it does not fit, and starts or ends a page when Device Settings' Force new page before or after graphics says
+  so. Embossing sends the picture's rows with each embosser family's own graphics codes (Index, Enabling and
+  VersaPoint, Mountbatten), as dot coordinates on an Index at level 6, as a dot picture cut back into cells on a
+  Braillo, and drawn as dots through the system's printer on a Tiger; a model with no graphics leaves the picture's
+  lines blank. Pictures are not drawn on screen or on paper yet.
 - **Word add-in.** On Windows and macOS, when Word is installed, BrailleCraft offers at start-up to put its Word
   add-in (BrailleCraft.dotm, built from `packaging/word`) in Word's Startup folder, and to update or replace it when
   the copies differ; its macro marks where each Word page starts as a comment the Word import reads as a print page

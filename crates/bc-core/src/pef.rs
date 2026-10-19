@@ -116,7 +116,7 @@ mod tests {
     use crate::format::{Line, Marks, Sources};
 
     fn page(lines: &[&str]) -> Page {
-        Page { lines: lines.iter().map(|l| Line { text: l.to_string(), sources: Sources::none(l.chars().count()), marks: Marks::default() }).collect(), ..Page::default() }
+        Page { lines: lines.iter().map(|l| Line { text: l.to_string(), sources: Sources::none(l.chars().count()), marks: Marks::default(), graphic: None }).collect(), ..Page::default() }
     }
 
     #[test]

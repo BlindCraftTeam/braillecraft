@@ -67,6 +67,97 @@ pub struct Options {
     /// end looks at.
     pub form_lines: u32,
     pub page_wrap: bool,
+    /// What the embosser does with a picture's rows (spec 06 section 9).
+    pub graphics: Graphics,
+}
+
+/// The model's picture flags and the driver's picture behaviour (spec 06 section 9, spec 39 section 8). A model with
+/// none of the seven flags drops a picture's rows without a word, as the driver this follows does; the lines the
+/// formatter left for the picture go out as blank lines or the page end.
+#[derive(Debug, Clone, Default)]
+pub struct Graphics {
+    pub vp: bool,
+    pub index20: bool,
+    pub index16: bool,
+    pub et_medium: bool,
+    pub et_high: bool,
+    pub braillo_hgap: bool,
+    pub braillo_vgap: bool,
+    /// The Mountbatten driver: any mode change is {GF}.
+    pub mountbatten: bool,
+    /// The Index driver at this IndexModel level: 4 and above the ESC DGD resolution form, 6 and above a page with
+    /// a picture as dot coordinates.
+    pub index_level: Option<u32>,
+    /// The Enabling driver (an empty 1.6 mm row's extra byte).
+    pub enabling: bool,
+    /// The Braillo driver: a page with a picture as a dot bitmap cut back into cells.
+    pub braillo: bool,
+}
+
+impl Graphics {
+    pub fn of(model: &crate::embossers::Model, driver: &str, index_level: u32) -> Graphics {
+        Graphics {
+            vp: model.flag("VPGraphics"),
+            index20: model.flag("Index20Graphics"),
+            index16: model.flag("Index16Graphics"),
+            et_medium: model.flag("ETMediumResGraphics"),
+            et_high: model.flag("ETHighResGraphics"),
+            braillo_hgap: model.flag("BrailloHGapGraphics"),
+            braillo_vgap: model.flag("BrailloVGapGraphics"),
+            mountbatten: driver == "Emb_MountbattenEmbosserDriver",
+            index_level: driver.contains("Index").then_some(index_level),
+            enabling: driver.contains("Enabling"),
+            braillo: driver.contains("Braillo"),
+        }
+    }
+
+    /// Any of the seven model flags (the Generic send line's test).
+    pub fn any(&self) -> bool {
+        self.vp || self.index20 || self.index16 || self.et_medium || self.et_high || self.braillo_hgap || self.braillo_vgap
+    }
+}
+
+/// The dot pitch, character width and row height of a line in `mode`, in hundredths of a millimetre
+/// (FUN_1003ece0, FUN_1003ebc0, FUN_1003ec50): text 2.5 mm dots in 6.0 mm cells on 10.0 mm lines; a picture row
+/// its resolution's pitch, two dots wide and three high.
+pub fn dot_geometry(mode: u8) -> (u32, u32, u32) {
+    match mode {
+        2 => (250, 500, 750),
+        4 => (200, 400, 600),
+        8 => (160, 320, 480),
+        _ => (250, 600, 1000),
+    }
+}
+
+/// The dots of a side as points (x, y) in hundredths of a millimetre from the first cell's top left: each line's
+/// characters as their cells' dots, a picture row placed left, centred or right on the page width
+/// (cells - 1) * 6.0 mm + 2.5 mm (the Index dot mode, FUN_1003eda0; the Tiger's drawn page takes the same).
+/// INFERENCE: the point order (x, y) inside FUN_1003eda0 (spec 39 STILL UNKNOWN 7).
+pub fn side_dots(cells: u32, lines: &[String]) -> Vec<(u32, u32)> {
+    let width = (cells.max(1) - 1) * 600 + 250;
+    let mut out = Vec::new();
+    let mut y = 0u32;
+    for l in lines {
+        let (mode, align, row) = crate::picture::read_graphic_line(l).unwrap_or((1, 0, l.as_str()));
+        let (pitch, charw, rowh) = dot_geometry(mode);
+        let len = row.chars().count() as u32 * charw;
+        let mut x = match align {
+            1 => width.saturating_sub(len) / 2,
+            2 => width.saturating_sub(len),
+            _ => 0,
+        };
+        for c in row.chars() {
+            let bits = if c.is_ascii() { crate::picture::cell_dots(c as u8) } else { 0 };
+            for d in 0..6 {
+                if bits & (1 << d) != 0 {
+                    out.push((x + pitch * (d / 3), y + pitch * (d % 3)));
+                }
+            }
+            x += charw;
+        }
+        y += rowh;
+    }
+    out
 }
 
 impl Default for Options {
@@ -100,6 +191,7 @@ impl Default for Options {
             typewriter: false,
             form_lines: 25,
             page_wrap: false,
+            graphics: Graphics::default(),
         }
     }
 }
@@ -190,6 +282,10 @@ struct Writer<'a> {
     out: Vec<u8>,
     /// End of page mode 1: the line end of the last line is held back until another line follows.
     held: bool,
+    /// The mode the embosser is in (1 text, 2, 4, 8 a picture's resolution) and whether the Index resolution
+    /// command went out (once a job).
+    mode: u8,
+    index_sent: bool,
 }
 
 impl Writer<'_> {
@@ -243,6 +339,7 @@ impl Writer<'_> {
     /// One line of a side; `odd` is an odd (front) side.
     fn line(&mut self, text: &str, odd: bool) {
         self.release();
+        self.switch(1);
         let o = self.o;
         let pad = self.pad(odd);
         for _ in 0..pad {
@@ -274,6 +371,8 @@ impl Writer<'_> {
 
     /// The end of a side that sent `sent` lines.
     fn page_end(&mut self, sent: u32) {
+        // A page never ends in a picture's mode (the Generic close page).
+        self.switch(1);
         let o = self.o;
         let full = sent >= o.lines;
         if full && !o.eop_on_full_page {
@@ -321,18 +420,204 @@ impl Writer<'_> {
             Some(lines) => {
                 // Trailing blank lines are not sent; a page with no text is a blank side.
                 let last = lines.iter().rposition(|l| !l.trim().is_empty());
+                let picture = lines.iter().any(|l| crate::picture::read_graphic_line(l).is_some());
+                if picture && o.graphics.index_level.is_some_and(|v| v >= 6) {
+                    return self.dot_side(&lines[..last.map_or(0, |l| l + 1)]);
+                }
+                if picture && o.graphics.braillo {
+                    return self.braillo_side(&lines[..last.map_or(0, |l| l + 1)], odd);
+                }
                 match last {
                     Some(last) => {
+                        let mut sent = 0;
                         for l in &lines[..=last] {
-                            self.line(l.trim_end(), odd);
+                            match crate::picture::read_graphic_line(l) {
+                                Some((mode, align, row)) => {
+                                    if self.graphic(mode, align, row, odd) {
+                                        sent += 1;
+                                    }
+                                }
+                                None => {
+                                    self.line(l.trim_end(), odd);
+                                    sent += 1;
+                                }
+                            }
                         }
-                        self.page_end(last as u32 + 1);
+                        self.page_end(sent);
                     }
                     None => self.blank_side(),
                 }
             }
             None => self.blank_side(),
         }
+    }
+
+    /// The mode switch (FUN_1001cef0): nothing when the mode is unchanged. An Index (Index16Graphics or
+    /// Index20Graphics) entering a picture sends its resolution once a job (ESC DGD n ; from level 4, else the SI
+    /// form with n at place 27 of 40), then ESC 1; leaving it, ESC ]. A Mountbatten sends {GF} at any change. A
+    /// VersaPoint, Paragon or ET (VPGraphics or ETMediumResGraphics) sends ESC 1 for 2.5 and 2.0 mm, ESC 6 for 1.6 mm
+    /// with ETHighResGraphics (else ESC 1), ESC ] for text. Any other model sends nothing.
+    /// INFERENCE: the setup's Customize field (another place and count for the SI form) is not kept by
+    /// BrailleCraft, so its defaults are used.
+    fn switch(&mut self, mode: u8) {
+        let g = &self.o.graphics;
+        let old = std::mem::replace(&mut self.mode, mode);
+        if old == mode {
+            return;
+        }
+        if g.index20 || g.index16 {
+            if old < 2 && mode > 1 {
+                if !std::mem::replace(&mut self.index_sent, true) {
+                    let n = match mode {
+                        2 => b'1',
+                        4 => b'0',
+                        8 => b'2',
+                        _ => 0,
+                    };
+                    if g.index_level.unwrap_or(0) >= 4 {
+                        self.out.extend_from_slice(b"\x1bDGD");
+                        if n != 0 {
+                            self.out.extend_from_slice(&[n, b';']);
+                        }
+                    } else {
+                        self.out.extend_from_slice(b"\x1b\x0f\x02");
+                        for i in 1..=40 {
+                            if i == 27 {
+                                self.out.extend_from_slice(&[n, b',']);
+                            } else {
+                                self.out.extend_from_slice(b"x,");
+                            }
+                        }
+                        self.out.extend_from_slice(b"\x1b\x0f");
+                    }
+                }
+                self.out.extend_from_slice(b"\x1b1");
+            } else if old >= 2 && mode <= 1 {
+                self.out.extend_from_slice(b"\x1b]");
+            }
+        } else if g.vp && g.mountbatten {
+            self.out.extend_from_slice(b"{GF}");
+        } else if g.vp || g.et_medium {
+            self.out.extend_from_slice(match mode {
+                2 | 4 => b"\x1b1",
+                8 if g.et_high => b"\x1b6",
+                8 => b"\x1b1",
+                _ => b"\x1b]",
+            });
+        }
+    }
+
+    /// One picture row (the Generic send line with a mode above 1): dropped, nothing sent, when the model has no
+    /// picture flag; else the mode switch, the line's padding with the alignment on 1.5 picture characters a cell
+    /// added (it may go below none), the row through the character table, and the line end as a text line has it.
+    /// Answers whether the row went out (it then counts as a line of the page).
+    fn graphic(&mut self, mode: u8, align: u8, row: &str, odd: bool) -> bool {
+        self.release();
+        let o = self.o;
+        if !o.graphics.any() {
+            return false;
+        }
+        self.switch(mode);
+        let len = row.chars().count() as i64;
+        let avail = i64::from(o.cells) * 3 / 2;
+        let pad = i64::from(self.pad(odd))
+            + match align {
+                1 => (avail - len) / 2,
+                2 => avail - len,
+                _ => 0,
+            };
+        for _ in 0..pad.max(0) {
+            self.byte(b' ');
+        }
+        for c in row.chars() {
+            self.byte(if c.is_ascii() { c as u8 } else { b' ' });
+        }
+        // An empty 1.6 mm row on an Enabling embosser in the North American encoding gets one 0x7F (FUN_1003aaa0).
+        if o.graphics.enabling && mode == 8 && len == 0 && o.encoding.is_none() {
+            self.out.push(0x7f);
+        }
+        let column = pad.max(0) as u32 + len as u32;
+        if column + o.device_left >= self.rightmost() && !o.eol_on_full_line {
+            return true;
+        }
+        if o.end_of_page == 1 {
+            self.held = true;
+        } else {
+            self.line_end();
+        }
+        true
+    }
+
+    /// An Index page with a picture at level 6 and above (FUN_1003eda0, FUN_1003eb30): ESC F, every dot of the page
+    /// as "x.xx:y.yy" in millimetres, the first after ';' and the others after a line feed, then ';' and a form feed.
+    fn dot_side(&mut self, lines: &[String]) {
+        self.out.extend_from_slice(b"\x1bF");
+        for (k, (x, y)) in side_dots(self.o.cells, lines).into_iter().enumerate() {
+            let sep = if k == 0 { ';' } else { '\n' };
+            self.out.extend(format!("{sep}{}.{:02}:{}.{:02}", x / 100, x % 100, y / 100, y % 100).bytes());
+        }
+        self.out.extend_from_slice(b";\x0c");
+    }
+
+    /// A Braillo page with a picture (FUN_1002ed90, FUN_1002ee80): ESC N0 ESC M08 (no extra line spacing), each
+    /// character's dots set in a page bitmap (text 2 dots wide plus the vertical gap, on lines 3 dots plus the
+    /// horizontal gap apart; a picture row 2 by 3 dots), then the bitmap cut back into cells, at most 100 a row,
+    /// sent as text lines (trailing spaces dropped, an empty row as two spaces, trailing empty rows dropped).
+    /// INFERENCE: a gap of 1 dot row between text lines with BrailloHGapGraphics and 1 dot column with
+    /// BrailloVGapGraphics (spec 39 section 8.7: the Braillo text lines are 4 dot rows apart).
+    fn braillo_side(&mut self, lines: &[String], odd: bool) {
+        let g = &self.o.graphics;
+        let (hgap, vgap) = (usize::from(g.braillo_hgap), usize::from(g.braillo_vgap));
+        self.out.extend_from_slice(b"\x1bN0\x1bM08");
+        let mut dots: Vec<Vec<bool>> = Vec::new();
+        let mut set = |x: usize, y: usize| {
+            if dots.len() <= y {
+                dots.resize(y + 1, Vec::new());
+            }
+            if dots[y].len() <= x {
+                dots[y].resize(x + 1, false);
+            }
+            dots[y][x] = true;
+        };
+        let mut y = 0;
+        for l in lines {
+            let (picture, row) = match crate::picture::read_graphic_line(l) {
+                Some((_, _, row)) => (true, row),
+                None => (false, l.as_str()),
+            };
+            let mut x = 0;
+            for c in row.chars() {
+                let bits = if c.is_ascii() { crate::picture::cell_dots(c as u8) } else { 0 };
+                for d in 0..6 {
+                    if bits & (1 << d) != 0 {
+                        set(x + d / 3, y + d % 3);
+                    }
+                }
+                x += if picture { 2 } else { 2 + vgap };
+            }
+            y += if picture { 3 } else { 3 + hgap };
+        }
+        let mut rows: Vec<String> = (0..dots.len().div_ceil(3))
+            .map(|r| {
+                let width = (0..3).filter_map(|k| dots.get(3 * r + k)).map(Vec::len).max().unwrap_or(0);
+                let cells: String = (0..width.div_ceil(2).min(100))
+                    .map(|c| {
+                        let on = |dx: usize, dy: usize| dots.get(3 * r + dy).and_then(|row| row.get(2 * c + dx)).copied().unwrap_or(false);
+                        let bits = (0..6).filter(|&d| on(d / 3, d % 3)).fold(0u8, |b, d| b | 1 << d);
+                        NA_CELLS[bits as usize] as char
+                    })
+                    .collect();
+                let cells = cells.trim_end().to_string();
+                if cells.is_empty() { "  ".to_string() } else { cells }
+            })
+            .collect();
+        while rows.last().is_some_and(|r| r.trim().is_empty()) {
+            rows.pop();
+        }
+        for r in &rows {
+            self.line(r, odd);
+        }
+        self.page_end(rows.len() as u32);
     }
 
     /// A blank side: two spaces and a line end, then the page end, so the embosser feeds the sheet (section 4d).
@@ -381,7 +666,7 @@ pub struct JobPieces {
 }
 
 pub fn job_pieces(o: &Options, pages: &[Option<Vec<String>>], copies: u32, which: Sides) -> JobPieces {
-    let mut w = Writer { o, t: char_table(o), out: Vec::new(), held: false };
+    let mut w = Writer { o, t: char_table(o), out: Vec::new(), held: false, mode: 1, index_sent: false };
     w.out.extend_from_slice(&o.start);
     if o.end_of_page == 6 {
         w.byte(0x12);
@@ -485,7 +770,8 @@ pub fn typewriter_job(o: &Options, pages: &[Option<Vec<String>>], copies: u32, w
             for _ in 0..top.max(0) {
                 side.push(blank());
             }
-            let lines: &[String] = page.as_deref().unwrap_or(&[]);
+            // The Typewriter has no picture flag: a picture's rows are dropped.
+            let lines: Vec<String> = page.as_deref().unwrap_or(&[]).iter().filter(|l| crate::picture::read_graphic_line(l).is_none()).cloned().collect();
             let last = lines.iter().rposition(|l| !l.trim().is_empty()).map_or(0, |n| n + 1);
             for l in &lines[..last] {
                 side.push(typewriter_message(0x08, l.trim_end()));
@@ -520,6 +806,22 @@ pub fn typewriter_job(o: &Options, pages: &[Option<Vec<String>>], copies: u32, w
         out.push(o.end.clone());
     }
     out
+}
+
+/// A Tiger job (spec 06 section 9.6): the Tiger is driven through the system's printer driver, which embosses what
+/// is drawn, so each side is drawn as its dots, text and pictures alike (no picture flag is looked at), in
+/// hundredths of a millimetre from the printable area's top left, after the binding margin and the top margin.
+/// INFERENCE: the text dots at the 2.5 mm, 6.0 mm cell, 10.0 mm line geometry (the driver this follows draws text in
+/// its braille font and the picture rows 0x14 units apart, units not known; spec 39 STILL UNKNOWN 8).
+pub fn tiger_pages(o: &Options, pages: &[Option<Vec<String>>]) -> Vec<Vec<(u32, u32)>> {
+    let (dx, dy) = (o.binding * 600, o.top_margin * 1000);
+    pages
+        .iter()
+        .map(|p| {
+            let lines: &[String] = p.as_deref().unwrap_or(&[]);
+            side_dots(o.cells, lines).into_iter().map(|(x, y)| (x + dx, y + dy)).collect()
+        })
+        .collect()
 }
 
 /// What the Index job start is built from (spec 25 section 8.1).
@@ -937,6 +1239,52 @@ mod tests {
         assert_eq!(enabling_start(&tagged), b"\x1bK@\x1bW@\x1bH@\x1b&@\x1bQY\x1bLA\x1bRj\x1bTK!".to_vec());
         let later = EnablingStart { full: false, side: b'A', ..e };
         assert!(enabling_start(&later).ends_with(b"\x1biA"));
+    }
+
+    fn picture_page(rows: &[(u8, u8, &str)]) -> Vec<Option<Vec<String>>> {
+        vec![Some(rows.iter().map(|&(m, a, r)| crate::picture::graphic_line(m, a, r)).chain(["ab".to_string()]).collect())]
+    }
+
+    #[test]
+    fn graphics_encoders() {
+        let o = |g: Graphics| Options { cells: 4, graphics: g, ..Options::default() };
+        // VersaPoint (VPGraphics): ESC 1, the row centred on 1.5 picture characters a cell ((6 - 3) / 2 = 1 space),
+        // ESC ] before the next text line.
+        let vp = job(&o(Graphics { vp: true, ..Graphics::default() }), &picture_page(&[(2, 1, "ab ")]), 1);
+        assert_eq!(vp, b"\x1b1 ab \r\n\x1b]ab\r\n\x0c");
+        // ET with ETHighResGraphics: ESC 6 for a 1.6 mm row; right aligned (6 - 2 = 4 spaces).
+        let et = job(&o(Graphics { et_medium: true, et_high: true, ..Graphics::default() }), &picture_page(&[(8, 2, "ab")]), 1);
+        assert!(et.starts_with(b"\x1b6    ab\r\n\x1b]"));
+        // Index below level 4: the SI form with the resolution at place 27 of 40, once a job, then ESC 1.
+        let mut si = b"\x1b\x0f\x02".to_vec();
+        for i in 1..=40 {
+            si.extend_from_slice(if i == 27 { b"1," } else { b"x," });
+        }
+        si.extend_from_slice(b"\x1b\x0f\x1b1");
+        assert_eq!(si.len(), 87);
+        let index = |level| Graphics { vp: true, index20: true, index16: true, index_level: Some(level), ..Graphics::default() };
+        let two = vec![picture_page(&[(2, 0, "a")])[0].clone(), picture_page(&[(2, 0, "a")])[0].clone()];
+        let v2 = job(&o(index(2)), &two, 1);
+        assert!(v2.starts_with(&si));
+        assert_eq!(v2.windows(si.len()).filter(|w| *w == &si[..]).count(), 1);
+        assert_eq!(v2.windows(2).filter(|w| *w == b"\x1b1").count(), 2);
+        // Index at levels 4 and 5: ESC DGD 1 ; then ESC 1.
+        assert!(job(&o(index(4)), &two, 1).starts_with(b"\x1bDGD1;\x1b1a\r\n\x1b]"));
+        // Mountbatten: {GF} at each change.
+        let mb = job(&o(Graphics { vp: true, mountbatten: true, ..Graphics::default() }), &picture_page(&[(2, 0, "a")]), 1);
+        assert_eq!(mb, b"{GF}a\r\n{GF}ab\r\n\x0c");
+        // No picture flag: the rows are dropped with nothing sent.
+        assert_eq!(job(&o(Graphics::default()), &picture_page(&[(2, 0, "a")]), 1), b"ab\r\n\x0c");
+        // Index at level 6: the page as dots, ESC F, ";x:y" then "\nx:y", then ";" and a form feed.
+        let dots = job(&o(index(6)), &picture_page(&[(2, 0, "a")]), 1);
+        assert_eq!(dots, b"\x1bF;0.00:0.00\n0.00:7.50\n6.00:7.50\n6.00:10.00;\x0c");
+        // Braillo: ESC N0 ESC M08, then the page bitmap cut back into cells: the row "a" (dot 1 at 0,0) and the text
+        // "ab" a dot row lower (dots 1 at 3, 1-2 at 3..4 of the second cell), cut on 3-dot rows.
+        let br = job(&o(Graphics { braillo_hgap: true, braillo: true, ..Graphics::default() }), &picture_page(&[(2, 0, "a")]), 1);
+        assert_eq!(br, b"\x1bN0\x1bM08a\r\nab\r\n\x0c");
+        // Tiger: the same dots, after the binding and top margins.
+        let t = tiger_pages(&Options { cells: 4, binding: 1, ..Options::default() }, &picture_page(&[(2, 0, "a")]));
+        assert_eq!(t[0][0], (600, 0));
     }
 
     fn page(lines: &[&str]) -> Option<Vec<String>> {

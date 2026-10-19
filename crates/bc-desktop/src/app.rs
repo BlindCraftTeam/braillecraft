@@ -782,6 +782,12 @@ impl App {
         // unknown 6): a table holds the caret and the caret is at or after its first cell's start.
         self.menus.enable(1501, table.is_none());
         self.menus.enable(1503, table.is_some());
+        // Layout, Picture's Align and resolution items follow the [gd~] picture at the caret (spec 39 1.6).
+        let code = shown.code_at(pos.max(0) as usize);
+        for (id, on, checked) in bc_core::picture::menu_state(code.as_deref(), crate::embosser::picture_caps()) {
+            self.menus.enable(id, on);
+            self.menus.check(id, checked);
+        }
         let style = table.map_or_else(|| bc_core::status::style_text(&shown, pos), |t| t.status(pos.max(0) as usize));
         let status = StatusLine {
             style,
@@ -1171,7 +1177,9 @@ pub fn layout_for(
 ) -> (u64, bc_core::format::Layout, bc_core::engine::StyleTable) {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
-    (cells, lines, page_numbers, braille, styles, hyphen).hash(&mut h);
+    // A braille document's pictures follow the default embosser setup (spec 39 section 5).
+    let (separate, index) = if braille { crate::embosser::picture_layout() } else { (0, false) };
+    (cells, lines, page_numbers, braille, styles, hyphen, separate, index).hash(&mut h);
     let (cells, lines) = (cells.max(1) as usize, lines.max(1) as usize);
     let mut layout = if braille {
         bc_core::format::Layout::braille(cells, lines)
@@ -1184,6 +1192,8 @@ pub fn layout_for(
     layout.print_numbers_even = bc_core::format::Corner::from_code(page_numbers[2]);
     layout.print_numbers_odd = bc_core::format::Corner::from_code(page_numbers[3]);
     layout.first_number_shown = page_numbers[4].max(1) as usize;
+    layout.separate_graphics = separate;
+    layout.index_graphics = index;
     // The document's hyphenation table (spec 36).
     let choice = match hyphen {
         Hyphen::None => 0,

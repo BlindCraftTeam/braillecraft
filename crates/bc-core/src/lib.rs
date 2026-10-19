@@ -30,6 +30,7 @@ pub mod hyphen;
 pub mod html_export;
 pub mod pef;
 pub mod pdf_import;
+pub mod picture;
 pub mod pimbri;
 pub mod ink;
 pub mod import_chain;

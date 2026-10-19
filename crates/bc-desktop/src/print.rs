@@ -459,6 +459,10 @@ pub struct InkJob {
     pub pages: Vec<Vec<bc_core::ink::Item>>,
     pub face: String,
     pub height: i32,
+    /// Dots drawn on each page as filled circles of diameter `dot`, their centres in twips (a Tiger job, which the
+    /// system's printer driver embosses; empty for an ink pass).
+    pub dots: Vec<Vec<(i32, i32)>>,
+    pub dot: i32,
 }
 
 struct InkProxy {
@@ -527,6 +531,13 @@ fn draw_ink_page<D: DeviceContext>(job: &InkJob, dc: &D, ppi: (i32, i32), n: usi
         dc.set_clipping_region(item.x, item.top, item.width, item.bottom - item.top);
         dc.draw_text(&item.text, item.x, item.bottom - text_h);
         dc.destroy_clipping_region();
+    }
+    if let Some(dots) = job.dots.get(n).filter(|d| !d.is_empty()) {
+        dc.set_brush(Colour::new(0, 0, 0, 255), BrushStyle::Solid);
+        dc.set_pen(Colour::new(0, 0, 0, 255), 1, PenStyle::Solid);
+        for &(x, y) in dots {
+            dc.draw_circle(x, y, (job.dot / 2).max(1));
+        }
     }
 }
 

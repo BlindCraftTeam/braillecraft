@@ -75,7 +75,7 @@ extern "C" fn on_row(data: *mut c_void, row: c_int, which: c_int) -> *const c_ch
                 Some(Row::Line { line, .. }) => format!("{:02}", line + 1),
                 _ => String::new(),
             },
-            1 => row_form(ed, row, &ed.row_text(row), d.area_rows.forms.access, false),
+            1 => access_row(ed, row, d.area_rows.forms.access),
             _ => row_form(ed, row, &ed.row_text(row), d.area_rows.forms.paint, true),
         })
     });
@@ -149,6 +149,15 @@ const CODE_END: char = '\u{e001}';
 
 /// Row `r`'s text for the window: its cells (never its code text) written as Unicode braille patterns through `enc`
 /// when one is given, and, with `mark`, each code (its display form) between the window's code markers.
+/// Row `r` as screen readers get it: a picture's first line gives the picture's description (spec 39 section 6).
+fn access_row(ed: &Editor, r: usize, enc: Option<&crate::encodings::Encoding>) -> String {
+    match ed.row(r) {
+        Some(Row::Line { page, line }) if !ed.coded => bc_core::picture::line_access_text(&ed.pages[page], line),
+        _ => None,
+    }
+    .unwrap_or_else(|| row_form(ed, r, &ed.row_text(r), enc, false))
+}
+
 fn row_form(ed: &Editor, r: usize, text: &str, enc: Option<&crate::encodings::Encoding>, mark: bool) -> String {
     let codes = ed.row_codes(r);
     let chars: Vec<char> = text.chars().collect();
@@ -197,7 +206,7 @@ impl Area {
         for r in 0..count {
             match ed.row(r) {
                 Some(Row::Line { .. }) | Some(Row::Coded { .. }) => {
-                    let access = row_form(ed, r, &ed.row_text(r), forms.access, false);
+                    let access = access_row(ed, r, forms.access);
                     let len = access.chars().count();
                     kinds.push(0);
                     lengths.push(len as c_int);

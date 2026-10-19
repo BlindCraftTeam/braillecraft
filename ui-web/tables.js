@@ -812,19 +812,19 @@ export const MENUS = [
       "id": 2503,
       "label": "Align &Left",
       "shortcut": "",
-      "kind": "normal"
+      "kind": "check"
      },
      {
       "id": 2504,
       "label": "Align &Center",
       "shortcut": "",
-      "kind": "normal"
+      "kind": "check"
      },
      {
       "id": 2505,
       "label": "Align &Right",
       "shortcut": "",
-      "kind": "normal"
+      "kind": "check"
      },
      {
       "separator": true
@@ -833,31 +833,31 @@ export const MENUS = [
       "id": 2507,
       "label": "2.5 mm dot resolution",
       "shortcut": "",
-      "kind": "normal"
+      "kind": "check"
      },
      {
       "id": 2508,
       "label": "2.0 mm dot resolution",
       "shortcut": "",
-      "kind": "normal"
+      "kind": "check"
      },
      {
       "id": 2509,
       "label": "1.6 mm dot resolution",
       "shortcut": "",
-      "kind": "normal"
+      "kind": "check"
      },
      {
       "id": 2510,
       "label": "1.3 mm dot resolution",
       "shortcut": "",
-      "kind": "normal"
+      "kind": "check"
      },
      {
       "id": 2511,
       "label": "1.0 mm dot resolution",
       "shortcut": "",
-      "kind": "normal"
+      "kind": "check"
      }
     ]
    },

@@ -11,6 +11,12 @@
 # them. Property names are matched without regard to case. Lines starting with # are comments.
 #
 # A file myembossers.txt beside this one may hold models of the same names; they replace these.
+#
+# Picture flags (what a model can emboss of a [gd~] picture): VPGraphics (2.5 mm dots), Index20Graphics and
+# ETMediumResGraphics (2.0 mm), Index16Graphics and ETHighResGraphics (1.6 mm), BrailloHGapGraphics and
+# BrailloVGapGraphics (the page drawn as dots and cut back into cells); SeparateGraphics = N, the Device Settings
+# page's default for a new page before (1) and after (2) a picture. A model with none of the seven flags drops a
+# picture's rows; a Tiger draws every page through the system's printer driver and needs no flag.
 
 "Generic"
 {

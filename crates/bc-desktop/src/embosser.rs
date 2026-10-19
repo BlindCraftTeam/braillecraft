@@ -150,6 +150,25 @@ pub fn remove_setup(name: &str) {
     }
 }
 
+/// What the formatter takes from the default setup for pictures (spec 39 section 5): its SeparateGraphics and
+/// whether its embosser is driven as an Index; (0, false) with no setup.
+pub fn picture_layout() -> (u8, bool) {
+    let Some(s) = default_setup().and_then(|n| load_setup(&n)) else { return (0, false) };
+    CATALOG.with(|c| match c.borrow().as_ref() {
+        Some(Ok(cat)) => cat.model(&s.model).map_or((0, false), |m| (s.separate_graphics(m), s.driver(m).contains("Index"))),
+        _ => (0, false),
+    })
+}
+
+/// The picture resolutions the default setup's embosser can emboss (Layout, Picture's resolution items).
+pub fn picture_caps() -> bc_core::picture::Caps {
+    let Some(s) = default_setup().and_then(|n| load_setup(&n)) else { return bc_core::picture::Caps::default() };
+    CATALOG.with(|c| match c.borrow().as_ref() {
+        Some(Ok(cat)) => cat.model(&s.model).map(bc_core::picture::Caps::of).unwrap_or_default(),
+        _ => bc_core::picture::Caps::default(),
+    })
+}
+
 /// The default setup's name (Global, Embosser Setup), if any.
 pub fn default_setup() -> Option<String> {
     settings_store::get(SECTION, "Default").filter(|v| !v.is_empty())
@@ -314,6 +333,10 @@ fn fill_sheet(general: &Dlg, device: &Dlg, advanced: &Dlg, s: &Setup, cat: &Cata
     device.set_checked(8, s.et_speaks_on);
     device.set_checked(9, s.seek_top_of_form);
     device.set_checked(24, s.tiger_legacy);
+    // Force new page before and after graphics: SeparateGraphics bits 1 and 2.
+    let separate = model.map_or(s.separate_graphics.unwrap_or(0), |m| s.separate_graphics(m));
+    device.set_checked(10, separate & 1 != 0);
+    device.set_checked(11, separate & 2 != 0);
     device.set_checked(34, s.interpoint_enabled);
     let encodings: Vec<&str> = model.map(|m| m.encodings()).unwrap_or_default();
     let encodings = if encodings.is_empty() { vec!["North American English"] } else { encodings };
@@ -747,6 +770,7 @@ fn read_sheet(p: &[Dlg], base: &Setup, cat: &Catalog, model: &str) -> Setup {
     s.et_speaks_on = device.checked(8);
     s.seek_top_of_form = device.checked(9);
     s.tiger_legacy = device.checked(24);
+    s.separate_graphics = Some(u8::from(device.checked(10)) | u8::from(device.checked(11)) << 1);
     s.interpoint_enabled = device.checked(34);
     s.encoding = device.selected_text(37).unwrap_or(s.encoding);
     s.high_punctuation = device.chosen_in(39, CASES) == Some(1);

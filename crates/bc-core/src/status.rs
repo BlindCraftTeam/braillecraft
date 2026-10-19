@@ -74,6 +74,10 @@ pub fn char_field(doc: &Shown, pos: i64, verbose: bool) -> String {
         return if doc.is_own_break(at) { char_field(doc, pos + 1, verbose) } else { "[<]".to_string() };
     }
     if let Some(code) = doc.code_at(at) {
+        // A picture as [gd] and what it shows (its data is thousands of characters; spec 39 section 6).
+        if let Some(p) = crate::picture::GdPicture::parse(&code) {
+            return format!("[gd] {}", p.spoken());
+        }
         // "es~" and "ee~" are matched in either case.
         let head = code.get(..3).map(str::to_ascii_lowercase);
         return match head.as_deref() {

@@ -103,6 +103,10 @@ pub struct Layout {
     /// The document's hyphenation table (Document, Hyphen Table; spec 36); none breaks words only where the text
     /// marks a break, as the None table does.
     pub hyphen: Option<crate::hyphen::HyphenTable>,
+    /// The embosser setup's SeparateGraphics (1 a new page before a picture, 2 after it) and whether the embosser
+    /// is driven as an Index, which gives each picture one line more (spec 39 section 5).
+    pub separate_graphics: u8,
+    pub index_graphics: bool,
 }
 
 impl Layout {
@@ -117,6 +121,8 @@ impl Layout {
             print_numbers_even: Corner::None,
             print_numbers_odd: Corner::None,
             hyphen: None,
+            separate_graphics: 0,
+            index_graphics: false,
         }
     }
 
@@ -277,6 +283,8 @@ pub struct Line {
     /// it: the same is recorded for a position the formatter is asked about (spec 27 5b), so a caret
     /// can stand after the last letter of a line on a space the line does not show, or on an empty last line.
     pub marks: Marks,
+    /// A picture's line (spec 39 section 5): the place of its [gd~] code and the picture. The line has no cells.
+    pub graphic: Option<(usize, crate::picture::Shared)>,
 }
 
 /// One laid-out page: all its lines (blank ones included, up to the lines per page) and the document position its
@@ -1005,7 +1013,7 @@ impl Side {
 fn side_line(text: &str, side: Side, cells: usize) -> Line {
     let pad = side.start(text.chars().count(), cells);
     let text = format!("{}{text}", " ".repeat(pad));
-    Line { sources: Sources::none(text.chars().count()), text, marks: Marks::default() }
+    Line { sources: Sources::none(text.chars().count()), text, marks: Marks::default(), graphic: None }
 }
 
 /// Words wrapped into lines of at most `width` cells.
@@ -1807,7 +1815,7 @@ impl Formatter {
             }
         };
         let n = lead.chars().count();
-        let mut line = Line { text: lead, sources: Sources::none(n), marks: Marks::default() };
+        let mut line = Line { text: lead, sources: Sources::none(n), marks: Marks::default(), graphic: None };
         for &(c, s) in cells.iter().take(len) {
             line.text.push(c);
             line.sources.push(s);
@@ -2344,6 +2352,35 @@ impl Formatter {
         }
     }
 
+    /// A [gd~] picture (pgifmt case 0x9a, spec 39 section 5): a new page before it when the setup asks and the page
+    /// has begun; its height in lines (one more on an Index), cut to a page at a page's top; to the next page whole
+    /// when it does not fit; its lines, which carry the picture and no cells; a new page after it when the setup asks.
+    /// INFERENCE: the interpoint rule that keeps a picture off a back side is not followed (spec 39 STILL UNKNOWN 5).
+    fn picture(&mut self, code: &str) {
+        let Some(p) = crate::picture::GdPicture::parse(code) else { return };
+        let place = self.last_place;
+        if self.line_has_text() {
+            self.end_line(self.left);
+        }
+        if !self.page.is_empty() && self.layout.separate_graphics & 1 != 0 {
+            self.finish_page();
+        }
+        let mut count = p.height_lines() + usize::from(self.layout.index_graphics);
+        if self.page.is_empty() {
+            count = count.min(self.capacity());
+        } else if count > self.capacity().saturating_sub(self.page.len()) {
+            self.finish_page();
+        }
+        let shared = std::sync::Arc::new(p);
+        for _ in 0..count {
+            self.push_line(Line { graphic: Some((place, shared.clone())), ..Line::default() });
+        }
+        if !self.page.is_empty() && self.layout.separate_graphics & 2 != 0 {
+            self.finish_page();
+        }
+        self.start_col = self.left;
+    }
+
     fn new_page(&mut self) {
         if self.line_has_text() {
             self.end_line(self.left);
@@ -2767,6 +2804,10 @@ impl Formatter {
         }
         if code.starts_with("htbs") {
             self.start_table(code);
+            return;
+        }
+        if code.starts_with("gd~") {
+            self.picture(code);
             return;
         }
         if code == "htbe" {
@@ -3537,7 +3578,7 @@ impl Formatter {
             // A centred line is centred on the whole line, rounding down; the right margin only narrows where its
             // words wrap.
             let pad = self.layout.cells.saturating_sub(len) / 2;
-            let mut centred = Line { text: " ".repeat(pad), sources: Sources::none(pad), marks: Marks::default() };
+            let mut centred = Line { text: " ".repeat(pad), sources: Sources::none(pad), marks: Marks::default(), graphic: None };
             centred.text.push_str(&l.text);
             centred.sources.extend(l.sources.iter());
             if let Some(s) = centred.sources.first() {
@@ -3840,7 +3881,8 @@ impl Formatter {
 }
 
 fn is_layout(code: &str) -> bool {
-    code.starts_with("htbs")
+    code.starts_with("gd~")
+        || code.starts_with("htbs")
         || code == "htbe"
         || code.starts_with("htbfmt")
         || code.starts_with("svcbh")
@@ -4548,6 +4590,28 @@ mod tests {
         // Shorter than a line: to the next line whole.
         let pages = format(&m("abcd efgh"), &Layout::braille(6, 3), None);
         assert_eq!(texts(&pages[0])[..2], ["abcd", "efgh"]);
+    }
+
+    #[test]
+    fn picture_lines() {
+        let graphic = |p: &Page| p.lines.iter().map(|l| l.graphic.as_ref().map(|g| g.0)).collect::<Vec<_>>();
+        // A 2.5 mm picture of 2 rows takes 2 lines after the text line; its lines carry the code's place.
+        let pages = format(&m("ab\n[gd~vp:c3x2~ab{{c{]cd"), &Layout::braille(10, 5), None);
+        assert_eq!(graphic(&pages[0])[..4], [None, Some(3), Some(3), None]);
+        assert_eq!(texts(&pages[0])[3], "cd");
+        // It goes whole to the next page when it does not fit, and an Index gives it one line more.
+        let mut l = Layout::braille(10, 3);
+        l.index_graphics = true;
+        let pages = format(&m("a\nb\n[gd~vp:c3x2~ab{{c{]"), &l, None);
+        assert_eq!(graphic(&pages[1]), [Some(4), Some(4), Some(4)]);
+        // SeparateGraphics 2: a new page after the picture.
+        let mut l = Layout::braille(10, 5);
+        l.separate_graphics = 2;
+        let pages = format(&m("[gd~vp:c3x2~ab{{c{]cd"), &l, None);
+        assert_eq!(texts(&pages[1])[0], "cd");
+        // The rows a job sends: once, on the picture's first line.
+        let rows = crate::picture::side_lines(&pages[0], |t| t.to_string());
+        assert_eq!(rows[..2], [crate::picture::graphic_line(2, 1, "ab "), crate::picture::graphic_line(2, 1, " c ")]);
     }
 
     #[test]

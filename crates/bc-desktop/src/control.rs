@@ -740,7 +740,7 @@ fn dispatch(method: &str, p: &Value) -> Result<Value, String> {
             let lines = u32_param(p, "lines").unwrap_or(l);
             let copies = u32_param(p, "copies").unwrap_or(1).max(1);
             let pages = pages_of(i, Some(cells), Some(lines));
-            let sides: Vec<Option<Vec<String>>> = pages.iter().map(|page| Some(page.lines.iter().map(|ln| line_text(i, &ln.text)).collect())).collect();
+            let sides: Vec<Option<Vec<String>>> = pages.iter().map(|page| Some(bc_core::picture::side_lines(page, |t| line_text(i, t)))).collect();
             let options = bc_core::emboss::Options { cells, lines, ..bc_core::emboss::Options::default() };
             let bytes = bc_core::emboss::job(&options, &sides, copies);
             let mut result = json!({"bytes": bytes.len(), "pages": pages.len(), "base64": bc_mcp::base64(&bytes)});
