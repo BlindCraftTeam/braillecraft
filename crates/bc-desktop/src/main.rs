@@ -29,6 +29,7 @@ mod print;
 mod recent;
 mod settings_store;
 mod speech;
+mod spelling;
 mod tabs;
 mod translation;
 
@@ -176,6 +177,7 @@ fn main() {
                 if let Err(e) = translation::load(&dir) {
                     eprintln!("BrailleCraft: {e}");
                 }
+                spelling::set_folder(dir.join("spelling"));
             }
             None => eprintln!("BrailleCraft: translation tables not found; translation will fail"),
         }

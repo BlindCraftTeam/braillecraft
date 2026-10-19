@@ -46,6 +46,7 @@ pub mod range;
 pub mod rule_script;
 pub mod sgml;
 pub mod sixkey;
+pub mod spelling;
 pub mod status;
 pub mod style_apply;
 pub mod style_level;

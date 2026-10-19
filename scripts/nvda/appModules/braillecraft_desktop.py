@@ -10,7 +10,9 @@
 #   a space; Alt+C whether a braille keyboard is connected; Alt+arrows the table entry moves with the entry spoken;
 #   NVDA+Alt+UpArrow the table entry; F2, Alt+F3, Control+F8 and Control+H passed to the program with the new state
 #   announced (six-key entry, the coded view, the translated line, highlighting); Shift+F3 with the changed text
-#   spoken; NVDA+H the key help and NVDA+Shift+H the troubleshooting notes.
+#   spoken; NVDA+H the key help and NVDA+Shift+H the troubleshooting notes. In the Spell Check dialog the unknown
+#   word is spoken and spelled when the dialog opens and after Enter (OK) brings the next one, Alt+Shift+L speaks and
+#   spells it again, and a suggestion chosen in the list is spelled.
 # In a braille document, typed characters and the characters, words and lines the caret moves over are spoken as
 # braille cell names (the North American ASCII, Russian and Unicode braille pattern names of the JAWS scripts), a
 # page change says the page, and style changes and skipped lines are announced when turned on; in the coded view of
@@ -32,6 +34,7 @@ import api
 import appModuleHandler
 import braille
 import config
+import controlTypes
 import speech
 import textInfos
 import ui
@@ -158,6 +161,10 @@ def cellsOf(text):
 user32 = ctypes.windll.user32
 GW_HWNDNEXT = 2
 GW_CHILD = 5
+GA_ROOT = 2
+# The Spell Check dialog (dialog 1050): its title, and the label before the static text that shows the unknown word.
+SPELL_TITLE = "Spell Check..."
+SPELL_WORD_LABEL = "Unknown word:"
 WM_GETTEXT = 0x000D
 WM_GETTEXTLENGTH = 0x000E
 SMTO_ABORTIFHUNG = 0x0002
@@ -179,6 +186,26 @@ def _windowText(hwnd):
 	buf = ctypes.create_unicode_buffer(n + 1)
 	user32.SendMessageTimeoutW(hwnd, WM_GETTEXT, n + 1, buf, SMTO_ABORTIFHUNG, 500, ctypes.byref(res))
 	return buf.value
+
+
+def _spellDialog():
+	"""The Spell Check dialog when it is the foreground window, else 0."""
+	h = user32.GetForegroundWindow()
+	return h if h and _windowText(h) == SPELL_TITLE else 0
+
+
+def _unknownWord(dialog):
+	"""The word the Spell Check dialog shows: the text of the static text after the label "Unknown word:"."""
+	h = user32.GetWindow(dialog, GW_CHILD)
+	after = False
+	while h:
+		if _className(h) == "Static":
+			text = _windowText(h)
+			if after:
+				return text
+			after = text == SPELL_WORD_LABEL
+		h = user32.GetWindow(h, GW_HWNDNEXT)
+	return ""
 
 
 class DocWindows:
@@ -424,6 +451,19 @@ class EditingWindow(NVDAObject):
 			self.appModule.speakCompletedBrailleWord(docs)
 
 
+class SpellCheckControl(NVDAObject):
+	"""A control of the Spell Check dialog: Enter (OK) is followed by the next unknown word, spoken and spelled (the
+	JAWS scripts' Enter in that dialog); Enter is bound here only, so elsewhere it keeps NVDA's own handling."""
+
+	def script_spellCheckEnter(self, gesture):
+		gesture.send()
+		dialog = _spellDialog()
+		if dialog:
+			wx.CallLater(200, self.appModule._afterSpellEnter, dialog)
+
+	__gestures = {"kb:enter": "spellCheckEnter"}
+
+
 # --- the app module ---
 
 class AppModule(appModuleHandler.AppModule):
@@ -436,10 +476,13 @@ class AppModule(appModuleHandler.AppModule):
 		self.lastTrans = ""
 		self.reviewOnTransLine = False
 		self.savedTable = None
+		self.spellDialog = 0
 
 	def chooseNVDAObjectOverlayClasses(self, obj, clsList):
 		if obj.windowClassName == EDITOR_CLASS:
 			clsList.insert(0, EditingWindow)
+		elif obj.windowHandle and _windowText(user32.GetAncestor(obj.windowHandle, GA_ROOT)) == SPELL_TITLE:
+			clsList.insert(0, SpellCheckControl)
 
 	# --- the braille display in a braille document (see EditingWindow.event_gainFocus) ---
 
@@ -472,6 +515,40 @@ class AppModule(appModuleHandler.AppModule):
 	def terminate(self):
 		self.leaveBrailleDoc()
 		super().terminate()
+
+	# --- the Spell Check dialog (the JAWS scripts' SpeakSpellCheckWord and SayHighlightedText) ---
+
+	def event_gainFocus(self, obj, nextHandler):
+		nextHandler()
+		dialog = _spellDialog()
+		if not dialog:
+			self.spellDialog = 0
+		elif dialog != self.spellDialog:
+			self.spellDialog = dialog
+			self._speakUnknownWord(dialog)
+		elif obj.role == controlTypes.Role.LISTITEM and obj.name:
+			speech.speakSpelling(obj.name)
+
+	def _speakUnknownWord(self, dialog):
+		word = _unknownWord(dialog)
+		if word:
+			speech.speakMessage(SPELL_WORD_LABEL + " " + word)
+			speech.speakSpelling(word)
+			braille.handler.message(word)
+
+	@script(description="Speaks and spells the unknown word of the Spell Check dialog", category=CATEGORY,
+		gesture="kb:alt+shift+l")
+	def script_speakSpellCheckWord(self, gesture):
+		dialog = _spellDialog()
+		if dialog:
+			self._speakUnknownWord(dialog)
+		else:
+			gesture.send()
+
+	def _afterSpellEnter(self, dialog):
+		# The dialog closes when no word is left; the end message then speaks for itself.
+		if _spellDialog() == dialog:
+			self._speakUnknownWord(dialog)
 
 	# The editing area with focus, or None (then "not in document window" is said).
 	def _editor(self, speak=True):
@@ -888,6 +965,7 @@ To hear the last word on the line press Alt+End.
 To move in a table and hear the entry press Alt with an arrow key; to hear the current entry press NVDA+Alt+UpArrow.
 To hear whether a braille keyboard is connected press Alt+C.
 F2 (six-key entry), Alt+F3 (codes), Control+F8 (translated line) and Control+H (highlighting) announce their new state.
+In the Spell Check dialog the unknown word is spoken and spelled; press Alt+Shift+L to hear it again.
 """
 
 TROUBLE = """You are using the BrailleCraft add-on for NVDA dated October 17, 2026.

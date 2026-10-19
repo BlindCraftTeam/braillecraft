@@ -642,6 +642,8 @@ function showStatus() {
   const inTable = core.editor_in_table(editor.selectionStart);
   menubar.querySelector('[data-id="1501"]')?.setAttribute("aria-disabled", String(inTable));
   menubar.querySelector('[data-id="1503"]')?.setAttribute("aria-disabled", String(!inTable));
+  // Spell Check and Find Misspelling work on a print document only (spec 37 7).
+  for (const id of [1220, 1221]) menubar.querySelector(`[data-id="${id}"]`)?.setAttribute("aria-disabled", String(doc.kind !== "print"));
 }
 
 // Edit, Highlight: from where it was turned on, the selection follows the caret.
@@ -4075,7 +4077,6 @@ async function shortcutPreferences() {
 // ------------------------------------------------------------------ Edit and Layout
 
 // Messages for parts of the program that later build steps bring, as the desktop program gives them.
-const PLANNED_SPELL = "The spell checker (Hunspell dictionaries) is built after the core features of version 1.";
 const PLANNED_HELP = "The BrailleCraft help is written with the features it describes; it is not in this build yet.";
 const PLANNED_TEMPLATES = "Templates are built with the BrailleCraft document format in step 7 of the plan.";
 const PLANNED_PICTURES = "Pictures are built after the core features of version 1.";
@@ -4547,6 +4548,139 @@ async function replacementsMessage(count) {
   if (Number(store.get("Mutable.Replacements")) > 0) return;
   const { result, d } = await showDialog(1054, { title: "BrailleCraft", setup: (d) => d.setText(5, `${count} replacements were made.`) });
   if (d.checked(6)) store.set("Mutable.Replacements", String((result === "ok" ? 1 : 2) + 1));
+}
+
+// ------------------------------------------------------------------ spell check (spec 37)
+
+const SPELL_NOT_READY = "The spell checker was not properly initialized.";
+const SPELL_END_DOCUMENT = "End of document reached.";
+const SPELL_END_SELECTION = "End of selection reached.";
+let spellerLoaded = null;
+
+// The word list (tables/spelling/en.words), fetched at the first use, and the user dictionary the browser keeps
+// (spelling.user, the text of the desktop program's user.words). Answers whether the checker is ready.
+function speller() {
+  spellerLoaded ??= (async () => {
+    try {
+      const response = await fetch("tables/spelling/en.words");
+      if (!response.ok || !core) return false;
+      core.spelling_load(await response.text(), store.get("spelling.user") ?? "");
+      return true;
+    } catch {
+      return false;
+    }
+  })();
+  return spellerLoaded;
+}
+
+// The next misspelled word from UTF-16 place `from` up to `to` in the editor: {from, to, text, word} or null.
+function nextMisspelling(from, to) {
+  const out = core.spelling_next(from, to);
+  return out ? JSON.parse(out) : null;
+}
+
+// Edit, Find Misspelling (F11): the next misspelled word from the caret selected; else the end message with the
+// caret where it was. Print documents only (the menu item is greyed for braille).
+async function findMisspelling() {
+  if (!core || doc.kind !== "print") return;
+  if (!(await speller())) return message(SPELL_NOT_READY);
+  const caret = editor.selectionDirection === "backward" ? editor.selectionStart : editor.selectionEnd;
+  const f = nextMisspelling(caret, editor.value.length);
+  editor.focus();
+  if (f) editor.setSelectionRange(f.from, f.to);
+  else {
+    editor.setSelectionRange(caret, caret);
+    await message(SPELL_END_DOCUMENT);
+  }
+  showStatus();
+}
+
+// Edit, Spell Check (Shift+F11, dialog 1050): the selection, or from the caret to the end, word by word: Ignore
+// once, Ignore all (this session), Add to dictionary, Replace (the text typed or a suggestion chosen; a double click
+// in the list is OK). The replacements are one undo step; the end message when the check reaches the end; the caret
+// and selection put back, moved by the replacements before them.
+async function spellCheck() {
+  if (!core || doc.kind !== "print") return;
+  if (!(await speller())) return message(SPELL_NOT_READY);
+  const forward = editor.selectionDirection !== "backward";
+  const caret0 = forward ? editor.selectionEnd : editor.selectionStart;
+  const anchor0 = forward ? editor.selectionStart : editor.selectionEnd;
+  const selected = caret0 !== anchor0;
+  let end = selected ? Math.max(caret0, anchor0) : editor.value.length;
+  const endMessage = selected ? SPELL_END_SELECTION : SPELL_END_DOCUMENT;
+  const original = editor.value;
+  const replaced = []; // [place, old length, new length]
+  let word = nextMisspelling(Math.min(caret0, anchor0), end);
+  let done = false;
+  const show = (d) => {
+    editor.setSelectionRange(word.from, word.to);
+    d.setText(9, word.text);
+    d.setItems(18, core.spelling_suggestions(word.word), -1);
+    choose(d, 11);
+  };
+  const choose = (d, id) => {
+    d.setRadio([11, 12, 13, 14], id - 11);
+    for (let c = 15; c <= 18; c++) d.enable(c, id === 14);
+  };
+  if (!word) await message(endMessage);
+  else {
+    const { result } = await showDialog(1050, {
+      setup(d) {
+        d.setText(7, selected ? "highlighted text" : "to end of document");
+        for (let id = 11; id <= 14; id++) d.get(id)?.addEventListener("change", () => choose(d, id));
+        const list = d.get(18);
+        list?.addEventListener("change", () => d.setText(16, d.selected(18) ?? d.text(16)));
+        list?.addEventListener("dblclick", () => list.form?.requestSubmit());
+        show(d);
+      },
+      onOk(d) {
+        let caret = word.to;
+        const action = d.radio([11, 12, 13, 14]) ?? 0;
+        if (action === 1 || action === 2) store.set("spelling.user", core.spelling_add(word.text, action === 1));
+        if (action === 3) {
+          const withText = [...d.text(16)].slice(0, 79).join("");
+          editor.setRangeText(withText, word.from, word.to, "end");
+          editor.dispatchEvent(new Event("input"));
+          replaced.push([word.from, word.to - word.from, withText.length]);
+          end += withText.length - (word.to - word.from);
+          caret = word.from + withText.length;
+        }
+        word = nextMisspelling(caret, end);
+        if (word) {
+          show(d);
+          d.get(1)?.focus();
+          return false;
+        }
+        done = true;
+        return true;
+      },
+    });
+    if (result === "ok" && done) await message(endMessage);
+  }
+  const moved = (p) => replaced.reduce((q, [at, old, now]) => (q >= at + old ? q + now - old : q), p);
+  if (replaced.length) {
+    // One undo step for them all: the changed stretch goes back to its old text and is typed over with the new.
+    const [first] = replaced;
+    const last = replaced[replaced.length - 1];
+    const to = last[0] + last[2];
+    const now = editor.value;
+    const after = now.slice(first[0], to);
+    // Every change lies in first[0] ... to, so the text after it is the same in both.
+    const before = original.slice(first[0], to - (now.length - original.length));
+    editor.setRangeText(before, first[0], to);
+    editor.focus();
+    editor.setSelectionRange(first[0], first[0] + before.length);
+    if (!document.execCommand("insertText", false, after)) {
+      editor.setRangeText(after, first[0], first[0] + before.length);
+      editor.dispatchEvent(new Event("input"));
+    }
+  }
+  const [a, c] = [moved(anchor0), moved(caret0)];
+  editor.focus();
+  editor.setSelectionRange(Math.min(a, c), Math.max(a, c), a <= c ? "forward" : "backward");
+  lastLine = null;
+  showStatus();
+  showTranslatedLine();
 }
 
 // The document's styles: those of its file, else those of the template it was made from.
@@ -5305,8 +5439,8 @@ const COMMANDS = {
   1216: () => find(false),
   1217: () => find(true),
   1218: replace,
-  1220: () => message(PLANNED_SPELL),
-  1221: () => message(PLANNED_SPELL),
+  1220: () => spellCheck(),
+  1221: () => findMisspelling(),
   1401: applyStyle,
   1402: applyLastStyle,
   1403: () => styleLevel(1),

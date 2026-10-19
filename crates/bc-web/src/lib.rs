@@ -826,6 +826,57 @@ pub fn editor_rename_style(old: &str, new: &str) -> String {
     })
 }
 
+// ------------------------------------------------------------------ spell check (spec 37)
+
+thread_local! {
+    static SPELLER: std::cell::RefCell<Option<bc_core::spelling::Speller>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The spell checker takes the word list (tables/spelling/en.words, as fetched) and the user dictionary's text.
+#[wasm_bindgen]
+pub fn spelling_load(words: String, user: &str) {
+    use bc_core::spelling::{Speller, UserWords, WordList};
+    let s = Speller::new(WordList::parse(words), UserWords::parse(user));
+    SPELLER.with(|p| *p.borrow_mut() = Some(s));
+}
+
+/// The first misspelled word in the editor's text from UTF-16 place `from` up to `to` (bc_core::spelling,
+/// next_misspelling; the text is read in place): {"from", "to": its UTF-16 places, "text": the text there, "word":
+/// the word as looked up}, or an empty text when there is none.
+#[wasm_bindgen]
+pub fn spelling_next(from: u32, to: u32) -> String {
+    EDITOR.with(|e| {
+        let e = e.borrow();
+        let t = &e.shown.text;
+        SPELLER.with(|p| {
+            let p = p.borrow();
+            let Some(f) = p.as_ref().and_then(|s| s.next_misspelling(t, &e.shown.codes, char_pos(t, from), char_pos(t, to))) else { return String::new() };
+            let start = utf16_pos(t, f.start);
+            let end = start + f.text.encode_utf16().count() as u32;
+            serde_json::json!({ "from": start, "to": end, "text": f.text, "word": f.word }).to_string()
+        })
+    })
+}
+
+/// The suggestions for a misspelled word, in their order.
+#[wasm_bindgen]
+pub fn spelling_suggestions(word: &str) -> Vec<String> {
+    SPELLER.with(|p| p.borrow().as_ref().map(|s| s.suggestions(word)).unwrap_or_default())
+}
+
+/// Ignore all (`session`) or Add to dictionary: the word goes in the user dictionary; answers the dictionary's text
+/// to keep.
+#[wasm_bindgen]
+pub fn spelling_add(word: &str, session: bool) -> String {
+    use bc_core::spelling::Flag;
+    SPELLER.with(|p| {
+        let mut p = p.borrow_mut();
+        let Some(s) = p.as_mut() else { return String::new() };
+        s.user.add(word, if session { Flag::Session } else { Flag::Accept });
+        s.user.to_text()
+    })
+}
+
 /// A translator made from one table source (a shipped .bmt file's text).
 #[wasm_bindgen]
 pub struct Engine(Translator);
@@ -2512,6 +2563,25 @@ mod tests {
         assert!(s.get("title").is_none());
         let s: serde_json::Value = serde_json::from_str(&list.steps(e.tables.to_vec(), c)).unwrap();
         assert_eq!(s["selected"], 0);
+    }
+
+    #[test]
+    fn spelling_finds_words_by_utf16_places() {
+        spelling_load(String::from_utf8(shipped("tables/spelling/en.words")).unwrap(), "-dog\n");
+        // A character outside the BMP (two UTF-16 units) before the word, and a code whose letters are no word.
+        editor_load("\u{1d11e} the \u{1c}xqzk\u{1f}zzqx teh dog");
+        let f: serde_json::Value = serde_json::from_str(&spelling_next(0, 1000)).unwrap();
+        let text: String = EDITOR.with(|e| e.borrow().shown.text.clone());
+        let u: Vec<u16> = text.encode_utf16().collect();
+        let at = |v: &serde_json::Value| String::from_utf16(&u[v["from"].as_u64().unwrap() as usize..v["to"].as_u64().unwrap() as usize]).unwrap();
+        assert_eq!(at(&f), "zzqx");
+        let g: serde_json::Value = serde_json::from_str(&spelling_next(f["to"].as_u64().unwrap() as u32, 1000)).unwrap();
+        assert_eq!((at(&g), g["word"].as_str()), ("teh".to_string(), Some("teh")));
+        assert!(spelling_suggestions("teh").contains(&"the".to_string()));
+        assert_eq!(spelling_add("teh", false), "-dog\nteh\n");
+        let h: serde_json::Value = serde_json::from_str(&spelling_next(f["to"].as_u64().unwrap() as u32, 1000)).unwrap();
+        assert_eq!(at(&h), "dog");
+        assert_eq!(spelling_add("zzqx", true), "-dog\nteh\n");
     }
 
     #[test]

@@ -20,7 +20,6 @@ use bc_core::find;
 use bc_core::table_list::TableList;
 
 // Messages for parts of the program that later build steps bring. They say what is missing and where it comes.
-const PLANNED_SPELL: &str = "The spell checker (Hunspell dictionaries) is built after the core features of version 1.";
 const PLANNED_HELP: &str = "The BrailleCraft help is written with the features it describes; it is not in this build yet.";
 const PLANNED_TEMPLATES: &str = "Templates are built with the BrailleCraft document format in step 7 of the plan.";
 const PLANNED_PICTURES: &str = "Pictures are built after the core features of version 1.";
@@ -749,7 +748,8 @@ pub fn run(id: i32, checked: bool) {
         1216 => find(false),
         1217 => find(true),
         1218 => replace(),
-        1220 | 1221 => message(PLANNED_SPELL),
+        1220 if has_doc => crate::spelling::spell_check(),
+        1221 if has_doc => crate::spelling::find_misspelling(),
 
         1301 => {
             // View, Full-Page: refused with message 2634 when the editing area would not hold one row at the size

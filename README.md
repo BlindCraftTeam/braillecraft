@@ -212,6 +212,15 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   for the rest of its name. Find leaves the caret at what it finds. Replace asks Yes, No, All or Stop for each match,
   each replacement is one undo step and All is one together, the caret and selection go back where they were, and
   the number of replacements is shown (with "do not show again").
+- **Spell check.** Edit, Spell Check (Shift+F11) checks the selection, or from the caret to the end of the
+  document, against an English word list of some 290,000 words (tables/spelling/en.words): a capitalized word is
+  also looked up with its capital made small, and a word in capitals in small letters, with a first capital and with
+  one more capital (MCDONALD as McDonald). Each unknown word is shown with its suggestions (one letter changed,
+  added, taken out, two swapped or two made one) and can be ignored once, ignored for the rest of the session, added
+  to the user dictionary (user.words in the settings folder; in the browser, kept with the other settings) or
+  replaced; the replacements are one undo step and the caret and selection go back where they were. Find
+  Misspelling (F11) selects the next unknown word. Both work in print documents; codes, numbers and one-letter words
+  are passed over. The NVDA add-on speaks and spells the unknown word.
 - **Tables.** Table, Create puts a new table at the caret: its type (Unrelated Columns, Matrix, or
   one of the six table formats), swap and header rows and columns in the table's start code, and its rows of empty
   cells, with the caret in the first cell. With the caret in a table, Create and Table Properties change that table's

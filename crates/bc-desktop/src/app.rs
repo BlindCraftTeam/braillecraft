@@ -681,8 +681,12 @@ impl App {
             // With no document, Table, Create and Table Properties are both greyed (spec 33 unknown 6).
             self.menus.enable(1501, false);
             self.menus.enable(1503, false);
+            // Spell Check and Find Misspelling work on a print document only (spec 37 7).
+            self.menus.enable(1220, false);
+            self.menus.enable(1221, false);
             return;
         };
+        let print = d.kind == DocKind::Print;
         let v = d.view;
         let hyphen = d.hyphen;
         let highlight = d.highlight_anchor.is_some();
@@ -696,6 +700,8 @@ impl App {
         // Edit, Goto and View, Full-Page are used only in the formatted view (spec 27 2d).
         m.enable(1215, !v.codes);
         m.enable(1301, !v.codes);
+        m.enable(1220, print);
+        m.enable(1221, print);
         m.check(
             match hyphen {
                 Hyphen::None => 2901,
@@ -1025,6 +1031,21 @@ impl App {
     pub fn edit(&mut self, i: usize, from: usize, to: usize, put: &Shown) {
         let put = put.clone();
         self.edit_by(i, move |e| e.replace(from, to, &put));
+    }
+
+    /// As `edit`, kept for Edit, Undo together with the edit before it when `join` (the replacements of one spell
+    /// check are one undo step, spec 37 6.3): the state before that edit stays the one Undo goes back to.
+    pub fn edit_joined(&mut self, i: usize, from: usize, to: usize, put: &Shown, join: bool) {
+        let kept = if join { self.docs[i].undo.pop() } else { None };
+        let n = self.docs[i].undo.len();
+        self.edit(i, from, to, put);
+        if let Some(k) = kept {
+            let u = &mut self.docs[i].undo;
+            if u.len() > n {
+                u.pop();
+            }
+            u.push(k);
+        }
     }
 
     /// Edit, Undo (or Redo with `redo`): the document as it was before the last edit (or after the last one undone).
