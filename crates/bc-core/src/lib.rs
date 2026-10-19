@@ -25,6 +25,7 @@ pub mod find;
 pub mod font_list;
 pub mod format;
 pub mod fview;
+pub mod help_map;
 pub mod hyphen;
 pub mod html_export;
 pub mod pef;

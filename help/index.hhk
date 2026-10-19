@@ -1,0 +1,1757 @@
+<!DOCTYPE HTML PUBLIC "-//IETF//DTD HTML//EN">
+<HTML>
+<HEAD>
+<meta name="GENERATOR" content="BrailleCraft tools/help">
+<!-- Sitemap 1.0 -->
+</HEAD><BODY>
+<UL>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="About BrailleCraft (Help)">
+		<param name="Local" value="menus/help/about-braillecraft.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Add Style (Document)">
+		<param name="Local" value="menus/document/add-style.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Afrikaans">
+		<param name="Local" value="languages/afr.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Afrikaans (pre-Unified)">
+		<param name="Local" value="languages/afr-x00.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Albanian">
+		<param name="Local" value="languages/sqi.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Amharic">
+		<param name="Local" value="languages/amh.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="APH PageBlaster">
+		<param name="Local" value="embossers/aph_pageblaster.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="APH PixBlaster">
+		<param name="Local" value="embossers/aph_pixblaster.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Apply Last Style (Layout)">
+		<param name="Local" value="menus/layout/apply-last-style.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Apply Style (Layout)">
+		<param name="Local" value="menus/layout/apply-style.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Arabic">
+		<param name="Local" value="languages/ara.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Arabic (pre-2002 rules)">
+		<param name="Local" value="languages/ara-x02.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Arabic Mathematics Braille Code">
+		<param name="Local" value="languages/qmt-arm.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Assamese">
+		<param name="Local" value="languages/asm.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="ATC Braille &amp; Print">
+		<param name="Local" value="embossers/atc_braille_a_print.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="ATC Dot &amp; Print">
+		<param name="Local" value="embossers/atc_dot_a_print.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="ATC Ohtsuki">
+		<param name="Local" value="embossers/atc_ohtsuki.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Autosave Wizard (Global)">
+		<param name="Local" value="menus/global/autosave-wizard.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Awadhi">
+		<param name="Local" value="languages/awa.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Azerbaijani">
+		<param name="Local" value="languages/aze.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Bashkir">
+		<param name="Local" value="languages/bak.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Basque">
+		<param name="Local" value="languages/eus.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Belarusian">
+		<param name="Local" value="languages/bel.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Bengali or Bangla (Bangladesh)">
+		<param name="Local" value="languages/ben-bgd.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Bengali or Bangla (India)">
+		<param name="Local" value="languages/ben.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Bhojpuri">
+		<param name="Local" value="languages/bho.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Biblical language studies">
+		<param name="Local" value="languages/qbi.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Block Protect (Layout, Page Codes)">
+		<param name="Local" value="menus/layout/block-protect.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Bosnian">
+		<param name="Local" value="languages/bos.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Braille Font (View)">
+		<param name="Local" value="menus/view/braille-font.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Brailletec BTec 100">
+		<param name="Local" value="embossers/brailletec_btec_100.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Brailletec Elotype 4A">
+		<param name="Local" value="embossers/brailletec_elotype_4a.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Brailletec PUMA 6">
+		<param name="Local" value="embossers/brailletec_puma_6.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Brailletec PUMA 7">
+		<param name="Local" value="embossers/brailletec_puma_7.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Braillo 200">
+		<param name="Local" value="embossers/braillo_200.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Braillo 200/400 with 270 style ROMs">
+		<param name="Local" value="embossers/braillo_200_400_with_270_style_roms.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Braillo 270">
+		<param name="Local" value="embossers/braillo_270.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Braillo 30">
+		<param name="Local" value="embossers/braillo_30.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Braillo 300">
+		<param name="Local" value="embossers/braillo_300.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Braillo 300 S2">
+		<param name="Local" value="embossers/braillo_300_s2.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Braillo 40/50">
+		<param name="Local" value="embossers/braillo_40_50.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Braillo 400S">
+		<param name="Local" value="embossers/braillo_400_s.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Braillo 400SR">
+		<param name="Local" value="embossers/braillo_400_sr.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Braillo 440 SF">
+		<param name="Local" value="embossers/braillo_440_saf.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Braillo 440 SW">
+		<param name="Local" value="embossers/braillo_440_sw.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Braillo 600">
+		<param name="Local" value="embossers/braillo_600.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Braillo 600 S2">
+		<param name="Local" value="embossers/braillo_600_s2.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Braillo 600 SR">
+		<param name="Local" value="embossers/braillo_600_sr.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Braillo 650 SF">
+		<param name="Local" value="embossers/braillo_650_sf.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Braillo 650 SW">
+		<param name="Local" value="embossers/braillo_650_sw.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Braillo Comet">
+		<param name="Local" value="embossers/braillo_comet.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Bulgarian/Uncontracted">
+		<param name="Local" value="languages/bul.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Burmese">
+		<param name="Local" value="languages/mya.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Catalan">
+		<param name="Local" value="languages/cat.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="CBC (Layout, Translation Codes)">
+		<param name="Local" value="menus/layout/cbc.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Cebuano">
+		<param name="Local" value="languages/ceb.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Centering (Layout, Line Codes)">
+		<param name="Local" value="menus/layout/centering.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Change Case (Edit)">
+		<param name="Local" value="menus/edit/change-case.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Character Codes (Layout)">
+		<param name="Local" value="menus/layout/character-codes.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Check for Updates (Help)">
+		<param name="Local" value="menus/help/check-for-updates.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Cherokee">
+		<param name="Local" value="languages/chr.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Chewa">
+		<param name="Local" value="languages/nya.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Chinese/Mandarin">
+		<param name="Local" value="languages/cmn.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Chinese/Taiwan">
+		<param name="Local" value="languages/qzh.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Chinese/Yue (Cantonese)">
+		<param name="Local" value="languages/yue.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Chittagonian">
+		<param name="Local" value="languages/ctg.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Chuvash">
+		<param name="Local" value="languages/chv.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Clear (Edit)">
+		<param name="Local" value="menus/edit/clear.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Close (File)">
+		<param name="Local" value="menus/file/close.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Code List (Layout)">
+		<param name="Local" value="menus/layout/code-list.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Codes (View)">
+		<param name="Local" value="menus/view/codes.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Copy (Edit)">
+		<param name="Local" value="menus/edit/copy.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Cranmer Brailler">
+		<param name="Local" value="embossers/cranmer_brailler.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Create (Table)">
+		<param name="Local" value="menus/table/create.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Create Template (Document)">
+		<param name="Local" value="menus/document/create-template.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Croatian">
+		<param name="Local" value="languages/hrv.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Cut (Edit)">
+		<param name="Local" value="menus/edit/cut.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Cymraeg (Welsh)">
+		<param name="Local" value="languages/cym.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Cymraeg (Welsh) (pre-2015)">
+		<param name="Local" value="languages/cym-x15.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Czech">
+		<param name="Local" value="languages/ces.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Danish">
+		<param name="Local" value="languages/dan.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Danish (pre-2022 rules)">
+		<param name="Local" value="languages/dan-x22.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Dari">
+		<param name="Local" value="languages/prs.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Default Views (Global)">
+		<param name="Local" value="menus/global/default-views.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Delete Style (Document)">
+		<param name="Local" value="menus/document/delete-style.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Delete Template (Document)">
+		<param name="Local" value="menus/document/delete-template.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Dhivehi (Maldivian)">
+		<param name="Local" value="languages/div.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Document tabs">
+		<param name="Local" value="tabs.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Double Spacing (Layout, Line Codes)">
+		<param name="Local" value="menus/layout/double-spacing.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Dutch">
+		<param name="Local" value="languages/nld.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Dzongkha">
+		<param name="Local" value="languages/dzo.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Eastern (Armenian)">
+		<param name="Local" value="languages/hye.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="eBraille Metadata (Document)">
+		<param name="Local" value="menus/document/ebraille-metadata.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="EBrailler Cosmo">
+		<param name="Local" value="embossers/ebrailler_cosmo.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="EBU Pharmaceutical">
+		<param name="Local" value="languages/qqp-ebu.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Emboss (File)">
+		<param name="Local" value="menus/file/emboss.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Embosser Setup (Document)">
+		<param name="Local" value="menus/document/embosser-setup.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Embosser Setup (Global)">
+		<param name="Local" value="menus/global/embosser-setup.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Embossers">
+		<param name="Local" value="embossers/index.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Enabling Braille Bookmaker">
+		<param name="Local" value="embossers/enabling_braille_bookmaker.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Enabling Braille Express">
+		<param name="Local" value="embossers/enabling_braille_express.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Enabling Braille Express-100">
+		<param name="Local" value="embossers/enabling_braille_express-100.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Enabling Braille Express-150">
+		<param name="Local" value="embossers/enabling_braille_express-150.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Enabling BraillePlace">
+		<param name="Local" value="embossers/enabling_brailleplace.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Enabling E.T.">
+		<param name="Local" value="embossers/enabling_e.t..htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Enabling Juliet 120">
+		<param name="Local" value="embossers/enabling_juliet_120.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Enabling Juliet Classic">
+		<param name="Local" value="embossers/enabling_juliet_classic.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Enabling Juliet Pro">
+		<param name="Local" value="embossers/enabling_juliet_pro.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Enabling Juliet Pro 60">
+		<param name="Local" value="embossers/enabling_juliet_pro_60.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Enabling Marathon">
+		<param name="Local" value="embossers/enabling_marathon.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Enabling PED-30">
+		<param name="Local" value="embossers/enabling_ped-30.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Enabling Phoenix Gold">
+		<param name="Local" value="embossers/enabling_phoenix_gold.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Enabling Phoenix Silver">
+		<param name="Local" value="embossers/enabling_phoenix_silver.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Enabling Romeo 20/40">
+		<param name="Local" value="embossers/enabling_romeo_20_40.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Enabling Romeo 25">
+		<param name="Local" value="embossers/enabling_romeo_25.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Enabling Romeo 60">
+		<param name="Local" value="embossers/enabling_romeo_60.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Enabling Romeo Attache">
+		<param name="Local" value="embossers/enabling_romeo_attache.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Enabling Romeo Attache (2nd Edition)">
+		<param name="Local" value="embossers/enabling_romeo_attache_2nd_edition.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Enabling Romeo Attache Pro">
+		<param name="Local" value="embossers/enabling_romeo_attache_pro.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Enabling Romeo Attache Pro (2nd Edition)">
+		<param name="Local" value="embossers/enabling_romeo_attache_pro_2nd_edition.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Enabling Romeo Pro 50">
+		<param name="Local" value="embossers/enabling_romeo_pro_50.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Enabling Romeo Pro LE Narrow">
+		<param name="Local" value="embossers/enabling_romeo_pro_le_narrow.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Enabling Romeo Pro LE Wide">
+		<param name="Local" value="embossers/enabling_romeo_pro_le_wide.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Enabling Thomas">
+		<param name="Local" value="embossers/enabling_thomas.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Enabling Thomas Pro">
+		<param name="Local" value="embossers/enabling_thomas_pro.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Enabling TranSend LT">
+		<param name="Local" value="embossers/enabling_transend_lt.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Enabling TranSend LT (Large Print)">
+		<param name="Local" value="embossers/enabling_transend_lt_large_print.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="English/American (Pre-UEB)">
+		<param name="Local" value="languages/eng-xna.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="English/American Pre-UEB Textbook">
+		<param name="Local" value="languages/eng-xnat.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="English/American Pre-UEB Txtbk (Distinct Emphases)">
+		<param name="Local" value="languages/eng-xnate.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="English/Australian (pre-UEB)">
+		<param name="Local" value="languages/eng-aus00.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="English/British (pre-2005 rules)">
+		<param name="Local" value="languages/eng-xuk00.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="English/British (pre-UEB)">
+		<param name="Local" value="languages/eng-xuk.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="English/Moon">
+		<param name="Local" value="languages/eng-xukmoon.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="English/South African (pre-UEB)">
+		<param name="Local" value="languages/eng-zaf00.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="English/Unified (UEB)">
+		<param name="Local" value="languages/eng-xueb.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Esperanto">
+		<param name="Local" value="languages/epo.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Estonian">
+		<param name="Local" value="languages/est.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Ewe">
+		<param name="Local" value="languages/ewe.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Exit (File)">
+		<param name="Local" value="menus/file/exit.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Faroese">
+		<param name="Local" value="languages/fao.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Farsi (Persian)/Uncontracted">
+		<param name="Local" value="languages/fas.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Favorite Topics (Help)">
+		<param name="Local" value="menus/help/favorite-topics.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="File Locations (Global)">
+		<param name="Local" value="menus/global/file-locations.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Filipino">
+		<param name="Local" value="languages/fil.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Find (Edit)">
+		<param name="Local" value="menus/edit/find.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Find Again (Edit)">
+		<param name="Local" value="menus/edit/find-again.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Find Misspelling (Edit)">
+		<param name="Local" value="menus/edit/find-misspelling.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Finnish/Uncontracted">
+		<param name="Local" value="languages/fin.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Flush Right (Layout, Line Codes)">
+		<param name="Local" value="menus/layout/flush-right.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Flush Right w/Leader (Layout, Line Codes)">
+		<param name="Local" value="menus/layout/flush-right-w-leader.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Fonts (Global)">
+		<param name="Local" value="menus/global/fonts.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Footer (Layout)">
+		<param name="Local" value="menus/layout/footer.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Formatted Braille Importer (Global)">
+		<param name="Local" value="menus/global/formatted-braille-importer.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Freedom Scientific Braille Blazer">
+		<param name="Local" value="embossers/freedom_scientific_braille_blazer.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Freedom Scientific Braille Inferno">
+		<param name="Local" value="embossers/freedom_scientific_braille_inferno.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Freedom Scientific VersaPoint">
+		<param name="Local" value="embossers/freedom_scientific_versapoint.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Freedom Scientific VersaPoint Duo">
+		<param name="Local" value="embossers/freedom_scientific_versapoint_duo.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="French (pre-Unified)">
+		<param name="Local" value="languages/fra-fra00.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="French/Quebec (pre-Unified)">
+		<param name="Local" value="languages/fra-xqu.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="French/Unified">
+		<param name="Local" value="languages/fra-xuf.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Fulah (Fula)">
+		<param name="Local" value="languages/ful.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Full-Page (View)">
+		<param name="Local" value="menus/view/full-page.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Galician">
+		<param name="Local" value="languages/glg.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Generate Table of Contents (Layout)">
+		<param name="Local" value="menus/layout/generate-table-of-contents.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Generic">
+		<param name="Local" value="embossers/generic.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Generic Interpoint">
+		<param name="Local" value="embossers/generic_interpoint.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Georgian">
+		<param name="Local" value="languages/kat.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="German">
+		<param name="Local" value="languages/deu.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="German Mathematics Braille Code">
+		<param name="Local" value="languages/qmt-dem.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Goto (Edit)">
+		<param name="Local" value="menus/edit/goto.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Grade 0 (Layout, Translation Codes)">
+		<param name="Local" value="menus/layout/grade-0.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Grade 1 (Layout, Translation Codes)">
+		<param name="Local" value="menus/layout/grade-1.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Grade 2 (Layout, Translation Codes)">
+		<param name="Local" value="menus/layout/grade-2.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Greek (Classical/American)">
+		<param name="Local" value="languages/grc-a.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Greek (Modern)/Uncontracted">
+		<param name="Local" value="languages/ell.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Greenlandic (Kalaallisut)">
+		<param name="Local" value="languages/kal.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Group (Layout, Character Codes)">
+		<param name="Local" value="menus/layout/group.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Guarani">
+		<param name="Local" value="languages/grn.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Gujarati">
+		<param name="Local" value="languages/guj.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Hard Space (Layout, Character Codes)">
+		<param name="Local" value="menus/layout/hard-space.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Haryanvi">
+		<param name="Local" value="languages/bgc.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Hausa">
+		<param name="Local" value="languages/hau.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Header (Layout)">
+		<param name="Local" value="menus/layout/header.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Hebrew/American Uncontracted">
+		<param name="Local" value="languages/heb-usa.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Hebrew/Israeli Uncontracted">
+		<param name="Local" value="languages/heb-isr.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Help Topics (Help)">
+		<param name="Local" value="menus/help/help-topics.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Highlight (Edit)">
+		<param name="Local" value="menus/edit/highlight.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Hiligaynon">
+		<param name="Local" value="languages/hil.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Hindi">
+		<param name="Local" value="languages/hin.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Hmong (RPA)">
+		<param name="Local" value="languages/qhm.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Hungarian">
+		<param name="Local" value="languages/hun.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Hyphen Table (Document)">
+		<param name="Local" value="menus/document/hyphen-table.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Icelandic">
+		<param name="Local" value="languages/ise.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Igbo">
+		<param name="Local" value="languages/ibo.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Iloko (Ilokano)">
+		<param name="Local" value="languages/ilo.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Import Options (Global)">
+		<param name="Local" value="menus/global/import-options.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Index 4Waves Pro">
+		<param name="Local" value="embossers/index_4waves_pro.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Index 4x4 PRO">
+		<param name="Local" value="embossers/index_4x4_pro.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Index Advanced">
+		<param name="Local" value="embossers/index_advanced.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Index Basic (blue bar)">
+		<param name="Local" value="embossers/index_basic_blue_bar.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Index Basic-D">
+		<param name="Local" value="embossers/index_basic-d.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Index Basic-S">
+		<param name="Local" value="embossers/index_basic-s.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Index Braille Box">
+		<param name="Local" value="embossers/index_braille_box.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Index Everest-D">
+		<param name="Local" value="embossers/index_everest-d.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Indonesian">
+		<param name="Local" value="languages/ind.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Ingush">
+		<param name="Local" value="languages/inh.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Insert File (Edit)">
+		<param name="Local" value="menus/edit/insert-file.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Internationalization (Global)">
+		<param name="Local" value="menus/global/internationalization.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Interpoint NV Elekul 03">
+		<param name="Local" value="embossers/interpoint_nv_elekul_03.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Interpoint NV Elekul 55">
+		<param name="Local" value="embossers/interpoint_nv_elekul_55.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="IPA Braille">
+		<param name="Local" value="languages/qip.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Irie Braille Buddy">
+		<param name="Local" value="embossers/viewplus_emprint.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Irie BrailleSheet 120">
+		<param name="Local" value="embossers/irie_braillesheet120.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Irie BrailleTrac 120">
+		<param name="Local" value="embossers/irie_brailletrac120.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Irish Gaelic">
+		<param name="Local" value="languages/gle.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Irish Gaelic (pre-UIB)">
+		<param name="Local" value="languages/gle-x15.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Italian/Uncontracted">
+		<param name="Local" value="languages/ita.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Japanese (Kana)">
+		<param name="Local" value="languages/jpn.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Javanese">
+		<param name="Local" value="languages/jav.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Join Lines (Layout)">
+		<param name="Local" value="menus/layout/join-lines.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Join Styles (Layout)">
+		<param name="Local" value="menus/layout/join-styles.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="JTR Corporation ESA-2000">
+		<param name="Local" value="embossers/jtr_corporation_esa-2000.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="JTR Corporation ESA-300 Pro">
+		<param name="Local" value="embossers/jtr_corporation_esa-300_pro.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="JTR Corporation ESA-600 Pro">
+		<param name="Local" value="embossers/jtr_corporation_esa-600_pro.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="JTR Corporation ESA-721">
+		<param name="Local" value="embossers/jtr_corporation_esa-721.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="JTR Corporation ESA-919">
+		<param name="Local" value="embossers/jtr_corporation_esa-919.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Kalanga">
+		<param name="Local" value="languages/kck.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Kannada">
+		<param name="Local" value="languages/kan.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Kazakh/Uncontracted">
+		<param name="Local" value="languages/kaz.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Khakas">
+		<param name="Local" value="languages/kjh.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Khmer (Cambodian)">
+		<param name="Local" value="languages/khm.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Kikongo">
+		<param name="Local" value="languages/kon.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Kinyarwanda">
+		<param name="Local" value="languages/kin.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Kirghiz">
+		<param name="Local" value="languages/kir.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Kituba">
+		<param name="Local" value="languages/ktu.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Korean">
+		<param name="Local" value="languages/kor.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Kurdish">
+		<param name="Local" value="languages/kur.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Kurukh">
+		<param name="Local" value="languages/kru.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Lango (Leb-Lango)">
+		<param name="Local" value="languages/laj.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Languages">
+		<param name="Local" value="languages/index.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Lao">
+		<param name="Local" value="languages/lao.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Latin Script (English-like) Uncontracted">
+		<param name="Local" value="languages/qla.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Latin/Uncontracted">
+		<param name="Local" value="languages/lat.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Latvian/Uncontracted">
+		<param name="Local" value="languages/lav.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Learning Tables (Document)">
+		<param name="Local" value="menus/document/learning-tables.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Left Margin (Layout)">
+		<param name="Local" value="menus/layout/left-margin.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Letter Sign (Layout, Character Codes)">
+		<param name="Local" value="menus/layout/letter-sign.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="LIFG Text (Layout, Translation Codes)">
+		<param name="Local" value="menus/layout/lifg-text.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Line Codes (Layout)">
+		<param name="Local" value="menus/layout/line-codes.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Lisu">
+		<param name="Local" value="languages/lis.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Lithuanian/Uncontracted">
+		<param name="Local" value="languages/lit.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Luba-Kasai">
+		<param name="Local" value="languages/lua.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Luxembourgish">
+		<param name="Local" value="languages/ltz.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Macedonian">
+		<param name="Local" value="languages/mkd.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Madurese">
+		<param name="Local" value="languages/mad.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Magahi">
+		<param name="Local" value="languages/mag.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Maithili">
+		<param name="Local" value="languages/mai.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Malagasy">
+		<param name="Local" value="languages/mlg.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Malay">
+		<param name="Local" value="languages/msa.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Malayalam">
+		<param name="Local" value="languages/mal.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Maltese">
+		<param name="Local" value="languages/mlt.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Marathi">
+		<param name="Local" value="languages/mar.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Markdown documents">
+		<param name="Local" value="markdown.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Math Codes (Layout)">
+		<param name="Local" value="menus/layout/math-codes.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Math Notation/Nemeth (1972 math mode)">
+		<param name="Local" value="languages/qmt-xnem72m.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="MCP server">
+		<param name="Local" value="mcp.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="MCP Server (Global)">
+		<param name="Local" value="menus/global/mcp-server.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Meitei (Manipuri)">
+		<param name="Local" value="languages/mni.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Mi&#x27;kmaw">
+		<param name="Local" value="languages/mic.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Modify Style (Document)">
+		<param name="Local" value="menus/document/modify-style.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Mongolian">
+		<param name="Local" value="languages/mon.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Montenegrin">
+		<param name="Local" value="languages/srp-mne.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Navajo">
+		<param name="Local" value="languages/nav.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Ndebele">
+		<param name="Local" value="languages/nde.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Nepali">
+		<param name="Local" value="languages/nep.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="New (File)">
+		<param name="Local" value="menus/file/new.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="New Line (Layout, Line Codes)">
+		<param name="Local" value="menus/layout/new-line.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="New Page (Layout, Page Codes)">
+		<param name="Local" value="menus/layout/new-page.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="New Paragraph (Layout, Line Codes)">
+		<param name="Local" value="menus/layout/new-paragraph.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="New Reference Page (Layout, Page Codes)">
+		<param name="Local" value="menus/layout/new-reference-page.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Nguni (Xhosa or Zulu)">
+		<param name="Local" value="languages/qng.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Nippon Gemini (small spacing)">
+		<param name="Local" value="embossers/nippon_gemini_small_spacing.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Nippon Super Gemini (small spacing)">
+		<param name="Local" value="embossers/nippon_super_gemini_small_spacing.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Nippon Telesoft BMP-320">
+		<param name="Local" value="embossers/nippon_telesoft_bmp-320.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Nippon Telesoft BPW-32">
+		<param name="Local" value="embossers/nippon_telesoft_bpw-32.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Nippon Telesoft DOG-Pro">
+		<param name="Local" value="embossers/nippon_telesoft_dog-pro.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Nippon Telesoft Gemini">
+		<param name="Local" value="embossers/nippon_telesoft_gemini.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Nippon Telesoft Super Gemini">
+		<param name="Local" value="embossers/nippon_telesoft_super_gemini.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Nippon Telesoft TP-32">
+		<param name="Local" value="embossers/nippon_telesoft_tp-32.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Norwegian">
+		<param name="Local" value="languages/nor.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Notification Settings (Global)">
+		<param name="Local" value="menus/global/notification-settings.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="ONCE Impacto">
+		<param name="Local" value="embossers/thiel_impacto_600.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="ONCE Impacto Advanced">
+		<param name="Local" value="embossers/thiel_impacto_advanced.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="ONCE Porta-Thiel">
+		<param name="Local" value="embossers/thiel_portathiel.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Open (File)">
+		<param name="Local" value="menus/file/open.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Oriya">
+		<param name="Local" value="languages/ori.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Oromo">
+		<param name="Local" value="languages/orm.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Page Codes (Layout)">
+		<param name="Local" value="menus/layout/page-codes.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Page Numbering (Document)">
+		<param name="Local" value="menus/document/page-numbering.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Panjabi">
+		<param name="Local" value="languages/pan.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Paste (Edit)">
+		<param name="Local" value="menus/edit/paste.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="PDF Importer (Global)">
+		<param name="Local" value="menus/global/pdf-importer.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Picture (Layout)">
+		<param name="Local" value="menus/layout/picture.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Polish">
+		<param name="Local" value="languages/pol.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Portuguese/Uncontracted">
+		<param name="Local" value="languages/por.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Print (File)">
+		<param name="Local" value="menus/file/print.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Print Font (View)">
+		<param name="Local" value="menus/view/print-font.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Printer Setup (Document)">
+		<param name="Local" value="menus/document/printer-setup.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Printer Setup (Global)">
+		<param name="Local" value="menus/global/printer-setup.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Pulse Data Paragon">
+		<param name="Local" value="embossers/pulse_data_paragon.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Pushto">
+		<param name="Local" value="languages/pus.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Python Options (Global)">
+		<param name="Local" value="menus/global/python-options.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Quantum Mountbatten">
+		<param name="Local" value="embossers/quantum_mountbatten.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Quechua">
+		<param name="Local" value="languages/que.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Redo (Edit)">
+		<param name="Local" value="menus/edit/redo.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Replace (Edit)">
+		<param name="Local" value="menus/edit/replace.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="RESUS">
+		<param name="Local" value="embossers/resus.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Right Margin (Layout)">
+		<param name="Local" value="menus/layout/right-margin.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Romanian/Uncontracted">
+		<param name="Local" value="languages/ron.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Rundi (Kirundi)">
+		<param name="Local" value="languages/run.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Runover Offset (Layout)">
+		<param name="Local" value="menus/layout/runover-offset.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Russian Mathematics Braille Code">
+		<param name="Local" value="languages/qmt-rum.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Russian/Uncontracted">
+		<param name="Local" value="languages/rus.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Sadri">
+		<param name="Local" value="languages/sck.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Sanskrit">
+		<param name="Local" value="languages/san.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Santali">
+		<param name="Local" value="languages/sat.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Save (File)">
+		<param name="Local" value="menus/file/save.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Save as (File)">
+		<param name="Local" value="menus/file/save-as.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Save eBraille (File)">
+		<param name="Local" value="menus/file/save-ebraille.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Select All (Edit)">
+		<param name="Local" value="menus/edit/select-all.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Select Region (File)">
+		<param name="Local" value="menus/file/select-region.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Semitic Language Transcription">
+		<param name="Local" value="languages/qak.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Serbian">
+		<param name="Local" value="languages/srp.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Set Page Number (Layout)">
+		<param name="Local" value="menus/layout/set-page-number.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Shona">
+		<param name="Local" value="languages/sna.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Shortcut Preferences (Global)">
+		<param name="Local" value="menus/global/shortcut-preferences.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="SimBraille Font (View)">
+		<param name="Local" value="menus/view/simbraille-font.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Sindhi">
+		<param name="Local" value="languages/snd.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Single Spacing (Layout, Line Codes)">
+		<param name="Local" value="menus/layout/single-spacing.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Sinhala">
+		<param name="Local" value="languages/sin.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Six-Key Entry (View)">
+		<param name="Local" value="menus/view/six-key-entry.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Skip Line (Layout, Line Codes)">
+		<param name="Local" value="menus/layout/skip-line.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Slovak">
+		<param name="Local" value="languages/slk.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Slovenian">
+		<param name="Local" value="languages/slv.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Somali">
+		<param name="Local" value="languages/som.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Sotho (Southern and Northern (Pedi))">
+		<param name="Local" value="languages/sot.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Spanish Text (Layout, Translation Codes)">
+		<param name="Local" value="menus/layout/spanish-text.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Spanish/Original">
+		<param name="Local" value="languages/spa.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Spanish/Portuguese Mathematics Braille Code">
+		<param name="Local" value="languages/qmt-esm.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Spanish/Reducida">
+		<param name="Local" value="languages/spa-xre.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Spell Check (Edit)">
+		<param name="Local" value="menus/edit/spell-check.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Style Level + (Layout)">
+		<param name="Local" value="menus/layout/style-level.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Sundanese">
+		<param name="Local" value="languages/sun.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Suppress Skipped Line (Layout, Line Codes)">
+		<param name="Local" value="menus/layout/suppress-skipped-line.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Swahili General">
+		<param name="Local" value="languages/swa.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Swahili Kenya 2022">
+		<param name="Local" value="languages/swa-ken.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Swati">
+		<param name="Local" value="languages/ssw.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Swedish/Uncontracted">
+		<param name="Local" value="languages/swe.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Sylheti">
+		<param name="Local" value="languages/syl.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Tab to Runover Point (Layout, Line Codes)">
+		<param name="Local" value="menus/layout/tab-to-runover-point.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Table Properties (Table)">
+		<param name="Local" value="menus/table/table-properties.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="TactPlus/EasyTactix">
+		<param name="Local" value="embossers/easytactix.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Tagalog">
+		<param name="Local" value="languages/tgl.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Tajik">
+		<param name="Local" value="languages/tgk.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Tamil">
+		<param name="Local" value="languages/tam.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Tatar">
+		<param name="Local" value="languages/tat.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Telugu">
+		<param name="Local" value="languages/tel.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Termination Sign (Layout, Character Codes)">
+		<param name="Local" value="menus/layout/termination-sign.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Thai">
+		<param name="Local" value="languages/tha.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="The Document menu">
+		<param name="Local" value="menus/document/index.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="The Edit menu">
+		<param name="Local" value="menus/edit/index.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="The File menu">
+		<param name="Local" value="menus/file/index.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="The Global menu">
+		<param name="Local" value="menus/global/index.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="The Help menu">
+		<param name="Local" value="menus/help/index.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="The Layout menu">
+		<param name="Local" value="menus/layout/index.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="The Menus">
+		<param name="Local" value="menus/index.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="the open documents (View)">
+		<param name="Local" value="menus/view/open-documents.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="the recent documents (File)">
+		<param name="Local" value="menus/file/recent-documents.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="The Table menu">
+		<param name="Local" value="menus/table/index.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="The View menu">
+		<param name="Local" value="menus/view/index.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Thiel Bax 10">
+		<param name="Local" value="embossers/thiel_bax_10.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Thiel Beta X3">
+		<param name="Local" value="embossers/thiel_beta_x3.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Thiel PortaThiel Interpoint">
+		<param name="Local" value="embossers/thiel_portathiel_interpoint.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Thiel Texto">
+		<param name="Local" value="embossers/thiel_texto.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Tibetan">
+		<param name="Local" value="languages/bod.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Tigrinya">
+		<param name="Local" value="languages/tir.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Tonga (Chitonga or Zambezi)">
+		<param name="Local" value="languages/toi.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Translate (File)">
+		<param name="Local" value="menus/file/translate.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Translate Help (Help)">
+		<param name="Local" value="menus/help/translate-help.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Translated Line (View)">
+		<param name="Local" value="menus/view/translated-line.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Translation Codes (Layout)">
+		<param name="Local" value="menus/layout/translation-codes.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Translation Tables (Document)">
+		<param name="Local" value="menus/document/translation-tables.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Triformations LED-120">
+		<param name="Local" value="embossers/triformations_led-120.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Triformations Personal Brailler">
+		<param name="Local" value="embossers/triformations_personal_brailler.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Triformations TED-600">
+		<param name="Local" value="embossers/triformations_ted-600.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Triformations TRI-170">
+		<param name="Local" value="embossers/triformations_tri-170.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Tsonga">
+		<param name="Local" value="languages/tso.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Tswana">
+		<param name="Local" value="languages/tsn.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Turkish">
+		<param name="Local" value="languages/tur.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Turkmen">
+		<param name="Local" value="languages/tuk.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Udmurt">
+		<param name="Local" value="languages/udm.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Ukrainian/Uncontracted">
+		<param name="Local" value="languages/ukr.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Umbundu">
+		<param name="Local" value="languages/umb.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Undo (Edit)">
+		<param name="Local" value="menus/edit/undo.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Unicode Debug">
+		<param name="Local" value="languages/qdu.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Urdu/Indian">
+		<param name="Local" value="languages/urd-ind.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Urdu/Pakistani">
+		<param name="Local" value="languages/urd-pak.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Uzbek">
+		<param name="Local" value="languages/uzb.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Venda">
+		<param name="Local" value="languages/ven.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Vertical Centering (Layout, Page Codes)">
+		<param name="Local" value="menus/layout/vertical-centering.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Vietnamese/Uncontracted">
+		<param name="Local" value="languages/vie.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="View Preferences (Global)">
+		<param name="Local" value="menus/global/view-preferences.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="ViewPlus Columbia">
+		<param name="Local" value="embossers/viewplus_columbia.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="ViewPlus Delta">
+		<param name="Local" value="embossers/viewplus_delta.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="ViewPlus Elite">
+		<param name="Local" value="embossers/viewplus_elite.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="ViewPlus Elite with Ink Connect">
+		<param name="Local" value="embossers/viewplus_elite_with_ink_connect.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="ViewPlus Premier">
+		<param name="Local" value="embossers/viewplus_premier.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="ViewPlus Premier with Ink Connect">
+		<param name="Local" value="embossers/viewplus_premier_with_ink_connect.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="ViewPlus SpotDot">
+		<param name="Local" value="embossers/viewplus_spotdot.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="ViewPlus Tiger Advantage">
+		<param name="Local" value="embossers/viewplus_tiger_advantage.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="ViewPlus Tiger Cub">
+		<param name="Local" value="embossers/viewplus_tiger_cub.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="ViewPlus Tiger Cub Junior">
+		<param name="Local" value="embossers/viewplus_tiger_cub_junior.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="ViewPlus Tiger Max">
+		<param name="Local" value="embossers/viewplus_tiger_max.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="ViewPlus Tiger Pro">
+		<param name="Local" value="embossers/viewplus_tiger_pro.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="ViewPlus Tiger Pro Ink">
+		<param name="Local" value="embossers/viewplus_tiger_pro_ink.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="VTEK MBOSS-1">
+		<param name="Local" value="embossers/vtek_mboss-1.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="VTEK MBOSS-35">
+		<param name="Local" value="embossers/vtek_mboss-35.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Welcome to BrailleCraft">
+		<param name="Local" value="welcome.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="West African Languages">
+		<param name="Local" value="languages/qaf.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Western (Armenian)">
+		<param name="Local" value="languages/qhy.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="What&#x27;s New in BrailleCraft">
+		<param name="Local" value="menus/help/whats-new.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Word Importer (Global)">
+		<param name="Local" value="menus/global/word-importer.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="WordPerfect Importer (Global)">
+		<param name="Local" value="menus/global/wordperfect-importer.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Xhosa">
+		<param name="Local" value="languages/xho.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Yoruba">
+		<param name="Local" value="languages/yor.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Zulu">
+		<param name="Local" value="languages/zul.htm">
+		</OBJECT>
+</UL>
+</BODY></HTML>

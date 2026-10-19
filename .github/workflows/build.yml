@@ -86,6 +86,8 @@ jobs:
           cp -r tables dist/BrailleCraft/tables
           cp -r templates dist/BrailleCraft/templates
           cp -r embossers dist/BrailleCraft/embossers
+          # The help (help/: pages, contents, index, search list), which the help viewer reads beside the program.
+          cp -r help dist/BrailleCraft/help
           cp -r scripts/jaws dist/BrailleCraft/jaws
           # The NVDA add-on (scripts/nvda) packed as one .nvda-addon file, its Python compiled on the way.
           python3 tools/nvda/make_addon.py dist/BrailleCraft/nvda
@@ -412,6 +414,9 @@ jobs:
           cargo install wasm-bindgen-cli --version 0.2.129 --locked
           python3 tools/web/make_web_tables.py
           git diff --exit-code ui-web/tables.js
+          # The help: every contents, index, map and page link checked, and the search list the pages give.
+          python3 tools/help/build_help.py
+          git diff --exit-code help/search.json
           cargo build --release -p bc-web --target wasm32-unknown-unknown
           mkdir -p site/fonts site/tables/rule-scripts site/tables/scan site/tables/unimap site/tables/word-styles site/tables/hyphenation site/tables/spelling site/embossers
           wasm-bindgen --target web --no-typescript --out-dir site/pkg target/wasm32-unknown-unknown/release/bc_web.wasm
@@ -427,6 +432,8 @@ jobs:
           cp tables/spelling/en.words site/tables/spelling/
           cp embossers/embossers.txt site/embossers/
           cp -r templates site/templates
+          # The help, with its own viewer page (help/index.html) for Help, Help Topics and F1.
+          cp -r help site/help
 
       - uses: actions/upload-artifact@v7
         with:

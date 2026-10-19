@@ -99,7 +99,7 @@ pub fn at_start_up(
 }
 
 /// Whether Windows reports a screen reader running (SystemParametersInfoW with SPI_GETSCREENREADER).
-fn screen_reader_running() -> bool {
+pub fn screen_reader_running() -> bool {
     const SPI_GETSCREENREADER: u32 = 0x46;
     #[link(name = "user32")]
     extern "system" {

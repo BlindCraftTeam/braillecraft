@@ -17,6 +17,7 @@ mod documents;
 mod ebraille;
 mod embosser;
 mod encodings;
+mod help;
 mod ftdi;
 #[cfg(windows)]
 mod jaws_install;
@@ -32,6 +33,7 @@ mod speech;
 mod spelling;
 mod tabs;
 mod translation;
+mod update_check;
 
 use std::path::{Path, PathBuf};
 
@@ -257,6 +259,8 @@ fn main() {
         }
         control::start_at_launch(cl.control);
 
+        // F1: the page of the highlighted menu item (Windows), else the help's first page with the contents.
+        help::on_help_key(&frame, |id| if id > 0 { help::command(id) } else { help::show(bc_core::help_map::HOME, help::Tab::Contents) });
         frame.on_menu(|e| {
             let id = menu::command_id(e.get_id());
             let checked = e.is_checked().unwrap_or_else(|| app::with(|a| a.menus.is_checked(id)));
@@ -298,6 +302,8 @@ fn main() {
                 None => wxdragon::call_after(Box::new(|| {
                     commands::embosser_setup_at_start();
                     autosave::start();
+                    // Help, Check for Updates at start-up, when its setting says so (off the window's thread).
+                    update_check::at_start_up();
                 })),
             }));
         }

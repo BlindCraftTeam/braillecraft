@@ -353,6 +353,20 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   have the translated line off. `/help`, `?` or `/?` (also `--help`) as the first argument shows the usage and ends.
   When every file argument has an option (a file that is not found counts too), BrailleCraft does the work and ends
   without opening the editor.
+- **Help.** Help, Help Topics opens the help window: Contents, Index, Search and Favorites tabs beside the page,
+  which is the system's own browser engine (WebKitGTK, WKWebView or WebView2), so screen readers read it as a web
+  page; F6 moves between the tabs and the page. F1 in a dialog, or the dialog's Help button, opens that dialog's
+  page; on Windows F1 on a highlighted menu item opens the item's page. Favorite Topics opens the Favorites tab,
+  whose topics are kept between runs; New in BrailleCraft opens the what's-new page. The web build opens the same
+  help in a tab of its own (`help/index.html`). Every command, dialog, language and embosser model has its page; the
+  pages themselves are still being written. Translate Help opens the help on the web, which offers it in other
+  languages through an online translation service.
+- **Check for Updates.** Help, Check for Updates asks GitHub for the latest BrailleCraft release and, when it is
+  newer, offers to install it: the Windows installer, the macOS disk image (the new application replaces the
+  running one), or on Linux the AppImage in place, or the .deb or .rpm through the system's package tool with its
+  password prompt. Each download's size and SHA-256 are checked first. The check can also run at start-up (asked
+  the first time), and a version turned down is not offered again at start-up. The web build shows the newer
+  version and its download page.
 
 ## Using BrailleCraft from an AI agent (MCP)
 
@@ -424,7 +438,7 @@ macOS asks too (System Settings, Privacy and Security, "Open Anyway").
 ## Building
 
 Requires Rust 1.80 or later, CMake and a C++ compiler; wxWidgets is built from source as part of the build. On Linux
-the GTK 3, OpenGL and fontconfig development packages are needed as well (the workflow lists the packages it
+the GTK 3, WebKitGTK 4.1 (the help window's page), OpenGL and fontconfig development packages are needed as well (the workflow lists the packages it
 installs). Tests that check translation against the full table set read the tables from the folder named by
 `BC_TABLES`.
 
@@ -440,7 +454,7 @@ cargo build --release -p bc-web --target wasm32-unknown-unknown
 wasm-bindgen --target web --no-typescript --out-dir site/pkg target/wasm32-unknown-unknown/release/bc_web.wasm
 ```
 
-then copy `ui-web`, the fonts, the tables, the templates and the embosser models into `site` as the workflow's web
+then copy `ui-web`, the fonts, the tables, the templates, the embosser models and `help` into `site` as the workflow's web
 step does. The installers are made by the scripts in `packaging` (WiX 5 on Windows, `build-app.sh` on macOS,
 `build-packages.sh` and `build-appimage.sh` on Linux).
 
@@ -456,6 +470,7 @@ step does. The installers are made by the scripts in `packaging` (WiX 5 on Windo
 | `tables` | The translation tables in BrailleCraft's own source format, with `index.tsv` and `languages.tsv`. |
 | `templates` | The document templates. |
 | `embossers` | The embosser models. |
+| `help` | The help: its pages, contents (`contents.hhc`), index (`index.hhk`) and search list (`search.json`, written and checked by `tools/help/build_help.py`), and the web build's help viewer (`index.html`). |
 | `ui/fonts` | The braille and SimBraille screen fonts ("BrailleCraft North American", "BrailleCraft Sim North American"), one pair per braille encoding; encodings that show the same cells share a pair. |
 | `scripts/jaws` | The JAWS scripts. |
 | `scripts/nvda` | The NVDA add-on (packed by `tools/nvda/make_addon.py`). |
@@ -463,7 +478,7 @@ step does. The installers are made by the scripts in `packaging` (WiX 5 on Windo
 | `scripts/orca` | The Orca script for Linux, with its installer. |
 | `packaging` | Icons and the installers for Windows, macOS and Linux. |
 | `tools` | The generators for menus, dialogs, fonts, icons, templates, language lists and the web tables. |
-| `vendor/wxdragon-sys` | wxDragon's wxWidgets binding with what BrailleCraft needs added: printing, the drawn editing window with its text for screen readers on each system (UI Automation, the macOS accessibility interface, ATK), the Cursor Locator, and About box texts a screen reader reaches by Tab. The list is in `CHANGES-BrailleCraft.txt`. |
+| `vendor/wxdragon-sys` | wxDragon's wxWidgets binding with what BrailleCraft needs added: printing, the drawn editing window with its text for screen readers on each system (UI Automation, the macOS accessibility interface, ATK), the Cursor Locator, About box texts a screen reader reaches by Tab, and F1 and the help page for systems without a browser engine. The list is in `CHANGES-BrailleCraft.txt`. |
 | `vendor/pdf-extract` | The PDF text reader, with marked content, font descent and figures reported for PDF import. The list is in `CHANGES-BrailleCraft.txt`. |
 | `.github/workflows/build.yml` | Builds, tests and packages everything on every push to main. |
 

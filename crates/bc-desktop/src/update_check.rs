@@ -1,0 +1,536 @@
+//! Help, Check for Updates (3210, spec B11-B12 section B12): the latest release of BrailleCraft on GitHub
+//! (BlindCraftTeam/braillecraft, the releases API) against the running version; when it is newer, the offer to
+//! install it: one request, then a message for up to date, newer or no connection (2218), and the install:
+//! - Windows: the .msi is downloaded to the temporary folder, its size and SHA-256 checked, and it is started after
+//!   every open document's save question, BrailleCraft ending.
+//! - macOS: the .dmg is downloaded and checked, mounted, and its BrailleCraft.app copied over the running one, which
+//!   is started again.
+//! - Linux: running as an AppImage, the new AppImage replaces it in place and is started; installed from a package,
+//!   the .deb or .rpm is installed by the system's package tool through pkexec (the system's password prompt), and
+//!   BrailleCraft is started again.
+//!
+//! The answers kept, under Mutable (so Global, Notification Settings clears them with the others):
+//! - UpdateCheckAtStart: yes or no, whether the check also runs at start-up; asked once, at the first Check for
+//!   Updates.
+//! - UpdateDeclined: the release (tag) whose offer was turned down; the start-up check does not offer it again, a
+//!   newer one is offered (Check for Updates itself always offers).
+
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use wxdragon::prelude::*;
+
+use crate::app;
+use crate::commands::message;
+use crate::settings_store;
+
+const LATEST: &str = "https://api.github.com/repos/BlindCraftTeam/braillecraft/releases/latest";
+const SECTION: &str = "Mutable";
+const AT_START: &str = "UpdateCheckAtStart";
+const DECLINED: &str = "UpdateDeclined";
+
+/// 2218; Help, Translate Help shows it too when the online help does not answer.
+pub const NO_CONNECTION: &str =
+    "The automatic update check failed to connect to the BrailleCraft web site.  Please check your internet connection and try again.";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Asset {
+    pub name: String,
+    pub url: String,
+    pub size: u64,
+    /// "sha256:<hex>" as GitHub gives it for each asset, when it does.
+    pub digest: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Release {
+    pub tag: String,
+    pub name: String,
+    pub page: String,
+    pub assets: Vec<Asset>,
+}
+
+/// A release as the releases API gives it (the fields used; any other is left alone).
+pub fn parse(json: &str) -> Result<Release, String> {
+    let v: serde_json::Value = serde_json::from_str(json).map_err(|e| e.to_string())?;
+    let text = |v: &serde_json::Value, k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
+    let tag = text(&v, "tag_name");
+    if tag.is_empty() {
+        return Err("the release has no tag".into());
+    }
+    let assets = v
+        .get("assets")
+        .and_then(|a| a.as_array())
+        .map(|list| {
+            list.iter()
+                .map(|a| Asset {
+                    name: text(a, "name"),
+                    url: text(a, "browser_download_url"),
+                    size: a.get("size").and_then(|s| s.as_u64()).unwrap_or(0),
+                    digest: a.get("digest").and_then(|d| d.as_str()).map(str::to_string),
+                })
+                .filter(|a| !a.name.is_empty() && a.url.starts_with("https://"))
+                .collect()
+        })
+        .unwrap_or_default();
+    Ok(Release { name: text(&v, "name"), page: text(&v, "html_url"), tag, assets })
+}
+
+/// A version's numbers and whether it is a pre-release ("1.2.0-rc1"); a leading "v" is passed over, a missing number
+/// is 0.
+fn version_key(v: &str) -> ([u64; 3], bool) {
+    let v = v.trim().trim_start_matches(['v', 'V']);
+    let (main, pre) = match v.split_once(['-', '+']) {
+        Some((m, rest)) => (m, v.as_bytes()[m.len()] == b'-' && !rest.is_empty()),
+        None => (v, false),
+    };
+    let mut n = [0u64; 3];
+    for (i, part) in main.split('.').take(3).enumerate() {
+        n[i] = part.parse().unwrap_or(0);
+    }
+    (n, pre)
+}
+
+/// Whether release `tag` is newer than version `running`: by the numbers, and a pre-release is older than the release
+/// of the same numbers.
+pub fn newer(tag: &str, running: &str) -> bool {
+    let (a, a_pre) = version_key(tag);
+    let (b, b_pre) = version_key(running);
+    a > b || (a == b && !a_pre && b_pre)
+}
+
+/// How BrailleCraft was installed, which decides the installer it takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Msi,
+    Dmg,
+    AppImage,
+    Deb,
+    Rpm,
+}
+
+/// The asset of the release for this system: the names the packaging gives them (packaging/, the Build workflow).
+pub fn pick<'a>(assets: &'a [Asset], kind: Kind, arch: &str) -> Option<&'a Asset> {
+    let arm = arch == "aarch64";
+    let end = match kind {
+        Kind::Msi => format!("-{}.msi", if arm { "arm64" } else { "x64" }),
+        Kind::Dmg => format!("-{}.dmg", if arm { "arm64" } else { "x86_64" }),
+        Kind::AppImage => format!("-{arch}.AppImage"),
+        Kind::Deb => format!("_{}.deb", if arm { "arm64" } else { "amd64" }),
+        Kind::Rpm => format!(".{arch}.rpm"),
+    };
+    assets.iter().find(|a| a.name.ends_with(&end))
+}
+
+/// The SHA-256 the release gives for `asset`: the asset's own digest, else its line in a SHA256SUMS asset
+/// ("<hex>  <name>"), which `sums` reads.
+pub fn expected_sha256(asset: &Asset, sums: impl FnOnce() -> Option<String>) -> Option<String> {
+    if let Some(hex) = asset.digest.as_deref().and_then(|d| d.strip_prefix("sha256:")) {
+        return Some(hex.to_ascii_lowercase());
+    }
+    let text = sums()?;
+    text.lines().find_map(|l| {
+        let mut parts = l.split_whitespace();
+        let hex = parts.next()?;
+        let name = parts.next()?.trim_start_matches('*');
+        (name == asset.name).then(|| hex.to_ascii_lowercase())
+    })
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+// ------------------------------------------------------------------ the requests
+
+fn agent(whole: Option<Duration>) -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .timeout_connect(Some(Duration::from_secs(15)))
+        .timeout_recv_response(Some(Duration::from_secs(30)))
+        .timeout_global(whole)
+        .user_agent(format!("BrailleCraft/{}", env!("CARGO_PKG_VERSION")))
+        .build()
+        .into()
+}
+
+/// The latest release; None when the repository has none yet (404). Err for no connection, a refusal (rate limit)
+/// or an answer that cannot be read.
+pub fn latest() -> Result<Option<Release>, String> {
+    let answer = agent(Some(Duration::from_secs(20)))
+        .get(LATEST)
+        .header("Accept", "application/vnd.github+json")
+        .header("X-GitHub-Api-Version", "2022-11-28")
+        .call();
+    match answer {
+        Ok(mut r) => parse(&r.body_mut().read_to_string().map_err(|e| e.to_string())?).map(Some),
+        Err(ureq::Error::StatusCode(404)) => Ok(None),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+/// Whether `url` answers at all (Help, Translate Help's check before the browser is opened).
+pub fn reachable(url: &str) -> bool {
+    agent(Some(Duration::from_secs(15))).get(url).call().is_ok()
+}
+
+fn small_text(url: &str) -> Option<String> {
+    agent(Some(Duration::from_secs(20))).get(url).call().ok()?.body_mut().read_to_string().ok()
+}
+
+/// Downloads `asset` to `to`, `progress` told the bytes so far (false from it stops), and checks the size and the
+/// SHA-256 the release gives. The file is taken away again on any failure.
+fn download(asset: &Asset, to: &Path, progress: &mut dyn FnMut(u64) -> bool, sums_url: Option<String>) -> Result<(), String> {
+    let result = (|| {
+        let mut r = agent(None).get(&asset.url).call().map_err(|e| e.to_string())?;
+        let mut body = r.body_mut().with_config().limit(u64::MAX).reader();
+        let mut file = std::fs::File::create(to).map_err(|e| e.to_string())?;
+        let mut sha = ring::digest::Context::new(&ring::digest::SHA256);
+        let mut got = 0u64;
+        let mut buf = vec![0u8; 64 * 1024];
+        loop {
+            let n = body.read(&mut buf).map_err(|e| e.to_string())?;
+            if n == 0 {
+                break;
+            }
+            file.write_all(&buf[..n]).map_err(|e| e.to_string())?;
+            sha.update(&buf[..n]);
+            got += n as u64;
+            if !progress(got) {
+                return Err(String::new());
+            }
+        }
+        file.sync_all().map_err(|e| e.to_string())?;
+        if asset.size != 0 && got != asset.size {
+            return Err(DAMAGED.into());
+        }
+        let want = expected_sha256(asset, || sums_url.and_then(|u| small_text(&u)));
+        match want {
+            Some(w) if w == hex(sha.finish().as_ref()) => Ok(()),
+            // INFERENCE: a release without any checksum is not installed (the owner ruling asks for the check).
+            _ => Err(DAMAGED.into()),
+        }
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(to);
+    }
+    result
+}
+
+const DAMAGED: &str = "The downloaded file is damaged (check failed).  It was not installed.";
+
+// ------------------------------------------------------------------ the command
+
+/// Help, Check for Updates (`manual`), or the start-up check (the setting UpdateCheckAtStart): the release is asked for
+/// off the window's thread and the answer handled on it.
+pub fn check(manual: bool) {
+    if manual && settings_store::get_text(SECTION, AT_START).is_none() {
+        let yes = ask("Should BrailleCraft also check for updates each time it starts?", "Check at Start-up", "Do Not Check");
+        settings_store::set_text(SECTION, AT_START, if yes { "yes" } else { "no" });
+    }
+    if manual {
+        let _busy = BusyCursor::new(None);
+        let answer = latest();
+        answered(answer, true);
+    } else {
+        std::thread::spawn(|| {
+            let answer = latest();
+            wxdragon::call_after(Box::new(move || answered(answer, false)));
+        });
+    }
+}
+
+/// At start-up, once the window is up: the check when UpdateCheckAtStart says yes.
+pub fn at_start_up() {
+    if settings_store::get_text(SECTION, AT_START).as_deref() == Some("yes") {
+        check(false);
+    }
+}
+
+fn ask(text: &str, yes: &str, no: &str) -> bool {
+    let d = MessageDialog::builder(&app::frame(), text, "BrailleCraft")
+        .with_style(MessageDialogStyle::YesNo | MessageDialogStyle::IconQuestion)
+        .build();
+    d.set_yes_no_labels(yes, no);
+    d.show_modal() == ID_YES
+}
+
+fn answered(answer: Result<Option<Release>, String>, manual: bool) {
+    let running = env!("CARGO_PKG_VERSION");
+    let release = match answer {
+        Err(_) => {
+            if manual {
+                message(NO_CONNECTION);
+            }
+            return;
+        }
+        Ok(Some(r)) if newer(&r.tag, running) => r,
+        Ok(_) => {
+            if manual {
+                message(&format!("You have the latest version of BrailleCraft ({running})."));
+            }
+            return;
+        }
+    };
+    let tag = release.tag.trim_start_matches(['v', 'V']).to_string();
+    if !manual && settings_store::get_text(SECTION, DECLINED).as_deref() == Some(release.tag.as_str()) {
+        return;
+    }
+    let kind = installed_kind();
+    let Some(asset) = kind.and_then(|k| pick(&release.assets, k, std::env::consts::ARCH)) else {
+        message(&format!("BrailleCraft {tag} is available (you have {running}).  No installer for this system is attached to it.  The release page will open in your browser."));
+        open_page(&release.page);
+        return;
+    };
+    let offer = format!("BrailleCraft {tag} is available (you have {running}).  Would you like to download and install it now?\n\nIf you choose Not Now, BrailleCraft will not offer this version again when it starts; Help, Check for Updates still does.");
+    if !ask(&offer, "Install", "Not Now") {
+        settings_store::set_text(SECTION, DECLINED, &release.tag);
+        return;
+    }
+    let sums = release.assets.iter().find(|a| a.name.eq_ignore_ascii_case("SHA256SUMS.txt") || a.name.eq_ignore_ascii_case("SHA256SUMS")).map(|a| a.url.clone());
+    install(kind.unwrap_or(Kind::Msi), asset.clone(), sums, &release.page);
+}
+
+fn open_page(url: &str) {
+    if !url.is_empty() {
+        wxdragon::utils::launch_default_browser(url, wxdragon::utils::BrowserLaunchFlags::Default);
+    }
+}
+
+/// How the running program was installed: the .msi on Windows, the .dmg on macOS (a BrailleCraft.app bundle), on
+/// Linux an AppImage (the APPIMAGE variable its runtime sets) or the package that owns the program file. None when
+/// it runs from elsewhere (a build folder), where only the release page is offered.
+fn installed_kind() -> Option<Kind> {
+    let exe = std::env::current_exe().ok()?;
+    if cfg!(windows) {
+        Some(Kind::Msi)
+    } else if cfg!(target_os = "macos") {
+        app_bundle(&exe).map(|_| Kind::Dmg)
+    } else if std::env::var_os("APPIMAGE").is_some() {
+        Some(Kind::AppImage)
+    } else if owns("dpkg-query", &["-S"], &exe) {
+        Some(Kind::Deb)
+    } else if owns("rpm", &["-qf"], &exe) {
+        Some(Kind::Rpm)
+    } else {
+        None
+    }
+}
+
+fn owns(tool: &str, args: &[&str], exe: &Path) -> bool {
+    std::process::Command::new(tool)
+        .args(args)
+        .arg(exe)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
+}
+
+/// The .app bundle the program file is in (BrailleCraft.app/Contents/MacOS/<program>).
+fn app_bundle(exe: &Path) -> Option<PathBuf> {
+    let bundle = exe.parent()?.parent()?.parent()?;
+    (bundle.extension().map(|e| e == "app").unwrap_or(false)).then(|| bundle.to_path_buf())
+}
+
+/// Downloads the installer with a progress window (Cancel stops it), then installs as the system needs.
+fn install(kind: Kind, asset: Asset, sums: Option<String>, page: &str) {
+    let to = match kind {
+        // Beside the AppImage, so it can be renamed over it.
+        Kind::AppImage => match std::env::var_os("APPIMAGE") {
+            Some(a) => PathBuf::from(format!("{}.new", PathBuf::from(a).display())),
+            None => return,
+        },
+        _ => std::env::temp_dir().join(&asset.name),
+    };
+    let total = asset.size.max(1);
+    let progress = ProgressDialog::builder(&app::frame(), "BrailleCraft", &format!("Downloading {}...", asset.name), 1000)
+        .with_style(ProgressDialogStyle::AppModal | ProgressDialogStyle::CanAbort | ProgressDialogStyle::AutoHide | ProgressDialogStyle::RemainingTime)
+        .build();
+    // The download runs on its own thread; this one keeps the progress window and its Cancel button live.
+    let (tx, rx) = std::sync::mpsc::channel::<Result<u64, Result<(), String>>>();
+    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let (a, t, s) = (asset.clone(), to.clone(), stop.clone());
+    std::thread::spawn(move || {
+        let tx2 = tx.clone();
+        let mut tell = move |n: u64| {
+            let _ = tx2.send(Ok(n));
+            !s.load(std::sync::atomic::Ordering::Relaxed)
+        };
+        let r = download(&a, &t, &mut tell, sums);
+        let _ = tx.send(Err(r));
+    });
+    let outcome = loop {
+        match rx.recv_timeout(Duration::from_millis(100)) {
+            Ok(Ok(n)) => {
+                if !progress.update(((n * 1000) / total).min(999) as i32, None) {
+                    stop.store(true, std::sync::atomic::Ordering::Relaxed);
+                }
+            }
+            Ok(Err(r)) => break r,
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                if !progress.update(progress.get_value(), None) {
+                    stop.store(true, std::sync::atomic::Ordering::Relaxed);
+                }
+            }
+            Err(_) => break Err(String::new()),
+        }
+    };
+    progress.destroy();
+    match outcome {
+        Ok(()) => {}
+        // Cancelled.
+        Err(e) if e.is_empty() => return,
+        Err(e) if e == DAMAGED => return message(DAMAGED),
+        Err(_) => return message("The download failed.  Please check your internet connection and try again."),
+    }
+    if let Err(e) = run_installer(kind, &to) {
+        message(&format!("The update could not be installed: {e}.  The release page will open in your browser."));
+        open_page(page);
+    }
+}
+
+/// Starts BrailleCraft again from `program` and ends this one.
+fn restart(program: &Path) {
+    let _ = std::process::Command::new(program).spawn();
+    crate::commands::end_program();
+}
+
+fn run_installer(kind: Kind, file: &Path) -> Result<(), String> {
+    match kind {
+        Kind::Msi => {
+            if !crate::commands::ready_to_end() {
+                return Ok(());
+            }
+            std::process::Command::new("msiexec").arg("/i").arg(file).spawn().map_err(|e| e.to_string())?;
+            crate::commands::end_program();
+            Ok(())
+        }
+        Kind::Dmg => {
+            let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+            let bundle = app_bundle(&exe).ok_or("BrailleCraft is not running from its application bundle")?;
+            let mount = std::env::temp_dir().join(format!("braillecraft-update-{}", std::process::id()));
+            run("hdiutil", &["attach".as_ref(), "-nobrowse".as_ref(), "-readonly".as_ref(), "-mountpoint".as_ref(), mount.as_os_str(), file.as_os_str()])?;
+            let copied = (|| {
+                let new_app = std::fs::read_dir(&mount)
+                    .map_err(|e| e.to_string())?
+                    .flatten()
+                    .map(|e| e.path())
+                    .find(|p| p.extension().map(|x| x == "app").unwrap_or(false))
+                    .ok_or("the disk image holds no application")?;
+                if !crate::commands::ready_to_end() {
+                    return Ok(false);
+                }
+                let staged = bundle.with_extension("app.new");
+                let old = bundle.with_extension("app.old");
+                run("ditto", &[new_app.as_os_str(), staged.as_os_str()])?;
+                std::fs::rename(&bundle, &old).map_err(|e| e.to_string())?;
+                std::fs::rename(&staged, &bundle).map_err(|e| e.to_string())?;
+                // The bundle replaced: its old copy (named <bundle>.app.old by the rename above) goes.
+                if old.extension().map(|x| x == "old").unwrap_or(false) {
+                    let _ = std::fs::remove_dir_all(&old);
+                }
+                Ok::<bool, String>(true)
+            })();
+            let _ = run("hdiutil", &["detach".as_ref(), mount.as_os_str()]);
+            if copied? {
+                let _ = std::process::Command::new("open").arg("-n").arg(&bundle).spawn();
+                crate::commands::end_program();
+            }
+            Ok(())
+        }
+        Kind::AppImage => {
+            let target = PathBuf::from(std::env::var_os("APPIMAGE").ok_or("no AppImage")?);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())?;
+            }
+            if !crate::commands::ready_to_end() {
+                let _ = std::fs::remove_file(file);
+                return Ok(());
+            }
+            std::fs::rename(file, &target).map_err(|e| e.to_string())?;
+            restart(&target);
+            Ok(())
+        }
+        Kind::Deb | Kind::Rpm => {
+            let tool: Vec<&std::ffi::OsStr> = if kind == Kind::Deb {
+                vec!["apt-get".as_ref(), "install".as_ref(), "-y".as_ref()]
+            } else if Path::new("/usr/bin/dnf").exists() {
+                vec!["dnf".as_ref(), "install".as_ref(), "-y".as_ref()]
+            } else {
+                vec!["rpm".as_ref(), "-U".as_ref()]
+            };
+            let mut args = tool;
+            args.push(file.as_os_str());
+            // pkexec asks for the administrator's password in the system's own prompt.
+            run("pkexec", &args)?;
+            let _ = std::fs::remove_file(file);
+            message("The update is installed.  BrailleCraft will now start again.");
+            if crate::commands::ready_to_end() {
+                restart(&std::env::current_exe().map_err(|e| e.to_string())?);
+            }
+            Ok(())
+        }
+    }
+}
+
+fn run(tool: &str, args: &[&std::ffi::OsStr]) -> Result<(), String> {
+    let status = std::process::Command::new(tool).args(args).status().map_err(|e| format!("{tool}: {e}"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("{tool} ended with {status}"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The answer of the releases API for the first release (v0.1.0, published 2026-10-19), cut to the fields
+    /// BrailleCraft reads and a few around them, in the shape GitHub gives.
+    const LATEST_V010: &str = include_str!("../tests/data/release-latest.json");
+
+    #[test]
+    fn update_check_reads_the_release_answer() {
+        let r = parse(LATEST_V010).unwrap();
+        assert_eq!(r.tag, "v0.1.0");
+        assert_eq!(r.name, "BrailleCraft 0.1.0");
+        assert_eq!(r.page, "https://github.com/BlindCraftTeam/braillecraft/releases/tag/v0.1.0");
+        assert_eq!(r.assets.len(), 7);
+        let msi = pick(&r.assets, Kind::Msi, "x86_64").unwrap();
+        assert_eq!(msi.name, "BrailleCraft-0.1.0-x64.msi");
+        assert_eq!(msi.size, 31404088);
+        assert_eq!(expected_sha256(msi, || None).as_deref(), Some("3b528cfee789f6b8c09a8e2b00868ab807c9de11e456314f804d90f19b1f06c7"));
+        assert_eq!(pick(&r.assets, Kind::Dmg, "aarch64").unwrap().name, "BrailleCraft-0.1.0-arm64.dmg");
+        assert_eq!(pick(&r.assets, Kind::Dmg, "x86_64"), None);
+        assert_eq!(pick(&r.assets, Kind::AppImage, "x86_64").unwrap().name, "BrailleCraft-0.1.0-x86_64.AppImage");
+        assert_eq!(pick(&r.assets, Kind::Deb, "x86_64").unwrap().name, "braillecraft_0.1.0_amd64.deb");
+        assert_eq!(pick(&r.assets, Kind::Rpm, "x86_64").unwrap().name, "braillecraft-0.1.0-1.x86_64.rpm");
+        assert!(parse("{\"message\": \"Not Found\"}").is_err());
+    }
+
+    #[test]
+    fn update_check_compares_versions() {
+        assert!(!newer("v0.1.0", "0.1.0"));
+        assert!(newer("v0.1.1", "0.1.0"));
+        assert!(newer("0.2", "0.1.9"));
+        assert!(newer("v1.0.0", "0.10.3"));
+        assert!(!newer("v0.9.9", "0.10.0"));
+        assert!(newer("v0.2.0", "0.2.0-rc1"));
+        assert!(!newer("v0.2.0-rc2", "0.2.0"));
+    }
+
+    #[test]
+    fn update_check_takes_the_checksum_list_without_a_digest() {
+        let a = Asset { name: "x.msi".into(), url: "https://h/x.msi".into(), size: 3, digest: None };
+        assert_eq!(expected_sha256(&a, || Some("AB12  y.msi\nCD34 *x.msi\n".into())).as_deref(), Some("cd34"));
+        assert_eq!(expected_sha256(&a, || None), None);
+        let mut sha = ring::digest::Context::new(&ring::digest::SHA256);
+        sha.update(b"abc");
+        assert_eq!(hex(sha.finish().as_ref()), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    }
+}

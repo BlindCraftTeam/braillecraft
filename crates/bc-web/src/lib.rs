@@ -302,6 +302,18 @@ pub fn import_file(bytes: &[u8], kind: &str, code_page: &str, unknown: u8, braid
 }
 
 /// The program's version, for the About box.
+/// The help page (under help/) of menu command or heading `id` (bc_core::help_map), for F1 on a menu item.
+#[wasm_bindgen]
+pub fn help_page_for_command(id: i32) -> String {
+    bc_core::help_map::page_for_command(id).to_string()
+}
+
+/// The help page of dialog `id`, empty for a dialog with none, for its Help button and F1 in it.
+#[wasm_bindgen]
+pub fn help_page_for_dialog(id: i32) -> String {
+    bc_core::help_map::page_for_dialog(id).unwrap_or("").to_string()
+}
+
 #[wasm_bindgen]
 pub fn version() -> String {
     env!("CARGO_PKG_VERSION").to_string()

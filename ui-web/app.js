@@ -1360,6 +1360,8 @@ function saveKept(d, kept) {
 // Code List, Page Numbering, Shortcut Preferences and the learning step list.
 async function showDialog(rid, { title, setup, onOk, memory, after, closes = [], focus, third } = {}) {
   const { dialog, form } = newDialog(title ?? DIALOGS[rid].title, `dlg${rid}`);
+  // F1 in it opens its help page.
+  dialog.dataset.rid = String(rid);
   const { controls, keys } = buildControls(rid, form);
   const d = dialogHelpers(controls);
   addButtons(rid, dialog, form, controls, onOk && (() => onOk(d)));
@@ -2285,7 +2287,7 @@ async function printerSetup(global) {
       d.setText(2003, String(lines));
       d.setText(2005, String(chars));
       d.get(1026)?.addEventListener("click", () => message("In the browser, the printer and its own settings are chosen in the browser's print dialog when you print."));
-      d.get(1038)?.addEventListener("click", () => message(PLANNED_HELP));
+      d.get(1038)?.addEventListener("click", () => helpForCommand(global ? 3102 : 2602));
     },
     async onOk(d) {
       try {
@@ -4077,7 +4079,87 @@ async function shortcutPreferences() {
 // ------------------------------------------------------------------ Edit and Layout
 
 // Messages for parts of the program that later build steps bring, as the desktop program gives them.
-const PLANNED_HELP = "The BrailleCraft help is written with the features it describes; it is not in this build yet.";
+// ------------------------------------------------------------------ help (spec 38)
+
+// The help is the site's help/ folder: help/index.html shows the contents, index, search and favorite topics beside
+// the page, read from the same files as the desktop program's help viewer. It opens in a tab of its own, kept by name
+// so each help request reuses it; the page of a command or a dialog comes from the core's help map.
+const HELP_HOME = "welcome.htm";
+
+function openHelp(page = HELP_HOME, tab = "contents") {
+  const w = window.open(`help/index.html?tab=${tab}#${page}`, "braillecraft-help");
+  w?.focus();
+}
+
+function helpForCommand(id) {
+  openHelp(core ? core.help_page_for_command(id) : HELP_HOME);
+}
+
+function helpForDialog(rid) {
+  openHelp((core && core.help_page_for_dialog(rid)) || HELP_HOME);
+}
+
+// F1 (no Ctrl, Shift, Alt or Command): the page of the menu item that has the focus, else of the dialog open, else
+// the help's first page.
+document.addEventListener(
+  "keydown",
+  (e) => {
+    if (e.key !== "F1" || e.ctrlKey || e.shiftKey || e.altKey || e.metaKey) return;
+    e.preventDefault();
+    const item = document.activeElement?.closest?.("[data-id]");
+    const dlg = document.activeElement?.closest?.("dialog[data-rid]") ?? [...document.querySelectorAll("dialog[open][data-rid]")].pop();
+    if (item && menubar.contains(item)) helpForCommand(Number(item.dataset.id));
+    else if (dlg) helpForDialog(Number(dlg.dataset.rid));
+    else openHelp();
+  },
+  true,
+);
+
+// Help, Check for Updates: the latest release on GitHub against this build's version, as the desktop program asks;
+// the web build has nothing to install (the site it is served from is updated), so a newer release is shown with
+// its release page, where the desktop program's installers are.
+const LATEST_RELEASE = "https://api.github.com/repos/BlindCraftTeam/braillecraft/releases/latest";
+const UPDATE_NO_CONNECTION =
+  "The automatic update check failed to connect to the BrailleCraft web site.  Please check your internet connection and try again.";
+
+// Whether release `tag` is newer than version `running` (a leading "v" passed over, a pre-release older than its
+// release), as the desktop program's update_check::newer.
+function versionNewer(tag, running) {
+  const key = (v) => {
+    const t = v.trim().replace(/^v/i, "");
+    const main = t.split(/[-+]/)[0];
+    const pre = /^[^-+]*-./.test(t);
+    const n = main.split(".").slice(0, 3).map((x) => Number.parseInt(x, 10) || 0);
+    while (n.length < 3) n.push(0);
+    return [n, pre];
+  };
+  const [a, aPre] = key(tag);
+  const [b, bPre] = key(running);
+  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i];
+  return !aPre && bPre;
+}
+
+async function checkForUpdates() {
+  const running = core ? core.version() : "";
+  let release = null;
+  try {
+    const r = await fetch(LATEST_RELEASE, { headers: { Accept: "application/vnd.github+json" } });
+    if (r.ok) release = await r.json();
+    else if (r.status !== 404) throw new Error(String(r.status));
+  } catch {
+    message(UPDATE_NO_CONNECTION);
+    return;
+  }
+  const tag = release?.tag_name ?? "";
+  if (!tag || (running && !versionNewer(tag, running))) {
+    message(`You have the latest version of BrailleCraft (${running}).`);
+    return;
+  }
+  const v = tag.replace(/^v/i, "");
+  const have = running ? ` (you have ${running})` : "";
+  const text = `BrailleCraft ${v} is available${have}.  This web build takes it when the site it is served from is updated.  The download for the desktop program is on the release page, ${release.html_url}.  Open the release page?`;
+  if (await messageBox(text, true)) window.open(release.html_url, "_blank", "noopener");
+}
 const PLANNED_TEMPLATES = "Templates are built with the BrailleCraft document format in step 7 of the plan.";
 const PLANNED_PICTURES = "Pictures are built after the core features of version 1.";
 const PLANNED_FORMATTER = "This needs the page formatter, built in step 8 of the plan.";
@@ -5203,7 +5285,7 @@ async function codeList() {
       listBox?.addEventListener("change", () => d.setText(20, shown[listBox.selectedIndex] ? `[${shown[listBox.selectedIndex][0]}]` : ""));
       listBox?.addEventListener("dblclick", () => listBox.form?.requestSubmit());
       // Help keeps the dialog open.
-      d.get(6)?.addEventListener("click", () => message(PLANNED_HELP));
+      d.get(6)?.addEventListener("click", () => helpForDialog(1041));
     },
     onOk: accept,
   });
@@ -5492,14 +5574,13 @@ const COMMANDS = {
   2903: () => setHyphen(2903),
   2904: () => setHyphen(2904),
   2905: () => setHyphen(2905),
-  3202: () => message(PLANNED_HELP),
-  3204: () => message(PLANNED_HELP),
-  3205: () => message(PLANNED_HELP),
-  3206: () =>
-    message(
-      "BrailleCraft 0.1: the main window, menus, dialogs, editing, find and replace, six-key entry, the code vocabulary, braille fonts for 18 encodings, and translation with the BrailleCraft engine and its tables. The file format, printing and embossing follow in the plan.",
-    ),
-  3210: () => message("Updates are published on the BrailleCraft GitHub page."),
+  3202: () => openHelp(),
+  // Translate Help: the site's own help, whose page offers it in another language through an online translation
+  // service (a page cannot tell whether a screen reader runs, so ScreenReader is 0).
+  3204: () => window.open("help/index.html?Language=EN&ScreenReader=0", "_blank", "noopener"),
+  3205: () => openHelp(HELP_HOME, "favorites"),
+  3206: () => openHelp("menus/help/whats-new.htm"),
+  3210: () => checkForUpdates(),
   // BrailleCraft's own Global, MCP Server item: a page cannot listen for connections, so the web build has no server.
   3220: () =>
     message(

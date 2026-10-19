@@ -23,7 +23,7 @@ printf 'APPL????' > "$app/Contents/PkgInfo"
 install -m 755 "$dist/braillecraft-desktop" "$app/Contents/MacOS/braillecraft-desktop"
 # The command-line program (the MCP server for AI agents), beside the program so it finds the same data folders.
 install -m 755 "$dist/braillecraft-cli" "$app/Contents/MacOS/braillecraft-cli"
-for d in fonts tables templates embossers; do
+for d in fonts tables templates embossers help; do
   cp -R "$dist/$d" "$app/Contents/Resources/$d"
 done
 # The licences and notices (MIT or Apache-2.0, NOTICE).

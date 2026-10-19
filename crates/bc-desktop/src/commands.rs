@@ -20,7 +20,6 @@ use bc_core::find;
 use bc_core::table_list::TableList;
 
 // Messages for parts of the program that later build steps bring. They say what is missing and where it comes.
-const PLANNED_HELP: &str = "The BrailleCraft help is written with the features it describes; it is not in this build yet.";
 const PLANNED_TEMPLATES: &str = "Templates are built with the BrailleCraft document format in step 7 of the plan.";
 const PLANNED_PICTURES: &str = "Pictures are built after the core features of version 1.";
 const PLANNED_FORMATTER: &str = "This needs the page formatter, built in step 8 of the plan.";
@@ -892,9 +891,11 @@ pub fn run(id: i32, checked: bool) {
         3116 => crate::pdf_options::dialog(),
         3117 => formatted_braille_importer(),
 
-        3202 | 3204 | 3205 => message(PLANNED_HELP),
-        3206 => message("BrailleCraft 0.1: the main window, menus, dialogs, editing, find and replace, six-key entry, the code vocabulary, braille fonts for 18 encodings, and translation with the BrailleCraft engine and its tables. The file format, printing and embossing follow in the plan."),
-        3210 => message("Updates are published on the BrailleCraft GitHub page."),
+        3202 => crate::help::show(bc_core::help_map::HOME, crate::help::Tab::Contents),
+        3204 => crate::help::translate(),
+        3205 => crate::help::show(bc_core::help_map::HOME, crate::help::Tab::Favorites),
+        3206 => crate::help::show(bc_core::help_map::WHATS_NEW, crate::help::Tab::Contents),
+        3210 => crate::update_check::check(true),
         // BrailleCraft's own: Global, MCP Server (control.rs).
         crate::control::COMMAND_ID => crate::control::dialog(),
         3211 => about(),
@@ -2377,12 +2378,20 @@ fn add_to_recent(key: u64) {
 /// File, Exit: every document is closed after its save question (Cancel stops), each with a document file put in the
 /// recent documents; the recent documents are kept, the autosave files are taken away, and the program ends.
 pub fn exit_program() {
+    if ready_to_end() {
+        end_program();
+    }
+}
+
+/// File, Exit up to the end: every document's save question (false when one is cancelled), then the recent documents
+/// and the autosave files as File, Exit leaves them. Help, Check for Updates asks it before an installer starts.
+pub fn ready_to_end() -> bool {
     crate::control::stop();
     let keys: Vec<u64> = app::with(|a| a.docs.iter().map(|d| d.key).collect());
     for key in keys {
         documents::bring_to_front(app::with(|a| a.index_of(key)).unwrap_or(0));
         if !confirm_discard(key) {
-            return;
+            return false;
         }
     }
     let keys: Vec<u64> = app::with(|a| a.docs.iter().map(|d| d.key).collect());
@@ -2391,7 +2400,7 @@ pub fn exit_program() {
     }
     crate::recent::save();
     crate::autosave::at_exit();
-    end_program();
+    true
 }
 
 /// Every document window and the main window gone, which ends the program; nothing is asked.
@@ -4056,7 +4065,7 @@ fn code_list() {
     let me = Dlg { id: d.id, dialog: d.dialog, page: d.page };
     d.on_button(1, move || accept(&me, false));
     // Help keeps the dialog open.
-    d.on_button(6, || message(PLANNED_HELP));
+    d.on_button(6, || crate::help::dialog(1041));
     d.place_third();
     let r = d.show_focused(18);
     d.destroy();
@@ -4606,7 +4615,7 @@ fn printer_setup(global: bool) {
     d.set_text(2003, &lines.to_string());
     d.set_text(2005, &chars.to_string());
     d.closes_with(1026);
-    d.on_button(1038, || message(PLANNED_HELP));
+    d.on_button(1038, move || crate::help::command(if global { 3102 } else { 2602 }));
     // The sample page follows the paper, orientation and margins as they are chosen and typed.
     let sample = crate::page_sample::PageSample::install(&d, &setup);
     if let Some(sample) = &sample {

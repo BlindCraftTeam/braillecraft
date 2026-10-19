@@ -188,6 +188,7 @@ pub fn new_document(kind: DocKind, name: Option<String>, shown: &Shown) -> u64 {
 fn document_window(key: u64, title: &str) -> Frame {
     let window = Frame::builder().with_title(title).with_size(Size::new(1000, 720)).build();
     crate::tabs::prepare(&window);
+    crate::help::on_help_key(&window, |id| if id > 0 { crate::help::command(id) } else { crate::help::show(bc_core::help_map::HOME, crate::help::Tab::Contents) });
     window.on_activate(move |e| {
         if let WindowEventData::Activate(a) = &e {
             if a.is_active() {

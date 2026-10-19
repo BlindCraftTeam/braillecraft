@@ -13,13 +13,19 @@ name = "braillecraft-desktop"
 path = "src/main.rs"
 
 [dependencies]
-wxdragon = { version = "=0.9.22", features = ["xrc"] }
-wxdragon-sys = { version = "=0.9.22", features = ["xrc"] }
+# webview: the help viewer's page is the system's browser engine (WebKitGTK, WKWebView, WebView2), which screen
+# readers read as a web page.
+wxdragon = { version = "=0.9.22", features = ["xrc", "webview"] }
+wxdragon-sys = { version = "=0.9.22", features = ["xrc", "webview"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 bc-core = { path = "../bc-core" }
 bc-mcp = { path = "../bc-mcp" }
 libloading = "=0.8.9"
+# Help, Check for Updates: the GitHub releases API over HTTPS (rustls with ring and the bundled Mozilla roots, so no
+# system TLS library is needed), and the SHA-256 check of the downloaded installer.
+ureq = { version = "=3.4.2", default-features = false, features = ["rustls"] }
+ring = "=0.17.14"
 
 [build-dependencies]
 embed-manifest = "=1.5.1"

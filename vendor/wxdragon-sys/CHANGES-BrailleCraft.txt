@@ -117,3 +117,14 @@ the header included from cpp/include/wxdragon.h):
   wxd_WindowTabs_Move (the tab to another place in its group), wxd_WindowTabs_GroupOrder (a group's windows in tab
   order), wxd_WindowTabs_SetEdited (wxTopLevelWindow::OSXSetModified), wxd_WindowTabs_IsKey, and
   wxd_WindowTabs_MenuDump (every main menu item, for the build checks).
+
+Also added, in cpp/include/core/wxd_help.h and cpp/src/help.cpp (listed in cpp/CMakeLists.txt and included from
+cpp/include/wxdragon.h):
+- wxd_Window_OnHelp: F1 with no Ctrl, Shift or Alt anywhere in a window (wxEVT_CHAR_HOOK) and wxEVT_HELP, handed to
+  the program with the highlighted menu item's id (Windows sends WM_HELP for a frame's menu items) or -1.
+- wxd_Window_OnPlainKey: one key with no modifier anywhere in a window handed to the program (F6 and Escape in the
+  help window); wxd_Window_HasFocusWithin: whether the focus is in a window or inside it.
+- wxd_HtmlPage_Create, _Load, _Back, _Forward, _Opened and _Print: the help page as a wxHtmlWindow, where no browser
+  engine is present (Windows without the WebView2 runtime); it sets the system option filesys.no-mimetypesmanager so
+  .htm pages are read as HTML where the system's type list says otherwise.
+The help window's page is otherwise wxWebView, through wxDragon's own webview feature (bc-desktop turns it on).

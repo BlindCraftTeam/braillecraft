@@ -149,6 +149,7 @@ impl Dlg {
         let d = Dlg { id, dialog, page: None };
         d.fit_labels();
         d.dialog.centre();
+        d.help_on_f1();
         d
     }
 
@@ -161,7 +162,15 @@ impl Dlg {
         dialog.fit();
         dialog.layout();
         dialog.centre();
-        Dlg { id, dialog, page: None }
+        let d = Dlg { id, dialog, page: None };
+        d.help_on_f1();
+        d
+    }
+
+    /// F1 anywhere in the dialog shows its help page (help_map::page_for_dialog), as its Help button does.
+    fn help_on_f1(&self) {
+        let id = self.id;
+        crate::help::on_help_key(&self.dialog, move |_| crate::help::dialog(id));
     }
 
     /// A property sheet: dialog `shell` (its OK and Cancel buttons and its text) holding `pages` (panels, by resource
@@ -193,6 +202,7 @@ impl Dlg {
         notebook.move_window(margin.width, margin.height);
         notebook.set_size(book);
         let sheet = Dlg { id: shell, dialog, page: None };
+        sheet.help_on_f1();
         if cfg!(not(windows)) {
             sheet.plain_ok_cancel();
         }

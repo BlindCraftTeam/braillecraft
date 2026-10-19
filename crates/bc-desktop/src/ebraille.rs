@@ -405,6 +405,7 @@ fn edit_metadata(key: u64) -> bool {
     let (language, system) = table_defaults(&tables);
     let meta = stored.with_defaults(language.as_deref(), system.as_deref());
     let d = Rc::new(Dlg::open_xrc(&app::frame(), 2606));
+    on_button(&d, "wxID_HELP", || crate::help::dialog(2606));
     let state = Rc::new(RefCell::new(meta.clone()));
     set_text(&d, "tcTitle", &meta.titles.join("\n"));
     set_text(&d, "tcCreator", &meta.creators.join("\n"));

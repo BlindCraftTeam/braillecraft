@@ -147,6 +147,8 @@ extern "C" {
 #include "core/wxd_doc_tabs.h"
 // Added for BrailleCraft: the open documents as the system's window tabs on macOS
 #include "core/wxd_window_tabs.h"
+// Added for BrailleCraft: F1 and the help page without a browser engine
+#include "core/wxd_help.h"
 
 // Sound support
 #include "core/wxd_sound.h"

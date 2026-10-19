@@ -280,7 +280,7 @@ fn get_number(section: &str, key: &str) -> Option<i64> {
     get(section, key)?.trim().parse().ok()
 }
 
-fn get_text(section: &str, key: &str) -> Option<String> {
+pub fn get_text(section: &str, key: &str) -> Option<String> {
     get(section, key).filter(|v| !v.is_empty())
 }
 
@@ -573,6 +573,16 @@ pub fn kept_answer(section: &str, key: &str) -> Option<u32> {
 
 pub fn keep_answer(section: &str, key: &str, answer: u32) {
     set(section, key, &(answer + 1).to_string());
+}
+
+/// A text setting: the help's favorite topics (section Help), the update check's answers (section Mutable).
+pub fn set_text(section: &str, key: &str, value: &str) {
+    set(section, key, value);
+}
+
+/// Every setting of a section taken away (the help's favorite topics before they are written again).
+pub fn clear(section: &str) {
+    clear_section(section);
 }
 
 /// The Word importer's Unknown Characters setting, which coded text import uses as well: its list words by position

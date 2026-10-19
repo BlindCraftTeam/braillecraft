@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BrailleCraft Help</title>
+<!-- The web build's help viewer: the contents (contents.hhc), the index (index.hhk), the search list (search.json,
+     tools/help/build_help.py) and the favorite topics (kept in this browser) beside the page, read from the same
+     files as the desktop program's help viewer. The page shown is the address after "#"; ?tab= chooses the tab;
+     F6 moves between the tabs and the page. -->
+<style>
+:root { --bg: #ffffff; --fg: #1a1a1a; --line: #c8c8c8; --side: #f3f3f3; --accent: #0b57d0; }
+@media (prefers-color-scheme: dark) { :root { --bg: #1e1e1e; --fg: #ececec; --line: #4a4a4a; --side: #262626; --accent: #8ab4f8; } }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 16px/1.4 system-ui, sans-serif; }
+body { display: flex; }
+#side { width: 22rem; max-width: 45vw; display: flex; flex-direction: column; background: var(--side); border-right: 1px solid var(--line); }
+[role="tablist"] { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
+[role="tab"] { flex: 1; padding: .5rem; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+[role="tab"][aria-selected="true"] { font-weight: 600; box-shadow: inset 0 -3px var(--accent); }
+[role="tabpanel"] { flex: 1; overflow: auto; padding: .5rem; }
+[role="tabpanel"] ul { margin: 0; padding-left: 1.1rem; }
+[role="tabpanel"] > ul { padding-left: 0; list-style: none; }
+a { color: var(--accent); }
+a[aria-current="page"] { font-weight: 600; }
+label { display: block; margin: .25rem 0; }
+input, select, button { font: inherit; }
+input[type="search"], select { width: 100%; }
+.row { display: flex; gap: .5rem; margin: .5rem 0; flex-wrap: wrap; }
+#translate { border-top: 1px solid var(--line); padding: .5rem; }
+#page { flex: 1; border: 0; width: 100%; height: 100%; background: #fff; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+@media (max-width: 40rem) { body { flex-direction: column; } #side { width: 100%; max-width: none; height: 45vh; border-right: 0; border-bottom: 1px solid var(--line); } }
+</style>
+</head>
+<body>
+<nav id="side" aria-label="Help">
+  <div role="tablist" aria-label="Help tabs">
+    <button role="tab" id="tab-contents" aria-controls="panel-contents">Contents</button>
+    <button role="tab" id="tab-index" aria-controls="panel-index">Index</button>
+    <button role="tab" id="tab-search" aria-controls="panel-search">Search</button>
+    <button role="tab" id="tab-favorites" aria-controls="panel-favorites">Favorites</button>
+  </div>
+  <div role="tabpanel" id="panel-contents" aria-labelledby="tab-contents"><ul id="contents"></ul></div>
+  <div role="tabpanel" id="panel-index" aria-labelledby="tab-index" hidden>
+    <label for="index-find">Type in the keyword to find:</label>
+    <input type="search" id="index-find" autocomplete="off">
+    <ul id="index" aria-label="Keywords"></ul>
+  </div>
+  <div role="tabpanel" id="panel-search" aria-labelledby="tab-search" hidden>
+    <form id="search-form">
+      <label for="search-text">Type in the word(s) to search for:</label>
+      <input type="search" id="search-text" autocomplete="off">
+      <div class="row"><button type="submit">List Topics</button></div>
+    </form>
+    <p id="search-count" role="status"></p>
+    <ul id="search" aria-label="Topics found"></ul>
+  </div>
+  <div role="tabpanel" id="panel-favorites" aria-labelledby="tab-favorites" hidden>
+    <div class="row"><button type="button" id="fav-add">Add the page shown</button></div>
+    <ul id="favorites" aria-label="Favorite topics"></ul>
+  </div>
+  <form id="translate">
+    <label for="translate-to">Read this page in another language (an online translation service):</label>
+    <div class="row">
+      <select id="translate-to">
+        <option value="ar">Arabic</option><option value="zh-CN">Chinese (Simplified)</option><option value="da">Danish</option>
+        <option value="nl">Dutch</option><option value="fi">Finnish</option><option value="fr">French</option>
+        <option value="de">German</option><option value="el">Greek</option><option value="he">Hebrew</option>
+        <option value="hi">Hindi</option><option value="it">Italian</option><option value="ja">Japanese</option>
+        <option value="ko">Korean</option><option value="no">Norwegian</option><option value="pl">Polish</option>
+        <option value="pt">Portuguese</option><option value="ru">Russian</option><option value="es">Spanish</option>
+        <option value="sv">Swedish</option><option value="tr">Turkish</option><option value="uk">Ukrainian</option>
+        <option value="vi">Vietnamese</option>
+      </select>
+      <button type="submit">Translate</button>
+    </div>
+  </form>
+</nav>
+<iframe id="page" title="Help page" name="page"></iframe>
+<script>
+"use strict";
+const HOME = "welcome.htm";
+const $ = (id) => document.getElementById(id);
+const frame = $("page");
+const params = new URLSearchParams(location.search);
+let favorites = [];
+try { favorites = JSON.parse(localStorage.getItem("bc.help.favorites") || "[]"); } catch { favorites = []; }
+
+function link(name, page) {
+  const a = document.createElement("a");
+  a.href = page;
+  a.target = "page";
+  a.textContent = name;
+  a.dataset.page = page;
+  return a;
+}
+
+// The entries of a contents or index file: depth, name and page, from the <OBJECT> params inside <UL> lists.
+function sitemap(text) {
+  const out = [];
+  let depth = 0;
+  let current = null;
+  for (const m of text.matchAll(/<(\/?)(ul|object|param)\b([^>]*)>/gi)) {
+    const [, close, tag, attrs] = m;
+    const t = tag.toLowerCase();
+    if (t === "ul") depth += close ? -1 : 1;
+    else if (t === "object") {
+      if (close) { if (current) out.push(current); current = null; }
+      else current = { depth: Math.max(depth - 1, 0), name: "", page: "" };
+    } else if (current) {
+      const name = /name="([^"]*)"/i.exec(attrs)?.[1]?.toLowerCase();
+      const value = new DOMParser().parseFromString(/value="([^"]*)"/i.exec(attrs)?.[1] ?? "", "text/html").documentElement.textContent;
+      if (name === "name" && !current.name) current.name = value;
+      if (name === "local" && !current.page) current.page = value;
+    }
+  }
+  return out;
+}
+
+function fillContents(topics) {
+  const lists = [$("contents")];
+  for (const t of topics) {
+    lists.length = t.depth + 1;
+    const parent = lists[t.depth] ?? lists[lists.length - 1];
+    const li = document.createElement("li");
+    li.append(link(t.name, t.page));
+    const sub = document.createElement("ul");
+    li.append(sub);
+    parent.append(li);
+    lists.push(sub);
+  }
+  for (const ul of $("contents").querySelectorAll("ul")) if (!ul.children.length) ul.remove();
+}
+
+let index = [];
+function fillIndex() {
+  const typed = $("index-find").value.trim().toLowerCase();
+  const list = $("index");
+  list.replaceChildren(...index.filter((t) => !typed || t.name.toLowerCase().startsWith(typed)).map((t) => {
+    const li = document.createElement("li");
+    li.append(link(t.name, t.page));
+    return li;
+  }));
+}
+
+let searchList = null;
+async function runSearch(e) {
+  e.preventDefault();
+  if (!searchList) searchList = await (await fetch("search.json")).json();
+  const words = $("search-text").value.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const hits = !words.length ? [] : searchList.filter((p) => words.every((w) => p.text.split(" ").some((t) => t.startsWith(w)) || p.title.toLowerCase().includes(w)));
+  $("search").replaceChildren(...hits.map((p) => { const li = document.createElement("li"); li.append(link(p.title, p.page)); return li; }));
+  $("search-count").textContent = hits.length ? `${hits.length} topics found.` : "No topics found.";
+}
+
+function shownPage() {
+  return decodeURIComponent(location.hash.slice(1)) || HOME;
+}
+
+function fillFavorites() {
+  $("favorites").replaceChildren(...favorites.map(([page, title], i) => {
+    const li = document.createElement("li");
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.textContent = "Remove";
+    remove.setAttribute("aria-label", `Remove ${title}`);
+    remove.addEventListener("click", () => { favorites.splice(i, 1); saveFavorites(); });
+    li.append(link(title, page), " ", remove);
+    return li;
+  }));
+}
+
+function saveFavorites() {
+  try { localStorage.setItem("bc.help.favorites", JSON.stringify(favorites)); } catch { /* kept for this visit only */ }
+  fillFavorites();
+}
+
+$("fav-add").addEventListener("click", () => {
+  const page = shownPage();
+  if (favorites.some(([p]) => p === page)) return;
+  let title = page;
+  try { title = frame.contentDocument.title.replace(/ - BrailleCraft Help$/, "") || page; } catch { /* another origin */ }
+  favorites.push([page, title]);
+  saveFavorites();
+});
+
+// The tabs: arrows move between them, as a tab list does.
+const tabs = [...document.querySelectorAll('[role="tab"]')];
+function choose(tab, focus) {
+  for (const t of tabs) {
+    const on = t === tab;
+    t.setAttribute("aria-selected", String(on));
+    t.tabIndex = on ? 0 : -1;
+    $(t.getAttribute("aria-controls")).hidden = !on;
+  }
+  if (focus) tab.focus();
+}
+tabs.forEach((t, i) => {
+  t.addEventListener("click", () => choose(t, true));
+  t.addEventListener("keydown", (e) => {
+    const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    choose(tabs[(to + tabs.length) % tabs.length], true);
+  });
+});
+
+function show(page) {
+  frame.src = page;
+}
+
+// The page followed: its address after "#", the window title, and the entry marked in the contents.
+frame.addEventListener("load", () => {
+  let page = null;
+  try {
+    const here = new URL(".", location.href).href;
+    const at = frame.contentWindow.location.href;
+    if (at.startsWith(here)) page = at.slice(here.length);
+    document.title = frame.contentDocument.title || "BrailleCraft Help";
+  } catch { /* a page of another site */ }
+  if (page && page !== shownPage()) history.replaceState(null, "", `${location.pathname}${location.search}#${page}`);
+  for (const a of $("contents").querySelectorAll("a")) a.toggleAttribute("aria-current", a.dataset.page === page);
+  for (const a of $("contents").querySelectorAll("a[aria-current]")) a.setAttribute("aria-current", "page");
+});
+addEventListener("hashchange", () => show(shownPage()));
+
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "F6") return;
+  e.preventDefault();
+  if (document.activeElement === frame) tabs.find((t) => t.getAttribute("aria-selected") === "true").focus();
+  else frame.focus();
+});
+
+$("index-find").addEventListener("input", fillIndex);
+$("search-form").addEventListener("submit", runSearch);
+$("translate").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const page = new URL(shownPage(), location.href).href;
+  window.open(`https://translate.google.com/translate?sl=en&tl=${encodeURIComponent($("translate-to").value)}&u=${encodeURIComponent(page)}`, "_blank", "noopener");
+});
+
+(async () => {
+  const [contents, keywords] = await Promise.all(["contents.hhc", "index.hhk"].map(async (f) => sitemap(await (await fetch(f)).text())));
+  fillContents(contents);
+  index = keywords;
+  fillIndex();
+  fillFavorites();
+  const want = params.get("tab");
+  choose($(`tab-${["contents", "index", "search", "favorites"].includes(want) ? want : "contents"}`), false);
+  if (params.has("Language")) $("translate-to").focus();
+  show(shownPage());
+})();
+</script>
+</body>
+</html>
