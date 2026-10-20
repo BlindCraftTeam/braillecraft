@@ -58,9 +58,10 @@ sed "s/@VERSION@/$version/; s/@DATE@/$(date -u +%Y-%m-%d)/" "$here/$id.metainfo.
 
 # Permissions: the display, documents anywhere in the home folder, printers through CUPS, every device for
 # embossers on serial, parallel and USB ports, and the network for Check for Updates, Translate Help and network
-# embossers.
+# embossers, and the host's flatpak through which Check for Updates installs a newer bundle.
 flatpak build-finish "$build" --command=braillecraft-desktop \
-  --socket=wayland --socket=fallback-x11 --share=ipc --share=network --device=all --socket=cups --filesystem=home
+  --socket=wayland --socket=fallback-x11 --share=ipc --share=network --device=all --socket=cups --filesystem=home \
+  --talk-name=org.freedesktop.Flatpak
 
 flatpak build-export "$stage/repo" "$build" stable
 flatpak build-bundle "$stage/repo" "$out/BrailleCraft-$version-x86_64.flatpak" $id stable \

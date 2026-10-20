@@ -5,7 +5,8 @@
 //!   every open document's save question, BrailleCraft ending.
 //! - macOS: the .dmg is downloaded and checked, mounted, and its BrailleCraft.app copied over the running one, which
 //!   is started again.
-//! - Linux: running as an AppImage, the new AppImage replaces it in place and is started; installed from a package,
+//! - Linux: running as a Flatpak, the host's flatpak installs the new bundle; as an AppImage, the new AppImage
+//!   replaces it in place and is started; installed from a package,
 //!   the .deb or .rpm is installed by the system's package tool through pkexec (the system's password prompt), and
 //!   BrailleCraft is started again.
 //!
@@ -110,6 +111,7 @@ pub enum Kind {
     AppImage,
     Deb,
     Rpm,
+    Flatpak,
 }
 
 /// The asset of the release for this system: the names the packaging gives them (packaging/, the Build workflow).
@@ -121,6 +123,7 @@ pub fn pick<'a>(assets: &'a [Asset], kind: Kind, arch: &str) -> Option<&'a Asset
         Kind::AppImage => format!("-{arch}.AppImage"),
         Kind::Deb => format!("_{}.deb", if arm { "arm64" } else { "amd64" }),
         Kind::Rpm => format!(".{arch}.rpm"),
+        Kind::Flatpak => format!("-{arch}.flatpak"),
     };
     assets.iter().find(|a| a.name.ends_with(&end))
 }
@@ -317,6 +320,8 @@ fn installed_kind() -> Option<Kind> {
         Some(Kind::Msi)
     } else if cfg!(target_os = "macos") {
         app_bundle(&exe).map(|_| Kind::Dmg)
+    } else if std::env::var_os("FLATPAK_ID").is_some() {
+        Some(Kind::Flatpak)
     } else if std::env::var_os("APPIMAGE").is_some() {
         Some(Kind::AppImage)
     } else if owns("dpkg-query", &["-S"], &exe) {
@@ -351,6 +356,11 @@ fn install(kind: Kind, asset: Asset, sums: Option<String>, page: &str) {
         // Beside the AppImage, so it can be renamed over it.
         Kind::AppImage => match std::env::var_os("APPIMAGE") {
             Some(a) => PathBuf::from(format!("{}.new", PathBuf::from(a).display())),
+            None => return,
+        },
+        // Inside the sandbox /tmp is its own; the app's cache folder is a real folder the host's flatpak can read.
+        Kind::Flatpak => match std::env::var_os("XDG_CACHE_HOME") {
+            Some(c) => PathBuf::from(c).join(&asset.name),
             None => return,
         },
         _ => std::env::temp_dir().join(&asset.name),
@@ -485,6 +495,25 @@ fn run_installer(kind: Kind, file: &Path) -> Result<(), String> {
             }
             Ok(())
         }
+        // The bundle is installed by the host's flatpak (flatpak-spawn --host, allowed by the bundle's
+        // --talk-name=org.freedesktop.Flatpak), for the user or the system as the running copy was, then the new
+        // version is started and this one ends.
+        Kind::Flatpak => {
+            if !crate::commands::ready_to_end() {
+                let _ = std::fs::remove_file(file);
+                return Ok(());
+            }
+            let info = std::fs::read_to_string("/.flatpak-info").unwrap_or_default();
+            let scope = if info.lines().any(|l| l.starts_with("app-path=/var/lib/flatpak/")) { "--system" } else { "--user" };
+            let id = std::env::var("FLATPAK_ID").map_err(|e| e.to_string())?;
+            let args: Vec<&std::ffi::OsStr> =
+                vec!["--host".as_ref(), "flatpak".as_ref(), "install".as_ref(), scope.as_ref(), "-y".as_ref(), "--reinstall".as_ref(), "--bundle".as_ref(), file.as_os_str()];
+            run("flatpak-spawn", &args)?;
+            let _ = std::fs::remove_file(file);
+            let _ = std::process::Command::new("flatpak-spawn").args(["--host", "flatpak", "run", &id]).spawn();
+            crate::commands::end_program();
+            Ok(())
+        }
     }
 }
 
@@ -528,6 +557,8 @@ mod tests {
         assert_eq!(pick(&r.assets, Kind::AppImage, "x86_64").unwrap().name, "BrailleCraft-0.1.0-x86_64.AppImage");
         assert_eq!(pick(&r.assets, Kind::Deb, "x86_64").unwrap().name, "braillecraft_0.1.0_amd64.deb");
         assert_eq!(pick(&r.assets, Kind::Rpm, "x86_64").unwrap().name, "braillecraft-0.1.0-1.x86_64.rpm");
+        let flatpak = [Asset { name: "BrailleCraft-0.1.1-x86_64.flatpak".into(), url: String::new(), size: 1, digest: None }];
+        assert_eq!(pick(&flatpak, Kind::Flatpak, "x86_64").unwrap().name, "BrailleCraft-0.1.1-x86_64.flatpak");
         assert!(parse("{\"message\": \"Not Found\"}").is_err());
     }
 
