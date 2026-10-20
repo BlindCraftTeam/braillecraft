@@ -28,7 +28,7 @@ install -d "$files/bin" "$files/lib" "$files/share/braillecraft" "$files/share/a
 install -m 755 "$dist/braillecraft-desktop" "$files/bin/braillecraft-desktop"
 install -m 755 "$dist/braillecraft-cli" "$files/bin/braillecraft-cli"
 ln -s braillecraft-desktop "$files/bin/braillecraft"
-for d in fonts tables templates embossers orca; do
+for d in fonts tables templates embossers help orca python; do
   cp -r "$dist/$d" "$files/share/braillecraft/$d"
 done
 for f in LICENSE-MIT LICENSE-APACHE NOTICE; do
@@ -56,10 +56,11 @@ for size in 16 24 32 48 64 128 256 512; do
 done
 sed "s/@VERSION@/$version/; s/@DATE@/$(date -u +%Y-%m-%d)/" "$here/$id.metainfo.xml" > "$files/share/metainfo/$id.metainfo.xml"
 
-# Permissions: the display, documents anywhere in the home folder, printers through CUPS, and every device for
-# embossers on serial, parallel and USB ports.
+# Permissions: the display, documents anywhere in the home folder, printers through CUPS, every device for
+# embossers on serial, parallel and USB ports, and the network for Check for Updates, Translate Help and network
+# embossers.
 flatpak build-finish "$build" --command=braillecraft-desktop \
-  --socket=wayland --socket=fallback-x11 --share=ipc --device=all --socket=cups --filesystem=home
+  --socket=wayland --socket=fallback-x11 --share=ipc --share=network --device=all --socket=cups --filesystem=home
 
 flatpak build-export "$stage/repo" "$build" stable
 flatpak build-bundle "$stage/repo" "$out/BrailleCraft-$version-x86_64.flatpak" $id stable \
