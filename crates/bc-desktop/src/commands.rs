@@ -1658,9 +1658,9 @@ fn read_import(bytes: &[u8], choice: &ImportChoice) -> Option<(Shown, Option<boo
             }
             Some(shown_of(&imported))
         }
-        // A Word document goes through the Word recipe with the Global Word Importer and Import Options settings and
-        // the style map the chosen template names.
-        FileKind::Docx => {
+        // A Word document (2007 and later, or 6 to 2003) goes through the Word recipe with the Global Word Importer and
+        // Import Options settings and the style map the chosen template names.
+        FileKind::Docx | FileKind::Word => {
             let files = match translation::import_files() {
                 Ok(f) => f,
                 Err(e) => {
@@ -1670,7 +1670,8 @@ fn read_import(bytes: &[u8], choice: &ImportChoice) -> Option<(Shown, Option<boo
             };
             let template = choice.template.clone().unwrap_or_else(translation::default_template);
             let map = translation::word_map_of_template(&template);
-            let recipe = Recipe::Docx(word_options(&template), map, settings_store::load_unknown_characters());
+            let (options, unknown) = (word_options(&template), settings_store::load_unknown_characters());
+            let recipe = if choice.kind == FileKind::Word { Recipe::Doc(options, map, unknown) } else { Recipe::Docx(options, map, unknown) };
             let imported = bc_core::import_chain::run(bytes, &recipe, &files);
             if !imported.errors.is_empty() {
                 message(&imported.errors.join("\n"));
@@ -1678,8 +1679,9 @@ fn read_import(bytes: &[u8], choice: &ImportChoice) -> Option<(Shown, Option<boo
             Some(shown_of(&imported))
         }
         // A Markdown file becomes HTML and goes through the HTML recipe; an HTML or SGML file goes through it as it
-        // is. Both with the Word importer's hyperlink and unknown-character settings.
-        FileKind::Markdown | FileKind::Sgml => {
+        // is; OpenDocument, Excel and DAISY files go through their recipes. All with the Word importer's hyperlink and
+        // unknown-character settings.
+        FileKind::Markdown | FileKind::Sgml | FileKind::OpenDocument | FileKind::Xlsx | FileKind::Daisy => {
             let files = match translation::import_files() {
                 Ok(f) => f,
                 Err(e) => {
@@ -1689,7 +1691,13 @@ fn read_import(bytes: &[u8], choice: &ImportChoice) -> Option<(Shown, Option<boo
             };
             let options = word_options(&translation::default_template());
             let unknown = settings_store::load_unknown_characters();
-            let recipe = if choice.kind == FileKind::Sgml { Recipe::Html(options, unknown) } else { Recipe::Markdown(options, unknown) };
+            let recipe = match choice.kind {
+                FileKind::Sgml => Recipe::Html(options, unknown),
+                FileKind::OpenDocument => Recipe::OpenDocument(options, unknown),
+                FileKind::Xlsx => Recipe::Excel(options, unknown),
+                FileKind::Daisy => Recipe::Daisy(options, unknown),
+                _ => Recipe::Markdown(options, unknown),
+            };
             let imported = bc_core::import_chain::run(bytes, &recipe, &files);
             if !imported.errors.is_empty() {
                 message(&imported.errors.join("\n"));

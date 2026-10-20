@@ -121,7 +121,7 @@ pub fn map_file_name(name: &str) -> String {
 /// The control characters step (the recipe's control-character script, run on the stylesheet's output before the
 /// tag processor): in every text node, a tab or a line feed becomes a space and every other character below a
 /// space is dropped.
-fn strip_controls(e: &mut Element) {
+pub(crate) fn strip_controls(e: &mut Element) {
     for c in &mut e.children {
         match c {
             Node::Text(t) => {
@@ -1214,7 +1214,7 @@ fn combine_in(e: &mut Element, inherited: u32, style_bits: &[(String, u32)], pkg
 
 // ------------------------------------------------------------------ the output text
 
-fn escape(text: &str, out: &mut String) {
+pub(crate) fn escape(text: &str, out: &mut String) {
     for c in text.chars() {
         match c {
             '&' => out.push_str("&amp;"),
@@ -1297,7 +1297,7 @@ pub struct StyleMap {
     pub xml_form: bool,
 }
 
-fn boolean(value: &str, default: bool) -> bool {
+pub(crate) fn boolean(value: &str, default: bool) -> bool {
     match value.trim().to_lowercase().as_str() {
         "true" | "yes" | "1" => true,
         "false" | "no" | "0" => false,
@@ -1676,6 +1676,10 @@ struct Processor<'a> {
     level_written: bool,
     table_row: usize,
     table_col: usize,
+    /// The counters of the OpenDocument list numbers (bc:num class="od"), by level.
+    od_counts: Vec<i64>,
+    /// The last tag's entry has despace (spec 28 6c: a space straight after such a tag is dropped).
+    despace_tag: bool,
 }
 
 /// What the tag processor reads of an element: its name, its attributes, and whether it has content (children in
@@ -1728,7 +1732,7 @@ impl<'a> Processor<'a> {
                 }
                 ' ' => {
                     let exact = self.open_style().is_some_and(|s| s.eq_ignore_ascii_case("exacttranslation"));
-                    let drop = !self.text_seen || (self.after_tag && self.stack.last().is_some_and(|o| o.entry.as_ref().is_some_and(|e| e.despace)));
+                    let drop = !self.text_seen || (self.after_tag && self.despace_tag);
                     if !drop || exact {
                         self.pending_spaces += 1;
                     }
@@ -1752,6 +1756,7 @@ impl<'a> Processor<'a> {
     fn start(&mut self, e: &TagView, content: &dyn Fn() -> String) {
         let name = e.name;
         self.after_tag = true;
+        self.despace_tag = false;
         match name {
             "bc:checkbox" => {}
             "bc:note" => self.note_mode = !self.note_mode,
@@ -1761,8 +1766,12 @@ impl<'a> Processor<'a> {
                     self.code(&format!("hl{}", lvl + 1));
                     self.level_written = true;
                 }
-                let id = e.attr("id").unwrap_or("").to_string();
-                let text = self.numbering.format(&id, lvl);
+                let text = if e.attr("class") == Some("od") {
+                    self.od_number(e, lvl)
+                } else {
+                    let id = e.attr("id").unwrap_or("").to_string();
+                    self.numbering.format(&id, lvl)
+                };
                 self.write(&text);
             }
             "bc:hardpage" => {
@@ -1875,6 +1884,7 @@ impl<'a> Processor<'a> {
             }
             return;
         };
+        self.despace_tag = entry.despace;
         let mut style = if entry.style == "%class%" { class.clone() } else { entry.style.clone() };
         if self.note_mode && !entry.note_style.is_empty() {
             style = entry.note_style.clone();
@@ -1941,6 +1951,7 @@ impl<'a> Processor<'a> {
     fn end(&mut self, e: &TagView) {
         let name = e.name;
         self.after_tag = true;
+        self.despace_tag = false;
         match name {
             "bc:note" => self.note_mode = !self.note_mode,
             "bc:pagebreak" => {
@@ -1961,6 +1972,7 @@ impl<'a> Processor<'a> {
                     return;
                 }
                 let Some(open) = self.stack.pop() else { return };
+                self.despace_tag = open.entry.as_ref().is_some_and(|e| e.despace);
                 match open.mode {
                     3 => self.write(&format!("</{}>", open.name)),
                     2 => {}
@@ -1979,6 +1991,34 @@ impl<'a> Processor<'a> {
                 }
             }
         }
+    }
+
+    /// An OpenDocument list number (bc:num class="od", spec B21.2). INFERENCE (STILL UNKNOWN B21-1, the generic
+    /// number formatter not read): the level's counter is the value attribute when there is one, else one more than
+    /// the last number at that level; the deeper levels start again; display-levels numbers are joined by "."; the
+    /// num-format 1, a, A, i or I gives the form (any other, none); the suffix follows.
+    fn od_number(&mut self, e: &TagView, lvl: usize) -> String {
+        if self.od_counts.len() <= lvl {
+            self.od_counts.resize(lvl + 1, 0);
+        }
+        self.od_counts.truncate(lvl + 1);
+        self.od_counts[lvl] = e.attr("value").and_then(|v| v.trim().parse().ok()).unwrap_or(self.od_counts[lvl] + 1);
+        let form = e.attr("num-format").unwrap_or("");
+        let shown: usize = e.attr("display-levels").and_then(|d| d.parse().ok()).unwrap_or(1).clamp(1, lvl + 1);
+        let letters = |n: i64| {
+            let c = (b'A' + ((n - 1) % 26) as u8) as char;
+            std::iter::repeat_n(c, ((n - 1) / 26 + 1) as usize).collect::<String>()
+        };
+        let one = |n: i64| match form {
+            "1" => n.to_string(),
+            "a" => letters(n).to_lowercase(),
+            "A" => letters(n),
+            "i" => roman(n).to_lowercase(),
+            "I" => roman(n),
+            _ => String::new(),
+        };
+        let numbers: Vec<String> = self.od_counts[lvl + 1 - shown..].iter().map(|&n| one(n.max(1))).collect();
+        format!("{}{}", numbers.join("."), e.attr("suffix").unwrap_or(""))
     }
 
     /// The elements handled whole at their start, whose content is not walked.
@@ -2053,10 +2093,21 @@ pub fn import(bytes: &[u8], map_text: &str, opt: &Options) -> Result<Processed, 
     };
     let mut tree = transform(&pkg, opt);
     strip_controls(&mut tree);
-    let numbering = Numbering::new(pkg.numbering.as_ref());
+    Ok(process_in(&tree, &map, Some(&pkg), opt))
+}
+
+/// The tag processor over a stylesheet's output tree (its text already escaped as the serialised output would be)
+/// with a style map and no Word package: the OpenDocument and DAISY chains (spec B21, B24). The scrub rules are the
+/// map's.
+pub fn process(tree: &Element, map: &StyleMap, opt: &Options) -> Processed {
+    process_in(tree, map, None, opt)
+}
+
+fn process_in(tree: &Element, map: &StyleMap, pkg: Option<&Package>, opt: &Options) -> Processed {
+    let numbering = Numbering::new(pkg.and_then(|p| p.numbering.as_ref()));
     let mut p = Processor {
-        map: &map,
-        pkg: Some(&pkg),
+        map,
+        pkg,
         numbering,
         opt,
         out: String::new(),
@@ -2073,6 +2124,8 @@ pub fn import(bytes: &[u8], map_text: &str, opt: &Options) -> Result<Processed, 
         level_written: false,
         table_row: 1,
         table_col: 1,
+        od_counts: Vec::new(),
+        despace_tag: false,
     };
     for c in &tree.children {
         match c {
@@ -2084,7 +2137,7 @@ pub fn import(bytes: &[u8], map_text: &str, opt: &Options) -> Result<Processed, 
             }
         }
     }
-    Ok(Processed { text: p.out, scrub_rules: map.scrub_rules() })
+    Processed { text: p.out, scrub_rules: map.scrub_rules() }
 }
 
 #[cfg(test)]

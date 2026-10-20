@@ -548,10 +548,13 @@ impl Scanner<'_> {
             self.out.extend_from_slice(b"<bc:&gt;>");
             self.cols += 1;
         }
-        // INFERENCE: the value is written as it is; its format attribute (a spreadsheet number format) is not
-        // applied.
+        // A number cell: the number in its format (spec B23, the number formatter).
         let num = self.attr(after, b"num", 100).unwrap_or_default();
-        self.out.extend_from_slice(&num);
+        if !num.is_empty() {
+            let format = self.attr(after, b"format", 200).unwrap_or_default();
+            let text = crate::xml_import::excel_number(&String::from_utf8_lossy(&num), &String::from_utf8_lossy(&format));
+            self.out.extend_from_slice(text.as_bytes());
+        }
     }
 }
 
@@ -696,5 +699,51 @@ mod tests {
         for s in ["math-separation-1.rules", "math-separation-2.rules", "math-styles.rules", "math-nle-1.rules", "math-nle-2.rules", "math-ref-pages.rules"] {
             assert!(steps.contains(&s.to_string()), "{s}: {steps:?}");
         }
+    }
+
+    /// A sample through a recipe: the text with its codes shown [x], and the steps that ran.
+    fn imported(name: &str, recipe: &Recipe) -> (String, Vec<String>) {
+        let mut steps = Vec::new();
+        let got = import_chain::run_with(&sample(name), recipe, &Shipped, &mut |n, _| steps.push(n.to_string()));
+        assert!(got.errors.is_empty(), "{name}: {:?}", got.errors);
+        (crate::internal::decode(&got.text).replace('\x1c', "[").replace('\x1f', "]"), steps)
+    }
+
+    #[test]
+    fn import_chain_word_97_document() {
+        let opt = Options { hard_pages: true, ..Options::default() };
+        let (text, steps) = imported("word-97.doc", &Recipe::Doc(opt, "default".into(), 0));
+        assert_eq!(text, "[es~para.]First paragraph[ee~para.][es~para.]Tab[>]here[l]and a line[pg][ee~para.]");
+        assert!(!steps.contains(&"word-kana.rules".to_string()), "{steps:?}");
+    }
+
+    #[test]
+    fn import_chain_opendocument() {
+        let (text, _) = imported("sample.odt", &Recipe::OpenDocument(Options::default(), 0));
+        // Heading, emphasis, a numbered list (the level code, the number and its suffix) and a table as an outline.
+        assert_eq!(
+            text,
+            "[es~h1.]Title[ee~h1.][es~para.]A [fts~b]bold[fte~b] word & more.[ee~para.][es~para.][hl1]1.One[ee~para.][es~para.][hl1]2.Two[ee~para.][es~outline.][hl1]a[hl2]b[ee~outline.]"
+        );
+    }
+
+    #[test]
+    fn import_chain_excel() {
+        let (text, _) = imported("sample.xlsx", &Recipe::Excel(Options::default(), 0));
+        // Shared strings, a formatted number, an empty row giving a line, the next sheet after a page break, a
+        // boolean as its value; the table made an outline.
+        assert_eq!(
+            text,
+            "[es~body][es~outline.][hl1]Item[hl2]Price[hl1]Pen[hl2]1,234.50[hl1][hl1][hl2][hl3]7[ee~outline.][pg][es~outline.][hl1]1[ee~outline.][ee~body]"
+        );
+    }
+
+    #[test]
+    fn import_chain_daisy() {
+        let (text, steps) = imported("dtbook.xml", &Recipe::Daisy(Options::default(), 0));
+        assert!(text.contains("[es~h1.]Chapter one[ee~h1.][es~para.]A [fts~i]short[fte~i] paragraph.[ee~para.]"), "{text}");
+        assert!(text.contains("[es~ul0][es~li.]First[ee~li.][es~li.]Second[ee~li.][ee~ul0]"), "{text}");
+        assert!(text.contains("Math:[tcs][fs]1[fs]2[fe][tce]"), "{text}");
+        assert!(steps.contains(&"dai-codes.rules".to_string()), "{steps:?}");
     }
 }

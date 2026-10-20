@@ -1,0 +1,15 @@
+<stylemap name="opendocument">
+<map class="Standard" style="para."/>
+<map class="list" style="list."/>
+<map class="List_20_1" style="list." aggregate="yes" level="1" continue="List_20_1_20_Cont."/>
+<map class="List_20_2" style="list." aggregate="yes" level="2" continue="List_20_2_20_Cont."/>
+<map class="List_20_3" style="list." aggregate="yes" level="3" continue="List_20_3_20_Cont."/>
+<map class="List_20_4" style="list." aggregate="yes" level="4" continue="List_20_4_20_Cont."/>
+<map class="List_20_5" style="list." aggregate="yes" level="5" continue="List_20_5_20_Cont."/>
+<map class="subtitle" style="tp.title."/>
+<map class="title" style="tp.title."/>
+<map element="p" style="para."/>
+<map element="body"/>
+<map element="span" class="Internet_20_link" style="compinline"/>
+<map element="span"/>
+</stylemap>

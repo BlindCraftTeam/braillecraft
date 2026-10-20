@@ -153,7 +153,20 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   `charset=` names is looked up (tables/import/html-charsets.txt), and a UTF-16 page is read as UTF-16 and a page in another named
   character set (windows-1251, KOI8-R, ISO-8859-5, Shift-JIS, EUC-JP, Big5 and the rest of that list) is read in
   that character set. HTML files are imported this way by File, Open and Edit, Insert File on the
-  desktop and the web, and by the MCP server's `import_file`. The Han script readings of the Word import (Japanese, Korean, pinyin, Cantonese and
+  desktop and the web, and by the MCP server's `import_file`. Word 97 to 2003 documents (.doc) are imported too:
+  the file is read by WordCraft's reader of the Word binary format and written as the Word import's codes (the style
+  map's paragraph styles, joined like-named paragraphs, emphasis, superscripts and subscripts, list numbers, tabs,
+  line and page breaks, tables, footnotes after their paragraph and endnotes at the end, hyperlinks, headers and
+  footers, and a Word comment starting `bc:code` as the code it holds), then through the Word import's steps from the
+  character map on. OpenDocument files (.odt and the other OpenDocument zips) are imported through their own steps:
+  headings, paragraphs and spans by their styles (tables/import/opendocument-styles.xml), bold, italic and underline,
+  numbered and bulleted lists with their levels, tables as outlines (each cell's first paragraph), and formulas
+  embedded as objects as the math codes. Excel 2007 workbooks (.xlsx) are imported sheet by sheet with a page break
+  between sheets: each row and cell as a table (an outline), shared strings, and numbers in their workbook number
+  format (digits, thousands separators, dates and times; a built-in format gives the short date). DAISY books
+  (DTBook XML) are imported with the DAISY style map (tables/import/daisy-styles.xml), MathML as the math codes and
+  the DAISY rule scripts (lists, levels, tables, page numbers). All four do so on the desktop, on the web and in the
+  MCP server's `import_file`. The Han script readings of the Word import (Japanese, Korean, pinyin, Cantonese and
   zhuyin) ship as rule scripts; text with Chinese characters is read in the language the new document's
   print-to-braille table names (Import Options, "automatic") or the one chosen in Import Options (Mandarin,
   Cantonese, Japanese or Korean; zhuyin through the zhtwcp table). A file that holds a

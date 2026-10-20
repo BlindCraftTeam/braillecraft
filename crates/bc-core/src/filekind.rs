@@ -195,7 +195,8 @@ pub fn detect(name: &str, bytes: &[u8]) -> FileKind {
         let has = |s: &[u8]| bytes.windows(s.len()).any(|w| w == s);
         return if has(b"word/") {
             FileKind::Docx
-        } else if has(b"xl/") {
+        } else if has(b"xl/worksheets/sheet1.xml") {
+            // An Excel workbook by the part of its first sheet, as the import recipe reads it (spec B23 0d).
             FileKind::Xlsx
         } else if has(b"mimetypeapplication/vnd.oasis.opendocument") || has(b"content.xml") {
             FileKind::OpenDocument
@@ -221,7 +222,9 @@ pub fn detect(name: &str, bytes: &[u8]) -> FileKind {
     if crate::sgml::is_utf16_markup(bytes) {
         return FileKind::Sgml;
     }
-    if has_head(b"<dtbook") || has_head(b"DTD DTBook") {
+    // DTBook (spec B24, 0d): "<dtbook" in the first 0x801 bytes, which hold more than 3 "</" or "<!--".
+    let dtbook = &bytes[..bytes.len().min(0x801)];
+    if dtbook.windows(7).any(|w| w == b"<dtbook") && crate::sgml::tag_marks(dtbook) > 3 {
         return FileKind::Daisy;
     }
     // HTML or SGML: text with more than 3 "</" or "<!--" in its first 2048 bytes.

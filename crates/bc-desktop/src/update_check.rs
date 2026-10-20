@@ -25,7 +25,9 @@ use crate::app;
 use crate::commands::message;
 use crate::settings_store;
 
-const LATEST: &str = "https://api.github.com/repos/BlindCraftTeam/braillecraft/releases/latest";
+// The newest release first, pre-releases included: every release below 1.0.0 is a pre-release, which the
+// releases/latest address leaves out.
+const LATEST: &str = "https://api.github.com/repos/BlindCraftTeam/braillecraft/releases?per_page=1";
 const SECTION: &str = "Mutable";
 const AT_START: &str = "UpdateCheckAtStart";
 const DECLINED: &str = "UpdateDeclined";
@@ -163,9 +165,18 @@ pub fn latest() -> Result<Option<Release>, String> {
         .header("X-GitHub-Api-Version", "2022-11-28")
         .call();
     match answer {
-        Ok(mut r) => parse(&r.body_mut().read_to_string().map_err(|e| e.to_string())?).map(Some),
+        Ok(mut r) => newest(&r.body_mut().read_to_string().map_err(|e| e.to_string())?),
         Err(ureq::Error::StatusCode(404)) => Ok(None),
         Err(e) => Err(e.to_string()),
+    }
+}
+
+/// The first release of a release list as the releases API gives it (newest first); None for an empty list.
+fn newest(json: &str) -> Result<Option<Release>, String> {
+    let v: serde_json::Value = serde_json::from_str(json).map_err(|e| e.to_string())?;
+    match v.as_array().and_then(|list| list.first()) {
+        Some(first) => parse(&first.to_string()).map(Some),
+        None => Ok(None),
     }
 }
 
@@ -492,6 +503,13 @@ mod tests {
 
     /// The answer of the releases API for the first release (v0.1.0, published 2026-10-19), cut to the fields
     /// BrailleCraft reads and a few around them, in the shape GitHub gives.
+    #[test]
+    fn update_check_takes_the_newest_of_the_release_list() {
+        let list = format!("[{}]", include_str!("../tests/data/release-latest.json"));
+        assert_eq!(newest(&list).unwrap().unwrap().tag, "v0.1.0");
+        assert!(newest("[]").unwrap().is_none());
+    }
+
     const LATEST_V010: &str = include_str!("../tests/data/release-latest.json");
 
     #[test]

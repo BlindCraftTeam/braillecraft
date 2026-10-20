@@ -22,6 +22,10 @@ flate2 = "=1.1.10"
 # Markdown import: CommonMark (with tables, footnotes, strikethrough and task lists) to HTML, which then goes through
 # the HTML import chain.
 pulldown-cmark = { version = "=0.13.4", default-features = false, features = ["html"] }
+# Word 97-2003 import (.doc): the file read by WordCraft's reader of the binary format (MS-DOC) into its document
+# model, which the .doc import turns into codes (MIT or Apache-2.0, pinned to one revision).
+wordcraft-docbin = { git = "https://github.com/storytold/wordcraft", rev = "9b4b948c6ecf29401e01ad58626d3c1983b83770" }
+wordcraft-doc = { git = "https://github.com/storytold/wordcraft", rev = "9b4b948c6ecf29401e01ad58626d3c1983b83770" }
 
 [dev-dependencies]
 serde_json = "1"

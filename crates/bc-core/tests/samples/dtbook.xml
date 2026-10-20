@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dtbook xmlns="http://www.daisy.org/z3986/2005/dtbook/" version="2005-3">
+<head><meta name="dc:Title" content="Sample"/></head>
+<book><bodymatter><level1>
+<h1>Chapter one</h1>
+<p>A <em>short</em> paragraph.</p>
+<list type="ul"><li>First</li><li>Second</li></list>
+<p>Math: <math xmlns="http://www.w3.org/1998/Math/MathML"><mfrac><mn>1</mn><mn>2</mn></mfrac></math></p>
+</level1></bodymatter></book>
+</dtbook>

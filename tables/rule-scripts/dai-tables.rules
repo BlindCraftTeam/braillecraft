@@ -1,0 +1,68 @@
+| DAISY import: table rows and cells to row and cell tags with separators
+| States:
+| 1 outside of table row
+| 2 inside of table row, before first table item
+| 3 inside of table row, middle of first table item
+| 4 inside of table row, after first table item
+| 10 = inside |028 ... |031 (native txx) the program command (added 2010-12-20)
+| -11 have recognized "<lic ", looking for > or possible "class="pagenum""
+| -12 after "<lic class="pagenum" ... ", looking for >
+| 13 after "<lic class="pagenum" ...>", looking for </lic
+| 14 after "</lic" looking for >
+| ---
+| State 1:
+<lic ~<lic~1~-11~
+<tr>~<tr.>~1~2~
+<td~<td1~2~3~
+<td/>~<td1>----:</td1>~2~4~
+<th~<th1~2~3~
+<th/>~<th1>----:</th1>~2~4~
+</tr~</tr.~2~1~
+></td~>----:</td1~3~4~
+></th~>----:</th1~3~4~
+.</tr~.</tr.~3~1~
+</tr~.</tr.~3~1~
+</td~:</td1~3~4~
+</th~:</th1~3~4~
+<ul0> <li.>~~4~4~
+<ul0><li.>~~4~4~
+</li.> <li.>~<poem-sep>~4~4~
+</li.><li.>~<poem-sep>~4~4~
+</li.> </ul0>~~4~4~
+</li.></ul0>~~4~4~
+></td></tr>~>----.</tdl></tr.>~4~1~
+></td> </tr>~>----.</tdl></tr.>~4~1~
+></th></tr>~>----.</thl></tr.>~4~1~
+></th> </tr>~>----.</thl></tr.>~4~1~
+.</td></tr>~.</tdl></tr.>~4~1~
+.</td> </tr>~.</tdl></tr.>~4~1~
+.</th></tr>~.</thl></tr.>~4~1~
+.</th> </tr>~.</thl></tr.>~4~1~
+</td></tr>~.</tdl></tr.>~4~1~
+</td> </tr>~.</tdl></tr.>~4~1~
+</th></tr>~.</thl></tr.>~4~1~
+</th> </tr>~.</thl></tr.>~4~1~
+<td~<td~4~4~
+<td/>~<td>----;</td>~4~4~
+<td/></tr>~<td>----.</tdl></tr.>~4~1~
+/a></td~/a>;</td~4~4~
+></td~>----;</td~4~4~
+</td~;</td~4~4~
+<th~<th~4~4~
+<th/>~<th>----;</th>~4~4~
+/a></th~/a>;</th~4~4~
+></th~>----;</th~4~4~
+</th~;</th~4~4~
+| State -11:
+class="pagenum"~.pn~-11~-12~
+>~>~-11~1~
+| State -12:
+>~>~-12~13~
+| State 13:
+</lic~</lic.pn~13~14~
+| State 14:
+>~>~14~1~
+| Sensing beginning of native txx command (in any state):
+|028~|028~~10~(~ | to state 10 & push current state
+| state 10 - copy all, reverting to prior state after |031:
+|031~|031~10~~)~

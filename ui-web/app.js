@@ -2967,16 +2967,16 @@ async function readImport(bytes, choice) {
       return null;
     }
   }
-  // A Word document goes through the Word recipe with the Global Word Importer and Import Options settings and the
-  // style map the chosen template names.
-  if (choice.kind === "Docx") {
+  // A Word document (2007 and later, or 6 to 2003) goes through the Word recipe with the Global Word Importer and
+  // Import Options settings and the style map the chosen template names.
+  if (choice.kind === "Docx" || choice.kind === "Word") {
     let imported;
     try {
       await importFiles();
       const templateSource = await templateTextNamed(template);
       const map = core.word_map_name(templateSource);
       const options = JSON.stringify(wordOptions(forwardTableOf(templateSource), styleNamesOf(templateSource)));
-      imported = core.import_docx(bytes, options, map, unknownCharacters());
+      imported = (choice.kind === "Word" ? core.import_doc : core.import_docx)(bytes, options, map, unknownCharacters());
     } catch (err) {
       statusLine.textContent = String(err.message ?? err);
       return null;
@@ -2984,15 +2984,20 @@ async function readImport(bytes, choice) {
     if (imported.errors) await message(imported.errors);
     return { braille: forcedKind(imported, false), running: imported.running, template };
   }
-  // A Markdown file becomes HTML and goes through the HTML recipe; an HTML or SGML file goes through it as it is.
-  // Both with the Word importer's hyperlink and unknown-character settings.
-  if (choice.kind === "Markdown" || choice.kind === "Sgml") {
+  // A Markdown file becomes HTML and goes through the HTML recipe; an HTML or SGML file goes through it as it is;
+  // OpenDocument, Excel and DAISY files go through their recipes. All with the Word importer's hyperlink and
+  // unknown-character settings.
+  if (["Markdown", "Sgml", "OpenDocument", "Xlsx", "Daisy"].includes(choice.kind)) {
     let imported;
     try {
       await importFiles();
       const options = wordOptions(forwardTableOf(await templateTextNamed(template)));
-      const run = choice.kind === "Sgml" ? core.import_html : core.import_markdown;
-      imported = run(bytes, JSON.stringify(options), unknownCharacters());
+      if (["OpenDocument", "Xlsx", "Daisy"].includes(choice.kind)) {
+        imported = core.import_xml(bytes, choice.kind, JSON.stringify(options), unknownCharacters());
+      } else {
+        const run = choice.kind === "Sgml" ? core.import_html : core.import_markdown;
+        imported = run(bytes, JSON.stringify(options), unknownCharacters());
+      }
     } catch (err) {
       statusLine.textContent = String(err.message ?? err);
       return null;
@@ -4181,7 +4186,8 @@ document.addEventListener(
 // Help, Check for Updates: the latest release on GitHub against this build's version, as the desktop program asks;
 // the web build has nothing to install (the site it is served from is updated), so a newer release is shown with
 // its release page, where the desktop program's installers are.
-const LATEST_RELEASE = "https://api.github.com/repos/BlindCraftTeam/braillecraft/releases/latest";
+// The newest release first, pre-releases included (releases/latest leaves pre-releases out).
+const LATEST_RELEASE = "https://api.github.com/repos/BlindCraftTeam/braillecraft/releases?per_page=1";
 const UPDATE_NO_CONNECTION =
   "The automatic update check failed to connect to the BrailleCraft web site.  Please check your internet connection and try again.";
 
@@ -4207,7 +4213,7 @@ async function checkForUpdates() {
   let release = null;
   try {
     const r = await fetch(LATEST_RELEASE, { headers: { Accept: "application/vnd.github+json" } });
-    if (r.ok) release = await r.json();
+    if (r.ok) release = (await r.json())[0];
     else if (r.status !== 404) throw new Error(String(r.status));
   } catch {
     message(UPDATE_NO_CONNECTION);

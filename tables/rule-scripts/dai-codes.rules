@@ -1,0 +1,253 @@
+| DAISY import: tags to the program's codes
+| states: 1 = normal text
+|   2 = inside inkprint page (<ipp no=...>) tag
+|   3 = inside general (or unrecognized) begin-tag
+|   4 = inside general (or unrecognized) end-tag
+|   5 = inside processing code intended for the program
+|   6 = inside general begin-tag for linear style
+|   7 = inside general end-tag for linear style
+|   8 = like 4, but where foll'g space IS to be kept
+|   9 = inside <bc:.../>
+|  10 = inside |028 ... |031 (native txx) the program command (added 2010-12-20)
+|   -1 = in <!-- ... --> (ignored comment)
+|   -2 = in < ... > (certain ignored tags)
+|   -3 = inside processing code to be discarded
+|   -4 = in comment to be ignored, but with pending space
+| ---
+| SGML comments:
+<!--~~1~-1~ | beginning of comment to be ignored
+ <!--~~1~-4~ | beginning of comment to be ignored, with pending space
+<~~-1~ | don't treat mentions of tags when in state -1; discard & proceed
+>~~-1~
+<~~-4~ | same in state -4
+>~~-4~
+-->~~-1~1~ | end of comment with no pending space
+--> ~ ~-4~1~ | end of comment - ensure at least 1 space, but not 2
+-->~ ~-4~1~ | end of comment - ensure at least 1 space
+ <!doctype>~~1~ | doctype can be discarded
+<!doctype>~~1~
+| Processing codes for the program
+ <?$~ ~1~5~
+<?$~~1~5~
+ <?bc $~ ~1~5~
+<?bc $~~1~5~
+ <bc-ns><~~1~9~
+<bc-ns><~~1~9~
+`>~~5~1~
+`?>~~5~1~ | required XML form
+/>~~9~1~ | required XML form
+>~~9~1~
+| Processing codes & meta tags to be discarded
+ <?~~1~-3~
+<?~~1~-3~
+?>~~-3~1~ | required XML form
+>~~-3~1~ | allowed SGML form?
+ <meta~~1~-3~
+<meta~~1~-3~
+| Tags treated generally (most standard ICADD-22 & also unrecognized):
+| Begin tags
+<dtbook~es|~dtbook~1~3~
+ <dtbook~es|~dtbook~1~3~
+<pagenum>page ~es|~pagenum~1~1~
+<pagenum>Page ~es|~pagenum~1~1~
+<para~es|~para~1~6~
+ <para~es|~para~1~6~
+<a ~es|~a~1~3~ | an HTML code where preceding space s/b preserved
+ <a ~ es|~a~1~3~
+<a>~es|~a~1~
+ <a>~ es|~a~1~
+<a> ~es|~a~1~
+ <a> ~ es|~a~1~
+ <acronym>~ i~1~1~
+<acronym>~i~1~1~
+</acronym>~~1~1~
+<br></br><br></br>~es|~bree|~br~1~1~
+<br></br> <br></br>~es|~bree|~br~1~1~
+ <br></br><br></br>~es|~bree|~br~1~1~
+ <br></br> <br></br>~es|~bree|~br~1~1~
+ <code>~ cbi~1~1~
+<code>~cbi~1~1~
+</code>~txi~1~1~
+ <acode>~ ~1~1~
+<acode>~~1~1~
+</acode>~~1~1~
+ <kdb>~ cbi~1~1~
+<kdb>~cbi~1~1~
+</kdb>~txi~1~1~
+ <var>~ cbi~1~1~
+<var>~cbi~1~1~
+</var>~txi~1~1~
+| <acronym ~es|~acronym~1~3~ | an HTML code where preceding space s/b preserved
+|  <acronym ~ es|~acronym~1~3~
+| <acronym>~es|~acronym~1~
+|  <acronym>~ es|~acronym~1~
+| <acronym> ~es|~acronym~1~
+|  <acronym> ~ es|~acronym~1~
+| <code~es|~compinline~1~3~ | an HTML code t/b changed & preceding space kept
+|  <code~ es|~compinline~1~3~
+| End tags
+</~ee|~~1~4~
+ </~ee|~~1~4~ | del any space before an end-tag
+</ipp~ee|~ref.pg.no~1~4~
+ </ipp~ee|~ref.pg.no~1~4~
+</a ~ee|~a~1~8~ | an HTML code where foll'g space s/b preserved
+ </a ~ ee|~a~1~8~
+</a>~ee|~a~1~
+ </a>~ee|~a~1~
+</a> ~ee|~a ~1~
+ </a> ~ee|~a ~1~
+| </acronym ~ee|~acronym~1~8~ | an HTML code where foll'g space s/b preserved
+|  </acronym ~ ee|~acronym~1~8~
+| </acronym>~ee|~acronym~1~
+|  </acronym>~ee|~acronym~1~
+| </acronym> ~ee|~acronym ~1~
+|  </acronym> ~ee|~acronym ~1~
+| </code~ee|~compinline~1~8~ | an HTML code t/b changed & foll'g space kept
+|  </code~ee|~compinline~1~8~
+> ~~4~1~ | usually, del any space after an end-tag
+>~~4~1~
+ ~-~4~ | turn spaces (bfr "variables" into hyphens)
+> ~ ~8~1~ | but keep any space after these end-tags
+>~~8~1~
+ ~-~8~ | turn spaces (bfr "variables" into hyphens)
+| Specific ICADD tags to be processed as linear styles
+| Begin tags
+| <dt~es|~dt~1~6~
+|  <dt~es|~dt~1~6~
+| <list~es|~list~1~6~
+|  <list~es|~list~1~6~
+<ti~es|~tp.title~1~6~
+ <ti~es|~tp.title~1~6~
+| Specific HTML tags longer than ICADD ones, or to be recognized anyway
+| <ul~es|~list~1~6~
+|  <ul~es|~list~1~6~
+> ~.~6~1~ | del any space after a begin-tag
+>~.~6~1~
+ ~-~6~ | turn spaces (bfr "variables" into hyphens)
+| End tags
+</contents~ee|~contents~1~7~
+ </contents~ee|~contents~1~7~
+</author~ee|~tp.author~1~7~
+ </author~ee|~tp.author~1~7~
+</au~ee|~tp.author~1~7~
+ </au~ee|~tp.author~1~7~
+| </dt~ee|~dt~1~7~
+|  </dt~ee|~dt~1~7~
+</caption~ee|~caption~1~7~
+ </caption~ee|~caption~1~7~
+</citation~ee|~citation~1~7~
+ </citation~ee|~citation~1~7~
+</hd~ee|~hd~1~7~
+ </hd~ee|~hd~1~7~
+</h1~ee|~h1~1~7~
+ </h1~ee|~h1~1~7~
+</h2~ee|~h2~1~7~
+ </h2~ee|~h2~1~7~
+</h3~ee|~h3~1~7~
+ </h3~ee|~h3~1~7~
+</h4~ee|~h4~1~7~
+ </h4~ee|~h4~1~7~
+</h5~ee|~h5~1~7~
+ </h5~ee|~h5~1~7~
+</h6~ee|~h6~1~7~
+ </h6~ee|~h6~1~7~
+| </list~ee|~list~1~7~
+|  </list~ee|~list~1~7~
+</para~ee|~para~1~7~
+ </para~ee|~para~1~7~
+</ti~ee|~tp.title~1~7~
+ </ti~ee|~tp.title~1~7~
+</title~ee|~tp.title~1~7~
+ </title~ee|~tp.title~1~7~
+| </ul~ee|~list~1~7~
+|  </ul~ee|~list~1~7~
+> ~.~7~1~ | del any space after an end-tag
+>~.~7~1~
+ ~-~7~ | turn spaces (bfr "variables" into hyphens)
+| Specific ICADD tags to be ignored
+<anchor~~1~-2~ | ignore <anchor id=...
+ <anchor~~1~-2~ | ignore <anchor id=...
+<xref~~1~-2~ | ignore <xref idref=...
+ <xref~~1~-2~ | ignore <xref idref=...
+>~~-2~1~ | end of state 2 (variable tag ignored)
+| Processing of specific ICADD-22 tags (not to be treated generally)
+| au author - linear
+<b>~fts|~b~1~
+ <b>~ fts|~b~1~
+</b>~fte|~b~1~
+ </b>~fte|~b ~1~
+| book - general (no actual style necessarily defined)
+| box - general
+| bq block quote - general (may not be defined)
+| fig figure description - general (may not be defined)
+| fn footnote - linear
+| hN (n = 1 ... 6) - linear
+<ipp no=~ es|~ref.pg.no~1~2~ | for ipp "variable" type
+ <ipp no=~ es|~ref.pg.no~1~2~
+>~ee|~ref.pg.no~2~1~ | end of ipp tag
+> ~ee|~ref.pg.no~2~1~
+| <ipp> x </ipp> type - general (but renamed -- see above)
+<it>~fts|~i~1~
+ <it>~ fts|~i~1~
+</it>~fte|~i~1~
+ </it>~fte|~i ~1~
+| lang "language" - general (but will have to change to specific language)
+| lhead list header - general
+| list - linear
+| <litem>~hl1~1~
+|  <litem>~hl1~1~
+| </litem>~l~1~
+|  </litem>~l~1~
+| <litem> ~hl1~1~
+|  <litem> ~hl1~1~
+| </litem> ~l~1~
+|  </litem> ~l~1~
+| <li>~hl1~1~ | HTML equivalent
+|  <li>~hl1~1~
+| </li>~l~1~
+|  </li>~l~1~
+| <li> ~hl1~1~
+|  <li> ~hl1~1~
+| </li> ~l~1~
+|  </li> ~l~1~
+| lit literal - general (but will have to specifically examine for meaning)
+| note - linear
+<other>~fts|~u~1~
+ <other>~ fts|~u~1~
+</other>~fte|~u~1~
+ </other>~fte|~u ~1~
+<bc:url>~|016~1~1~
+</bc:url>~~1~
+<bc:linkedtext>~|016~1~1~
+</bc:linkedtext>~|016~1~1~
+| para - linear
+| pp print page reference - general (but may need to fill in)
+| term - general
+| ti title - linear
+<~es|~~1~3~
+ <~es|~~1~3~ | del any space before a begin-tag
+> ~~3~1~ | del any space after a begin-tag
+>~~3~1~
+ ~-~3~ | turn spaces (bfr "variables" into hyphens)
+| following to preserve hard returns (presumably within lit tags)
+|010~<~
+| REMAINing are all any-state rules:
+| "Pro tem" exceptions to general UTF-8 to DUSCI conversion in ut8dus:
+| pro tem, map specific opening/closing single quotes to `
+| ‘~|236|072~ | left single quote
+‘~`~
+| ’~|236|073~ | right single quote
+’~`~
+| pro tem, map specific opening/closing double quotes to "
+| “~|236|076~ | left double quote
+“~"~
+| ”~|236|077~ | right double quote
+”~"~
+| Conversion of three canonical entrefs:
+&amp;~&~
+&gt;~>~
+&lt;~<~
+| Sensing beginning of native txx command (in any state):
+|028~|028~~10~(~ | to state 10 & push current state
+| state 10 - copy all, reverting to prior state after |031:
+|031~|031~10~~)~

@@ -1,0 +1,26 @@
+<stylemap name="daisy">
+<map element="au" style="tp.author."/>
+<map element="author" style="tp.author."/>
+<map element="caption" style="caption."/>
+<map element="citation" style="citation."/>
+<map element="contents" style="contents."/>
+<map element="doctitle" style="tp.title."/>
+<map element="fn" style="note." append="*"/>
+<map element="h1" style="h1."/>
+<map element="h2" style="h2."/>
+<map element="h3" style="h3."/>
+<map element="h4" style="h4."/>
+<map element="h5" style="h5."/>
+<map element="h6" style="h6."/>
+<map element="hd" style="hd."/>
+<map element="ipp" style="ref.pg.no"/>
+<map element="lic" class="tocpage" style="lic.pn"/>
+<map element="line" style="br"/>
+<map element="list" class="toc" style="contents."/>
+<map element="listing" style="listing."/>
+<map element="note" style="note." append="*"/>
+<map element="noteref" style="noteref" append=" *" despace="true"/>
+<map element="p" class="bc-para-continue" style="para-continue."/>
+<map element="p" style="para."/>
+<map element="ti" style="tp.title."/>
+</stylemap>

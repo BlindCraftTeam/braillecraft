@@ -1,0 +1,62 @@
+| DAISY import: level elements numbered by nesting and their headings to heading tags
+| States:
+| 1 outside of level
+| 2 inside level 1 level
+| 3 inside level 2 level ..
+| ---
+| state 1 rules:
+<level>~<level1>~1~2~
+<level ~<level1 ~1~2~
+| state 2 rules:
+<level>~<level2>~2~3~
+<level ~<level2 ~2~3~
+</level>~</level1>~2~1~
+</level ~</level1 ~2~1~
+<levelhd>~<h1>~2~2~
+<levelhd ~<h1 ~2~2~
+</levelhd>~</h1>~2~2~
+</levelhd ~</h1 ~2~2~
+| state 3 rules:
+<level>~<level3>~3~4~
+<level ~<level3 ~3~4~
+</level>~</level2>~3~2~
+</level ~</level2 ~3~2~
+<levelhd>~<h2>~3~3~
+<levelhd ~<h2 ~3~3~
+</levelhd>~</h2>~3~3~
+</levelhd ~</h2 ~3~3~
+| state 4 rules:
+<level>~<level4>~4~5~
+<level ~<level4 ~4~5~
+</level>~</level3>~4~3~
+</level ~</level3 ~4~3~
+<levelhd>~<h3>~4~4~
+<levelhd ~<h3 ~4~4~
+</levelhd>~</h3>~4~4~
+</levelhd ~</h3 ~4~4~
+| state 5 rules:
+<level>~<level5>~5~6~
+<level ~<level5 ~5~6~
+</level>~</level4>~5~4~
+</level ~</level4 ~5~4~
+<levelhd>~<h4>~5~5~
+<levelhd ~<h4 ~5~5~
+</levelhd>~</h4>~5~5~
+</levelhd ~</h4 ~5~5~
+| state 6 rules:
+<level>~<level6>~6~7~
+<level ~<level6 ~6~7~
+</level>~</level5>~6~5~
+</level ~</level5 ~6~5~
+<levelhd>~<para><it>~6~6~
+</levelhd><para>~</it> ~6~6~
+</levelhd> <para>~</it> ~6~6~
+</levelhd>~</it> </para>~6~6~
+| state 7 rules:
+</level>~</level5>~7~6~
+</level ~</level5 ~7~6~
+<levelhd>~<para><it>~7~7~
+</levelhd><para>~</it> ~7~7~
+</levelhd> <para>~</it> ~7~7~
+</levelhd>~</it> </para>~7~7~
+

@@ -59,6 +59,21 @@ pub enum Recipe {
     Html(crate::word::Options, u8),
     /// A Markdown file (BrailleCraft's own addition): turned into HTML (`markdown::to_html`) and run as `Html`.
     Markdown(crate::word::Options, u8),
+    /// A Word 6 to 2003 document (.doc, spec B20): the document read into codes (`doc_import`), then the Word
+    /// recipe's steps from the character map on, without the kana script. The settings as for `Docx`.
+    Doc(crate::word::Options, String, u8),
+    /// An OpenDocument file (spec B21): the stylesheet's rules over content.xml (`xml_import::opendocument`), the
+    /// control characters, the tag processor with the OpenDocument style map and its scrub rules, then the HTML
+    /// recipe's scripts and steps without its post script.
+    OpenDocument(crate::word::Options, u8),
+    /// An Excel 2007 workbook (spec B23): the stylesheet's rules over the workbook (`xml_import::excel`), the
+    /// control character script, the tag scanner (no style map), then as `OpenDocument` with the character step's
+    /// apostrophe override.
+    Excel(crate::word::Options, u8),
+    /// A DAISY (DTBook) file (spec B24): the character-set step, the MathML step and the stylesheet's rules
+    /// (`xml_import::daisy`), the control characters, the tag processor with the DAISY style map and its scrub
+    /// rules, then the DAISY scripts and the HTML recipe's steps.
+    Daisy(crate::word::Options, u8),
 }
 
 /// The chain's result: the internal text, the steps that failed (each with its reason) and what the formatted
@@ -166,6 +181,11 @@ pub const WORD_MAPS: [&str; 6] = ["default", "australian", "bana", "french", "ru
 /// The HTML recipe's own rule scripts (the others it runs are the Word recipe's: entities, elements, emphasis, codes,
 /// Han characters and quotes).
 pub const SGML_RULE_SCRIPTS: [&str; 2] = ["sgml-spaces.rules", "sgml-post.rules"];
+/// The DAISY recipe's own rule scripts (the others it runs are the HTML recipe's).
+pub const DAISY_RULE_SCRIPTS: [&str; 6] =
+    ["dai-elements.rules", "dai-spaces.rules", "dai-lists.rules", "dai-levels.rules", "dai-tables.rules", "dai-codes.rules"];
+/// The scripts the OpenDocument and Excel recipes run after the tag processor (imp-od, imp-excel).
+const XML_SCRIPTS: [&str; 5] = ["word-entities.rules", "word-elements.rules", "sgml-spaces.rules", "word-emphasis.rules", "word-codes.rules"];
 
 /// Runs the recipe over the file's bytes.
 pub fn run(bytes: &[u8], recipe: &Recipe, files: &dyn Files) -> Imported {
@@ -186,6 +206,75 @@ pub fn run_with(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut
             // The value the kind test gives the file: UTF-16, or the code page its charset= names.
             let submethod = crate::sgml::submethod(bytes);
             html_chain(std::borrow::Cow::Borrowed(bytes), submethod, opt, *unknown, files, &mut out, progress);
+            return out;
+        }
+        Recipe::Doc(opt, map, unknown) => {
+            let map_text = files.word_map(map).unwrap_or_else(|e| {
+                out.errors.push(e);
+                String::new()
+            });
+            match crate::doc_import::import(bytes, &map_text, opt) {
+                Ok(text) => {
+                    progress("doc reader", text.len());
+                    word_tail(text, opt, *unknown, false, files, &mut out, progress);
+                }
+                Err(e) => out.errors.push(e),
+            }
+            return out;
+        }
+        Recipe::OpenDocument(opt, unknown) | Recipe::Daisy(opt, unknown) => {
+            let daisy = matches!(recipe, Recipe::Daisy(..));
+            let tree = if daisy {
+                let submethod = crate::sgml::submethod(bytes);
+                let text = if submethod != 0 { crate::sgml::charset_step(bytes, submethod) } else { bytes.to_vec() };
+                crate::xml_import::daisy(&String::from_utf8_lossy(&text))
+            } else {
+                crate::xml_import::opendocument(bytes)
+            };
+            let mut tree = match tree {
+                Ok(t) => t,
+                Err(e) => {
+                    out.errors.push(e);
+                    return out;
+                }
+            };
+            progress("stylesheet", 0);
+            crate::word::strip_controls(&mut tree);
+            let map = crate::word::StyleMap::from_xml(&crate::docx::read_xml(if daisy { DAISY_MAP } else { OPENDOCUMENT_MAP }).expect("shipped map"));
+            let processed = crate::word::process(&tree, &map, opt);
+            drop(tree);
+            let mut text = processed.text.into_bytes();
+            progress("tag processor", text.len());
+            scrub(&processed.scrub_rules, &mut text, &mut out.errors, progress);
+            let daisy_scripts = ["word-entities.rules", "dai-elements.rules", "dai-spaces.rules", "dai-lists.rules", "dai-levels.rules", "dai-tables.rules", "word-emphasis.rules", "dai-codes.rules"];
+            let scripts: &[&str] = if daisy { &daisy_scripts } else { &XML_SCRIPTS };
+            sgml_tail(text, scripts, None, opt, *unknown, files, &mut out, progress);
+            return out;
+        }
+        Recipe::Excel(opt, unknown) => {
+            let tree = match crate::xml_import::excel(bytes) {
+                Ok(t) => t,
+                Err(e) => {
+                    out.errors.push(e);
+                    return out;
+                }
+            };
+            let mut xml = String::new();
+            for c in &tree.children {
+                match c {
+                    crate::docx::Node::Element(e) => crate::word::serialize(e, &mut xml),
+                    crate::docx::Node::Text(t) => crate::word::escape(t, &mut xml),
+                    crate::docx::Node::Pi(_) => {}
+                }
+            }
+            drop(tree);
+            progress("stylesheet", xml.len());
+            let mut text = xml.into_bytes();
+            run_script(files, "word-control-chars.rules", &mut text, &mut out.errors, progress);
+            let text = crate::sgml::scan(&text, opt);
+            progress("tag scanner", text.len());
+            // utf8dusci(U+02BC,U+2018,U+2019), as imp-excel names it.
+            sgml_tail(text, &XML_SCRIPTS, Some('\u{2bc}'), opt, *unknown, files, &mut out, progress);
             return out;
         }
         Recipe::Markdown(opt, unknown) => {
@@ -265,7 +354,9 @@ pub fn run_with(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut
             out.text = text;
             return out;
         }
-        Recipe::Docx(..) | Recipe::Html(..) | Recipe::Markdown(..) => unreachable!("run above"),
+        Recipe::Docx(..) | Recipe::Html(..) | Recipe::Markdown(..) | Recipe::Doc(..) | Recipe::OpenDocument(..) | Recipe::Excel(..) | Recipe::Daisy(..) => {
+            unreachable!("run above")
+        }
     }
     script("ninit-codes.rules", &mut text, &mut out.errors, progress);
     // Tables to outlines is optional in the recipes: it runs when it is there. The optional maths step that follows
@@ -301,16 +392,6 @@ fn html_chain(
     out: &mut Imported,
     progress: &mut dyn FnMut(&str, usize),
 ) {
-    let script = |name: &str, text: &mut Vec<u8>, errors: &mut Vec<String>, progress: &mut dyn FnMut(&str, usize)| {
-        match files.rule_script(name) {
-            Ok(mut s) => match s.run(text) {
-                Ok(t) => *text = t,
-                Err(e) => errors.push(format!("{name}: {e}")),
-            },
-            Err(e) => errors.push(format!("{name}: {e}")),
-        }
-        progress(name, text.len());
-    };
     let input = if submethod != 0 {
         let t = crate::sgml::charset_step(&input, submethod);
         progress("character set", t.len());
@@ -328,11 +409,60 @@ fn html_chain(
     };
     drop(input);
     progress(CONTROLS, controlled.len());
-    let mut text = crate::sgml::scan(&controlled, opt);
+    let text = crate::sgml::scan(&controlled, opt);
     drop(controlled);
     progress("tag scanner", text.len());
-    for name in ["word-entities.rules", "word-elements.rules", "sgml-spaces.rules", "word-emphasis.rules", "word-codes.rules", "sgml-post.rules"] {
-        script(name, &mut text, &mut out.errors, progress);
+    let scripts = ["word-entities.rules", "word-elements.rules", "sgml-spaces.rules", "word-emphasis.rules", "word-codes.rules", "sgml-post.rules"];
+    sgml_tail(text, &scripts, None, opt, unknown, files, out, progress);
+}
+
+/// One rule script over the text; a script that cannot be read or run is reported and the text kept.
+fn run_script(files: &dyn Files, name: &str, text: &mut Vec<u8>, errors: &mut Vec<String>, progress: &mut dyn FnMut(&str, usize)) {
+    match files.rule_script(name) {
+        Ok(mut s) => match s.run(text) {
+            Ok(t) => *text = t,
+            Err(e) => errors.push(format!("{name}: {e}")),
+        },
+        Err(e) => errors.push(format!("{name}: {e}")),
+    }
+    progress(name, text.len());
+}
+
+/// The scrub rules the style map leaves (postxmlproc), when there are any.
+fn scrub(rules: &str, text: &mut Vec<u8>, errors: &mut Vec<String>, progress: &mut dyn FnMut(&str, usize)) {
+    if rules.is_empty() {
+        return;
+    }
+    match RuleScript::from_bytes(rules.as_bytes(), None) {
+        Ok(mut s) => match s.run(text) {
+            Ok(t) => *text = t,
+            Err(e) => errors.push(format!("style map rules: {e}")),
+        },
+        Err(e) => errors.push(format!("style map rules: {e}")),
+    }
+    progress("style map rules", text.len());
+}
+
+/// The style maps of the OpenDocument and DAISY recipes (shipped as tables/import, in the tag processor's XML form).
+const OPENDOCUMENT_MAP: &str = include_str!("../../../tables/import/opendocument-styles.xml");
+const DAISY_MAP: &str = include_str!("../../../tables/import/daisy-styles.xml");
+
+/// What the HTML, OpenDocument, Excel and DAISY recipes run after the tag processor: their scripts, the character
+/// map, the Han script, the character step (with `apostrophe` as its override) and the quotes script, the
+/// hyperlinks step, the optional tables script and spaces normalised three times.
+#[allow(clippy::too_many_arguments)]
+fn sgml_tail(
+    mut text: Vec<u8>,
+    scripts: &[&str],
+    apostrophe: Option<char>,
+    opt: &crate::word::Options,
+    unknown: u8,
+    files: &dyn Files,
+    out: &mut Imported,
+    progress: &mut dyn FnMut(&str, usize),
+) {
+    for name in scripts {
+        run_script(files, name, &mut text, &mut out.errors, progress);
     }
     match files.unimap_tables() {
         Ok(tables) => {
@@ -343,10 +473,10 @@ fn html_chain(
     }
     progress("unimap", text.len());
     han_script(files, &mut text, &mut out.errors, opt, progress);
-    // utf8dusci with no arguments: the quotes classed by their neighbours, no apostrophe override.
-    text = quotes_to_internal(&text, None, unknown);
+    // utf8dusci: the quotes classed by their neighbours, with the recipe's apostrophe override if any.
+    text = quotes_to_internal(&text, apostrophe, unknown);
     progress("utf8dusci", text.len());
-    script("word-quotes.rules", &mut text, &mut out.errors, progress);
+    run_script(files, "word-quotes.rules", &mut text, &mut out.errors, progress);
     text = crate::word::hyperlinks(&text, opt.hyperlinks, opt.remove_duplicates, if opt.auto_tag_cbc { 1 } else { 0 });
     progress("hyperlinks", text.len());
     if let Ok(mut s) = files.rule_script("table-outline.rules") {
@@ -357,7 +487,7 @@ fn html_chain(
         progress("table-outline.rules", text.len());
     }
     for _ in 0..3 {
-        script("normalize-spaces.rules", &mut text, &mut out.errors, progress);
+        run_script(files, "normalize-spaces.rules", &mut text, &mut out.errors, progress);
     }
     out.text = text;
 }
@@ -372,16 +502,7 @@ fn html_chain(
 /// script, the math scripts by the document's styles with the text reversed between them, and the end-of-text
 /// scripts (a page break at the very end dropped).
 fn docx(bytes: &[u8], opt: &crate::word::Options, map: &str, unknown: u8, files: &dyn Files, out: &mut Imported, progress: &mut dyn FnMut(&str, usize)) {
-    let script = |name: &str, text: &mut Vec<u8>, errors: &mut Vec<String>, progress: &mut dyn FnMut(&str, usize)| {
-        match files.rule_script(name) {
-            Ok(mut s) => match s.run(text) {
-                Ok(t) => *text = t,
-                Err(e) => errors.push(format!("{name}: {e}")),
-            },
-            Err(e) => errors.push(format!("{name}: {e}")),
-        }
-        progress(name, text.len());
-    };
+    let script = |name: &str, text: &mut Vec<u8>, errors: &mut Vec<String>, progress: &mut dyn FnMut(&str, usize)| run_script(files, name, text, errors, progress);
     let map_text = match files.word_map(map) {
         Ok(t) => t,
         Err(e) => {
@@ -398,19 +519,16 @@ fn docx(bytes: &[u8], opt: &crate::word::Options, map: &str, unknown: u8, files:
     };
     let mut text = processed.text.into_bytes();
     progress("tag processor", text.len());
-    if !processed.scrub_rules.is_empty() {
-        match RuleScript::from_bytes(processed.scrub_rules.as_bytes(), None) {
-            Ok(mut s) => match s.run(&text) {
-                Ok(t) => text = t,
-                Err(e) => out.errors.push(format!("style map rules: {e}")),
-            },
-            Err(e) => out.errors.push(format!("style map rules: {e}")),
-        }
-        progress("style map rules", text.len());
-    }
+    scrub(&processed.scrub_rules, &mut text, &mut out.errors, progress);
     for name in ["word-tags.rules", "word-entities.rules", "word-chars.rules", "word-elements.rules", "word-emphasis.rules", "word-codes.rules"] {
         script(name, &mut text, &mut out.errors, progress);
     }
+    word_tail(text, opt, unknown, true, files, out, progress);
+}
+
+/// The Word recipes from the character map on (imp-docx, and imp-doc without the kana script, spec B20.1).
+fn word_tail(mut text: Vec<u8>, opt: &crate::word::Options, unknown: u8, kana: bool, files: &dyn Files, out: &mut Imported, progress: &mut dyn FnMut(&str, usize)) {
+    let script = |name: &str, text: &mut Vec<u8>, errors: &mut Vec<String>, progress: &mut dyn FnMut(&str, usize)| run_script(files, name, text, errors, progress);
     match files.unimap_tables() {
         Ok(tables) => {
             let refs: Vec<(&str, &[u8])> = tables.iter().map(|(n, b)| (n.as_str(), b.as_slice())).collect();
@@ -420,7 +538,9 @@ fn docx(bytes: &[u8], opt: &crate::word::Options, map: &str, unknown: u8, files:
     }
     progress("unimap", text.len());
     han_script(files, &mut text, &mut out.errors, opt, progress);
-    script("word-kana.rules", &mut text, &mut out.errors, progress);
+    if kana {
+        script("word-kana.rules", &mut text, &mut out.errors, progress);
+    }
     // utf8dusci(U+02BC,U+2018,U+2019): the apostrophe override only, the quotes classed by their neighbours.
     text = quotes_to_internal(&text, Some('\u{2bc}'), unknown);
     progress("utf8dusci", text.len());

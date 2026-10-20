@@ -335,6 +335,10 @@ impl Headless {
                 Ok((false, Shown::from_running(&running), None))
             }
             FileKind::Docx => chain(Recipe::Docx(word, map, unknown), false),
+            FileKind::Word => chain(Recipe::Doc(word, map, unknown), false),
+            FileKind::OpenDocument => chain(Recipe::OpenDocument(word, unknown), false),
+            FileKind::Xlsx => chain(Recipe::Excel(word, unknown), false),
+            FileKind::Daisy => chain(Recipe::Daisy(word, unknown), false),
             FileKind::Markdown => chain(Recipe::Markdown(word, unknown), false),
             FileKind::Sgml => chain(Recipe::Html(word, unknown), false),
             FileKind::CodedText => chain(Recipe::CodedText(page, unknown), false),

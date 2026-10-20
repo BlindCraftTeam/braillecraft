@@ -101,7 +101,7 @@ pub fn import_file_names() -> Vec<String> {
     let maps = bc_core::import_chain::UNIMAP_TABLES.iter().map(|n| format!("unimap/{n}"));
     let word = bc_core::import_chain::WORD_RULE_SCRIPTS.iter().map(|n| format!("rule-scripts/{n}"));
     let styles = bc_core::import_chain::WORD_MAPS.iter().map(|n| format!("word-styles/{n}.map"));
-    let sgml = bc_core::import_chain::SGML_RULE_SCRIPTS.iter().map(|n| format!("rule-scripts/{n}"));
+    let sgml = bc_core::import_chain::SGML_RULE_SCRIPTS.iter().chain(&bc_core::import_chain::DAISY_RULE_SCRIPTS).map(|n| format!("rule-scripts/{n}"));
     scan.chain(bc_core::import_chain::RULE_SCRIPTS.iter().map(|n| format!("rule-scripts/{n}"))).chain(maps).chain(word).chain(styles).chain(sgml).collect()
 }
 
@@ -122,6 +122,21 @@ pub fn import_html(bytes: &[u8], options: &str, unknown: u8) -> Result<Imported,
     Ok(imported_of(got, false, false))
 }
 
+/// An OpenDocument, Excel or DAISY file (`kind` "OpenDocument", "Xlsx" or "Daisy", as `detect_file` names them)
+/// through its recipe, with the settings import_markdown takes.
+#[wasm_bindgen]
+pub fn import_xml(bytes: &[u8], kind: &str, options: &str, unknown: u8) -> Result<Imported, JsError> {
+    use bc_core::import_chain::Recipe;
+    let opt: bc_core::word::Options = serde_json::from_str(options).map_err(error)?;
+    let recipe = match kind {
+        "OpenDocument" => Recipe::OpenDocument(opt, unknown),
+        "Xlsx" => Recipe::Excel(opt, unknown),
+        "Daisy" => Recipe::Daisy(opt, unknown),
+        other => return Err(JsError::new(&format!("not an XML import kind: {other}"))),
+    };
+    Ok(imported_of(bc_core::import_chain::run(bytes, &recipe, &Fetched), false, false))
+}
+
 /// The Word style map a template text names (its "word:mws" pseudo-style), as a program data file name.
 #[wasm_bindgen]
 pub fn word_map_name(template_text: &str) -> String {
@@ -135,6 +150,14 @@ pub fn word_map_name(template_text: &str) -> String {
 pub fn import_docx(bytes: &[u8], options: &str, map: &str, unknown: u8) -> Result<Imported, JsError> {
     let opt: bc_core::word::Options = serde_json::from_str(options).map_err(error)?;
     let got = bc_core::import_chain::run(bytes, &bc_core::import_chain::Recipe::Docx(opt, map.to_string(), unknown), &Fetched);
+    Ok(imported_of(got, false, false))
+}
+
+/// A Word 6 to 2003 document (.doc) through its recipe (spec B20), with the settings import_docx takes.
+#[wasm_bindgen]
+pub fn import_doc(bytes: &[u8], options: &str, map: &str, unknown: u8) -> Result<Imported, JsError> {
+    let opt: bc_core::word::Options = serde_json::from_str(options).map_err(error)?;
+    let got = bc_core::import_chain::run(bytes, &bc_core::import_chain::Recipe::Doc(opt, map.to_string(), unknown), &Fetched);
     Ok(imported_of(got, false, false))
 }
 

@@ -1,7 +1,7 @@
 //! Imports one file through its recipe and reports the time it took, the size of the result and the process's peak
 //! memory, for the large-document measurements (plan line L1). Usage:
 //!
-//!   cargo run --release -p bc-core --example import_file -- <file> [markdown|html|docx|brf|text|coded-text|coded-braille] [out]
+//!   cargo run --release -p bc-core --example import_file -- <file> [markdown|html|docx|doc|odt|xlsx|daisy|brf|text|coded-text|coded-braille] [out]
 //!
 //! The kind defaults to the file's extension. The rule scripts, scan tables and character maps are read from the
 //! repository's tables folder.
@@ -55,6 +55,10 @@ fn main() {
         "md" | "markdown" => "markdown".into(),
         "htm" | "html" => "html".into(),
         "docx" => "docx".into(),
+        "doc" => "doc".into(),
+        "odt" => "odt".into(),
+        "xlsx" => "xlsx".into(),
+        "xml" => "daisy".into(),
         "brf" => "brf".into(),
         "bru" => "coded-braille".into(),
         _ => "text".into(),
@@ -63,6 +67,10 @@ fn main() {
         "markdown" => Recipe::Markdown(bc_core::word::Options::default(), 0),
         "html" => Recipe::Html(bc_core::word::Options::default(), 0),
         "docx" => Recipe::Docx(bc_core::word::Options::default(), "default".into(), 0),
+        "doc" => Recipe::Doc(bc_core::word::Options::default(), "default".into(), 0),
+        "odt" => Recipe::OpenDocument(bc_core::word::Options::default(), 0),
+        "xlsx" => Recipe::Excel(bc_core::word::Options::default(), 0),
+        "daisy" => Recipe::Daisy(bc_core::word::Options::default(), 0),
         "brf" => Recipe::FormattedBraille(bc_core::braide::Settings::default()),
         "coded-braille" => Recipe::CodedBraille,
         "coded-text" => Recipe::CodedText("UTF-8".into(), 0),

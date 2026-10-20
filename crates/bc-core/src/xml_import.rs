@@ -1,0 +1,1090 @@
+//! The stylesheet steps of the OpenDocument, Excel and DAISY imports (specs B21, B23, B24), written as Rust over
+//! the parsed parts, template by template: each function gives the tree the stylesheet would write, which the tag
+//! processor (OpenDocument, DAISY) or the tag scanner (Excel) reads next (import_chain). Elements the stylesheets
+//! have no template for follow XSLT's built-in rules: their text is copied and their children processed. Text is
+//! kept as it reads; `escape_text` gives it the escaped form the serialised output has, for the tag processor.
+//! The program's own elements are written in the bc: namespace (bc:hl1, bc:tcs ...), which the converted scripts
+//! read. Also here: the Excel number formatter the tag scanner applies to a cell's number.
+
+use crate::docx::{self, Element, Node};
+
+const MATHML: &str = "http://www.w3.org/1998/Math/MathML";
+const DTBOOK: &str = "http://www.daisy.org/z3986/2005/dtbook/";
+const OFFICE: &str = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
+const TEXT: &str = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
+const TABLE: &str = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
+const DRAW: &str = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
+const SHEET: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+
+/// The namespaces in force while a tree is walked: (prefix, URI), innermost last.
+#[derive(Default)]
+struct Ns(Vec<(String, String)>);
+
+impl Ns {
+    /// The element's own declarations taken in; the count to give back to `pop`.
+    fn push(&mut self, e: &Element) -> usize {
+        let before = self.0.len();
+        for (n, v) in &e.attrs {
+            let prefix = if n == "xmlns" { Some("") } else { n.strip_prefix("xmlns:") };
+            if let Some(p) = prefix {
+                self.0.push((p.to_string(), v.clone()));
+            }
+        }
+        self.0.len() - before
+    }
+
+    fn pop(&mut self, n: usize) {
+        self.0.truncate(self.0.len() - n);
+    }
+
+    /// An element name's namespace URI and local name.
+    fn of<'a>(&self, name: &'a str) -> (&str, &'a str) {
+        let (prefix, local) = name.split_once(':').unwrap_or(("", name));
+        (self.0.iter().rev().find(|(p, _)| p == prefix).map_or("", |(_, u)| u.as_str()), local)
+    }
+}
+
+fn el(name: &str) -> Element {
+    Element { name: name.to_string(), ..Element::default() }
+}
+
+fn with(name: &str, children: Vec<Node>) -> Node {
+    Node::Element(Element { name: name.to_string(), attrs: Vec::new(), children })
+}
+
+fn empty(name: &str) -> Node {
+    Node::Element(el(name))
+}
+
+fn element_nodes(e: &Element) -> Vec<&Node> {
+    e.children.iter().filter(|c| matches!(c, Node::Element(_))).collect()
+}
+
+/// Every text of the tree in the escaped form the stylesheet's serialised output has (&, < and > as entities), as
+/// the tag processor reads it.
+pub fn escape_text(e: &mut Element) {
+    for c in &mut e.children {
+        match c {
+            Node::Text(t) if t.contains(['&', '<', '>']) => {
+                let mut s = String::new();
+                crate::word::escape(t, &mut s);
+                *t = s;
+            }
+            Node::Element(child) => escape_text(child),
+            _ => {}
+        }
+    }
+}
+
+// ------------------------------------------------------------------ mathml.xsl
+
+/// mathml.xsl, included by od.xsl and daisy.xsl: the template of a MathML element; `apply` runs the templates on a
+/// node.
+fn mathml(local: &str, e: &Element, out: &mut Vec<Node>, apply: &mut dyn FnMut(&Node, &mut Vec<Node>)) {
+    let kids = element_nodes(e);
+    let mut nth = |k: usize, out: &mut Vec<Node>| {
+        if let Some(n) = kids.get(k) {
+            apply(n, out);
+        }
+    };
+    let code = |name: &str, out: &mut Vec<Node>| out.push(empty(&format!("bc:{name}")));
+    match local {
+        "math" => {
+            code("tcs", out);
+            for c in &e.children {
+                apply(c, out);
+            }
+            code("tce", out);
+        }
+        "msup" => {
+            nth(0, out);
+            code("ps", out);
+            nth(1, out);
+            code("pe", out);
+        }
+        "msubsup" => {
+            nth(0, out);
+            code("bs", out);
+            nth(1, out);
+            code("be", out);
+            code("ps", out);
+            nth(2, out);
+            code("pe", out);
+        }
+        "msub" => {
+            nth(0, out);
+            code("bs", out);
+            nth(1, out);
+            code("be", out);
+        }
+        "mover" | "munder" | "munderover" => {
+            code("e", out);
+            nth(0, out);
+            if local == "mover" {
+                code("os", out);
+                nth(1, out);
+                code("oe", out);
+            } else {
+                code("us", out);
+                nth(1, out);
+                code("ue", out);
+                if local == "munderover" {
+                    code("os", out);
+                    nth(2, out);
+                    code("oe", out);
+                }
+            }
+        }
+        "mfrac" => {
+            code("fs", out);
+            nth(0, out);
+            code("fl", out);
+            nth(1, out);
+            code("fe", out);
+        }
+        "msqrt" => {
+            code("ixrts", out);
+            for c in &e.children {
+                apply(c, out);
+            }
+            code("ixrte", out);
+        }
+        "mroot" => {
+            code("ixrts", out);
+            nth(0, out);
+            code("ixrtd", out);
+            nth(1, out);
+            code("ixrte", out);
+        }
+        "annotation" => {}
+        _ => {
+            for c in &e.children {
+                apply(c, out);
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ od.xsl
+
+/// A list item the paragraph is in: its start value, whether no list item comes before it, and whether its list
+/// continues the numbering.
+#[derive(Clone)]
+struct Item {
+    start: Option<String>,
+    first: bool,
+    continues: bool,
+}
+
+struct Od<'a> {
+    parts: &'a [docx::Part],
+    /// styles.xml's office:styles list styles, which come first for a list style name.
+    list_styles: Vec<Element>,
+    /// The document's office:automatic-styles (content.xml).
+    automatic: Option<Element>,
+    ns: Ns,
+    /// The presentation:class of each draw:frame the walk is in.
+    frames: Vec<String>,
+    lists: usize,
+    /// The list item whose child is being walked.
+    item: Option<Item>,
+    depth: usize,
+}
+
+/// The OpenDocument stylesheet (od.xsl with mathml.xsl, spec B21.2) over content.xml of the package: the tree the
+/// tag processor reads, under an unnamed root.
+pub fn opendocument(bytes: &[u8]) -> Result<Element, String> {
+    let parts = docx::parts(bytes)?;
+    let content = docx::xml_part(&parts, "content.xml")?.ok_or("content.xml was not found in the OpenDocument file.")?;
+    let list_styles = docx::xml_part(&parts, "styles.xml")?
+        .and_then(|s| s.at(&["office:styles"]).cloned())
+        .map(|s| s.elements("text:list-style").cloned().collect())
+        .unwrap_or_default();
+    let mut od = Od { parts: &parts, list_styles, automatic: None, ns: Ns::default(), frames: Vec::new(), lists: 0, item: None, depth: 0 };
+    let mut root = Element::default();
+    od.document(&content, &mut root.children);
+    Ok(root)
+}
+
+impl Od<'_> {
+    /// A document's root element (content.xml, or an embedded object's): `//office:automatic-styles` is that
+    /// document's own.
+    fn document(&mut self, root: &Element, out: &mut Vec<Node>) {
+        let saved = std::mem::replace(&mut self.automatic, root.element("office:automatic-styles").cloned());
+        self.walk(root, out);
+        self.automatic = saved;
+    }
+
+    fn node(&mut self, n: &Node, out: &mut Vec<Node>) {
+        match n {
+            Node::Text(t) => out.push(Node::Text(t.clone())),
+            Node::Element(e) => self.walk(e, out),
+            Node::Pi(_) => {}
+        }
+    }
+
+    /// The children in order; a table cell's level counts the cells before it (number-columns-repeated taken in).
+    fn children(&mut self, e: &Element, out: &mut Vec<Node>) {
+        let saved = self.item.take();
+        let mut cells = 0usize;
+        for c in &e.children {
+            if let Node::Element(cell) = c {
+                if self.ns.of(&cell.name) == (TABLE, "table-cell") {
+                    let pushed = self.ns.push(cell);
+                    out.push(empty(&format!("bc:hl{}", cells + 1)));
+                    out.push(Node::Text(cell.element("text:p").map(|p| p.text()).unwrap_or_default()));
+                    self.ns.pop(pushed);
+                    cells += cell.attr("table:number-columns-repeated").and_then(|n| n.parse().ok()).unwrap_or(1);
+                    continue;
+                }
+            }
+            self.node(c, out);
+        }
+        self.item = saved;
+    }
+
+    /// A list's children: each list item knows whether one came before it.
+    fn list(&mut self, e: &Element, out: &mut Vec<Node>) {
+        self.lists += 1;
+        let continues = e.attr("text:continue-numbering").is_some();
+        let mut first = true;
+        for c in &e.children {
+            match c {
+                Node::Element(item) if self.ns.of(&item.name) == (TEXT, "list-item") => {
+                    let info = Item { start: item.attr("text:start-value").map(str::to_string), first, continues };
+                    first = false;
+                    let pushed = self.ns.push(item);
+                    let saved = std::mem::replace(&mut self.item, Some(info));
+                    for k in &item.children {
+                        self.node(k, out);
+                    }
+                    self.item = saved;
+                    self.ns.pop(pushed);
+                }
+                other => self.node(other, out),
+            }
+        }
+        self.lists -= 1;
+    }
+
+    fn walk(&mut self, e: &Element, out: &mut Vec<Node>) {
+        let pushed = self.ns.push(e);
+        let (uri, local) = self.ns.of(&e.name);
+        let uri = uri.to_string();
+        match (uri.as_str(), local) {
+            (MATHML, _) => {
+                let mut kids = Vec::new();
+                mathml(local, e, &mut kids, &mut |n, o| self.node(n, o));
+                out.extend(kids);
+            }
+            (OFFICE, "body") => {
+                let mut body = el("body");
+                self.children(e, &mut body.children);
+                out.push(Node::Element(body));
+            }
+            (TEXT, "p") => {
+                let mut p = el("p");
+                if e.text().trim().is_empty() {
+                    out.push(empty("br"));
+                } else if self.frames.iter().any(|c| c == "title" || c == "subtitle") {
+                    p.attrs.push(("class".into(), "title".into()));
+                    self.children(e, &mut p.children);
+                    out.push(Node::Element(p));
+                } else {
+                    self.style_or_children(e, &mut p);
+                    out.push(Node::Element(p));
+                }
+            }
+            (TEXT, "span") => {
+                let mut span = el("span");
+                self.style_or_children(e, &mut span);
+                out.push(Node::Element(span));
+            }
+            (TEXT, "h") => {
+                if !e.text().trim().is_empty() {
+                    let mut h = el(&format!("h{}", e.attr("text:outline-level").unwrap_or("")));
+                    self.style_or_children(e, &mut h);
+                    out.push(Node::Element(h));
+                }
+            }
+            // text:c (the count of spaces) is not read: one space.
+            (TEXT, "s") => out.push(Node::Text(" ".into())),
+            (TEXT, "line-break") => out.push(empty("br")),
+            (TEXT, "list") => self.list(e, out),
+            (TABLE, "table") => {
+                let mut o = el("outline.");
+                self.children(e, &mut o.children);
+                out.push(Node::Element(o));
+            }
+            (DRAW, "object") => {
+                // document(href + "/content.xml"): an object in the package (the href's spaces written %20 are
+                // spaces again in the part name).
+                let href = e.attr("xlink:href").unwrap_or("");
+                let name = format!("{}/content.xml", href.trim_start_matches("./"));
+                if self.depth < 8 {
+                    if let Ok(Some(root)) = docx::xml_part(self.parts, &name) {
+                        self.depth += 1;
+                        let saved_ns = std::mem::take(&mut self.ns);
+                        self.document(&root, out);
+                        self.ns = saved_ns;
+                        self.depth -= 1;
+                    }
+                }
+            }
+            (DRAW, "frame") => {
+                let class = e.attr("presentation:class");
+                if let Some(c) = class {
+                    self.frames.push(c.to_string());
+                }
+                self.children(e, out);
+                if class.is_some() {
+                    self.frames.pop();
+                }
+            }
+            _ => self.children(e, out),
+        }
+        self.ns.pop(pushed);
+    }
+
+    /// p, span and h: the template "style" when the element names a style, else its children.
+    fn style_or_children(&mut self, e: &Element, into: &mut Element) {
+        if e.attr("text:style-name").is_some() {
+            self.style(e, into);
+        } else {
+            self.children(e, &mut into.children);
+        }
+    }
+
+    /// The list style a name stands for: styles.xml's first, else the document's automatic one.
+    fn list_style(&self, name: &str) -> Option<Element> {
+        let named = |l: &&Element| l.attr("style:name") == Some(name);
+        self.list_styles.iter().find(named).cloned().or_else(|| self.automatic.as_ref()?.elements("text:list-style").find(named).cloned())
+    }
+
+    /// The template "style" (od.xsl 113-185).
+    fn style(&mut self, e: &Element, into: &mut Element) {
+        let name = e.attr("text:style-name").unwrap_or("").to_string();
+        let def = self.automatic.as_ref().and_then(|a| a.elements("style:style").find(|s| s.attr("style:name") == Some(name.as_str())).cloned());
+        let Some(def) = def else {
+            // Not an automatic style: a style of its own name.
+            into.attrs.push(("class".into(), name));
+            self.children(e, &mut into.children);
+            return;
+        };
+        let mut has_child = false;
+        let numbered = match &self.item {
+            None => false,
+            Some(_) if self.frames.iter().any(|c| c != "outline") => {
+                def.element("style:paragraph-properties").and_then(|p| p.attr("text:enable-numbering")) == Some("true")
+            }
+            Some(_) => true,
+        };
+        if numbered {
+            let lvl = self.lists;
+            let listdef = self.list_style(def.attr("style:list-style-name").unwrap_or(""));
+            let at_level = |kind: &str| listdef.as_ref().and_then(|l| l.elements(kind).find(|d| d.attr("text:level") == Some(lvl.to_string().as_str())).cloned());
+            if let Some(lvldef) = at_level("text:list-level-style-number") {
+                let mut num = el("bc:num");
+                let a = |n: &str| lvldef.attr(n).unwrap_or("").to_string();
+                num.attrs.push(("class".into(), "od".into()));
+                num.attrs.push(("lvl".into(), lvl.saturating_sub(1).to_string()));
+                num.attrs.push(("suffix".into(), a("style:num-suffix")));
+                if let Some(d) = lvldef.attr("text:display-levels") {
+                    num.attrs.push(("display-levels".into(), d.to_string()));
+                }
+                num.attrs.push(("num-format".into(), a("style:num-format")));
+                let item = self.item.clone().expect("numbered");
+                if let Some(v) = item.start {
+                    num.attrs.push(("value".into(), v));
+                } else if item.first && !item.continues {
+                    if let Some(v) = lvldef.attr("text:start-value") {
+                        num.attrs.push(("value".into(), v.to_string()));
+                    }
+                }
+                into.children.push(Node::Element(num));
+                has_child = true;
+            } else {
+                into.attrs.push(("class".into(), "list".into()));
+                into.attrs.push(("level".into(), lvl.to_string()));
+                let bullet = at_level("text:list-level-style-bullet").and_then(|b| b.attr("text:bullet-char").map(str::to_string)).unwrap_or_default();
+                if !bullet.is_empty() {
+                    into.children.push(Node::Text(bullet));
+                    has_child = true;
+                }
+            }
+        }
+        let props = def.element("style:text-properties");
+        let prop = |n: &str| props.and_then(|p| p.attr(n));
+        // INFERENCE (STILL UNKNOWN B21-4): an attribute after a child is refused by the XSLT processor, so the
+        // language is kept only on an element that has no child yet.
+        if let (Some(lng), false) = (prop("fo:language"), has_child) {
+            into.attrs.push(("lng".into(), lng.to_string()));
+        }
+        let mut inner = Vec::new();
+        self.children(e, &mut inner);
+        if prop("fo:font-style") == Some("italic") {
+            inner = vec![with("i", inner)];
+        }
+        if prop("fo:font-weight") == Some("bold") {
+            inner = vec![with("b", inner)];
+        }
+        if prop("style:text-underline-style").is_some_and(|u| u != "none") {
+            inner = vec![with("u", inner)];
+        }
+        into.children.extend(inner);
+    }
+}
+
+// ------------------------------------------------------------------ excel.xsl
+
+struct Book<'a> {
+    parts: &'a [docx::Part],
+    rels: Option<Element>,
+    shared: Vec<String>,
+    xfs: Vec<Element>,
+    formats: Vec<(String, String)>,
+    ns: Ns,
+}
+
+/// The Excel stylesheet (excel.xsl, spec B23) over xl/workbook.xml of the package: the tree the tag scanner reads
+/// (serialised), under an unnamed root.
+pub fn excel(bytes: &[u8]) -> Result<Element, String> {
+    let parts = docx::parts(bytes)?;
+    let workbook = docx::xml_part(&parts, "xl/workbook.xml")?.ok_or("xl/workbook.xml was not found in the workbook.")?;
+    // si[n]/t: a string made of rich-text runs (r/t) has no t of its own and gives nothing.
+    let shared = docx::xml_part(&parts, "xl/sharedStrings.xml")?
+        .map(|sst| sst.element_children().filter(|si| si.name.ends_with("si")).map(|si| si.element_children().find(|t| local(&t.name) == "t").map(|t| t.text()).unwrap_or_default()).collect())
+        .unwrap_or_default();
+    let styles = docx::xml_part(&parts, "xl/styles.xml")?;
+    let child = |e: &Element, n: &str| e.element_children().find(|c| local(&c.name) == n).cloned();
+    let xfs = styles.as_ref().and_then(|s| child(s, "cellXfs")).map(|x| x.element_children().cloned().collect()).unwrap_or_default();
+    let formats = styles
+        .as_ref()
+        .and_then(|s| child(s, "numFmts"))
+        .map(|f| f.element_children().map(|n| (n.attr("numFmtId").unwrap_or("").to_string(), n.attr("formatCode").unwrap_or("").to_string())).collect())
+        .unwrap_or_default();
+    let rels = docx::xml_part(&parts, "xl/_rels/workbook.xml.rels")?;
+    let mut book = Book { parts: &parts, rels, shared, xfs, formats, ns: Ns::default() };
+    let mut root = Element::default();
+    book.walk(&workbook, &mut root.children);
+    Ok(root)
+}
+
+fn local(name: &str) -> &str {
+    name.rsplit_once(':').map_or(name, |p| p.1)
+}
+
+impl Book<'_> {
+    fn children(&mut self, e: &Element, out: &mut Vec<Node>) {
+        for c in &e.children {
+            match c {
+                Node::Text(t) => out.push(Node::Text(t.clone())),
+                Node::Element(k) => self.walk(k, out),
+                Node::Pi(_) => {}
+            }
+        }
+    }
+
+    fn walk(&mut self, e: &Element, out: &mut Vec<Node>) {
+        let pushed = self.ns.push(e);
+        let (uri, l) = self.ns.of(&e.name);
+        match (uri == SHEET, l) {
+            (true, "sheets") => {
+                let mut body = el("body");
+                let sheets: Vec<&Element> = e.element_children().collect();
+                for (k, sheet) in sheets.iter().enumerate() {
+                    if local(&sheet.name) != "sheet" {
+                        continue;
+                    }
+                    let id = sheet.attrs.iter().find(|(n, _)| n.ends_with(":id")).map(|(_, v)| v.as_str()).unwrap_or("");
+                    let target = self.rels.as_ref().and_then(|r| r.element_children().find(|x| x.attr("Id") == Some(id))).and_then(|x| x.attr("Target")).unwrap_or("").to_string();
+                    if let Ok(Some(part)) = docx::xml_part(self.parts, &format!("xl/{target}")) {
+                        let saved = std::mem::take(&mut self.ns);
+                        self.walk(&part, &mut body.children);
+                        self.ns = saved;
+                    }
+                    if k + 1 < sheets.len() {
+                        body.children.push(empty("bc:pg"));
+                    }
+                }
+                out.push(Node::Element(body));
+            }
+            (true, "definedNames") => {}
+            (true, "sheetData") => {
+                let mut data = el("bc:xlsheetData");
+                data.children.push(empty("bc:htbs"));
+                self.children(e, &mut data.children);
+                data.children.push(empty("bc:htbe"));
+                out.push(Node::Element(data));
+            }
+            (true, "c") => {
+                if let Some(v) = e.element_children().find(|c| local(&c.name) == "v").map(|v| v.text()) {
+                    let mut cell = el("bc:xlc");
+                    cell.attrs.push(("r".into(), e.attr("r").unwrap_or("").to_string()));
+                    // xf[@s + 1]: no s, no style.
+                    let id = e.attr("s").and_then(|s| s.trim().parse::<usize>().ok()).and_then(|s| self.xfs.get(s)).and_then(|xf| xf.attr("numFmtId")).unwrap_or("0");
+                    if e.attr("t").is_none() && id.trim().parse::<f64>().is_ok_and(|n| n > 0.0) {
+                        let format = self.formats.iter().find(|f| f.0 == id).map(|f| f.1.clone()).unwrap_or_default();
+                        cell.attrs.push(("format".into(), format));
+                        cell.attrs.push(("num".into(), v));
+                    } else if e.attr("t") == Some("s") {
+                        let n = v.trim().parse::<usize>().ok();
+                        cell.children.push(Node::Text(n.and_then(|n| self.shared.get(n)).cloned().unwrap_or_default()));
+                    } else {
+                        cell.children.push(Node::Text(v));
+                    }
+                    out.push(Node::Element(cell));
+                }
+            }
+            _ => self.children(e, out),
+        }
+        self.ns.pop(pushed);
+    }
+}
+
+// ------------------------------------------------------------------ the Excel number format
+
+/// The default short date when a cell's number format is a built-in one (excel.xsl reads only the workbook's own
+/// formats). INFERENCE (STILL UNKNOWN in spec B23): the system's locale picks "m/d/yyyy" for a United States short
+/// date and "yyyy-m-d" otherwise; BrailleCraft takes the first.
+const DEFAULT_DATE: &str = "m/d/yyyy";
+
+/// A cell's number in its format (excelNumFormatter, spec B23): the format section by the value's sign, then the
+/// format's digit, date, time and literal parts.
+pub fn excel_number(value: &str, format: &str) -> String {
+    let format = if format.is_empty() { DEFAULT_DATE.to_string() } else { section(value, format).replace("&quot;", "\"") };
+    let v = leading_number(value);
+    render(value.trim(), v, &format)
+}
+
+/// atof: the number at the start of the text (0 when there is none).
+fn leading_number(s: &str) -> f64 {
+    let s = s.trim_start();
+    let end = s.char_indices().take_while(|&(i, c)| c.is_ascii_digit() || c == '.' || ((c == '-' || c == '+') && (i == 0 || s[..i].ends_with(['e', 'E']))) || c == 'e' || c == 'E').last().map_or(0, |(i, c)| i + c.len_utf8());
+    (0..=end).rev().find_map(|k| s[..k].parse::<f64>().ok()).unwrap_or(0.0)
+}
+
+/// The format's section for the value: positive 0, negative 1, zero 2 (3 when the value's text does not start
+/// with '0'); one section is used for all, two sections choose by the low bit; an empty section gives the whole
+/// format. The ';' of an entity does not split.
+fn section(value: &str, format: &str) -> String {
+    let v = leading_number(value);
+    let index = if v > 0.0 {
+        0
+    } else if v < 0.0 {
+        1
+    } else if value.trim_start().starts_with('0') {
+        2
+    } else {
+        3
+    };
+    let mut parts = Vec::new();
+    let mut start = 0;
+    let mut entity = false;
+    for (i, c) in format.char_indices() {
+        match c {
+            '&' => entity = true,
+            ';' if entity => entity = false,
+            ';' => {
+                parts.push(&format[start..i]);
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    parts.push(&format[start..]);
+    let chosen = match parts.len() {
+        1 => parts[0],
+        2 => parts[index & 1],
+        // INFERENCE: three sections and the fourth case (undefined in the format's rules): the whole format.
+        _ => parts.get(index).copied().unwrap_or(format),
+    };
+    if chosen.is_empty() { format.to_string() } else { chosen.to_string() }
+}
+
+/// The value's digits rounded half up to `decimals` places on its decimal text (no floating point), after
+/// division by 1000 `thousands` times: (negative, integer digits, fraction digits).
+fn digits(text: &str, v: f64, decimals: usize, thousands: usize) -> (bool, String, String) {
+    let plain = if text.contains(['e', 'E']) || text.parse::<f64>().is_err() { format!("{v}") } else { text.to_string() };
+    let negative = plain.starts_with('-');
+    let plain = plain.trim_start_matches(['-', '+']);
+    let (int, frac) = plain.split_once('.').unwrap_or((plain, ""));
+    let mut all: Vec<u8> = format!("{}{}", "0".repeat(3 * thousands), int).bytes().chain(frac.bytes()).map(|b| b - b'0').collect();
+    let point = all.len() - frac.len() - 3 * thousands;
+    let keep = point + decimals;
+    if all.len() > keep {
+        let up = all[keep] >= 5;
+        all.truncate(keep);
+        if up {
+            let mut k = keep;
+            loop {
+                if k == 0 {
+                    all.insert(0, 1);
+                    break;
+                }
+                k -= 1;
+                if all[k] == 9 {
+                    all[k] = 0;
+                } else {
+                    all[k] += 1;
+                    break;
+                }
+            }
+        }
+    }
+    all.resize(all.len().max(keep), 0);
+    let split = all.len() - decimals;
+    let s = |d: &[u8]| d.iter().map(|b| (b + b'0') as char).collect::<String>();
+    let int = s(&all[..split]).trim_start_matches('0').to_string();
+    (negative, int, s(&all[split..]))
+}
+
+fn render(text: &str, v: f64, format: &str) -> String {
+    const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    const DAYS: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+    // The date and time of the serial number: day 1 is 1900-01-01, every fourth year a leap year (so 1900 has a
+    // 29 February, serial 60).
+    let serial = v.floor() as i64;
+    let seconds = ((v - v.floor()) * 86400.0) as i64;
+    let (mut y, mut d) = (1900i64, serial - 1);
+    let leap = |y: i64| y % 4 == 0;
+    while d >= if leap(y) { 366 } else { 365 } {
+        d -= if leap(y) { 366 } else { 365 };
+        y += 1;
+    }
+    let lengths = [31, if leap(y) { 29 } else { 28 }, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    let mut month = 0;
+    while month < 11 && d >= lengths[month] {
+        d -= lengths[month];
+        month += 1;
+    }
+    let (day, weekday) = (d + 1, ((serial - 1).rem_euclid(7)) as usize);
+    let ampm = format.contains("AM/PM") || format.contains("A/P");
+    let hour24 = seconds / 3600;
+    let hour = if ampm { if hour24 % 12 == 0 { 12 } else { hour24 % 12 } } else { hour24 % 24 };
+    let f: Vec<char> = format.chars().collect();
+    let at = |k: usize, s: &str| s.chars().enumerate().all(|(j, c)| f.get(k + j) == Some(&c));
+    let run = |k: usize, c: char| f[k..].iter().take_while(|&&x| x == c).count();
+    let mut out = String::new();
+    let mut k = 0;
+    let mut after_hour = false;
+    let mut dated = false;
+    let mut number_done = false;
+    while k < f.len() {
+        let c = f[k];
+        match c {
+            '"' => {
+                let end = f[k + 1..].iter().position(|&x| x == '"').map_or(f.len(), |p| k + 1 + p);
+                out.extend(&f[k + 1..end]);
+                k = end + 1;
+                continue;
+            }
+            '\\' => {
+                if let Some(&x) = f.get(k + 1) {
+                    out.push(x);
+                }
+                k += 2;
+                continue;
+            }
+            '[' => {
+                k = f[k..].iter().position(|&x| x == ']').map_or(f.len(), |p| k + p + 1);
+                continue;
+            }
+            '*' | '_' => {
+                k += 2;
+                continue;
+            }
+            '#' | '0' | '.' if !number_done && (c != '.' || matches!(f.get(k + 1), Some('0' | '#'))) => {
+                let mut int = String::new();
+                while k < f.len() && matches!(f[k], '#' | '0' | ',') {
+                    int.push(f[k]);
+                    k += 1;
+                }
+                let mut decimals = 0;
+                let mut point = false;
+                if f.get(k) == Some(&'.') {
+                    point = true;
+                    k += 1;
+                    while k < f.len() && matches!(f[k], '#' | '0') {
+                        decimals += usize::from(f[k] == '0');
+                        k += 1;
+                    }
+                }
+                let mut thousands = int.len() - int.trim_end_matches(',').len();
+                while f.get(k) == Some(&',') {
+                    thousands += 1;
+                    k += 1;
+                }
+                let int_pattern = int.trim_end_matches(',');
+                let zeros = int_pattern.matches('0').count();
+                let (neg, mut whole, frac) = digits(text, v, decimals, thousands);
+                if whole.len() < zeros {
+                    whole = format!("{}{whole}", "0".repeat(zeros - whole.len()));
+                }
+                if int_pattern.contains(',') {
+                    let b = whole.as_bytes();
+                    whole = b.iter().enumerate().fold(String::new(), |mut s, (i, &d)| {
+                        if i > 0 && (b.len() - i) % 3 == 0 {
+                            s.push(',');
+                        }
+                        s.push(d as char);
+                        s
+                    });
+                }
+                // A '-' goes in front even when the negative section was chosen.
+                if neg && (!whole.is_empty() || !frac.is_empty()) {
+                    out.push('-');
+                }
+                out.push_str(&whole);
+                if point && decimals > 0 {
+                    out.push('.');
+                    out.push_str(&frac);
+                }
+                // shortcut: exponents (E+, E-) and a second digit run are not formatted; upgrade if a workbook
+                // needs them.
+                number_done = true;
+                continue;
+            }
+            'y' if run(k, 'y') >= 2 => {
+                let n = run(k, 'y');
+                out.push_str(&if n >= 4 { format!("{y:04}") } else { format!("{:02}", y % 100) });
+                k += n;
+                dated = true;
+                continue;
+            }
+            'm' => {
+                let n = run(k, 'm');
+                if after_hour && n <= 2 {
+                    let m = (seconds / 60) % 60;
+                    out.push_str(&if n == 2 { format!("{m:02}") } else { m.to_string() });
+                } else {
+                    let name = MONTHS[month];
+                    out.push_str(&match n {
+                        1 => (month + 1).to_string(),
+                        2 => format!("{:02}", month + 1),
+                        3 => name[..3].to_string(),
+                        4 => name.to_string(),
+                        _ => name[..1].to_string(),
+                    });
+                }
+                after_hour = false;
+                k += n;
+                dated = true;
+                continue;
+            }
+            'd' => {
+                let n = run(k, 'd');
+                out.push_str(&match n {
+                    1 => day.to_string(),
+                    2 => format!("{day:02}"),
+                    3 => DAYS[weekday][..3].to_string(),
+                    _ => DAYS[weekday].to_string(),
+                });
+                k += n;
+                dated = true;
+                continue;
+            }
+            'h' => {
+                let n = run(k, 'h');
+                out.push_str(&if n >= 2 { format!("{hour:02}") } else { hour.to_string() });
+                k += n;
+                after_hour = true;
+                dated = true;
+                continue;
+            }
+            's' => {
+                let n = run(k, 's');
+                let s = seconds % 60;
+                out.push_str(&if n >= 2 { format!("{s:02}") } else { s.to_string() });
+                k += n;
+                dated = true;
+                continue;
+            }
+            'A' if at(k, "AM/PM") => {
+                out.push_str(if hour24 < 12 { "AM" } else { "PM" });
+                k += 5;
+                continue;
+            }
+            'A' if at(k, "A/P") => {
+                out.push(if hour24 < 12 { 'A' } else { 'P' });
+                k += 3;
+                continue;
+            }
+            // A slash is kept after a date part or at the start; elsewhere (a fraction) it gives nothing.
+            '/' => {
+                if dated || k == 0 {
+                    out.push('/');
+                }
+            }
+            ':' => out.push(':'),
+            c => {
+                after_hour = false;
+                out.push(c);
+            }
+        }
+        k += 1;
+    }
+    out
+}
+
+// ------------------------------------------------------------------ the DAISY mathml step and daisy.xsl
+
+/// The MathML step of the DAISY recipe (custom: mathml, spec B24): inside each MathML math element, fractions,
+/// roots, scripts and limits get the program's marker elements (bcml:...) and the elements that held them are
+/// taken out (msqrt stays); a fraction or root marker nested two or more deep carries the depth's digit.
+fn mathml_step(e: &mut Element, ns: &mut Ns) {
+    let pushed = ns.push(e);
+    if ns.of(&e.name) == (MATHML, "math") {
+        let kids = std::mem::take(&mut e.children);
+        e.children = math_children(kids, ns, &mut (0, 0));
+    } else {
+        for c in &mut e.children {
+            if let Node::Element(k) = c {
+                mathml_step(k, ns);
+            }
+        }
+    }
+    ns.pop(pushed);
+}
+
+fn marker(name: &str, depth: usize) -> Node {
+    if depth >= 2 {
+        empty(&format!("bcml:{name}{}", (b'/' + depth as u8) as char))
+    } else {
+        empty(&format!("bcml:{name}"))
+    }
+}
+
+/// The children of a MathML element as the step leaves them; `depth` is (fractions, roots).
+fn math_children(kids: Vec<Node>, ns: &mut Ns, depth: &mut (usize, usize)) -> Vec<Node> {
+    let mut out = Vec::new();
+    for n in kids {
+        let Node::Element(mut e) = n else {
+            out.push(n);
+            continue;
+        };
+        let pushed = ns.push(&e);
+        let (uri, l) = ns.of(&e.name);
+        if uri != MATHML {
+            ns.pop(pushed);
+            out.push(Node::Element(e));
+            continue;
+        }
+        let l = l.to_string();
+        let kids = std::mem::take(&mut e.children);
+        // The element children by position (the text between them is only spacing).
+        let parts: Vec<Node> = kids.iter().filter(|c| matches!(c, Node::Element(_))).cloned().collect();
+        let one = |n: &Node, depth: &mut (usize, usize), ns: &mut Ns| math_children(vec![n.clone()], ns, depth);
+        match l.as_str() {
+            "mfrac" if parts.len() >= 2 => {
+                depth.0 += 1;
+                let d = depth.0;
+                out.push(marker("fs", d));
+                out.extend(one(&parts[0], depth, ns));
+                out.push(marker("fs", d));
+                out.extend(one(&parts[1], depth, ns));
+                out.push(marker("fe", d));
+                depth.0 -= 1;
+            }
+            "msqrt" => {
+                depth.1 += 1;
+                let d = depth.1;
+                out.push(marker("sqrts", d));
+                e.children = math_children(kids, ns, depth);
+                out.push(Node::Element(e));
+                out.push(marker("sqrte", d));
+                depth.1 -= 1;
+            }
+            "mroot" if parts.len() >= 2 => {
+                depth.1 += 1;
+                let d = depth.1;
+                out.push(marker("ixrts", d));
+                out.extend(one(&parts[1], depth, ns));
+                out.extend(one(&parts[0], depth, ns));
+                out.push(marker("ixrte", d));
+                depth.1 -= 1;
+            }
+            "msub" | "msup" | "munder" | "mover" if parts.len() >= 2 => {
+                let (open, close) = match l.as_str() {
+                    "msub" => ("bs", "be"),
+                    "msup" => ("ps", "pe"),
+                    "munder" => ("us", "ue"),
+                    _ => ("os", "oe"),
+                };
+                // The opening marker comes before the base, except for a superscript.
+                if l != "msup" {
+                    out.push(marker(open, 0));
+                }
+                out.extend(one(&parts[0], depth, ns));
+                if l == "msup" {
+                    out.push(marker(open, 0));
+                }
+                out.extend(one(&parts[1], depth, ns));
+                out.push(marker(close, 0));
+            }
+            _ => {
+                e.children = math_children(kids, ns, depth);
+                out.push(Node::Element(e));
+            }
+        }
+        ns.pop(pushed);
+    }
+    out
+}
+
+/// The DAISY stylesheet (the MathML step, then daisy.xsl with mathml.xsl, spec B24) over a DTBook text: the tree the
+/// tag processor reads, under an unnamed root. The stylesheet's no-namespace templates match only elements in no
+/// namespace, as the stylesheet is written: a DTBook 2005 file (in its namespace) keeps its elements as they are.
+pub fn daisy(text: &str) -> Result<Element, String> {
+    let mut doc = docx::read_xml(text)?;
+    mathml_step(&mut doc, &mut Ns::default());
+    let mut root = Element::default();
+    let mut d = Daisy { ns: Ns::default(), in_note: 0 };
+    d.walk(&doc, &[], None, &mut root.children);
+    Ok(root)
+}
+
+struct Daisy {
+    ns: Ns,
+    in_note: usize,
+}
+
+impl Daisy {
+    fn is(&self, e: &Element, uri: &str, l: &str) -> bool {
+        self.ns.of(&e.name) == (uri, l)
+    }
+
+    /// The children, each knowing the elements before it and its parent.
+    fn children(&mut self, e: &Element, keep: &dyn Fn(&Self, &Element) -> bool, out: &mut Vec<Node>) {
+        let els: Vec<&Element> = e.element_children().collect();
+        let mut k = 0;
+        for c in &e.children {
+            match c {
+                Node::Text(t) => out.push(Node::Text(t.clone())),
+                Node::Element(child) => {
+                    if keep(self, child) {
+                        self.walk(child, &els[..k], Some(e), out);
+                    }
+                    k += 1;
+                }
+                Node::Pi(_) => {}
+            }
+        }
+    }
+
+    fn copy(&mut self, e: &Element, attrs: bool, out: &mut Vec<Node>) {
+        let mut c = Element { name: e.name.clone(), attrs: if attrs { e.attrs.clone() } else { Vec::new() }, children: Vec::new() };
+        self.children(e, &|_, _| true, &mut c.children);
+        out.push(Node::Element(c));
+    }
+
+    fn walk(&mut self, e: &Element, before: &[&Element], parent: Option<&Element>, out: &mut Vec<Node>) {
+        let pushed = self.ns.push(e);
+        let (uri, l) = self.ns.of(&e.name);
+        let (uri, l) = (uri.to_string(), l.to_string());
+        let none = uri.is_empty();
+        let prev = |k: usize| before.len().checked_sub(k).map(|i| before[i]);
+        let all = |_: &Self, _: &Element| true;
+        match (uri.as_str(), l.as_str()) {
+            (MATHML, _) => {
+                let mut kids = Vec::new();
+                mathml(&l, e, &mut kids, &mut |n, o| match n {
+                    Node::Text(t) => o.push(Node::Text(t.clone())),
+                    Node::Element(k) => self.walk(k, &[], Some(e), o),
+                    Node::Pi(_) => {}
+                });
+                out.extend(kids);
+            }
+            ("", "body") => {
+                let mut body = el("body");
+                self.children(e, &all, &mut body.children);
+                out.push(Node::Element(body));
+            }
+            ("" | DTBOOK, "img") => {
+                if let Some(alt) = e.attr("alt") {
+                    out.push(with("note", vec![Node::Text(alt.to_string())]));
+                }
+            }
+            (DTBOOK, "th") => self.copy(e, false, out),
+            ("", "th") | ("", "td") => {
+                if before.iter().any(|s| self.is(s, "", &l)) {
+                    out.push(empty("bc:tab"));
+                }
+                self.children(e, &all, out);
+            }
+            ("" | DTBOOK, "p") if prev(1).is_some_and(|n| self.is(n, &uri, "note")) && prev(2).is_some_and(|p| self.is(p, &uri, "p")) => {
+                let mut p = el("p");
+                p.attrs.push(("class".into(), "bc-para-continue".into()));
+                self.children(e, &all, &mut p.children);
+                out.push(Node::Element(p));
+            }
+            ("", "p") if e.element_children().any(|c| self.is(c, "", "citation")) => self.children(e, &all, out),
+            ("", "p" | "citation") => {
+                if self.in_note > 0 {
+                    self.children(e, &all, out);
+                } else {
+                    self.copy(e, true, out);
+                }
+            }
+            ("", "table") => {
+                out.push(empty("bc:htbs"));
+                self.children(e, &all, out);
+                out.push(empty("bc:htbe"));
+            }
+            ("", "caption") if parent.is_some_and(|p| self.is(p, "", "table")) => {
+                out.push(empty("bc:htbcs"));
+                self.children(e, &all, out);
+                out.push(empty("bc:htbce"));
+            }
+            ("", "tr") => {
+                if before.iter().any(|s| self.is(s, "", "tr")) {
+                    out.push(empty("bc:newline"));
+                }
+                // Only the row's th and td children (the text between them is not copied).
+                let cells: Vec<&Element> = e.element_children().collect();
+                for (k, c) in cells.iter().enumerate() {
+                    if self.is(c, "", "th") || self.is(c, "", "td") {
+                        self.walk(c, &cells[..k], Some(e), out);
+                    }
+                }
+            }
+            _ => {
+                let note = none && l == "note";
+                self.in_note += usize::from(note);
+                self.copy(e, true, out);
+                self.in_note -= usize::from(note);
+            }
+        }
+        self.ns.pop(pushed);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn excel_numbers_take_their_formats() {
+        assert_eq!(excel_number("1234.5", "#,##0.00"), "1,234.50");
+        assert_eq!(excel_number("0.25", "0%"), "0%");
+        assert_eq!(excel_number("45000", ""), "3/15/2023");
+        assert_eq!(excel_number("45000.75", "h:mm AM/PM"), "6:00 PM");
+        assert_eq!(excel_number("-3", "0;(0)"), "(-3)");
+        assert_eq!(excel_number("60", "yyyy-mm-dd"), "1900-02-29");
+        assert_eq!(excel_number("2.675", "0.00"), "2.68");
+        assert_eq!(excel_number("1500000", "#,##0,\"K\""), "1,500K");
+    }
+
+    #[test]
+    fn daisy_mathml_step_marks_fractions_and_scripts() {
+        let doc = r#"<dtbook><math xmlns="http://www.w3.org/1998/Math/MathML"><mfrac><mi>a</mi><msup><mi>b</mi><mn>2</mn></msup></mfrac></math></dtbook>"#;
+        let tree = daisy(doc).unwrap();
+        let mut s = String::new();
+        for c in &tree.children {
+            if let Node::Element(e) = c {
+                crate::word::serialize(e, &mut s);
+            }
+        }
+        assert_eq!(s, "<dtbook><bc:tcs/><bcml:fs/>a<bcml:fs/>b<bcml:ps/>2<bcml:pe/><bcml:fe/><bc:tce/></dtbook>");
+    }
+}
