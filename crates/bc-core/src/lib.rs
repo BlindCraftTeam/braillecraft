@@ -7,6 +7,7 @@
 pub mod autosave;
 pub mod cmdline;
 pub mod command_table;
+pub mod cosmo;
 pub mod codepages;
 pub mod doctext;
 pub mod doc_import;
@@ -21,6 +22,7 @@ pub mod editor;
 pub mod dxfile;
 pub mod emboss;
 pub mod emboss_out;
+pub mod emboss_p55;
 pub mod emboss_setup;
 pub mod embossers;
 pub mod engine;

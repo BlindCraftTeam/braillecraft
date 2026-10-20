@@ -215,6 +215,72 @@ pub fn job_options(s: &Setup, model: &Model, layout: &Layout, cells: u32, lines:
     bc_core::emboss_setup::job_options(s, model, layout, cells, lines, copies, encoding_codes(&s.encoding))
 }
 
+/// An Interpoint 55 job (spec B30): through the Interpoint 55 tool when the setup names it and the file is there
+/// (the job's text written to a file, the tool run on it with the form's settings and waited for, its output sent),
+/// else the driver's own rendering: the escape protocol, or the P55 XML text to a file named .x55, .xml or .txt.
+/// Either way the job goes to `target` in one piece. Err is the message to show.
+pub fn elekul_send(
+    s: &Setup,
+    form: &bc_core::embossers::Form,
+    options: &bc_core::emboss::Options,
+    sides: &[Option<Vec<String>>],
+    copies: u32,
+    target: &bc_core::emboss_out::Target,
+    title: &str,
+) -> Result<(), String> {
+    use bc_core::{emboss_out::Target, emboss_p55 as p55};
+    // shortcut: the month of UTC, not local time, for Auto Rotate; a day off at most at a month's turn.
+    let month0 = bc_core::ebraille::utc_now().1.saturating_sub(1);
+    let output = match target {
+        Target::File(p) => Some(p.to_string_lossy().into_owned()),
+        _ => None,
+    };
+    let tool = p55::tool_location(s).map(std::path::PathBuf::from).filter(|p| p.is_file());
+    let bytes = match tool {
+        Some(exe) if !output.as_deref().is_some_and(p55::writes_xml) => {
+            let order = p55::page_order(sides.len(), false, s.reverse_order, options.interpoint);
+            let ordered: Vec<Option<Vec<String>>> = order.into_iter().map(|p| p.and_then(|i| sides[i].clone())).collect();
+            // INFERENCE: the text file is the job's text as the shared line pipeline writes it (spec 25 4; the tool's
+            // writer FUN_100353c0 follows the same rules); the copies go to the tool.
+            let text = bc_core::emboss::job(options, &ordered, 1);
+            run_tool(&exe, &text, copies, p55::vertical_shift(s.vshift, month0), &form.id)?
+        }
+        _ => p55::job(s, form, options, sides, copies, output.as_deref(), month0),
+    };
+    bc_core::emboss_out::send(target, title, &bytes).map_err(|e| e.message())
+}
+
+/// Runs the Interpoint 55 tool `exe` on `text` (FUN_10036900): the text in a temporary file, the tool run in its own
+/// folder with /FILE: a temporary output file, the copies, the vertical shift, /BATCH and @ the form, and waited for;
+/// the output file's bytes. Message 10082 when it cannot be run or gives no output.
+fn run_tool(exe: &std::path::Path, text: &[u8], copies: u32, vshift: u32, form: &str) -> Result<Vec<u8>, String> {
+    use bc_core::emboss_p55 as p55;
+    let stamp = format!("{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis()));
+    let dir = std::env::temp_dir();
+    let (input, output) = (dir.join(format!("bc55-{stamp}.txt")), dir.join(format!("bc55-{stamp}.prn")));
+    std::fs::write(&input, text).map_err(|_| bc_core::emboss_out::Failure::File.message())?;
+    let mut cmd = std::process::Command::new(exe);
+    if let Some(folder) = exe.parent() {
+        cmd.current_dir(folder);
+    }
+    let (i, o) = (input.to_string_lossy().into_owned(), output.to_string_lossy().into_owned());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.raw_arg(p55::tool_arguments(&o, copies, vshift, &i, form).trim_start());
+    }
+    #[cfg(not(windows))]
+    cmd.args([format!("/FILE:{o}"), format!("/X:{copies}"), format!("/VSHIFT:{vshift}"), "/BATCH".into(), i.clone(), format!("@{form}")]);
+    let ran = cmd.status();
+    let bytes = std::fs::read(&output);
+    let _ = std::fs::remove_file(&input);
+    let _ = std::fs::remove_file(&output);
+    match (ran, bytes) {
+        (Ok(_), Ok(b)) => Ok(b),
+        _ => Err(p55::TOOL_MESSAGE.into()),
+    }
+}
+
 /// Where a setup's output goes; None for Write to File with no name (the file is asked for each time). A serial port
 /// takes the setup's serial settings and `model`'s serial port block for its handshaking (spec A17.10).
 pub fn target(s: &Setup, model: &Model) -> Option<bc_core::emboss_out::Target> {
@@ -344,6 +410,7 @@ fn fill_sheet(general: &Dlg, device: &Dlg, advanced: &Dlg, s: &Setup, cat: &Cata
     device.set_items(39, CASES, Some(u32::from(s.high_punctuation)));
     device.set_items(41, CASES, Some(u32::from(s.upper_case)));
     device.set_checked(44, s.reverse_order);
+    device.set_items(46, bc_core::emboss_p55::VSHIFTS, Some(s.vshift.min(4) as u32));
     device.set_checked(52, s.z_fold);
     // The page's other fields as the setup has them; one it does not hold is empty (after a change of model those
     // the model gives, spec 25 18.3).
@@ -776,6 +843,7 @@ fn read_sheet(p: &[Dlg], base: &Setup, cat: &Catalog, model: &str) -> Setup {
     s.high_punctuation = device.chosen_in(39, CASES) == Some(1);
     s.upper_case = device.chosen_in(41, CASES) == Some(1);
     s.reverse_order = device.checked(44);
+    s.vshift = device.chosen_in(46, bc_core::emboss_p55::VSHIFTS).unwrap_or(s.vshift);
     s.z_fold = device.checked(52);
     s.device_other = [16, 21, 23, 27, 30, 33, 43].iter().map(|c| (*c, device.text(*c))).collect();
     s.custom_codes = advanced.checked(5);

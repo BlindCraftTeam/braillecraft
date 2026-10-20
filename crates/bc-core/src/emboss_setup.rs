@@ -98,6 +98,10 @@ pub struct Setup {
     /// None until the page is first kept, which takes the model's SeparateGraphics.
     #[serde(default)]
     pub separate_graphics: Option<u8>,
+    /// Device Settings: the Interpoint 55 VSHIFT list (46), VShift: 0 Auto Rotate, 1 to 4 a shift of 0 to 3 dot rows
+    /// (emboss_p55::vertical_shift). INFERENCE: a new setup has 0, the list's first entry.
+    #[serde(default)]
+    pub vshift: usize,
 }
 
 /// The driver that sends a job.
@@ -521,6 +525,7 @@ impl Setup {
             et_speaks_on: false,
             tiger_legacy: false,
             separate_graphics: None,
+            vshift: 0,
         }
     }
 
@@ -933,7 +938,8 @@ pub fn job_options(s: &Setup, model: &Model, layout: &Layout, cells: u32, lines:
         device_top: s.device_number(33),
         letters_upper: s.upper_case,
         high_punctuation: s.high_punctuation,
-        encoding,
+        // The model's own code page section first (elekul.cpt, pumavi.cpt), then the program's encodings.
+        encoding: model_code_page(&s.encoding).or(encoding),
         line_end: if puma { LineEnd::Puma } else { [LineEnd::CrLf, LineEnd::Cr, LineEnd::Lf][s.end_of_line.min(2)] },
         end_of_page: s.end_of_page.min(6) as u8,
         eol_on_full_line: s.eol_on_full_line,
@@ -951,6 +957,46 @@ pub fn job_options(s: &Setup, model: &Model, layout: &Layout, cells: u32, lines:
         // The setup's PageWrap: its full page choice off (a new setup takes the model's, spec A17.9).
         page_wrap: !s.eop_on_full_page,
     }
+}
+
+/// The code page files the models' Encoding lines name sections of (spec B39.1).
+const CODE_PAGE_FILES: [&str; 2] = [include_str!("../../../embossers/elekul.cpt"), include_str!("../../../embossers/pumavi.cpt")];
+
+/// The codes of the section named `section` of a code page file (FUN_10025f10): lines are read one by one, a UTF-8
+/// byte order mark dropped; from "| " to the end of a line is a comment; trailing space is cut and blank lines are
+/// skipped. A line with anything but digits, spaces and U+hex numbers is a section name, and the next 64 lines are
+/// cells 0 to 63 in dot-bit order: each line's first number (decimal or U+hex) is the code sent, later numbers being
+/// other codes read as that cell. None when no section has the name or it has fewer than 64 lines. A code above
+/// one byte is sent as a space, as the program's own encodings are.
+pub fn code_page(text: &str, section: &str) -> Option<[u8; 64]> {
+    let mut lines = text.trim_start_matches('\u{feff}').lines().filter_map(|l| {
+        let l = l.find("| ").map_or(l, |i| &l[..i]).trim_end();
+        (!l.trim().is_empty()).then_some(l)
+    });
+    let is_codes = |l: &str| l.split_whitespace().all(|w| w.bytes().all(|b| b.is_ascii_digit()) || (w.len() > 2 && (w.starts_with("U+") || w.starts_with("u+")) && w[2..].bytes().all(|b| b.is_ascii_hexdigit())));
+    let number = |w: &str| match w.strip_prefix("U+").or_else(|| w.strip_prefix("u+")) {
+        Some(h) => u32::from_str_radix(h, 16).ok(),
+        None => w.parse().ok(),
+    };
+    while let Some(l) = lines.next() {
+        if is_codes(l) || !l.trim().eq_ignore_ascii_case(section.trim()) {
+            continue;
+        }
+        let mut codes = [b' '; 64];
+        for code in codes.iter_mut() {
+            let l = lines.next().filter(|l| is_codes(l))?;
+            let c = l.split_whitespace().next().and_then(number)?;
+            *code = u8::try_from(c).unwrap_or(b' ');
+        }
+        return Some(codes);
+    }
+    None
+}
+
+/// The codes of a models' code page section by its name (an Encoding line of embossers.txt), from the shipped code
+/// page files; None for a name none of them has.
+pub fn model_code_page(name: &str) -> Option<[u8; 64]> {
+    CODE_PAGE_FILES.iter().find_map(|t| code_page(t, name))
 }
 
 /// The printers the start-up autoprobe offers to set up (spec A18.3), from the system's printers as (name, driver
@@ -998,6 +1044,26 @@ pub fn autoprobe_setup(cat: &Catalog, label: &str, printer: &str, european: bool
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn model_code_pages() {
+        // PUMA binary: space 0x80, dots 1 5 0x51 and dots 1 2 5 0x53 (off XON and XOFF), the other cells their value.
+        let puma = model_code_page("PUMA binary (transparent) code").unwrap();
+        assert_eq!((puma[0], puma[1], puma[17], puma[19], puma[63]), (128, 1, 81, 83, 63));
+        let t = crate::emboss::char_table(&Options { encoding: Some(puma), ..Options::default() });
+        assert_eq!((t[b' ' as usize], t[b'a' as usize], t[b'E' as usize], t[b'H' as usize]), (0x80, 0x01, 0x51, 0x53));
+        // ELEKUL mode: dot 1 'A', dot 2 ','; USA mode is North American ASCII braille in lower case.
+        let elekul = model_code_page("ELEKUL mode").unwrap();
+        assert_eq!((elekul[1], elekul[2], elekul[63]), (b'A', b',', 37));
+        let usa = model_code_page("USA mode").unwrap();
+        for (cell, &c) in crate::emboss::NA_CELLS.iter().enumerate() {
+            assert_eq!(usa[cell], c.to_ascii_lowercase(), "cell {cell}");
+        }
+        assert_eq!(model_code_page("German"), None);
+        assert_eq!(code_page("\u{feff}X\n1 | one\n", "X"), None);
+        let text = format!("X | name\n{}", (0..64).map(|n| format!("U+{n:X} 7\n")).collect::<String>());
+        assert_eq!(code_page(&text, "x").unwrap()[63], 63);
+    }
 
     fn catalog() -> Catalog {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../embossers/embossers.txt");

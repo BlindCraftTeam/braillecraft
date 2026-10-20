@@ -795,8 +795,9 @@ impl App {
             character: char_field(&shown, pos, self.settings.verbose_labels),
             six_key: d.view.six_key,
             highlight: d.highlight_anchor.is_some(),
-            // A braille keyboard connection; BrailleCraft has none, so the mark is never shown.
-            keyboard: false,
+            // A braille keyboard connected (crate::ftdi's reader); shown at the next refresh, as the original has no
+            // redraw on connect or disconnect (spec B31.5).
+            keyboard: crate::ftdi::keyboard_connected(),
         }
         .text();
         if d.status.get_label() != status {

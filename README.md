@@ -329,12 +329,22 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   listed and embossed to through FTDI's own driver library where it is installed. TranSend SE printers get their ink
   pass, and manual interpoint embossers a second pass for the backs. Each embosser gets the job start, margins and
   line padding its driver calls for: the Index parameter string for its firmware version, the Enabling
-  codes when escape codes are allowed, and the embosser's own left, right and top margin settings. A serial port
+  codes when escape codes are allowed, and the embosser's own left, right and top margin settings. The Interpoint
+  55 gets its pages drawn as dots and sent in its own protocol (single sided, interpoint or quires, with the
+  vertical shift and reverse page order of its Device Settings; P55 XML text to a file named .x55, .xml or .txt), or
+  on the desktop is run through PRINT55.EXE when the setup names it. Puma and Elekul 03 models send their own code
+  pages (PUMA binary, ELEKUL mode, USA mode). A serial port
   gets the handshaking the setup chooses with the model's own serial settings. The web build
   embosses through Web Serial where the browser has it (with XON/XOFF handshaking done by the page), or to a
   downloaded file. Embosser Setup fits the page to the
   embosser: lines and cells within range and lowered before the margins, a table of the old and
   new values when OK had to change them, and a question before a document is reformatted to new cells or lines.
+- **Braille keyboard.** The EBrailler Cosmo's keys type as the keyboard does: a cell types its character into the
+  document (with the same undo step, status line and announcement as a typed key) or the field with the focus,
+  space with dots gives the arrow keys, Tab, Escape, Backspace and Enter, and the command keys run menu commands
+  (Ctrl+letter, File Emboss, File Translate, the File menu). The desktop program finds the device through FTDI's
+  driver library while it runs; the web build through Web Serial, once the Reading toolbar's Braille keyboard
+  button has given the page the device. Keys shows "+" while it is connected.
 - **Screen readers.** The editing area gives screen readers its text (the formatted lines or the coded rows, one
   line each), the caret, the selection and every change: through UI Automation on Windows while Global,
   Internationalization, Support UI Automation is on; through the macOS accessibility

@@ -451,6 +451,8 @@ thread_local! {
     /// Shift was pressed with no other key since: letting it go shows the Cursor Locator when Global, View
     /// Preferences asks for it (spec 24 2d.2).
     static SHIFT_ALONE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The document whose editing area has the keyboard focus, if one has (where the braille keyboard types).
+    static FOCUSED_AREA: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
 }
 
 // wxWidgets key codes and modifier bits.
@@ -668,6 +670,13 @@ pub fn area_mouse(key: u64, kind: i32, row: usize, col: usize, mods: i32) {
 
 /// The editing area got or lost the keyboard focus.
 pub fn area_focus(key: u64, focused: bool) {
+    FOCUSED_AREA.with(|f| {
+        if focused {
+            f.set(Some(key));
+        } else if f.get() == Some(key) {
+            f.set(None);
+        }
+    });
     // Keys let go while the window had no focus are not seen: the six-key keys held start again.
     if !focused {
         app::try_with(|a| {
@@ -684,6 +693,50 @@ pub fn area_focus(key: u64, focused: bool) {
                 }
             }
         });
+    }
+}
+
+/// A key of the braille keyboard (bc_core::cosmo, spec B31.4), on the main thread. Its character goes where the
+/// keyboard's would: to a document's editing area through area_char, the way a typed key goes (the same edit, undo
+/// step, status line and announcement); to any other window as a typed key. The other keys are pressed as keys, a
+/// menu command runs as its menu item would. The target is the focus, or with bit 0x100 the active document. A
+/// window that is not a document's editing area counts as a dialog (INFERENCE: the main window's other controls, the
+/// tab bar alone, are taken for one; the original asks the active window's class).
+pub fn braille_key(data: u16) {
+    use bc_core::cosmo::{action, ctrl_command, to_document, Action, Key};
+    use wxdragon::uiactionsimulator::{KeyModifier, UIActionSimulator};
+    let focus = FOCUSED_AREA.with(|f| f.get());
+    let dialog = focus.is_none();
+    let target = if to_document(data, dialog) { app::try_with_value(|a| a.active.map(|i| a.docs[i].key)).flatten() } else { focus };
+    let enabled = |id: i32| app::try_with_value(|a| a.menus.items.get(&crate::menu::menu_id(id)).is_some_and(|m| m.is_enabled())).unwrap_or(false);
+    let sim = || UIActionSimulator::new();
+    match action(data, dialog, |c| ctrl_command(c).map(|id| (id, enabled(id)))) {
+        Action::Char(c) => match target {
+            Some(key) => area_char(key, c as i32, 0),
+            None => {
+                sim().text(&c.to_string());
+            }
+        },
+        Action::Key(k) => {
+            let code = match k {
+                Key::Up => UP,
+                Key::Left => LEFT,
+                Key::Down => DOWN,
+                Key::Right => RIGHT,
+                Key::Tab => TAB,
+                Key::Escape => ESCAPE,
+                Key::Back => BACK,
+                Key::Enter => ENTER,
+            };
+            let s = sim();
+            s.key_down(code, KeyModifier::NONE);
+            s.key_up(code, KeyModifier::NONE);
+        }
+        Action::AltF => {
+            sim().char_with_modifiers(i32::from(b'F'), KeyModifier::ALT);
+        }
+        Action::Command(id) => crate::commands::run(id, false),
+        Action::Nothing => {}
     }
 }
 

@@ -1669,6 +1669,68 @@ pub fn translated_line_allowed(on_now: bool, area_h: i32, row_h: i32, line_h: i3
 }
 
 /// Six-key entry (bc_core::sixkey) for the page's keys: the chord held and the keys down.
+/// The braille keyboard's byte reader (bc_core::cosmo, spec B31), for the bytes Web Serial reads: it starts waiting
+/// for the answer to the version command (`hello`), which the page sends once the port is open.
+#[wasm_bindgen]
+pub struct BrailleKeyboard(bc_core::cosmo::Reader);
+
+#[wasm_bindgen]
+impl BrailleKeyboard {
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> BrailleKeyboard {
+        let mut r = bc_core::cosmo::Reader::default();
+        r.answer = bc_core::cosmo::VERSION_ANSWER;
+        BrailleKeyboard(r)
+    }
+
+    /// One byte read: the key data of a whole key packet, else -1.
+    pub fn feed(&mut self, b: u8) -> i32 {
+        match self.0.feed(b) {
+            bc_core::cosmo::Byte::Key(d) => i32::from(d),
+            _ => -1,
+        }
+    }
+
+    /// The version command sent once the device is open.
+    pub fn hello() -> Vec<u8> {
+        bc_core::cosmo::command(bc_core::cosmo::VERSION, &[])
+    }
+}
+
+impl Default for BrailleKeyboard {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// What braille keyboard key `data` does (bc_core::cosmo::action), as JSON: {"char": c} a character typed,
+/// {"key": name} a key pressed (ArrowUp, ArrowLeft, ArrowDown, ArrowRight, Tab, Escape, Backspace, Enter), {"altF":
+/// true} the File menu, {"command": id} a menu command; {} nothing. `document` is whether it goes to the document
+/// (bit 0x100 outside a dialog). A Control chord takes the command with that Ctrl+letter shortcut; the page checks
+/// whether it can be chosen when it runs it.
+#[wasm_bindgen]
+pub fn braille_key_action(data: u16, dialog: bool) -> String {
+    use bc_core::cosmo::{action, ctrl_command, to_document, Action, Key};
+    let mut v = match action(data, dialog, |c| ctrl_command(c).map(|id| (id, true))) {
+        Action::Char(c) => serde_json::json!({ "char": c.to_string() }),
+        Action::Key(k) => serde_json::json!({ "key": match k {
+            Key::Up => "ArrowUp",
+            Key::Left => "ArrowLeft",
+            Key::Down => "ArrowDown",
+            Key::Right => "ArrowRight",
+            Key::Tab => "Tab",
+            Key::Escape => "Escape",
+            Key::Back => "Backspace",
+            Key::Enter => "Enter",
+        } }),
+        Action::AltF => serde_json::json!({ "altF": true }),
+        Action::Command(id) => serde_json::json!({ "command": id }),
+        Action::Nothing => serde_json::json!({}),
+    };
+    v["document"] = serde_json::json!(to_document(data, dialog));
+    v.to_string()
+}
+
 #[wasm_bindgen]
 #[derive(Default)]
 pub struct SixKey {
@@ -1977,10 +2039,11 @@ pub fn convert_braille(text: &str, from: &str, to: &str) -> Result<String, JsErr
 
 /// The status line for the caret at `position` of a document (editor form) laid out `cells` by `lines`, as the
 /// desktop program shows it: the current style, Page, Line and Column on the laid-out pages (left out in coded view,
-/// `codes`), the character at the caret (with its Unicode value when `verbose`), and Keys (with H when highlighting).
+/// `codes`), the character at the caret (with its Unicode value when `verbose`), and Keys (with H when highlighting,
+/// else + when a braille keyboard is connected, `keyboard`).
 #[allow(clippy::too_many_arguments)]
 #[wasm_bindgen]
-pub fn status_line(text: &str, cells: u32, lines: u32, braille: bool, position: usize, codes: bool, verbose: bool, six_key: bool, highlight: bool) -> String {
+pub fn status_line(text: &str, cells: u32, lines: u32, braille: bool, position: usize, codes: bool, verbose: bool, six_key: bool, highlight: bool, keyboard: bool) -> String {
     use bc_core::status::{char_field, style_text, StatusLine};
     let shown = shown_of(text);
     let pos = position as i64;
@@ -1993,7 +2056,7 @@ pub fn status_line(text: &str, cells: u32, lines: u32, braille: bool, position: 
         character: char_field(&shown, pos, verbose),
         six_key,
         highlight,
-        keyboard: false,
+        keyboard,
     }
     .text()
 }
@@ -2604,11 +2667,15 @@ impl Embossers {
     /// The bytes of an embossing job: a document (`braille` or print) laid out `cells` by `lines`, the chosen pages (indexes, -1 for a
     /// blank page; empty for every page), `copies` times, through a setup and layout given as JSON. `encoding` is the
     /// byte for each of the 64 cells in the setup's output encoding, or empty for North American English. `pass_sides` is
-    /// the braille pass's sides (spec 25 19.2): 0 every side, 1 the fronts, 2 the backs.
+    /// the braille pass's sides (spec 25 19.2): 0 every side, 1 the fronts, 2 the backs. `month` is this month (0
+    /// January), which the Interpoint 55's Auto Rotate vertical shift follows.
     #[allow(clippy::too_many_arguments)]
-    pub fn job(&self, setup: &str, layout: &str, text: &str, braille: bool, cells: u32, lines: u32, copies: u32, pages: Vec<i32>, encoding: Vec<u8>, pass_sides: u8) -> Result<Vec<u8>, JsError> {
+    pub fn job(&self, setup: &str, layout: &str, text: &str, braille: bool, cells: u32, lines: u32, copies: u32, pages: Vec<i32>, encoding: Vec<u8>, pass_sides: u8, month: u32) -> Result<Vec<u8>, JsError> {
         let (options, sides, which) =
             self.job_input(setup, layout, text, braille, (cells, lines, copies), pages, encoding, pass_sides)?;
+        if let Some(bytes) = self.elekul_job(setup, layout, &options, &sides, copies, month)? {
+            return Ok(bytes);
+        }
         // The Typewriter driver's messages go as their bytes, without the status and answer: a browser has no FTDI
         // library to answer them (spec 25 21), which is BrailleCraft's own choice (spec A17.9).
         if options.typewriter {
@@ -2633,9 +2700,14 @@ impl Embossers {
         pages: Vec<i32>,
         encoding: Vec<u8>,
         pass_sides: u8,
+        month: u32,
     ) -> Result<String, JsError> {
         let (options, sides, which) =
             self.job_input(setup, layout, text, braille, (cells, lines, copies), pages, encoding, pass_sides)?;
+        // The Interpoint 55 job is built whole and sent in one piece (spec B30).
+        if let Some(all) = self.elekul_job(setup, layout, &options, &sides, copies, month)? {
+            return Ok(serde_json::json!({ "pages": [], "pieces": [all] }).to_string());
+        }
         if options.typewriter {
             let all = bc_core::emboss::typewriter_job(&options, &sides, copies, which).concat();
             return Ok(serde_json::json!({ "pages": [], "pieces": [all] }).to_string());
@@ -2646,6 +2718,15 @@ impl Embossers {
         pieces.extend(p.sides.into_iter().map(|s| s.1));
         pieces.push(p.end);
         Ok(serde_json::json!({ "pages": numbers, "pieces": pieces }).to_string())
+    }
+
+    /// An Interpoint 55 setup's job (spec B30): the driver's own rendering, as P55 XML text to a file named .x55,
+    /// .xml or .txt, else the escape protocol. None for any other driver. The Interpoint 55 tool is not run in a
+    /// browser.
+    fn elekul_job(&self, setup: &str, layout: &str, options: &bc_core::emboss::Options, sides: &[Option<Vec<String>>], copies: u32, month: u32) -> Result<Option<Vec<u8>>, JsError> {
+        use bc_core::emboss_p55 as p55;
+        let (s, l) = parse(setup, layout)?;
+        Ok(p55::elekul_form(&self.0, &s, &l).map(|(_, form)| p55::job(&s, form, options, sides, copies, p55::output_file(&s), month)))
     }
 
     /// What a job is made from: its options, its sides and the sides the pass sends.
@@ -3043,9 +3124,9 @@ mod tests {
     #[test]
     fn the_status_line_reads_as_the_desktop_one() {
         let text = "[es~h1.]ab[ee~h1.]\ncd";
-        assert_eq!(status_line(text, 40, 25, true, 8, false, false, false, false), "Current Style: h1.  Page:1  Line:1  Column:1  a  Keys:1");
-        assert_eq!(status_line(text, 40, 25, true, 8, true, true, true, true), "Current Style: h1.  a {U+0061}  Keys:6H");
-        assert!(status_line(text, 40, 25, true, 21, false, false, false, false).ends_with("(end)  Keys:1"));
+        assert_eq!(status_line(text, 40, 25, true, 8, false, false, false, false, false), "Current Style: h1.  Page:1  Line:1  Column:1  a  Keys:1");
+        assert_eq!(status_line(text, 40, 25, true, 8, true, true, true, true, false), "Current Style: h1.  a {U+0061}  Keys:6H");
+        assert!(status_line(text, 40, 25, true, 21, false, false, false, false, false).ends_with("(end)  Keys:1"));
     }
 
     #[test]
@@ -3086,7 +3167,7 @@ mod tests {
         let shown = "ab[l]\ncd[l]\nef";
         assert_eq!(page_of(shown, 40, 2, true, 12), 2);
         assert_eq!(page_of(shown, 40, 2, true, 1), 1);
-        let job = emb.job(&setup, layout, text, true, 40, 2, 1, vec![1], Vec::new(), 0).ok().unwrap();
+        let job = emb.job(&setup, layout, text, true, 40, 2, 1, vec![1], Vec::new(), 0, 0).ok().unwrap();
         assert!(job.starts_with(b"\x1bD"), "{:?}", String::from_utf8_lossy(&job));
         assert!(String::from_utf8_lossy(&job).contains("ef"));
         assert!(!String::from_utf8_lossy(&job).contains("ab"));

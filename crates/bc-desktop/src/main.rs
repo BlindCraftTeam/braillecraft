@@ -217,6 +217,8 @@ fn main() {
 
         // The macros' Python and the macro scripts, before the menu bar the Macro menu is built into (macros.rs).
         macros::start();
+        // The braille keyboard reader runs from the start (spec B31.1).
+        ftdi::start_keyboard();
 
         let frame = Frame::builder().with_title("BrailleCraft").with_size(Size::new(1000, 720)).build();
         let menus = menu::install(&frame);

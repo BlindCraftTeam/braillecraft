@@ -2972,6 +2972,16 @@ pub fn emboss_with(skip: Option<u32>) {
         return;
     }
     let options = emb::job_options(&setup, &model, &layout, cells, lines, copies);
+    // The Interpoint 55 renders its own dots (spec B30); its job goes in one piece.
+    if setup.driver(&model) == bc_core::emboss_p55::DRIVER {
+        if let Some(form) = model.forms.iter().find(|f| f.id.eq_ignore_ascii_case(&layout.form)).or(model.forms.first()) {
+            if let Err(e) = emb::elekul_send(&setup, form, &options, &sides, copies, &target, &name) {
+                message(&e);
+                message("Printing failed.");
+            }
+            return;
+        }
+    }
     // A Tiger (not in Legacy Mode) to a printer is driven through the system's printer driver, which embosses what is
     // drawn (spec 06 section 9.6): each side is drawn as its dots, text and pictures alike, on every system.
     if let (bc_core::emboss_setup::TIGER_DRIVER, bc_core::emboss_setup::Output::Printer(printer)) = (setup.driver(&model), &setup.output) {

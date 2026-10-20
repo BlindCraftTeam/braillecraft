@@ -635,7 +635,7 @@ function showStatus() {
   }
   syncNumbering();
   // As in the desktop program, the text as it is shown (in the shown encoding) is laid out.
-  const status = core.status_line(editorText(), doc.cells, doc.lines, doc.kind === "braille", editor.selectionStart, doc.view.codes, settings.verbose, doc.view.six_key, doc.highlight !== null && doc.highlight !== undefined);
+  const status = core.status_line(editorText(), doc.cells, doc.lines, doc.kind === "braille", editor.selectionStart, doc.view.codes, settings.verbose, doc.view.six_key, doc.highlight !== null && doc.highlight !== undefined, brailleKeyboard.connected);
   if (statusLine.textContent !== status) statusLine.textContent = status;
   // Table, Create is enabled outside a table and Table Properties inside one (spec 33 unknown 6).
   const inTable = core.editor_in_table(editor.selectionStart);
@@ -1614,6 +1614,7 @@ async function editSetup(setup, cat) {
     s.high_punctuation = device.chosenIn(39, lists.cases) === 1;
     s.upper_case = device.chosenIn(41, lists.cases) === 1;
     s.reverse_order = device.checked(44);
+    s.vshift = device.chosenIn(46, VSHIFTS) ?? s.vshift ?? 0;
     s.z_fold = device.checked(52);
     s.device_other = [16, 21, 23, 27, 30, 33, 43].map((c) => [c, device.text(c)]);
     s.custom_codes = advanced.checked(5);
@@ -1786,6 +1787,7 @@ function fillSheet(general, device, advanced, s, cat, lists, models) {
   device.setItems(39, lists.cases, s.high_punctuation ? 1 : 0);
   device.setItems(41, lists.cases, s.upper_case ? 1 : 0);
   device.setChecked(44, s.reverse_order);
+  device.setItems(46, VSHIFTS, Math.min(s.vshift ?? 0, 4));
   device.setChecked(52, s.z_fold);
   // The page's other fields as the setup has them; one it does not hold is empty (spec 25 18.3).
   for (const cid of [16, 21, 23, 27, 30, 33, 43]) device.setText(cid, s.device_other.find(([c]) => c === cid)?.[1] ?? "");
@@ -1813,6 +1815,9 @@ function chosenVersion(device, cat, model) {
   const place = Math.max(0, items.indexOf(device.selected(5)));
   return single ? first : place === 0 ? 0 : place + first - 1;
 }
+
+// The Interpoint 55 VSHIFT list (46): Auto Rotate, then a shift of 0 to 3 dot rows (setup vshift 0 to 4).
+const VSHIFTS = ["Auto Rotate", "0", "1", "2", "3"];
 
 // The Device Settings page (spec 25, resource 10002; the desktop program's show_device):
 // one group of controls per embosser driver at the same places, only the model's driver's group shown; the margin
@@ -2355,6 +2360,17 @@ async function printerSetup(global) {
 // last), the progress window showing each page; a job cancelled there stops at the next page with "Cancelling...".
 async function sendSerial(setup, job, progress) {
   const port = await navigator.serial.requestPort();
+  // The braille keyboard is the Typewriter embosser too: its reader lets the port go for the job.
+  const keyboard = brailleKeyboard.port === port;
+  if (keyboard) await stopBrailleKeyboard();
+  try {
+    await sendSerialTo(port, setup, job, progress);
+  } finally {
+    if (keyboard) startBrailleKeyboard(port);
+  }
+}
+
+async function sendSerialTo(port, setup, job, progress) {
   const options = { baudRate: setup.baud, dataBits: setup.data_bits, stopBits: setup.stop_bits };
   const software = setup.serial_init && setup.handshaking === 1;
   if (setup.serial_init) {
@@ -2419,6 +2435,117 @@ async function sendSerial(setup, job, progress) {
       reader.releaseLock();
     }
     await port.close();
+  }
+}
+
+// ------------------------------------------------------------------ the braille keyboard (spec B31)
+
+// The EBrailler Cosmo's keys through Web Serial, where the browser has it: the port (FTDI vendor 0x0403, product
+// 0xA6A7) at 38400 baud 8N1, opened when the page starts or the device is plugged in once the browser was given it
+// (the Braille keyboard button of the Reading toolbar asks), the version command sent, then each key packet read
+// (core.BrailleKeyboard) and carried out as the desktop program does (core.braille_key_action): a character typed
+// into the field with the focus as a typed key is (the editing area's input handling makes the edit, the undo step,
+// the status line and the announcement), a key given to the focus, a menu command run when it can be chosen. Keys
+// shows + while it is connected.
+const COSMO = { usbVendorId: 0x0403, usbProductId: 0xa6a7 };
+const brailleKeyboard = { port: null, reader: null, connected: false };
+
+async function startBrailleKeyboard(port) {
+  if (!core || brailleKeyboard.port) return;
+  try {
+    await port.open({ baudRate: 38400, dataBits: 8, stopBits: 1, parity: "none", flowControl: "none" });
+  } catch {
+    return;
+  }
+  const parser = new core.BrailleKeyboard();
+  brailleKeyboard.port = port;
+  brailleKeyboard.connected = true;
+  showStatus();
+  try {
+    const writer = port.writable.getWriter();
+    await writer.write(core.BrailleKeyboard.hello());
+    writer.releaseLock();
+    brailleKeyboard.reader = port.readable.getReader();
+    for (;;) {
+      const { value, done } = await brailleKeyboard.reader.read();
+      if (done) break;
+      for (const b of value ?? []) {
+        const data = parser.feed(b);
+        if (data >= 0) brailleKey(data);
+      }
+    }
+  } catch {
+    // The device went away or the port was let go.
+  } finally {
+    brailleKeyboard.reader?.releaseLock();
+    brailleKeyboard.reader = null;
+    await port.close().catch(() => {});
+    brailleKeyboard.port = null;
+    brailleKeyboard.connected = false;
+    showStatus();
+  }
+}
+
+async function stopBrailleKeyboard() {
+  const { reader, port } = brailleKeyboard;
+  if (!port) return;
+  await reader?.cancel().catch(() => {});
+  while (brailleKeyboard.port === port) await new Promise((r) => setTimeout(r, 10));
+}
+
+async function findBrailleKeyboard() {
+  if (!("serial" in navigator) || brailleKeyboard.port) return;
+  const ports = await navigator.serial.getPorts();
+  const port = ports.find((p) => {
+    const i = p.getInfo();
+    return i.usbVendorId === COSMO.usbVendorId && i.usbProductId === COSMO.usbProductId;
+  });
+  if (port) startBrailleKeyboard(port);
+}
+
+async function connectBrailleKeyboard() {
+  try {
+    startBrailleKeyboard(await navigator.serial.requestPort({ filters: [COSMO] }));
+  } catch {
+    // No device was chosen.
+  }
+}
+
+if ("serial" in navigator) navigator.serial.addEventListener("connect", () => findBrailleKeyboard());
+
+// One key: a field with the focus outside a dialog box is the editing area, or the editing area itself when the
+// key goes to the document (bit 0x100); inside a dialog the field with the focus.
+function brailleKey(data) {
+  const focused = document.activeElement;
+  const dialog = !!focused?.closest("dialog");
+  const a = JSON.parse(core.braille_key_action(data, dialog));
+  const field = a.document ? editor : focused;
+  const textField = field && (field.tagName === "TEXTAREA" || (field.tagName === "INPUT" && /^(text|search|number|)$/.test(field.type)));
+  if (a.char !== undefined) {
+    if (!textField) return;
+    field.setRangeText(a.char, field.selectionStart, field.selectionEnd, "end");
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  } else if (a.key) {
+    // A key the page's own handlers see as pressed; the browser does no default action for it, so a text field's
+    // caret moves and Backspace deletes here (INFERENCE: Up, Down, Tab, Escape and Enter are left to the handlers).
+    const target = field ?? document.body;
+    const down = new KeyboardEvent("keydown", { key: a.key, code: a.key, bubbles: true, cancelable: true });
+    const go = target.dispatchEvent(down);
+    target.dispatchEvent(new KeyboardEvent("keyup", { key: a.key, code: a.key, bubbles: true }));
+    if (!go || !textField) return;
+    const at = field.selectionStart;
+    if (a.key === "ArrowLeft") field.setSelectionRange(Math.max(0, at - 1), Math.max(0, at - 1));
+    else if (a.key === "ArrowRight") field.setSelectionRange(at + 1, at + 1);
+    else if (a.key === "Backspace") {
+      if (field.selectionStart === field.selectionEnd && at > 0) field.setRangeText("", at - 1, at, "end");
+      else field.setRangeText("", field.selectionStart, field.selectionEnd, "end");
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  } else if (a.altF) {
+    openMenu(tops[0], true);
+  } else if (a.command !== undefined) {
+    if (menubar.querySelector(`[data-id="${a.command}"]`)?.getAttribute("aria-disabled") === "true") return;
+    run(a.command);
   }
 }
 
@@ -2534,7 +2661,7 @@ async function emboss() {
   for (const [n, side] of sides.entries()) {
     if (n > 0 && !(await okCancel("Please re-insert the stack of embossed sheets to emboss the second side."))) return;
     const text = job.text === null ? storedText() : braille ? toNA(job.text) : job.text;
-    const args = [setupJson, layoutJson, text, braille, doc.cells, doc.lines, job.copies, Int32Array.from(job.pages), codes, side];
+    const args = [setupJson, layoutJson, text, braille, doc.cells, doc.lines, job.copies, Int32Array.from(job.pages), codes, side, new Date().getMonth()];
     if (kind === "Port" && /^com/i.test(target) && "serial" in navigator) {
       // Sent a page at a time with the progress window: "Starting Document", then "Embossing Page N".
       const progress = embossProgress(doc.name);
@@ -6553,6 +6680,7 @@ loadCore().then(async () => {
   applyView();
   if (core) {
     await embosserSetupAtStart();
+    findBrailleKeyboard();
   }
   await autosaveStart();
 });
@@ -6826,6 +6954,14 @@ function buildReadingToolbar() {
   keysButton.textContent = "Reading keys...";
   keysButton.addEventListener("click", () => readingKeysDialog());
   bar.append(keysButton);
+  // Web Serial needs the device given once: the braille keyboard's port is asked for here (spec B31).
+  if ("serial" in navigator) {
+    const cosmo = document.createElement("button");
+    cosmo.type = "button";
+    cosmo.textContent = "Braille keyboard...";
+    cosmo.addEventListener("click", () => connectBrailleKeyboard());
+    bar.append(cosmo);
+  }
 }
 
 // The shortcuts, on every key press outside a dialog.
