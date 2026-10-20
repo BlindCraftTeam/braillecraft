@@ -1,0 +1,40 @@
+| wpset005.csm - WordPerfect character set map (BrailleCraft data)
+| required interlock line
+-for csm 1
+| Character Set 5 (Iconic Symbols) (Character values: 0 through 34)
+(heart)
+(diamond)
+(club)
+(spade)
+(male-symbol) | 4
+(female-symbol) | 5
+* | 6
+* | 7
+* | 8
+* | 9
+* | 10
+* | 11
+* | 12
+!! | 13
+(square-root) | 14
+* | 15
+* | 16
+* | 17
+* | 18
+* | 19
+* | 20
+* | 21
+* | 22
+* | 23
+* | 24
+* | 25
+* | 26
+(sharp) | 27
+(flat) | 28
+(natural) | 29
+* | 30
+* | 31
+* | 32
+* | 33
+* | 34
+***

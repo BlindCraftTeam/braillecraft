@@ -3005,6 +3005,29 @@ async function readImport(bytes, choice) {
     if (imported.errors) await message(imported.errors);
     return { braille: forcedKind(imported, false), running: imported.running, template };
   }
+  // A Pages 2009 document goes through its recipe with the Word importer's settings and the style map the chosen
+  // template names; a WordPerfect document with the WordPerfect Importer's settings; an HWP and a LaTeX file with the
+  // Word importer's hyperlink and Import Options settings.
+  if (["Pages", "WordPerfect", "Hangul", "Tex"].includes(choice.kind)) {
+    let imported;
+    try {
+      await importFiles();
+      const templateSource = await templateTextNamed(template);
+      const options = JSON.stringify(wordOptions(forwardTableOf(templateSource), styleNamesOf(templateSource)));
+      if (choice.kind === "Pages") {
+        imported = core.import_pages(bytes, options, core.word_map_name(templateSource), unknownCharacters());
+      } else if (choice.kind === "WordPerfect") {
+        imported = core.import_wordperfect(bytes, JSON.stringify(wordPerfectOptions()), options);
+      } else {
+        imported = core.import_xml(bytes, choice.kind, options, unknownCharacters());
+      }
+    } catch (err) {
+      statusLine.textContent = String(err.message ?? err);
+      return null;
+    }
+    if (imported.errors) await message(imported.errors);
+    return { braille: forcedKind(imported, false), running: imported.running, template };
+  }
   if (CHAIN_KINDS.includes(choice.kind)) {
     let imported;
     try {
@@ -3045,6 +3068,28 @@ async function templateTextNamed(name) {
 // The Word importer's settings as the Global Word Importer (1036) and Import Options (1037) dialogs last kept them
 // (showDialog memory), the defaults where a dialog was never confirmed; the JSON shape of the core's
 // Word options.
+// The WordPerfect Importer's settings (Global, WordPerfect Importer, 1035) as they were last kept, the defaults where
+// the dialog was never confirmed (spec B26 section 5): the indent in hundredths of the chosen unit, as 1200ths of an
+// inch.
+function wordPerfectOptions() {
+  const flag = (key, d) => {
+    const v = store.get(`WordPerfect.${key}`);
+    return v == null ? d : v.trim().toLowerCase() === "yes";
+  };
+  const style = ["none", "skipline", "newlinetag", "skipandtag"].indexOf((store.get("WordPerfect.ParagraphStyle") ?? "").trim().toLowerCase());
+  let indent = parseInt(store.get("Wordperfect.Indent") ?? "25", 10);
+  if (Number.isNaN(indent)) indent = 25;
+  if ((store.get("WordPerfect.Units") ?? "").trim().toLowerCase() === "centimeters") indent = Math.trunc((indent * 100) / 254);
+  return {
+    cbc_courier: flag("CBCForCourier", false),
+    preserve_hard_pages: flag("PreserveHardPageBreaks", true),
+    compress_skipped: flag("CompressSkippedLines", true),
+    mark_print_pages: flag("MarkPrintPageBreaks", false),
+    paragraph_style: style >= 0 ? style : 1,
+    indent: Math.trunc((indent * 1200 + 50) / 100),
+  };
+}
+
 function wordOptions(forwardTable = "", styles = []) {
   const kept = (rid) => {
     try {
@@ -3315,6 +3360,7 @@ const SAVE_TYPES = {
     ["LaTeX (*.tex)", "tex", "latex"],
     ["HTML with MathJax (*.htm)", "htm", "mathjax"],
     ["Markdown (*.md)", "md", "markdown"],
+    ["Word Document (*.docx)", "docx", "docx"],
   ],
 };
 
@@ -3525,6 +3571,16 @@ async function saveAs(title = "Save as:") {
           await fetchBytes("tables/rule-scripts/html-italics.rules"),
           await fetchBytes("tables/rule-scripts/html-styles.rules"),
           await fetchBytes("tables/rule-scripts/html-fix.rules"),
+        );
+        break;
+      case "docx":
+        bytes = core.docx(
+          editorText(),
+          await fetchBytes("tables/rule-scripts/html-tags.rules"),
+          await fetchBytes("tables/rule-scripts/html-italics.rules"),
+          await fetchBytes("tables/rule-scripts/html-styles.rules"),
+          await fetchBytes("tables/rule-scripts/html-fix.rules"),
+          await fetchBytes("tables/rule-scripts/coded-wrap.rules"),
         );
         break;
       case "markdown":

@@ -101,7 +101,7 @@ pub fn import_file_names() -> Vec<String> {
     let maps = bc_core::import_chain::UNIMAP_TABLES.iter().map(|n| format!("unimap/{n}"));
     let word = bc_core::import_chain::WORD_RULE_SCRIPTS.iter().map(|n| format!("rule-scripts/{n}"));
     let styles = bc_core::import_chain::WORD_MAPS.iter().map(|n| format!("word-styles/{n}.map"));
-    let sgml = bc_core::import_chain::SGML_RULE_SCRIPTS.iter().chain(&bc_core::import_chain::DAISY_RULE_SCRIPTS).map(|n| format!("rule-scripts/{n}"));
+    let sgml = bc_core::import_chain::SGML_RULE_SCRIPTS.iter().chain(&bc_core::import_chain::DAISY_RULE_SCRIPTS).chain(&bc_core::import_chain::TEX_RULE_SCRIPTS).map(|n| format!("rule-scripts/{n}"));
     scan.chain(bc_core::import_chain::RULE_SCRIPTS.iter().map(|n| format!("rule-scripts/{n}"))).chain(maps).chain(word).chain(styles).chain(sgml).collect()
 }
 
@@ -122,8 +122,8 @@ pub fn import_html(bytes: &[u8], options: &str, unknown: u8) -> Result<Imported,
     Ok(imported_of(got, false, false))
 }
 
-/// An OpenDocument, Excel or DAISY file (`kind` "OpenDocument", "Xlsx" or "Daisy", as `detect_file` names them)
-/// through its recipe, with the settings import_markdown takes.
+/// An OpenDocument, Excel, DAISY, HWP or LaTeX file (`kind` "OpenDocument", "Xlsx", "Daisy", "Hangul" or "Tex", as
+/// `detect_file` names them) through its recipe, with the settings import_markdown takes.
 #[wasm_bindgen]
 pub fn import_xml(bytes: &[u8], kind: &str, options: &str, unknown: u8) -> Result<Imported, JsError> {
     use bc_core::import_chain::Recipe;
@@ -132,6 +132,8 @@ pub fn import_xml(bytes: &[u8], kind: &str, options: &str, unknown: u8) -> Resul
         "OpenDocument" => Recipe::OpenDocument(opt, unknown),
         "Xlsx" => Recipe::Excel(opt, unknown),
         "Daisy" => Recipe::Daisy(opt, unknown),
+        "Hangul" => Recipe::Hangul(opt),
+        "Tex" => Recipe::Mavis(opt),
         other => return Err(JsError::new(&format!("not an XML import kind: {other}"))),
     };
     Ok(imported_of(bc_core::import_chain::run(bytes, &recipe, &Fetched), false, false))
@@ -158,6 +160,24 @@ pub fn import_docx(bytes: &[u8], options: &str, map: &str, unknown: u8) -> Resul
 pub fn import_doc(bytes: &[u8], options: &str, map: &str, unknown: u8) -> Result<Imported, JsError> {
     let opt: bc_core::word::Options = serde_json::from_str(options).map_err(error)?;
     let got = bc_core::import_chain::run(bytes, &bc_core::import_chain::Recipe::Doc(opt, map.to_string(), unknown), &Fetched);
+    Ok(imported_of(got, false, false))
+}
+
+/// A Pages 2009 document through its recipe (spec B25), with the settings import_docx takes.
+#[wasm_bindgen]
+pub fn import_pages(bytes: &[u8], options: &str, map: &str, unknown: u8) -> Result<Imported, JsError> {
+    let opt: bc_core::word::Options = serde_json::from_str(options).map_err(error)?;
+    let got = bc_core::import_chain::run(bytes, &bc_core::import_chain::Recipe::Pages(opt, map.to_string(), unknown), &Fetched);
+    Ok(imported_of(got, false, false))
+}
+
+/// A WordPerfect document through its recipe (spec B26): the WordPerfect Importer's settings as JSON of
+/// bc_core::wp_import::Options, and the Word importer's settings as import_markdown takes them.
+#[wasm_bindgen]
+pub fn import_wordperfect(bytes: &[u8], wordperfect: &str, options: &str) -> Result<Imported, JsError> {
+    let wp: bc_core::wp_import::Options = serde_json::from_str(wordperfect).map_err(error)?;
+    let opt: bc_core::word::Options = serde_json::from_str(options).map_err(error)?;
+    let got = bc_core::import_chain::run(bytes, &bc_core::import_chain::Recipe::WordPerfect(wp, opt), &Fetched);
     Ok(imported_of(got, false, false))
 }
 
@@ -1906,6 +1926,17 @@ pub fn html(text: &str, tags: &[u8], italics: &[u8], styles: &[u8], fix: &[u8]) 
     let open = |b: &[u8]| bc_core::rule_script::RuleScript::from_bytes(b, None).map_err(error);
     let mut scripts = [open(tags)?, open(italics)?, open(styles)?, open(fix)?];
     bc_core::html_export::html(&body, &mut scripts).map_err(error)
+}
+
+/// Save As Word (.docx) for a print document (spec B29): the HTML recipe with the line wrapping script
+/// (coded-wrap.rules) after the italics script, packed as WordprocessingML (bc_core::docx_export).
+#[wasm_bindgen]
+pub fn docx(text: &str, tags: &[u8], italics: &[u8], styles: &[u8], fix: &[u8], wrap: &[u8]) -> Result<Vec<u8>, JsError> {
+    let body = dxfile::body_bytes(&shown_of(text).to_running());
+    let open = |b: &[u8]| bc_core::rule_script::RuleScript::from_bytes(b, None).map_err(error);
+    let mut scripts = [open(tags)?, open(italics)?, open(styles)?, open(fix)?];
+    let html = bc_core::html_export::docx_html(&body, &mut scripts, &mut open(wrap)?).map_err(error)?;
+    Ok(bc_core::docx_export::docx(&html))
 }
 
 /// Braille text (editor form) from one encoding to another, cell for cell, as Global, Internationalization changes

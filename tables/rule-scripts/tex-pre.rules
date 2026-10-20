@@ -1,0 +1,264 @@
+| LaTeX import: the preprocessor (line ends, verbatim text, font spellings, matrices and aligned equations to the
+| forms the grammar reads, \limits on big operators)
+| states 1 through 4
+| 1 is initial state
+| 2 is between \begin{verbatim} and \end{verbatim}| 3 is between \verb| and |
+| 4 is between \begin{align*} and \end{align*}, etc.
+| we are changing these structures to gather* and removing ampersands,
+| because we do not align these structures anyway
+| this will avoid parsing errors for user-created LaTeX where some of these ampersands are missing 
+| state 1 requirement was added to almost all rules
+| rules must be repeated with state 4 requirement
+| cln 4-10-2020: Make line endings look like DOS line endings.
+|013|010~|013|010~
+|013~|013|010~
+|010~|013|010~
+{{~{\frame{~
+| cln 1/3/2014: line below prevents loss of end of table code
+\end{tabular}~\end{tabular}|010|013~1~
+\rm {~\text{~
+\text {~\text{~
+\rm{~\text{~~
+\text{}~~
+\mathrm{}~~
+{\it{~{\it{~
+{\it~\it{~
+{\bf{~{\bf{~
+{\bf~\bf{~
+{\em{~{\em{~
+{\em~\em{~
+{\tt{~{\tt{~
+{\tt~\tt{~
+{\mbox{~{\mbox{~
+{\mbox~\mbox{~
+\mbox{}~~
+\bmod~\func{mod}~
+\mod~\func{mod}~
+| 09/01/2009 cln: rule for handling $$ which starts and ends
+| set off (and centered) math notation
+| changed 11/21/2025
+\$$~\$ $~
+$$~\DollarDollar ~
+| 11/9/2015: removed below rule for \includegraphics
+| 09/01/2009 cln: rule for handling \includegraphics,
+| making it a comment
+| look for a better approach
+| \includegraphics~%\includegraphics~1~
+
+| handle verbatim text, including carriage returns
+| verbatim text is enclosed by \begin{verbatim} and \end{verbatim} or \verb| and |
+\verb||~~~3~(~
+\begin{verbatim}|010~\begin{verbatim}|010~~2~(~
+\begin{verbatim}~\begin{verbatim}~~2~(~
+|010~\newline |010~2~
+\~\backslash ~2~
+$~\$~2~
+&~\&~2~
+%~\%~2~
+{~\{~2~
+}~\}~2~
+|010~\newline |010~2~
+|~~\sim ~2~
+\~\backslash ~3~
+$~\$~3~
+&~\&~3~
+%~\%~3~
+{~\{~3~
+}~\}~3~
+|010~\newline |010~3~
+|~~\sim ~3~
+\end{verbatim}~\end{verbatim}~2~~)~
+||~~3~~)~
+| no longer removing \left and \right before \vert
+| \left\vert~\vert~~
+| \right\vert~\vert~~
+| Handle o with diaresis via direct byte insert
+\"o~\DUXICODE{0094}~~
+\"O~\DUXICODE{0099}~~
+| Handle double vertical lines
+\left\Vert~\UNICODE{0x2016}~~
+\right\Vert~\UNICODE{0x2016}~~
+| Handle equation begin and end tokens
+\begin{equation*}~\(\begin{equation*}~
+\end{equation*}$~\end{equation*}\)~
+\end{equation*}~\end{equation*}\)~
+\begin{equation}~\(\begin{equation}~
+\end{equation}$~\end{equation}\)~
+\end{equation}~\end{equation}\)~
+\begin{matrix}~\left.\begin{array}{cc}~
+\end{matrix}~\end{array}\right.~
+\begin{bmatrix}~\left[\begin{array}{cc}~
+\end{bmatrix}~\end{array}\right]~
+\begin{Bmatrix}~\left\{\begin{array}{ccc}~
+\end{Bmatrix}~\end{array}\right\}~
+\begin{pmatrix}~\left(\begin{array}{ccc}~
+\end{pmatrix}~\end{array}\right)~
+\begin{vmatrix}~\left||\begin{array}{cc}~
+\end{vmatrix}~\end{array}\right||~
+\begin{Vmatrix}~\left\||\begin{array}{cc}~
+\end{Vmatrix}~\end{array}\right\||~
+\begin{eqnarray*}~\(\begin{gathered*}~1~4~
+\end{eqnarray*}~\end{gathered*}\)~4~1~
+\begin{eqnarray}~\(\begin{gathered*}~1~4~
+\end{eqnarray}~\end{gathered*}\)~4~1~
+\begin{align*}~\(\begin{gathered*}~1~4~
+\end{align*}~\end{gathered*}\)~4~1~
+\begin{align}~\(\begin{gathered*}~1~4~
+\end{align}~\end{gathered*}\)~4~1~
+\begin{aligned}~\begin{gathered*}~1~4~
+\end{aligned}~\end{gathered*}~4~1~
+\begin{gather*}~\(\begin{gathered*}~
+\end{gather*}~\end{gathered*}\)~
+&~~4~
+&~~5~
+&~~6~
+&~~7~
+&~~8~
+| {gathered}~{gather*}~
+\begin{cases}~\left{\begin{array}{ccc}~
+\end{cases}~\end{array}\right.~
+| Handle big operators with limits that are missing the \limits command,
+| (produced by using the math templates toolbar in Scientific Notebook)
+\lim_~\lim\limits_~
+\sum_~\sum\limits_~
+\sum^~\sum\limits^~
+\prod_~\prod\limits_~
+\prod^~\prod\limits^~
+\bigcap_~\bigcap\limits_~
+\bigwedge_~\bigwedge\limits_~
+\bigoplus_~\bigoplus\limits_~
+\bigodot_~\bigodot\limits_~
+\bigsqcup_~\bigsqcup\limits_~
+\coprod_~\coprod\limits_~
+\bigcup_~\bigcup\limits_~
+\bigvee_~\bigvee\limits_~
+\bigotimes_~\bigotimes\limits_~
+\biguplus_~\biguplus\limits_~
+\dsum_~\dsum\limits_~
+\dprod_~\dprod\limits_~
+\dbigcap_~\dbigcap\limits_~
+\dbigwedge_~\dbigwedge\limits_~
+\dbigoplus_~\dbigoplus\limits_~
+\dbigodot_~\dbigodot\limits_~
+\dbigsqcup_~\dbigsqcup\limits_~
+\dcoprod_~\dcoprod\limits_~
+\dbigcup_~\dbigcup\limits_~
+\dbigvee_~\dbigvee\limits_~
+\dbigotimes_~\dbigotimes\limits_~
+\dbiguplus_~\dbiguplus\limits_~
+\tsum_~\tsum\limits_~
+\tprod_~\tprod\limits_~
+\tbigcap_~\tbigcap\limits_~
+\tbigwedge_~\tbigwedge\limits_~
+\tbigoplus_~\tbigoplus\limits_~
+\tbigodot_~\tbigodot\limits_~
+\tbigsqcup_~\tbigsqcup\limits_~
+\tcoprod_~\tcoprod\limits_~
+\tbigcup_~\tbigcup\limits_~
+\tbigvee_~\tbigvee\limits_~
+\tbigotimes_~\tbigotimes\limits_~
+\tbiguplus_~\tbiguplus\limits_~
+| change \kern commands, with preceding left brace,
+| to \hspace commands, with following left brace,
+| to be removed by the LaTeX importer
+{\kern ~\hspace {~
+| xxx
+\lim_~\lim_~2~
+\sum_~\sum_~2~
+\sum^~\sum^~2~
+\prod_~\prod_~2~
+\prod^~\prod^~2~
+\bigcap_~\bigcap_~2~
+\bigwedge_~\bigwedge_~2~
+\bigoplus_~\bigoplus_~2~
+\bigodot_~\bigodot_~2~
+\bigsqcup_~\bigsqcup_~2~
+\coprod_~\coprod_~2~
+\bigcup_~\bigcup_~2~
+\bigvee_~\bigvee_~2~
+\bigotimes_~\bigotimes_~2~
+\biguplus_~\biguplus_~2~
+\dsum_~\dsum_~2~
+\dprod_~\dprod_~2~
+\dbigcap_~\dbigcap_~2~
+\dbigwedge_~\dbigwedge_~2~
+\dbigoplus_~\dbigoplus_~2~
+\dbigodot_~\dbigodot_~2~
+\dbigsqcup_~\dbigsqcup_~2~
+\dcoprod_~\dcoprod_~2~
+\dbigcup_~\dbigcup_~2~
+\dbigvee_~\dbigvee_~2~
+\dbigotimes_~\dbigotimes_~2~
+\dbiguplus_~\dbiguplus_~2~
+\tsum_~\tsum_~2~
+\tprod_~\tprod_~2~
+\tbigcap_~\tbigcap_~2~
+\tbigwedge_~\tbigwedge_~2~
+\tbigoplus_~\tbigoplus_~2~
+\tbigodot_~\tbigodot_~2~
+\tbigsqcup_~\tbigsqcup_~2~
+\tcoprod_~\tcoprod_~2~
+\tbigcup_~\tbigcup_~2~
+\tbigvee_~\tbigvee_~2~
+\tbigotimes_~\tbigotimes_~2~
+\tbiguplus_~\tbiguplus_~2~
+| change \kern commands, with preceding left brace,
+| to \hspace commands, with following left brace,
+| to be removed by the LaTeX importer
+{\kern ~\hspace {~2~
+| xxx
+\lim_~\lim_~3~3~
+\sum_~\sum_~3~3~
+\sum^~\sum^~3~3~
+\prod_~\prod_~3~3~
+\prod^~\prod^~3~3~
+\bigcap_~\bigcap_~3~3~
+\bigwedge_~\bigwedge_~3~3~
+\bigoplus_~\bigoplus_~3~3~
+\bigodot_~\bigodot_~3~3~
+\bigsqcup_~\bigsqcup_~3~3~
+\coprod_~\coprod_~3~3~
+\bigcup_~\bigcup_~3~3~
+\bigvee_~\bigvee_~3~3~
+\bigotimes_~\bigotimes_~3~3~
+\biguplus_~\biguplus_~3~3~
+\dsum_~\dsum_~3~3~
+\dprod_~\dprod_~3~3~
+\dbigcap_~\dbigcap_~3~3~
+\dbigwedge_~\dbigwedge_~3~3~
+\dbigoplus_~\dbigoplus_~3~3~
+\dbigodot_~\dbigodot_~3~3~
+\dbigsqcup_~\dbigsqcup_~3~3~
+\dcoprod_~\dcoprod_~3~3~
+\dbigcup_~\dbigcup_~3~3~
+\dbigvee_~\dbigvee_~3~3~
+\dbigotimes_~\dbigotimes_~3~3~
+\dbiguplus_~\dbiguplus_~3~3~
+\tsum_~\tsum_~3~3~
+\tprod_~\tprod_~3~3~
+\tbigcap_~\tbigcap_~3~3~
+\tbigwedge_~\tbigwedge_~3~3~
+\tbigoplus_~\tbigoplus_~3~3~
+\tbigodot_~\tbigodot_~3~3~
+\tbigsqcup_~\tbigsqcup_~3~3~
+\tcoprod_~\tcoprod_~3~3~
+\tbigcup_~\tbigcup_~3~3~
+\tbigvee_~\tbigvee_~3~3~
+\tbigotimes_~\tbigotimes_~3~3~
+\tbiguplus_~\tbiguplus_~3~3~
+| change \kern commands, with preceding left brace,
+| to \hspace commands, with following left brace,
+| to be removed by the LaTeX importer
+{\kern ~\hspace {~3~3~
+| handle verbatim text, including carriage returns
+| verbatim text is enclosed by \begin{verbatim} and \end{verbatim} or \verb| and |
+\verb||~\begin{verbatim}~~3~(~
+\begin{verbatim}|010~\begin{verbatim}|010~~2~(~
+\begin{verbatim}~\begin{verbatim}~~2~(~
+|010~\newline |010~2~
+|010~\newline |010~2~
+|010~\newline |010~3~
+||~\end{verbatim}~3~~)~
+$\bullet$~\UNICODE{0x2022}~
+\begin_~\begin{~1~5~
+ ~}~5~1~

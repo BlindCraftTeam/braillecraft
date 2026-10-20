@@ -71,6 +71,16 @@ pub fn html(running: &str, _styles: &StyleTable) -> Result<Vec<u8>, String> {
     bc_core::html_export::html(&body, &mut scripts)
 }
 
+/// A Word document (.docx, spec B29) from a print document's running text: the HTML recipe with the line wrapping
+/// script after the italics script, packed as WordprocessingML (bc_core::docx_export).
+pub fn word(running: &str, _styles: &StyleTable) -> Result<Vec<u8>, String> {
+    let body = bc_core::dxfile::body_bytes(running);
+    let names = bc_core::html_export::SCRIPTS;
+    let mut scripts = [rule_script(names[0])?, rule_script(names[1])?, rule_script(names[2])?, rule_script(names[3])?];
+    let html = bc_core::html_export::docx_html(&body, &mut scripts, &mut rule_script("coded-wrap.rules")?)?;
+    Ok(bc_core::docx_export::docx(&html))
+}
+
 /// A Markdown file from a print document's running text (BrailleCraft's own addition): the HTML the HTML export
 /// writes, turned into Markdown (headings, paragraphs, emphasis, links, lists, tables, code).
 pub fn markdown(running: &str, styles: &StyleTable) -> Result<Vec<u8>, String> {

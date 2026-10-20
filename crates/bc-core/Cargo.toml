@@ -25,6 +25,9 @@ pulldown-cmark = { version = "=0.13.4", default-features = false, features = ["h
 # Word 97-2003 import (.doc): the file read by WordCraft's reader of the binary format (MS-DOC) into its document
 # model, which the .doc import turns into codes (MIT or Apache-2.0, pinned to one revision).
 wordcraft-docbin = { git = "https://github.com/storytold/wordcraft", rev = "9b4b948c6ecf29401e01ad58626d3c1983b83770" }
+# HWP import and the WordPerfect reader: the compound file (OLE structured storage) read by its directory and streams
+# (MIT; already built for the Word 97-2003 reader).
+cfb = "=0.15.0"
 wordcraft-doc = { git = "https://github.com/storytold/wordcraft", rev = "9b4b948c6ecf29401e01ad58626d3c1983b83770" }
 
 [dev-dependencies]

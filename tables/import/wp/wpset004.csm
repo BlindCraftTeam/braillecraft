@@ -1,0 +1,90 @@
+| wpset004.csm - WordPerfect character set map (BrailleCraft data)
+| required interlock line
+-for csm 1
+| Character Set 4 (Typographic Symbols) (Character values: 0 through 84)
+* | 0
+* | 1
+* | 2
+* | 3
+* | 4
+õ6 | 5 (paragraph mark)
+õ' | 6 (section mark)
+­ | 7
+¨ | 8
+" | 9
+" | 10
+õ# | 11 (British pound)
+Y | 12
+Pt | 13
+f | 14
+a | 15
+o | 16
+1/2 | 17
+1/4 | 18
+› | 19
+* | 20
+* | 21
+(&+r) | 22
+(&+c)
+* | 24
+3/4 | 25
+* | 26
+` | 27
+` | 28
+` | 29
+" | 30
+" | 31
+" | 32
+- | 33
+--
+< | 35
+> | 36
+* | 37
+* | 38
+* | 39
+* | 40
+(tm) | 41
+(sm) | 42
+Rx | 43
+* | 44
+* | 45
+* | 46
+* | 47
+* | 48
+* | 49
+- | 50
+ff | 51
+ffi | 52
+ffl | 53
+fi | 54
+fl | 55
+... | 56
+$$ | 57
+* | 58
+* | 59
+CE | 60
+õ# | 61
+` | 62 ("lower" single quote, looks like comma)
+" | 63 ("lower" double quote, looks like dbl comma)
+1/3 | 64
+2/3 | 65
+1/8 | 66
+3/8 | 67
+5/8 | 68
+7/8 | 69
+(m) | 70
+(p) | 71
+(u) | 72
+c/o | 73
+c/u | 74
+* | 75
+No. | 76
+-- | 77
+* | 78
+HT | 79
+FF | 80
+CR | 81
+LF | 82
+NL | 83
+VT | 84
+***

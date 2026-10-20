@@ -32,6 +32,8 @@ pub enum FileKind {
     WordPerfect,
     Hangul,
     Orbit,
+    /// Pages 2009 (14), as a zip package or a folder bundle.
+    Pages,
     /// Portable Document Format (17).
     Pdf,
     /// Portable Embosser Format (BrailleCraft's own addition).
@@ -70,6 +72,9 @@ impl FileKind {
             (FileKind::Xlsx, "Excel 2007-2019, 365"),
             (FileKind::OpenDocument, "OpenDocument"),
             (FileKind::Hangul, "Hangul Word Processor"),
+            // INFERENCE: listed by the name of its file type (string 3098); the import type list of spec B25 0d has no
+            // entry for it, and BrailleCraft lists it so that it can be chosen.
+            (FileKind::Pages, "Pages"),
             (FileKind::Markdown, "Markdown"),
             (FileKind::Unsupported, "Unsupported file format"),
         ]
@@ -161,6 +166,8 @@ fn by_extension(ext: &str) -> Option<FileKind> {
     Some(match upper.as_str() {
         "LIM" | "MID" => FileKind::Music,
         "MD" | "MARKDOWN" => FileKind::Markdown,
+        // INFERENCE (spec B25 0d, STILL UNKNOWN how the kind is chosen): a Pages document by its extension.
+        "PAGES" => FileKind::Pages,
         _ => return None,
     })
 }
@@ -173,19 +180,22 @@ pub fn detect(name: &str, bytes: &[u8]) -> FileKind {
     }
     let ext = ext.to_ascii_lowercase();
     let starts = |m: &[u8]| bytes.starts_with(m);
-    // Containers and binary formats.
-    if starts(&[0xFF, b'W', b'P', b'C']) {
+    // Containers and binary formats, in the order of spec B23 0d: WordPerfect (its header, in the file or in a
+    // compound file's PerfectOffice_MAIN stream), then Hangul (a compound file with the HWP summary stream), then Word.
+    if wordperfect_header(bytes) {
         return FileKind::WordPerfect;
     }
-    if starts(b"HWP Document File") {
-        return FileKind::Hangul;
-    }
     if starts(&COMPOUND) {
+        let names = compound_names(bytes);
+        if names.iter().any(|n| n == "PerfectOffice_MAIN") && compound_stream(bytes, "PerfectOffice_MAIN").is_some_and(|s| wordperfect_header(&s)) {
+            return FileKind::WordPerfect;
+        }
+        if names.iter().any(|n| n == "\u{5}HwpSummaryInformation") {
+            return FileKind::Hangul;
+        }
         // A compound file: Word 6 to 2003; one with a Workbook stream is an older Excel workbook, not supported
         // (refusal gives it its own message).
-        return if ext == "hwp" {
-            FileKind::Hangul
-        } else if old_excel(bytes) {
+        return if old_excel(bytes) {
             FileKind::Unsupported
         } else {
             FileKind::Word
@@ -200,6 +210,10 @@ pub fn detect(name: &str, bytes: &[u8]) -> FileKind {
             FileKind::Xlsx
         } else if has(b"mimetypeapplication/vnd.oasis.opendocument") || has(b"content.xml") {
             FileKind::OpenDocument
+        } else if has(b"index.xml") || has(b"Index/Document.iwa") {
+            // INFERENCE (BrailleCraft's own; spec B25 0d): a Pages package, 2009 (index.xml) or later (.iwa, which the
+            // import refuses with its message).
+            FileKind::Pages
         } else {
             FileKind::Unsupported
         };
@@ -231,7 +245,12 @@ pub fn detect(name: &str, bytes: &[u8]) -> FileKind {
     if crate::sgml::is_markup(bytes) {
         return FileKind::Sgml;
     }
-    if has_head(b"\\documentclass") || has_head(b"\\documentstyle") {
+    // TeX (spec B28 2): "\document" or "\begin" in the first 2048 bytes before a NUL, for a file whose sample
+    // reads as text.
+    let tex = &bytes[..bytes.len().min(2048)];
+    let tex = &tex[..tex.iter().position(|&b| b == 0).unwrap_or(tex.len())];
+    let has_tex = |s: &[u8]| tex.windows(s.len()).any(|w| w == s);
+    if (has_tex(b"\\document") || has_tex(b"\\begin")) && text_stats(head).is_some() {
         return FileKind::Tex;
     }
     if starts(b"{\\rtf1") {
@@ -278,6 +297,24 @@ fn compound_names(bytes: &[u8]) -> Vec<String> {
         seen += 1;
     }
     names
+}
+
+/// Whether the bytes start with a WordPerfect header the import reads (spec B23 0d): "\xFFWPC", product 1, and a
+/// file type and version of WordPerfect 5.x (10, 0, 0..1), 6.x and later (10, 2, 0..3) or Macintosh (0x2C, 2 or 3, 1).
+fn wordperfect_header(b: &[u8]) -> bool {
+    b.len() >= 12
+        && b.starts_with(&[0xFF, b'W', b'P', b'C'])
+        && b[8] == 1
+        && matches!((b[9], b[10], b[11]), (10, 0, 0..=1) | (10, 2, 0..=3) | (0x2C, 2, 1) | (0x2C, 3, 1))
+}
+
+/// A top-level stream of a compound file, read whole; None when the file or the stream cannot be read.
+pub fn compound_stream(bytes: &[u8], name: &str) -> Option<Vec<u8>> {
+    use std::io::Read;
+    let mut file = cfb::CompoundFile::open(std::io::Cursor::new(bytes)).ok()?;
+    let mut out = Vec::new();
+    file.open_stream(format!("/{name}")).ok()?.read_to_end(&mut out).ok()?;
+    Some(out)
 }
 
 /// Whether the file is a compound file with a "Workbook" stream: an Excel workbook older than Excel 2007.
@@ -488,6 +525,12 @@ mod tests {
         // A control byte other than tab, line feed, carriage return or form feed: not supported.
         assert_eq!(detect("a.txt", b"ab\x01cd"), FileKind::Unsupported);
         assert_eq!(detect("a.rtf", b"{\\rtf1\\ansi"), FileKind::Rtf);
+        // WordPerfect by its whole header (spec B23 0d): product 1 and a known file type and version.
+        assert_eq!(detect("a.bin", b"\xffWPC\x10\0\0\0\x01\x0a\x02\x01rest"), FileKind::WordPerfect);
+        assert_ne!(detect("a.bin", b"\xffWPC\x10\0\0\0\x02\x0a\x02\x01rest"), FileKind::WordPerfect);
+        // TeX by "\document" or "\begin" in the first 2048 bytes (spec B28 2).
+        assert_eq!(detect("a.txt", b"Notes.\n\\begin{equation}x\\end{equation}\n"), FileKind::Tex);
+        assert_eq!(detect("a.pages", b"PK\x03\x04"), FileKind::Pages);
     }
 
     /// A compound file of one allocation sector and one directory sector, with these entries after the root.

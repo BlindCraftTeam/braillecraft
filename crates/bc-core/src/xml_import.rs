@@ -1059,6 +1059,101 @@ impl Daisy {
     }
 }
 
+// ------------------------------------------------------------------ pages2009.xsl
+
+const SF: &str = "http://developer.apple.com/namespaces/sf";
+
+/// What the import says for a Pages document saved by Pages 2013 or later (message 2660, its second sentence, about
+/// converting on a Macintosh, left out: BrailleCraft does not convert).
+pub const PAGES_IWA: &str = "This document must be converted to Pages 09 format. You can do this yourself with a Pages installation on a Macintosh computer.";
+
+/// The Pages 2009 stylesheet (pages2009.xsl, spec B25) over index.xml: the body text storage as doc, head and body
+/// with a para of each paragraph's whole text (its runs, styles, tabs and breaks lost), every other storage dropped,
+/// and the text of anything else copied where it stands (XSLT's built-in rules); whitespace-only text is dropped
+/// (strip-space). Then the run combining, which finds no runs and leaves the body's children under the body. The
+/// bytes are the package (a zip holding index.xml), or index.xml itself as a folder bundle holds it (`pages_bundle`).
+pub fn pages(bytes: &[u8]) -> Result<Element, String> {
+    let index = if bytes.starts_with(b"PK") {
+        let parts = docx::parts(bytes)?;
+        match docx::xml_part(&parts, "index.xml")? {
+            Some(index) => index,
+            None if docx::part(&parts, "Index/Document.iwa").is_some() => return Err(PAGES_IWA.into()),
+            None => return Err("index.xml was not found in the Pages document.".into()),
+        }
+    } else {
+        let text = String::from_utf8_lossy(bytes);
+        docx::read_xml(text.strip_prefix('\u{feff}').unwrap_or(&text))?
+    };
+    let mut root = Element::default();
+    pages_walk(&index, &mut Ns::default(), &mut root.children);
+    Ok(root)
+}
+
+fn pages_walk(e: &Element, ns: &mut Ns, out: &mut Vec<Node>) {
+    let n = ns.push(e);
+    let sf = |name: &str, ns: &Ns| -> Option<String> {
+        let (uri, local) = ns.of(name);
+        (uri == SF).then(|| local.to_string())
+    };
+    match sf(&e.name, ns).as_deref() {
+        Some("text-storage") => {
+            let body = e.attrs.iter().any(|(a, v)| sf(a, ns).as_deref() == Some("kind") && v == "body");
+            if body {
+                let mut b = el("body");
+                for c in &e.children {
+                    pages_node(c, ns, &mut b.children);
+                }
+                // combineruns: the doc element becomes the body, the head dropped.
+                out.push(Node::Element(b));
+            }
+        }
+        Some("p") => {
+            let mut text = String::new();
+            pages_text(e, &mut text);
+            out.push(with("para", vec![Node::Text(text)]));
+        }
+        _ => {
+            for c in &e.children {
+                pages_node(c, ns, out);
+            }
+        }
+    }
+    ns.pop(n);
+}
+
+fn pages_node(c: &Node, ns: &mut Ns, out: &mut Vec<Node>) {
+    match c {
+        Node::Element(e) => pages_walk(e, ns, out),
+        Node::Text(t) if !t.trim().is_empty() => out.push(Node::Text(t.clone())),
+        _ => {}
+    }
+}
+
+/// value-of: the element's text, whitespace-only text nodes stripped.
+fn pages_text(e: &Element, out: &mut String) {
+    for c in &e.children {
+        match c {
+            Node::Text(t) if !t.trim().is_empty() => out.push_str(t),
+            Node::Element(child) => pages_text(child, out),
+            _ => {}
+        }
+    }
+}
+
+/// A Pages folder bundle's index (BrailleCraft's own: spec B25 leaves open whether a folder can be opened): its
+/// index.xml, or index.xml.gz inflated.
+pub fn pages_bundle(dir: &std::path::Path) -> std::io::Result<Vec<u8>> {
+    use std::io::Read;
+    match std::fs::read(dir.join("index.xml")) {
+        Ok(b) => Ok(b),
+        Err(_) => {
+            let mut out = Vec::new();
+            flate2::read::GzDecoder::new(std::fs::File::open(dir.join("index.xml.gz"))?).read_to_end(&mut out)?;
+            Ok(out)
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1086,5 +1181,24 @@ mod tests {
             }
         }
         assert_eq!(s, "<dtbook><bc:tcs/><bcml:fs/>a<bcml:fs/>b<bcml:ps/>2<bcml:pe/><bcml:fe/><bc:tce/></dtbook>");
+    }
+
+    #[test]
+    fn pages_body_paragraphs_as_para() {
+        let bytes = include_bytes!("../tests/samples/sample.pages");
+        assert_eq!(crate::filekind::detect("letter.pages", bytes), crate::filekind::FileKind::Pages);
+        assert_eq!(crate::filekind::detect("letter.zip", bytes), crate::filekind::FileKind::Pages);
+        let tree = pages(bytes).unwrap();
+        let mut s = String::new();
+        for c in &tree.children {
+            match c {
+                Node::Element(e) => crate::word::serialize(e, &mut s),
+                Node::Text(t) => s.push_str(t),
+                Node::Pi(_) => {}
+            }
+        }
+        assert_eq!(s, "Letter<body><para>Dear Sam,</para><para>Bold words and more.</para></body>");
+        let iwa = docx::stored_zip(&[("Index/Document.iwa", b"x")]);
+        assert_eq!(pages(&iwa).unwrap_err(), PAGES_IWA);
     }
 }

@@ -1381,6 +1381,14 @@ fn locator_after_open(key: u64) {
     }
 }
 
+/// A file's bytes; for a Pages folder bundle, the index it holds (xml_import::pages_bundle).
+fn file_bytes(path: &Path) -> std::io::Result<Vec<u8>> {
+    if path.is_dir() {
+        return bc_core::xml_import::pages_bundle(path);
+    }
+    std::fs::read(path)
+}
+
 /// Opens a document file in a new document window, or imports any other file: its kind is found from its name and
 /// content (bc_core::filekind), the import dialog asks for the template, the kind and the code page or braille
 /// encoding (`ask`; not for the command line), and the file is read by that kind. Its key, or None when it could not
@@ -1391,7 +1399,7 @@ pub fn open_path(path: &Path) -> Option<u64> {
 
 pub fn open_path_asking(path: &Path, ask: bool) -> Option<u64> {
     let path = path.to_path_buf();
-    let Ok(bytes) = std::fs::read(&path) else {
+    let Ok(bytes) = file_bytes(&path) else {
         message(&unable_to_open(&path));
         return None;
     };
@@ -1704,11 +1712,58 @@ fn read_import(bytes: &[u8], choice: &ImportChoice) -> Option<(Shown, Option<boo
             }
             Some(shown_of(&imported))
         }
+        // A Pages 2009 document goes through its recipe with the Word importer's settings and the style map the chosen
+        // template names; a WordPerfect document with the WordPerfect Importer's settings; an HWP and a LaTeX file
+        // with the Word importer's hyperlink and Import Options settings.
+        FileKind::Pages | FileKind::WordPerfect | FileKind::Hangul | FileKind::Tex => {
+            let files = match translation::import_files() {
+                Ok(f) => f,
+                Err(e) => {
+                    message(&e);
+                    return None;
+                }
+            };
+            let template = choice.template.clone().unwrap_or_else(translation::default_template);
+            let options = word_options(&template);
+            let recipe = match choice.kind {
+                FileKind::Pages => Recipe::Pages(options, translation::word_map_of_template(&template), settings_store::load_unknown_characters()),
+                FileKind::WordPerfect => Recipe::WordPerfect(wordperfect_options(), options),
+                FileKind::Hangul => Recipe::Hangul(options),
+                _ => Recipe::Mavis(options),
+            };
+            let imported = bc_core::import_chain::run(bytes, &recipe, &files);
+            if !imported.errors.is_empty() {
+                message(&imported.errors.join("\n"));
+            }
+            Some(shown_of(&imported))
+        }
         kind => {
             message(&bc_core::filekind::not_yet(kind));
             None
         }
     }
+}
+
+/// The WordPerfect Importer's settings (Global, WordPerfect Importer, 1035) as they were last kept, the defaults
+/// where the dialog was never confirmed (spec B26 section 5): the indent in hundredths of the chosen unit, as
+/// 1200ths of an inch.
+fn wordperfect_options() -> bc_core::wp_import::Options {
+    let mut o = bc_core::wp_import::Options::default();
+    let flag = |key: &str, d: bool| settings_store::get("WordPerfect", key).map_or(d, |v| v.trim().eq_ignore_ascii_case("yes"));
+    o.cbc_courier = flag("CBCForCourier", o.cbc_courier);
+    o.preserve_hard_pages = flag("PreserveHardPageBreaks", o.preserve_hard_pages);
+    o.compress_skipped = flag("CompressSkippedLines", o.compress_skipped);
+    o.mark_print_pages = flag("MarkPrintPageBreaks", o.mark_print_pages);
+    let styles = ["None", "SkipLine", "NewlineTag", "SkipAndTag"];
+    o.paragraph_style = settings_store::get("WordPerfect", "ParagraphStyle")
+        .and_then(|v| styles.iter().position(|w| w.eq_ignore_ascii_case(v.trim())))
+        .map_or(o.paragraph_style, |n| n as u8);
+    let mut indent = settings_store::get("Wordperfect", "Indent").and_then(|v| v.trim().parse::<i64>().ok()).unwrap_or(25);
+    if settings_store::get("WordPerfect", "Units").is_some_and(|v| v.trim().eq_ignore_ascii_case("Centimeters")) {
+        indent = indent * 100 / 254;
+    }
+    o.indent = ((indent * 1200 + 50) / 100) as i32;
+    o
 }
 
 /// The Word importer's settings from the Global Word Importer (1036) and Import Options (1037) dialogs as they were
@@ -1776,7 +1831,7 @@ fn insert_file() {
         return;
     }
     let Some(path) = pick_file(true) else { return };
-    let bytes = match std::fs::read(&path) {
+    let bytes = match file_bytes(&path) {
         Ok(b) => b,
         Err(e) => {
             message(&format!("{}: {e}", path.display()));
@@ -1853,6 +1908,8 @@ enum SaveType {
     Html,
     /// HTML with MathJax (.htm, spec 21): the text export table and the MathJax script between a fixed head and foot.
     HtmlMathJax,
+    /// Word (.docx, spec B29): the HTML recipe with the line wrapping script, packed as WordprocessingML.
+    Word,
     /// Markdown (.md, BrailleCraft's own addition): a print document through the HTML export turned into Markdown; a
     /// braille document's laid-out pages as Unicode braille in fenced code blocks.
     Markdown,
@@ -1887,6 +1944,7 @@ fn save_types(braille: bool) -> &'static [(&'static str, &'static str, SaveType)
             ("LaTeX (*.tex)", "tex", SaveType::Latex),
             ("HTML with MathJax (*.htm)", "htm", SaveType::HtmlMathJax),
             ("Markdown (*.md)", "md", SaveType::Markdown),
+            ("Word Document (*.docx)", "docx", SaveType::Word),
         ]
     }
 }
@@ -1978,6 +2036,7 @@ fn save(key: Option<u64>, as_new: bool) -> bool {
         SaveType::Latex => write_text_export(key, &chosen, translation::latex),
         SaveType::Html => write_text_export(key, &chosen, translation::html),
         SaveType::HtmlMathJax => write_text_export(key, &chosen, translation::mathjax),
+        SaveType::Word => write_text_export(key, &chosen, translation::word),
         SaveType::Markdown if braille => write_markdown_braille(key, &chosen),
         SaveType::Markdown => write_text_export(key, &chosen, translation::markdown),
         SaveType::EBraille => crate::ebraille::save_as(key, &chosen),

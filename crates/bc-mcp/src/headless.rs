@@ -339,6 +339,10 @@ impl Headless {
             FileKind::OpenDocument => chain(Recipe::OpenDocument(word, unknown), false),
             FileKind::Xlsx => chain(Recipe::Excel(word, unknown), false),
             FileKind::Daisy => chain(Recipe::Daisy(word, unknown), false),
+            FileKind::Pages => chain(Recipe::Pages(word, map, unknown), false),
+            FileKind::WordPerfect => chain(Recipe::WordPerfect(bc_core::wp_import::Options::default(), word), false),
+            FileKind::Hangul => chain(Recipe::Hangul(word), false),
+            FileKind::Tex => chain(Recipe::Mavis(word), false),
             FileKind::Markdown => chain(Recipe::Markdown(word, unknown), false),
             FileKind::Sgml => chain(Recipe::Html(word, unknown), false),
             FileKind::CodedText => chain(Recipe::CodedText(page, unknown), false),
@@ -348,7 +352,6 @@ impl Headless {
             FileKind::FormattedBraille => chain(Recipe::FormattedBraille(bc_core::braide::Settings::default()), true),
             FileKind::Rtf => Err("This document cannot be imported into BrailleCraft.  It appears to be in Rich Text Format (RTF).".into()),
             FileKind::Unsupported | FileKind::Music => Err("This document cannot be imported into BrailleCraft.  It appears to be in an unsupported file format.".into()),
-            other => Err(format!("BrailleCraft cannot import {other:?} files yet.")),
         }
     }
 

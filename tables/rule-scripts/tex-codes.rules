@@ -1,0 +1,240 @@
+| LaTeX import: clean-up of the grammar translator's codes
+
+| States:
+| 1 outside tech notation
+| 2 inside tech notation
+| 3 inside t.n., just after recognized fcn name
+
+|028l|031|028l|031~|028l|031~
+| If |028idle~its|031 occurs just after a paragraph break, move it just before the paragraph break.
+|028ee|~para.|031|028es|~para.|031|028idle|~its|031~|028idle|~its|031|028ee|~para.|031|028es|~para.|031~
+|028l|031|028ee|~para.|031|028es|~para.|031|028idle|~its|031~|028idle|~its|031|028l|031|028ee|~para.|031|028es|~para.|031~
+|028l|031|028l|031|028es|~para.|031|028idle|~its|031~|028idle|~its|031|028l|031|028l|031|028es|~para.|031~
+|028l|031 |028l|031|028es|~para.|031|028idle|~its|031~|028idle|~its|031|028l|031 |028l|031|028es|~para.|031~
+|028es|~para.|031|028idle|~its|031~|028idle|~its|031|028es|~para.|031~
+
+| 2017-11-15 CLN Remove empty word above an arrow.
+|028os|031|028te|031|028idle|~its|031|028idle|~ite|031|028ts|031|028oe|031~~
+
+| We do our best to make sure that [idle~ets] is immediately after [te].
+|028te|031.|028idle|~its|031~|028te|031|028idle|~its|031.~
+|028te|031,|028idle|~its|031~|028te|031|028idle|~its|031,~
+|028te|031;|028idle|~its|031~|028te|031|028idle|~its|031;~
+|028te|031:|028idle|~its|031~|028te|031|028idle|~its|031:~
+|028te|031?|028idle|~its|031~|028te|031|028idle|~its|031?~
+|028te|031!|028idle|~its|031~|028te|031|028idle|~its|031!~
+|028te|031)|028idle|~its|031~|028te|031|028idle|~its|031)~
+|028te|031 |028idle|~its|031~|028te|031|028idle|~its|031 ~
+|028te|031. |028idle|~its|031~|028te|031|028idle|~its|031. ~
+|028te|031, |028idle|~its|031~|028te|031|028idle|~its|031, ~
+|028te|031; |028idle|~its|031~|028te|031|028idle|~its|031; ~
+|028te|031: |028idle|~its|031~|028te|031|028idle|~its|031: ~
+|028te|031? |028idle|~its|031~|028te|031|028idle|~its|031? ~
+|028te|031! |028idle|~its|031~|028te|031|028idle|~its|031! ~
+|028te|031) |028idle|~its|031~|028te|031|028idle|~its|031) ~
+|028idle|~ite|031|028l|031~|028l|031|028idle|~ite|031~
+| We do our best to make sure that [idle~ets] is immediately after [te].
+|028te|031.|028idle|~its|031~|028te|031|028idle|~its|031.~
+|028te|031,|028idle|~its|031~|028te|031|028idle|~its|031,~
+|028te|031;|028idle|~its|031~|028te|031|028idle|~its|031;~
+|028te|031:|028idle|~its|031~|028te|031|028idle|~its|031:~
+|028te|031?|028idle|~its|031~|028te|031|028idle|~its|031?~
+|028te|031!|028idle|~its|031~|028te|031|028idle|~its|031!~
+|028te|031)|028idle|~its|031~|028te|031|028idle|~its|031)~
+|028te|031 |028idle|~its|031~|028te|031|028idle|~its|031 ~
+|028te|031. |028idle|~its|031~|028te|031|028idle|~its|031. ~
+|028te|031, |028idle|~its|031~|028te|031|028idle|~its|031, ~
+|028te|031; |028idle|~its|031~|028te|031|028idle|~its|031; ~
+|028te|031: |028idle|~its|031~|028te|031|028idle|~its|031: ~
+|028te|031? |028idle|~its|031~|028te|031|028idle|~its|031? ~
+|028te|031! |028idle|~its|031~|028te|031|028idle|~its|031! ~
+|028te|031) |028idle|~its|031~|028te|031|028idle|~its|031) ~
+|028idle|~ite|031|028l|031~|028l|031|028idle|~ite|031~
+| Remove all empty paragraphs
+|028es|~h1.|031|028ee|~h1.|031~~
+|028es|~h2.|031|028ee|~h2.|031~~
+|028es|~h3.|031|028ee|~h3.|031~~
+|028es|~para.|031|028ee|~para.|031~~
+|028es|~para.continue.|031|028ee|~para.continue.|031~~
+| same in state 3 (unlikely)
+|028es|~h1.|031|028ee|~h1.|031~~3~3~
+|028es|~h2.|031|028ee|~h2.|031~~3~3~
+|028es|~h3.|031|028ee|~h3.|031~~3~3~
+|028es|~para.|031|028ee|~para.|031~~3~3~
+|028es|~para.continue.|031|028ee|~para.continue.|031~~3~3~
+
+|238|076~|028fts|~s|031R|028fte|~s|031~2~2~
+|238|065~|028fts|~s|031I|028fte|~s|031~2~2~
+| remove null character
+|028big|031|000~|028big|031.~
+|000~~
+
+| 1/2013 remove bullets?
+| |236|082~~
+
+| Fill in blank data for empty fraction pieces
+|028fs|031|028fl|031~|028fs|031?|028fl|031~
+|028fl|031|028fe|031~|028fl|031?|028fe|031~
+| same in state 3, adding space
+|028fs|031|028fl|031~ |028fs|031?|028fl|031~3~2~
+| |028fl|031|028fe|031~ |028fl|031?|028fe|031~3~2~
+
+| Remove [ps]...[pe] codes surrounding just primes (practical max. of 10)
+|028ps|031 b|028pe|031~ b~
+|028ps|031 b b|028pe|031~ b b~
+|028ps|031 b b b|028pe|031~ b b b~
+|028ps|031 b b b b|028pe|031~ b b b b~
+|028ps|031 b b b b b|028pe|031~ b b b b b~
+|028ps|031 b b b b b b|028pe|031~ b b b b b b~
+|028ps|031 b b b b b b b|028pe|031~ b b b b b b b~
+|028ps|031 b b b b b b b b|028pe|031~ b b b b b b b b~
+|028ps|031 b b b b b b b b b|028pe|031~ b b b b b b b b b~
+|028ps|031 b b b b b b b b b b|028pe|031~ b b b b b b b b b b~
+
+| insert spaces after recognized fcn names (with their modifications, if any):
+
+| note entry/exit from tech notation
+| 2015-11-23/cln: for OneWordBridge style
+ [[*idle|030OWBE*]] |028ts|031~|028ee|~OneWordBridge|031 ~
+|028ts|031~|028ts|031~~2~
+| line below to remove space before tab, cln 12/31/2013 for Kevin Fjelsted
+ |028>|031~|028>|031~
+| 2015-11-23/cln: for OneWordBridge style
+|028te|031 [[*idle|030OWBS*]] ~ |028es|~OneWordBridge|031~
+|028te|031~|028te|031~~1~
+
+| in tech notation, recognize fcn names
+| by termination with [func] code
+| no longer including here list from duxinsert.h merged with
+| the list in Nemeth (1972) pp. 118-119:
+real|028func|031~re~
+Gal|028func|031~|028bsfs|031Gal|028bsfe|031~
+|028bolim|031~|028bolim|031~2~3~
+|028bulim|031~|028bulim|031~2~3~
+|028func|031~~2~3~
+
+| in state 3, put in space in most instances, unless already there
+|028ts|031~|028ts|031~3~2~
+|028te|031~|028te|031~3~1~
+|028~|030|028~3~2~|030| e.g. for fraction or radical
+ ~ ~3~2~
+!~ !~3~2~
+"~|030"~3~2~
+#~ #~3~2~
+$~|030$~3~2~
+%~ %~3~2~
+&~ &~3~2~
+'~ '~3~2~
+(~|030(~3~2~
+)~ )~3~2~
+*~ *~3~2~
++~ +~3~2~
+,~ ,~3~2~
+-~|030-~3~2~
+.~ .~3~2~
+/~ /~3~2~
+|241|075~|030|241|075~3~2~
+0~|0300~3~2~
+1~|0301~3~2~
+2~|0302~3~2~
+3~|0303~3~2~
+4~|0304~3~2~
+5~|0305~3~2~
+6~|0306~3~2~
+7~|0307~3~2~
+8~|0308~3~2~
+9~|0309~3~2~
+:~ :~3~2~
+;~ ;~3~2~
+<~ <~3~2~
+=~ =~3~2~
+>~ >~3~2~
+?~|030?~3~2~
+@~ @~3~2~
+A~|030A~3~2~
+B~|030B~3~2~
+C~|030C~3~2~
+D~|030D~3~2~
+E~|030E~3~2~
+F~|030F~3~2~
+G~|030G~3~2~
+H~|030H~3~2~
+I~|030I~3~2~
+J~|030J~3~2~
+K~|030K~3~2~
+L~|030L~3~2~
+M~|030M~3~2~
+N~|030N~3~2~
+O~|030O~3~2~
+P~|030P~3~2~
+Q~|030Q~3~2~
+R~|030R~3~2~
+S~|030S~3~2~
+T~|030T~3~2~
+U~|030U~3~2~
+V~|030V~3~2~
+W~|030W~3~2~
+X~|030X~3~2~
+Y~|030Y~3~2~
+Z~|030Z~3~2~
+[~|030[~3~2~
+\~|030\~3~2~
+]~ ]~3~2~
+^~ ^~3~2~
+_~ _~3~2~
+`~ `~3~2~
+a~|030a~3~2~
+b~|030b~3~2~
+c~|030c~3~2~
+d~|030d~3~2~
+e~|030e~3~2~
+f~|030f~3~2~
+g~|030g~3~2~
+h~|030h~3~2~
+i~|030i~3~2~
+j~|030j~3~2~
+k~|030k~3~2~
+l~|030l~3~2~
+m~|030m~3~2~
+n~|030n~3~2~
+o~|030o~3~2~
+p~|030p~3~2~
+q~|030q~3~2~
+r~|030r~3~2~
+s~|030s~3~2~
+t~|030t~3~2~
+u~|030u~3~2~
+v~|030v~3~2~
+w~|030w~3~2~
+x~|030x~3~2~
+y~|030y~3~2~
+z~|030z~3~2~
+{~|030{~3~2~
+||~|030||~3~2~
+}~ }~3~2~
+|~~ |~~3~2~
+|226~|030|226~3~2~
+~ ~3~2~
+|255~|255~3~2~
+| Following converts "superscript ring operator" to degree, with or w/o sp
+ |028ps|031|240H|028pe|031~|248~
+|028ps|031|240H|028pe|031~|248~
+| Following lines fix acute accents
+|028acute_accent|031a~|160~
+|028acute_accent|031e~|130~
+|028acute_accent|031i~|161~
+|028acute_accent|031o~|162~
+|028acute_accent|031u~|163~
+
+| Following lines fix end of array
+|028<|031|028<|031|028htbe|031|028htbs;m|031~|028htbe|031|028l|031|028<|031|028htbs;m|031~
+|028<|031|028<|031|028htbe|031~|028htbe|031~
+|028<|031|028htbe|031|028htbs;m|031~|028htbe|031|028l|031|028<|031|028htbs;m|031~
+|028<|031|028htbe|031~|028htbe|031~
+|028htbe|031|028htbs;m|031~|028htbe|031|028l|031|028<|031|028htbs;m|031~
+
+| fix beginning of eqnarray* and align*
+|028l|031|028l|031~|028l|031~
+|028l|031|028te|031|028idle|~its|031~|028te|031|028idle|~its|031|028l|031~
+|028l|031|028te|031~|028te|031|028l|031~
+

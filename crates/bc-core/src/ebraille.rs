@@ -830,6 +830,11 @@ fn civil(days: i64) -> (i64, u32, u32) {
 
 /// The time now in UTC: year, month, day, hour, minute, second.
 pub fn utc_now() -> (i64, u32, u32, u32, u32, u32) {
+    // shortcut: the web build (wasm32-unknown-unknown) has no system clock and SystemTime::now panics there, so it
+    // gives 1970-01-01 (a zip entry then 1980-01-01); pass the browser's time in if a real date is needed there.
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    let secs = 0i64;
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
     let (y, m, d) = civil(secs.div_euclid(86400));
     let day = secs.rem_euclid(86400) as u32;

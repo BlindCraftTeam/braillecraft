@@ -71,9 +71,9 @@ const COMMENT: i32 = 0x101;
 
 /// Reads factor files a character at a time. They are opened as text files, so a carriage return and line
 /// feed pair is read as one line feed.
-struct FactorReader<'a> {
-    data: &'a [u8],
-    at: usize,
+pub(crate) struct FactorReader<'a> {
+    pub(crate) data: &'a [u8],
+    pub(crate) at: usize,
 }
 
 impl FactorReader<'_> {
@@ -140,7 +140,7 @@ impl FactorReader<'_> {
 
     /// The next line that is not only a comment, without its trailing spaces: None at the end of the file, an error
     /// when the line holds `max` characters or more.
-    fn line(&mut self, max: usize) -> Result<Option<Vec<u8>>, ()> {
+    pub(crate) fn line(&mut self, max: usize) -> Result<Option<Vec<u8>>, ()> {
         loop {
             let mut buf: Vec<u8> = Vec::new();
             loop {

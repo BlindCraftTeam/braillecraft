@@ -74,6 +74,21 @@ pub enum Recipe {
     /// (`xml_import::daisy`), the control characters, the tag processor with the DAISY style map and its scrub
     /// rules, then the DAISY scripts and the HTML recipe's steps.
     Daisy(crate::word::Options, u8),
+    /// A Pages 2009 document (spec B25): the stylesheet's rules over index.xml (`xml_import::pages`), the control
+    /// characters, the tag processor with the Word style map (named as for `Docx`), then the Word recipe's scripts
+    /// with the space script, the character map, the Han script, the character step (no apostrophe override), the
+    /// quotes, publishers' page and user codes scripts, the spacing tail and the post-import clean-up script. The
+    /// settings as for `Docx`.
+    Pages(crate::word::Options, String, u8),
+    /// A WordPerfect document (spec B26): the reader (`wp_import`) with the WordPerfect Importer's settings, then the
+    /// spacing tail with the Word importer's hyperlink and Import Options settings.
+    WordPerfect(crate::wp_import::Options, crate::word::Options),
+    /// An HWP document (spec B27): the BodyText streams as hex text (`hwp`), then the spacing tail.
+    Hangul(crate::word::Options),
+    /// A LaTeX or Scientific Notebook file (spec B28): the preprocessor script, the grammar's translation
+    /// (`mavis`), the codes script, the spacing tail and the math steps by the document's styles (no reference page
+    /// script).
+    Mavis(crate::word::Options),
 }
 
 /// The chain's result: the internal text, the steps that failed (each with its reason) and what the formatted
@@ -184,6 +199,8 @@ pub const SGML_RULE_SCRIPTS: [&str; 2] = ["sgml-spaces.rules", "sgml-post.rules"
 /// The DAISY recipe's own rule scripts (the others it runs are the HTML recipe's).
 pub const DAISY_RULE_SCRIPTS: [&str; 6] =
     ["dai-elements.rules", "dai-spaces.rules", "dai-lists.rules", "dai-levels.rules", "dai-tables.rules", "dai-codes.rules"];
+/// The LaTeX recipe's own rule scripts (the others it runs are the Word recipe's).
+pub const TEX_RULE_SCRIPTS: [&str; 2] = ["tex-pre.rules", "tex-codes.rules"];
 /// The scripts the OpenDocument and Excel recipes run after the tag processor (imp-od, imp-excel).
 const XML_SCRIPTS: [&str; 5] = ["word-entities.rules", "word-elements.rules", "sgml-spaces.rules", "word-emphasis.rules", "word-codes.rules"];
 
@@ -277,6 +294,77 @@ pub fn run_with(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut
             sgml_tail(text, &XML_SCRIPTS, Some('\u{2bc}'), opt, *unknown, files, &mut out, progress);
             return out;
         }
+        Recipe::Pages(opt, map, unknown) => {
+            let mut tree = match crate::xml_import::pages(bytes) {
+                Ok(t) => t,
+                Err(e) => {
+                    out.errors.push(e);
+                    return out;
+                }
+            };
+            progress("stylesheet", 0);
+            crate::word::strip_controls(&mut tree);
+            let map = files.word_map(map).and_then(|t| crate::word::StyleMap::from_text(&t));
+            let map = match map {
+                Ok(m) => m,
+                Err(e) => {
+                    out.errors.push(e);
+                    return out;
+                }
+            };
+            let processed = crate::word::process(&tree, &map, opt);
+            drop(tree);
+            let mut text = processed.text.into_bytes();
+            progress("tag processor", text.len());
+            scrub(&processed.scrub_rules, &mut text, &mut out.errors, progress);
+            for name in ["word-tags.rules", "word-entities.rules", "word-chars.rules", "word-elements.rules", "sgml-spaces.rules", "word-emphasis.rules", "word-codes.rules"] {
+                run_script(files, name, &mut text, &mut out.errors, progress);
+            }
+            text = unimap(text, *unknown, files, &mut out.errors, progress);
+            han_script(files, &mut text, &mut out.errors, opt, progress);
+            text = quotes_to_internal(&text, None, *unknown);
+            progress("utf8dusci", text.len());
+            run_script(files, "word-quotes.rules", &mut text, &mut out.errors, progress);
+            if opt.print_pages == crate::word::PrintPages::Publishers {
+                run_script(files, "word-publisher-pages.rules", &mut text, &mut out.errors, progress);
+            }
+            if opt.codes {
+                run_script(files, "word-user-codes.rules", &mut text, &mut out.errors, progress);
+            }
+            text = spacing_tail(text, opt, files, &mut out.errors, progress);
+            run_script(files, "word-post.rules", &mut text, &mut out.errors, progress);
+            out.text = text;
+            return out;
+        }
+        Recipe::WordPerfect(wp, opt) => {
+            match crate::wp_import::import(bytes, wp) {
+                Ok(text) => {
+                    progress("wordperfect reader", text.len());
+                    out.text = spacing_tail(text, opt, files, &mut out.errors, progress);
+                }
+                Err(e) => out.errors.push(e),
+            }
+            return out;
+        }
+        Recipe::Hangul(opt) => {
+            let text = crate::hwp::body_text_hex(bytes);
+            progress("hwp", text.len());
+            out.text = spacing_tail(text, opt, files, &mut out.errors, progress);
+            return out;
+        }
+        Recipe::Mavis(opt) => {
+            let mut text = bytes.to_vec();
+            run_script(files, "tex-pre.rules", &mut text, &mut out.errors, progress);
+            // A parse error stops the translation; what was written goes on through the chain, the step reported.
+            let (t, error) = crate::mavis::translate_reporting(&text);
+            text = t;
+            out.errors.extend(error);
+            progress("mavis", text.len());
+            run_script(files, "tex-codes.rules", &mut text, &mut out.errors, progress);
+            text = spacing_tail(text, opt, files, &mut out.errors, progress);
+            out.text = math_tail(text, opt, false, files, &mut out.errors, progress);
+            return out;
+        }
         Recipe::Markdown(opt, unknown) => {
             let markdown = String::from_utf8_lossy(bytes);
             let markdown = markdown.strip_prefix('\u{feff}').unwrap_or(&markdown);
@@ -354,7 +442,17 @@ pub fn run_with(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut
             out.text = text;
             return out;
         }
-        Recipe::Docx(..) | Recipe::Html(..) | Recipe::Markdown(..) | Recipe::Doc(..) | Recipe::OpenDocument(..) | Recipe::Excel(..) | Recipe::Daisy(..) => {
+        Recipe::Docx(..)
+        | Recipe::Html(..)
+        | Recipe::Markdown(..)
+        | Recipe::Doc(..)
+        | Recipe::OpenDocument(..)
+        | Recipe::Excel(..)
+        | Recipe::Daisy(..)
+        | Recipe::Pages(..)
+        | Recipe::WordPerfect(..)
+        | Recipe::Hangul(..)
+        | Recipe::Mavis(..) => {
             unreachable!("run above")
         }
     }
@@ -527,16 +625,9 @@ fn docx(bytes: &[u8], opt: &crate::word::Options, map: &str, unknown: u8, files:
 }
 
 /// The Word recipes from the character map on (imp-docx, and imp-doc without the kana script, spec B20.1).
-fn word_tail(mut text: Vec<u8>, opt: &crate::word::Options, unknown: u8, kana: bool, files: &dyn Files, out: &mut Imported, progress: &mut dyn FnMut(&str, usize)) {
+fn word_tail(text: Vec<u8>, opt: &crate::word::Options, unknown: u8, kana: bool, files: &dyn Files, out: &mut Imported, progress: &mut dyn FnMut(&str, usize)) {
     let script = |name: &str, text: &mut Vec<u8>, errors: &mut Vec<String>, progress: &mut dyn FnMut(&str, usize)| run_script(files, name, text, errors, progress);
-    match files.unimap_tables() {
-        Ok(tables) => {
-            let refs: Vec<(&str, &[u8])> = tables.iter().map(|(n, b)| (n.as_str(), b.as_slice())).collect();
-            text = crate::unimap::UniMap::read(&refs).map(&text, -1, unknown);
-        }
-        Err(e) => out.errors.push(format!("unimap: {e}")),
-    }
-    progress("unimap", text.len());
+    let mut text = unimap(text, unknown, files, &mut out.errors, progress);
     han_script(files, &mut text, &mut out.errors, opt, progress);
     if kana {
         script("word-kana.rules", &mut text, &mut out.errors, progress);
@@ -551,53 +642,90 @@ fn word_tail(mut text: Vec<u8>, opt: &crate::word::Options, unknown: u8, kana: b
     if opt.codes {
         script("word-user-codes.rules", &mut text, &mut out.errors, progress);
     }
+    text = spacing_tail(text, opt, files, &mut out.errors, progress);
+    script("word-post.rules", &mut text, &mut out.errors, progress);
+    text = math_tail(text, opt, true, files, &mut out.errors, progress);
+    script("end-of-text-1.rules", &mut text, &mut out.errors, progress);
+    script("end-of-text-2.rules", &mut text, &mut out.errors, progress);
+    out.text = text;
+}
+
+/// The character map step.
+fn unimap(text: Vec<u8>, unknown: u8, files: &dyn Files, errors: &mut Vec<String>, progress: &mut dyn FnMut(&str, usize)) -> Vec<u8> {
+    let text = match files.unimap_tables() {
+        Ok(tables) => {
+            let refs: Vec<(&str, &[u8])> = tables.iter().map(|(n, b)| (n.as_str(), b.as_slice())).collect();
+            crate::unimap::UniMap::read(&refs).map(&text, -1, unknown)
+        }
+        Err(e) => {
+            errors.push(format!("unimap: {e}"));
+            text
+        }
+    };
+    progress("unimap", text.len());
+    text
+}
+
+/// What the Word, Pages, WordPerfect, HWP and LaTeX recipes share after their own steps: the hyperlinks step, the
+/// math spacing scripts when spaces are added, the function spacing script, the dashes script when dash spaces are
+/// removed, the tables script (optional in the recipes and shipped, so it runs) and spaces normalised three times.
+fn spacing_tail(mut text: Vec<u8>, opt: &crate::word::Options, files: &dyn Files, errors: &mut Vec<String>, progress: &mut dyn FnMut(&str, usize)) -> Vec<u8> {
+    let mut script = |name: &str, text: &mut Vec<u8>, progress: &mut dyn FnMut(&str, usize)| run_script(files, name, text, errors, progress);
     text = crate::word::hyperlinks(&text, opt.hyperlinks, opt.remove_duplicates, if opt.auto_tag_cbc { 1 } else { 0 });
     progress("hyperlinks", text.len());
     if opt.add_spaces {
-        script("word-math-spacing.rules", &mut text, &mut out.errors, progress);
-        script("word-math-spacing-2.rules", &mut text, &mut out.errors, progress);
+        script("word-math-spacing.rules", &mut text, progress);
+        script("word-math-spacing-2.rules", &mut text, progress);
     }
-    script("word-functions.rules", &mut text, &mut out.errors, progress);
+    script("word-functions.rules", &mut text, progress);
     if opt.remove_dash_spaces {
-        script("word-dashes.rules", &mut text, &mut out.errors, progress);
+        script("word-dashes.rules", &mut text, progress);
     }
-    // The tables script is optional in the recipe and is shipped, so it runs.
-    script("word-tables.rules", &mut text, &mut out.errors, progress);
+    script("word-tables.rules", &mut text, progress);
     for _ in 0..3 {
-        script("normalize-spaces.rules", &mut text, &mut out.errors, progress);
+        script("normalize-spaces.rules", &mut text, progress);
     }
-    script("word-post.rules", &mut text, &mut out.errors, progress);
-    // The math steps run by the styles of the document the import goes into (names matched without regard to
-    // case): with math-NLE, the separation, math-NLE and reference page scripts; without it, the scripts that take
-    // their codes out; the math styles script when the style math is there. The text is reversed four times
-    // whatever runs between.
+    text
+}
+
+/// The math steps run by the styles of the document the import goes into (names matched without regard to case):
+/// with math-NLE, the separation, math-NLE and (`ref_pages`, the Word recipe) reference page scripts; without it,
+/// the scripts that take their codes out; the math styles script when the style math is there. The text is reversed
+/// four times whatever runs between.
+fn math_tail(mut text: Vec<u8>, opt: &crate::word::Options, ref_pages: bool, files: &dyn Files, errors: &mut Vec<String>, progress: &mut dyn FnMut(&str, usize)) -> Vec<u8> {
+    let mut script = |name: &str, text: &mut Vec<u8>, progress: &mut dyn FnMut(&str, usize)| run_script(files, name, text, errors, progress);
     let has = |style: &str| opt.styles.iter().any(|s| s.eq_ignore_ascii_case(style));
     let nle = has("math-NLE");
     let reverse = |text: &mut Vec<u8>, progress: &mut dyn FnMut(&str, usize)| {
         *text = reversed(text);
         progress("reversed", text.len());
     };
-    script(if nle { "math-separation-1.rules" } else { "math-separation-off.rules" }, &mut text, &mut out.errors, progress);
+    script(if nle { "math-separation-1.rules" } else { "math-separation-off.rules" }, &mut text, progress);
     reverse(&mut text, progress);
     if nle {
-        script("math-separation-2.rules", &mut text, &mut out.errors, progress);
+        script("math-separation-2.rules", &mut text, progress);
     }
     reverse(&mut text, progress);
     if has("math") {
-        script("math-styles.rules", &mut text, &mut out.errors, progress);
+        script("math-styles.rules", &mut text, progress);
     }
     if nle {
-        script("math-nle-1.rules", &mut text, &mut out.errors, progress);
+        script("math-nle-1.rules", &mut text, progress);
     }
     reverse(&mut text, progress);
     if nle {
-        script("math-nle-2.rules", &mut text, &mut out.errors, progress);
+        script("math-nle-2.rules", &mut text, progress);
     }
     reverse(&mut text, progress);
-    script(if nle { "math-ref-pages.rules" } else { "math-bridge-off.rules" }, &mut text, &mut out.errors, progress);
-    script("end-of-text-1.rules", &mut text, &mut out.errors, progress);
-    script("end-of-text-2.rules", &mut text, &mut out.errors, progress);
-    out.text = text;
+    // The page reference script runs only in the Word recipe; the LaTeX recipe has only the bridge script.
+    if nle {
+        if ref_pages {
+            script("math-ref-pages.rules", &mut text, progress);
+        }
+    } else {
+        script("math-bridge-off.rules", &mut text, progress);
+    }
+    text
 }
 
 /// The state the Han script (word-han-chars.rules) starts in, as the import job gives it (spec A15.11): 1 when the
@@ -911,5 +1039,46 @@ mod tests {
         assert!(got.errors.is_empty(), "{:?}", got.errors);
         let text = String::from_utf8_lossy(&got.text);
         assert!(text.contains(",! quick br[n fox jumps ov] ! lazy dog4 cont9ues on ! next l9e"), "{text}");
+    }
+
+    #[test]
+    fn pages_hwp_wordperfect_and_latex_recipes_run() {
+        let pages = include_bytes!("../tests/samples/sample.pages");
+        let got = run(pages, &Recipe::Pages(crate::word::Options::default(), "default".into(), 0), &Shipped);
+        assert!(got.errors.is_empty(), "{:?}", got.errors);
+        let text = String::from_utf8_lossy(&got.text);
+        assert!(text.contains("Dear Sam,") && text.contains("Bold words and more."), "{text}");
+        let hwp = include_bytes!("../tests/samples/sample.hwp");
+        let got = run(hwp, &Recipe::Hangul(crate::word::Options::default()), &Shipped);
+        assert!(got.errors.is_empty(), "{:?}", got.errors);
+        assert!(String::from_utf8_lossy(&got.text).starts_with("01 ff 7a ab 00"), "{:?}", String::from_utf8_lossy(&got.text));
+        let wp = include_bytes!("../tests/samples/wordperfect5.wp");
+        let got = run(wp, &Recipe::WordPerfect(crate::wp_import::Options::default(), crate::word::Options::default()), &Shipped);
+        assert!(got.errors.is_empty() && !got.text.is_empty(), "{:?}", got.errors);
+        let tex = include_bytes!("../tests/samples/latex-sample.tex");
+        let got = run(tex, &Recipe::Mavis(crate::word::Options::default()), &Shipped);
+        assert!(got.errors.is_empty(), "{:?}", got.errors);
+        assert!(String::from_utf8_lossy(&got.text).contains("\x1ctcs\x1f"), "{:?}", String::from_utf8_lossy(&got.text));
+    }
+
+    /// Save As Word, then the file imported again: the heading, the bold word and the paragraphs come back.
+    #[test]
+    fn docx_export_then_import_round_trip() {
+        let folder = format!("{}/../../tables/rule-scripts", env!("CARGO_MANIFEST_DIR"));
+        let open = |n: &str| RuleScript::open(std::path::Path::new(&format!("{folder}/{n}"))).unwrap();
+        let mut scripts = crate::html_export::SCRIPTS.map(open);
+        let body = b"\x1ces~h1.\x1fThe Title\x1cee~h1.\x1f\x1cp\x1fA \x1cfts~b\x1fbold\x1cfte~b\x1f word in a long paragraph that runs on past the wrap point of the line script.\x1cp\x1fSecond paragraph.\n";
+        let html = crate::html_export::docx_html(body, &mut scripts, &mut open("coded-wrap.rules")).unwrap();
+        let bytes = crate::docx_export::docx(&html);
+        assert_eq!(crate::filekind::detect("out.docx", &bytes), crate::filekind::FileKind::Docx);
+        let got = run(&bytes, &Recipe::Docx(crate::word::Options::default(), "default".into(), 0), &Shipped);
+        assert!(got.errors.is_empty(), "{:?}", got.errors);
+        let text = String::from_utf8_lossy(&got.text).replace('\x1c', "[").replace('\x1f', "]");
+        assert!(text.contains("The Title"), "{text}");
+        assert!(text.contains("bold"), "{text}");
+        assert!(text.contains("past the wrap point of the line script."), "{text}");
+        assert!(text.contains("Second paragraph."), "{text}");
+        assert!(text.contains("[es~h1.]The Title[ee~h1.]"), "{text}");
+        assert!(text.contains("[fts~b]bold[fte~b]"), "{text}");
     }
 }

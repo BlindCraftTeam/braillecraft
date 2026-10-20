@@ -37,6 +37,19 @@ pub fn html(body: &[u8], scripts: &mut [RuleScript; 4]) -> Result<Vec<u8>, Strin
     Ok(fixlinks(&text))
 }
 
+/// The HTML the Save As Word recipe writes (spec B29, exp-docx): `html` with the line wrapping script (txttxw, the
+/// coded export's coded-wrap.rules) run between the italics script and the html step.
+pub fn docx_html(body: &[u8], scripts: &mut [RuleScript; 4], wrap: &mut RuleScript) -> Result<Vec<u8>, String> {
+    let step = |name: &str, s: &mut RuleScript, text: &[u8]| s.run(text).map_err(|e| format!("{name}: {e}"));
+    let text = step(SCRIPTS[0], &mut scripts[0], body)?;
+    let text = step(SCRIPTS[1], &mut scripts[1], &text)?;
+    let text = step("coded-wrap.rules", wrap, &text)?;
+    let text = html_step(&text);
+    let text = step(SCRIPTS[2], &mut scripts[2], &text)?;
+    let text = step(SCRIPTS[3], &mut scripts[3], &text)?;
+    Ok(fixlinks(&text))
+}
+
 /// The table for one escape byte: (first byte, page, offset).
 const PAGES: [(u8, u16, i32); 66] = [
     (0xB0, 0x28, -0x30), (0xB1, 0x28, 0x50), (0xB2, 0x01, -0x30), (0xB3, 0x01, 0x50), (0xB4, 0x02, -0x30), (0xB5, 0x02, 0x50),

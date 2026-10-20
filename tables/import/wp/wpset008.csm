@@ -1,0 +1,212 @@
+| wpset008.csm - WordPerfect character set map (BrailleCraft data)
+| required interlock line
+-for csm 1
+| Character Set 8 (Greek) (Character values: 0 through 206)
+°.°a | 0 capital alpha
+°a | 1 alpha (lowercase)
+°.°b | 2 capital beta
+°b | 3 beta
+°.°b | 4 capital beta
+°b | 5 beta (variant)
+°.°g | 6 capital gamma
+°g | 7 gamma
+°.°d | 8 capital delta
+°d | 9 delta
+°.°e | 10 capital epsilon
+°e | 11 epsilon
+°.°z | 12 capital zeta
+°z | 13 zeta
+°.°: | 14 capital eta
+°: | 15 eta
+°.°? | 16 capital theta
+°? | 17 theta
+°.°i | 18 capital iota
+°i | 19 iota
+°.°k | 20 capital kappa
+°k | 21 kappa
+°.°l | 22 capital lambda
+°l | 23 lambda
+°.°m | 24 capital mu
+°m | 25 mu
+°.°n | 26 capital nu
+°n | 27 nu
+°.°x | 28 capital xi
+°x | 29 xi
+°.°o | 30 capital omicron
+°o | 31 omicron
+°.°p | 32 capital pi
+°p | 33 pi
+°.°r | 34 capital rho
+°r | 35 rho
+°.°s | 36 capital sigma
+°s | 37 sigma
+°.°s | 38 capital sigma
+°s | 39 sigma (terminal variant)
+°.°t | 40 capital tau
+°t | 41 tau
+°.°u | 42 capital upsilon
+°u | 43 upsilon
+°.°f | 44 capital phi
+°f | 45 phi
+°.°& | 46 capital chi
+°& | 47 chi
+°.°y | 48 capital psi
+°y | 49 psi
+°.°w | 50 capital omega
+°w | 51 omega
+°> | 52 alpha acute
+°$$ | 53 epsilon acute
+°= | 54 eta acute
+°] | 55 iota acute
+°4°i | 56 iota, diaeresis
+°[ | 57 omicron acute
+°\ | 58 upsilon acute
+°4°u | 59 upsilon, diaeresis
+°j | 60 omega acute
+°e | 61 epsilon
+°u | 62 upsilon (variant)
+°& | 63 chi (variant)
+°# | 64 omega tilde (like circumflex)
+°r | 65 rho
+°.°u | 66 capital upsilon (variant)
+°f | 67 phi (variant)
+°w | 68 omega
+; | 69 question mark (printed and brailled as ;)
+°" | 70 semicolon (printed as "upper period")
+* | 71 isolated acute accent (not useful in itself)
+°4 | 72 isolated diaeresis accent (useful for missing combinations)
+* | 73 isolated accent-breathing combination
+* | 74 isolated accent-breathing combination
+* | 75 isolated grave accent (not useful in itself)
+^ | 76 isolated circumflex (not useful in itself)
+°0 | 77 smooth breathing (spiritus lenis)
+°h | 78 rough breathing (spiritus asper)
+$d // | 79 space
+* | 80 isolated accent-breathing combination
+* | 81 isolated accent-breathing combination
+* | 82 isolated accent-breathing combination
+* | 83 isolated accent-breathing combination
+* | 84 isolated accent-breathing combination
+* | 85 isolated accent-breathing combination
+* | 86 isolated acute accent (not useful in itself)
+* | 87 isolated grave accent (not useful in itself)
+°. | 88 isolated circumflex (^) (can use for artificial capital)
+°0 | 89 smooth breathing (spiritus lenis)
+°h | 90 rough breathing (spiritus asper)
+* | 91 isolated accent-breathing combination
+* | 92 isolated accent-breathing combination
+* | 93 isolated accent-breathing combination
+* | 94 isolated accent-breathing combination
+* | 95 isolated accent-breathing combination
+* | 96 isolated accent-breathing combination
+°( | 97 alpha grave
+°* | 98 alpha circumflex
+°a°9 | 99 alpha, iota subscriptum
+°>°9 | 100 alpha acute, iota subscriptum
+°*°9 | 101 alpha circumflex, iota subscriptum
+°0°a | 102 alpha, smooth breathing
+°0°> | 103 alpha acute, smooth breathing
+°0°( | 104 alpha grave, smooth breathing
+°0°* | 105 alpha circumflex, smooth breathing
+°0°a°9 | 106 alpha, smooth breathing, iota subscriptum
+°0°(°9 | 107 alpha grave, smooth breathing, iota subscriptum
+°0°*°9 | 108 alpha circumflex, smooth breathing, iota subscriptum
+°h°a | 109 alpha, rough breathing
+°h°> | 110 alpha acute, rough breathing
+°h°( | 111 alpha grave, rough breathing
+°h°* | 112 alpha circumflex, rough breathing
+°h°a°9 | 113 alpha, rough breathing, iota subscriptum
+°h°>°9 | 114 alpha acute, rough breathing, iota subscriptum
+°h°*°9 | 115 alpha circumflex, rough breathing, iota subscriptum
+°c | 116 epsilon grave
+°0°e | 117 epsilon, smooth breathing
+°0°$$ | 118 epsilon acute, smooth breathing
+°0°c | 119 epsilon grave, smooth breathing
+°h°e | 120 epsilon, rough breathing
+°h°$$ | 121 epsilon acute, rough breathing
+°h°c | 122 epsilon grave, rough breathing
+°! | 123 eta grave
+°< | 124 eta circumflex
+°:°9 | 125 eta, iota subscriptum
+°=°9 | 126 eta acute, iota subscriptum
+°!°9 | 127 eta grave, iota subscriptum
+°<°9 | 128 eta circumflex, iota subscriptum
+°0°: | 129 eta, smooth breathing
+°0°= | 130 eta acute, smooth breathing
+°0°! | 131 eta grave, smooth breathing
+°0°< | 132 eta circumflex, smooth breathing
+°0°:°9 | 133 eta, smooth breathing, iota subscriptum
+°0°=°9 | 134 eta acute, smooth breathing, iota subscriptum
+°0°<°9 | 135 eta circumflex, smooth breathing, iota subscriptum
+°h°: | 136 eta, rough breathing
+°h°= | 137 eta acute, rough breathing
+°h°! | 138 eta grave, rough breathing
+°h°< | 139 eta circumflex, rough breathing
+°h°:°9 | 140 eta, rough breathing, iota subscriptum
+°h°=°9 | 141 eta acute, rough breathing, iota subscriptum
+°h°<°9 | 142 eta circumflex, rough breathing, iota subscriptum
+°/ | 143 iota grave
+°% | 144 iota circumflex
+°h°4°i | 145 iota, diaeresis, rough breathing
+°0°4°i | 146 iota, diaeresis, smooth breathing
+°0°i | 147 iota, smooth breathing
+°0°] | 148 iota acute, smooth breathing
+°0°/ | 149 iota grave, smooth breathing
+°0°% | 150 iota circumflex, smooth breathing
+°h°i | 151 iota, rough breathing
+°h°] | 152 iota acute, rough breathing
+°h°/ | 153 iota grave, rough breathing
+°h°% | 154 iota circumflex, rough breathing
+°+ | 155 omicron grave
+°0°o | 156 omicron, smooth breathing
+°0°[ | 157 omicron acute, smooth breathing
+°0°+ | 158 omicron grave, smooth breathing
+°h°o | 159 omicron, rough breathing
+°h°[ | 160 omicron acute, rough breathing
+°h°+ | 161 omicron grave, rough breathing
+°) | 162 upsilon grave
+°v | 163 upsilon circumflex
+°h°4°u | 164 upsilon, diaeresis, rough breathing
+°0°4°u | 165 upsilon, diaeresis, smooth breathing
+°0°u | 166 upsilon, smooth breathing
+°0°\ | 167 upsilon acute, smooth breathing
+°0°) | 168 upsilon grave, smooth breathing
+°0°v | 169 upsilon circumflex, smooth breathing
+°h°u | 170 upsilon, rough breathing
+°h°\ | 171 upsilon acute, rough breathing
+°h°) | 172 upsilon grave, rough breathing
+°h°v | 173 upsilon circumflex, rough breathing
+°q | 174 omega grave
+°# | 175 omega circumflex
+°w°9 | 176 omega, iota subscriptum
+°j°9 | 177 omega acute, iota subscriptum
+°q°9 | 178 omega grave, iota subscriptum
+°#°9 | 179 omega circumflex, iota subscriptum
+°0°w | 180 omega, smooth breathing
+°0°j | 181 omega acute, smooth breathing
+°0°q | 182 omega grave, smooth breathing
+°0°# | 183 omega circumflex, smooth breathing
+°0°w°9 | 184 omega, smooth breathing, iota subscriptum
+°0°j°9 | 185 omega acute, smooth breathing, iota subscriptum
+°0°#°9 | 186 omega circumflex, smooth breathing, iota subscriptum
+°h°w | 187 omega, rough breathing
+°h°j | 188 omega acute, rough breathing
+°h°q | 189 omega grave, rough breathing
+°h°# | 190 omega circumflex, rough breathing
+°h°w°9 | 191 omega, rough breathing, iota subscriptum
+°h°j°9 | 192 omega acute, rough breathing, iota subscriptum
+°h°#°9 | 193 omega circumflex, rough breathing, iota subscriptum
+' | 194
+, | 195
+°s | 196 (sigma, terminal variant)
+°_°v | 197 digamma (looks like F)
+* | 198 unknown (variant phi?)
+* | 199 unknown
+°.°> | 200 capital alpha acute
+°.°b | 201 capital beta acute (no braille accent)
+°.°$$ | 202 capital epsilon acute
+°.°] | 203 capital iota acute
+°.°[ | 204 capital omicron acute
+°.°\ | 205 capital upsilon acute
+°.°j | 206 capital omega acute
+***
