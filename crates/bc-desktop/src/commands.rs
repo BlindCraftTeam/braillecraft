@@ -950,6 +950,7 @@ pub fn run(id: i32, checked: bool) {
             });
         }
         3110 => crate::python_options::dialog(),
+        id if (crate::macros::FIRST_ID + 1..=crate::macros::LAST_ID).contains(&id) => crate::macros::run(id),
         3116 => crate::pdf_options::dialog(),
         3117 => formatted_braille_importer(),
 

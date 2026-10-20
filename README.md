@@ -360,10 +360,34 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   numbers stand on even and odd pages of the file, which pages have a running head or foot, the lines and cells of
   the file's pages, and Read formatted braille without interpretation, which keeps the file's lines and pages as they
   are. Until that is on, importing formatted braille first says that it may be reformatted.
+- **Macros.** The desktop program carries its own Python (CPython 3.12) and, at start-up, runs every
+  `__init__.py` in the `Macros` folder of the settings folder and in the `Macros` folder beside the program
+  (subfolders too, a folder before its subfolders). A script registers its macros with the program's module; each
+  becomes an item of the Macro menu, in the order registered, and the menu is there only when a macro is. A macro
+  runs on the program's own thread and is handed the topmost document:
+
+  ```python
+  import braillecraft
+
+  def fix_teh():
+      doc = braillecraft.get_topmost_doc()
+      if doc is not None and doc.is_print:
+          doc.content = doc.content.replace("teh ", "the ")
+
+  braillecraft.register_macro("Fix Teh", fix_teh)
+  ```
+
+  `Document` has `is_print` and `is_braille`, `title`, `content` (the whole text, codes marked by the characters
+  U+001C to U+001F, a braille document's cells as Unicode braille; setting it is one Edit, Undo step) and `styles`
+  (a dict of name: [beginning codes, ending codes]; setting it replaces every style). `wx_log(level, text)` puts a
+  message in the box the program shows after a macro (levels 10, 20, 30, 40, 50 as Python's logging). Python
+  starts isolated: no Python installed on the computer and no PYTHON variable is used. Scripts are read once per
+  run. The web build has no macros.
 - **Python Options.** Global, Python Options shows the dialog (a custom library path, Include
-  Built-In Library, logging level and log file, kept under their own keys); BrailleCraft reads PDFs with its
-  own reader and runs no Python, so these have no effect on an import. The web build has the dialog too, and its
-  PDF Importer dialog, whose settings its PDF import takes.
+  Built-In Library, logging level and log file, kept under their own keys): the folders put on the macros' module
+  path, and Python's logging to a file; they take effect at the next start. BrailleCraft reads PDFs with its own
+  reader, so they have no effect on an import. The web build has the dialog too, and its PDF Importer dialog, whose
+  settings its PDF import takes.
 - **PDF import settings.** Global, PDF Importer: whether the dialog shows for each import, PDF/A markup, ledger
   tables, leader dots, a custom script, header and footer heights, font hints and the layout analysis values.
 - **Command line.** `braillecraft-desktop file.dxp` opens a file (a file that is not a document file through the
@@ -470,6 +494,26 @@ the GTK 3, WebKitGTK 4.1 (the help window's page), OpenGL and fontconfig develop
 installs). Tests that check translation against the full table set read the tables from the folder named by
 `BC_TABLES`.
 
+The desktop program embeds the CPython 3.12 runtime it ships with (python-build-standalone; the release and the
+checksum for each system are in `.github/workflows/build.yml`), never a Python installed on the build machine: unpack
+the `install_only_stripped` archive outside the tree and point `PYO3_CONFIG_FILE` at a file beside it such as
+
+```
+implementation=CPython
+version=3.12
+shared=true
+abi3=false
+lib_name=python3.12
+lib_dir=/path/to/python/lib
+executable=/path/to/python/bin/python3
+pointer_width=64
+build_flags=
+suppress_build_script_link_lines=false
+```
+
+(on Windows `lib_name=python312`, `lib_dir=.../python/libs`, and the `python` folder on `PATH` for the tests). The
+desktop program does not build without it. The installers carry the runtime as `python` beside the program.
+
 ```
 cargo build --release -p bc-desktop     # the desktop program: target/release/braillecraft-desktop
 cargo test --workspace
@@ -528,5 +572,5 @@ The BlindCraft name is a trademark of the BlindCraft Team and is not covered by 
 [docs/brand/LICENSE-brand.txt](docs/brand/LICENSE-brand.txt). A modified version may say, in plain text, that it is
 based on BrailleCraft by the BlindCraft Team.
 
-Third-party parts (wxWidgets, wxdragon and the libraries they carry) keep their own licenses, listed in
+Third-party parts (wxWidgets, wxdragon and the libraries they carry, the bundled Python runtime) keep their own licenses, listed in
 [NOTICE](NOTICE). The braille fonts and the translation tables are part of BrailleCraft under the license above.

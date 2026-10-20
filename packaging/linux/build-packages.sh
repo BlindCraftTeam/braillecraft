@@ -38,7 +38,8 @@ done
 # brought up to date by the system's own triggers.
 mkdir -p "$stage/shlibs/debian"
 printf 'Source: braillecraft\n\nPackage: braillecraft\nArchitecture: any\n' > "$stage/shlibs/debian/control"
-depends=$(cd "$stage/shlibs" && dpkg-shlibdeps -O -e"$root/opt/braillecraft/braillecraft-desktop" 2>/dev/null | sed -n 's/^shlibs:Depends=//p')
+# The macros' Python library is the program's own (python/lib), not a system package's.
+depends=$(cd "$stage/shlibs" && dpkg-shlibdeps -O --ignore-missing-info -l"$root/opt/braillecraft/python/lib" -e"$root/opt/braillecraft/braillecraft-desktop" 2>/dev/null | sed -n 's/^shlibs:Depends=//p')
 size_kb=$(du -sk "$root" | cut -f1)
 install -d "$root/DEBIAN"
 cat > "$root/DEBIAN/control" <<EOF
@@ -70,6 +71,8 @@ Packager: BlindCraft <info@blindcraft.dev>
 URL: https://github.com/BlindCraftTeam/braillecraft
 BuildArch: x86_64
 AutoReqProv: yes
+%global __requires_exclude ^libpython3
+%global __provides_exclude_from ^/opt/braillecraft/python/
 %description
 BrailleCraft translates print to braille and back, lays out braille pages, and prints and embosses documents.
 %install

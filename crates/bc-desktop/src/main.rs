@@ -21,6 +21,7 @@ mod help;
 mod ftdi;
 #[cfg(windows)]
 mod jaws_install;
+mod macros;
 mod menu;
 mod menu_table;
 mod page_sample;
@@ -214,6 +215,9 @@ fn main() {
             translation::set_region(region);
         }
 
+        // The macros' Python and the macro scripts, before the menu bar the Macro menu is built into (macros.rs).
+        macros::start();
+
         let frame = Frame::builder().with_title("BrailleCraft").with_size(Size::new(1000, 720)).build();
         let menus = menu::install(&frame);
         // The tab bar is the window's only child, so it fills the window; each document is a page of it. On macOS
@@ -242,6 +246,8 @@ fn main() {
             busy: false,
             known: Vec::new(),
         });
+        // What the macro scripts logged while they were read, in one box.
+        macros::show_log();
         // Windows: the JAWS script set shipped beside the program is offered for installing first, on every start,
         // before the command line is acted on (a command line that runs without the editor included).
         #[cfg(windows)]

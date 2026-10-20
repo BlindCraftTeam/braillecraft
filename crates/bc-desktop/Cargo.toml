@@ -26,6 +26,8 @@ libloading = "=0.8.9"
 # system TLS library is needed), and the SHA-256 check of the downloaded installer.
 ureq = { version = "=3.4.2", default-features = false, features = ["rustls"] }
 ring = "=0.17.14"
+# The Macro menu (macros.rs): CPython 3.12 embedded in the program, the bundled runtime only (build.rs).
+pyo3 = "=0.29.3"
 
 [build-dependencies]
 embed-manifest = "=1.5.1"

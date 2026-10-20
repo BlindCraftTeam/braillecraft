@@ -276,6 +276,19 @@ pub fn install(frame: &Frame) -> Menus {
     let mut found = Found::default();
     let mut builder = MenuBar::builder();
     for (label, entries) in MENU_BAR {
+        // Macro, before Global, only when a macro script registered a macro: one item for each, ids 3001 on in the
+        // order registered, labelled as registered (spec B19.3). Ids past 3099 would be Global's, so later ones
+        // are left out.
+        let macros = crate::macros::names();
+        if *label == "&Global" && !macros.is_empty() {
+            let menu = Menu::builder().build();
+            for (id, name) in (crate::macros::FIRST_ID + 1..=crate::macros::LAST_ID).zip(&macros) {
+                if let Some(item) = menu.append(id, name, "", ItemKind::Normal) {
+                    items.insert(id, item);
+                }
+            }
+            builder = builder.append(menu, "&Macro");
+        }
         let menu = Menu::builder().build();
         fill(&menu, entries, &mut items, &mut found);
         builder = builder.append(menu, label);
