@@ -16,12 +16,16 @@
 </header>
 <main>
   <h1 id="doc-title">BrailleCraft - [Untitled Print Document 1]</h1>
-  <label for="editor" class="visually-hidden">Document</label>
-  <textarea id="editor" spellcheck="false" autocomplete="off"></textarea>
-  <section id="translated-section" aria-labelledby="translated-label">
-    <h2 id="translated-label" class="visually-hidden">Translated line</h2>
-    <output id="translated" aria-live="polite"></output>
-  </section>
+  <div id="doc-tabs" role="tablist" aria-label="Documents"></div>
+  <div id="doc-panel" role="tabpanel">
+    <label for="editor" class="visually-hidden">Document</label>
+    <textarea id="editor" spellcheck="false" autocomplete="off"></textarea>
+    <section id="translated-section" aria-labelledby="translated-label">
+      <h2 id="translated-label" class="visually-hidden">Translated line</h2>
+      <output id="translated" aria-live="polite"></output>
+    </section>
+  </div>
+  <p id="no-document" tabindex="-1" hidden>No document is open. File, New (Ctrl+N) makes one; File, Open (Ctrl+O) opens one.</p>
   <p id="status" role="status"></p>
   <div id="reading" role="toolbar" aria-label="Reading"></div>
   <output id="announce" class="visually-hidden" aria-live="polite"></output>

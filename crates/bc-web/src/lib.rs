@@ -35,6 +35,34 @@ thread_local! {
     static EDITOR: std::cell::RefCell<Tracker> = std::cell::RefCell::new(Tracker::default());
 }
 
+thread_local! {
+    /// The trackers of the documents that are open but not active, by the page's number for each (plan line B38: the
+    /// page holds several documents and one editing area, so the active one's codes are put aside on a switch).
+    static PARKED: std::cell::RefCell<std::collections::HashMap<u32, Tracker>> = Default::default();
+}
+
+/// The active document's codes put aside under `slot` (another document becomes active); the editor starts empty.
+#[wasm_bindgen]
+pub fn editor_park(slot: u32) {
+    let t = EDITOR.with(|e| std::mem::take(&mut *e.borrow_mut()));
+    PARKED.with(|p| p.borrow_mut().insert(slot, t));
+}
+
+/// The codes put aside under `slot` taken back into the editor (that document is active again); none kept leaves
+/// the editor as it is.
+#[wasm_bindgen]
+pub fn editor_resume(slot: u32) {
+    if let Some(t) = PARKED.with(|p| p.borrow_mut().remove(&slot)) {
+        EDITOR.with(|e| *e.borrow_mut() = t);
+    }
+}
+
+/// The codes put aside under `slot` dropped (that document was closed).
+#[wasm_bindgen]
+pub fn editor_drop(slot: u32) {
+    PARKED.with(|p| p.borrow_mut().remove(&slot));
+}
+
 /// A UTF-16 position in `text` as a character position.
 fn char_pos(text: &str, utf16: u32) -> usize {
     let mut units = 0u32;
@@ -240,6 +268,36 @@ pub fn detect_file(name: &str, bytes: &[u8]) -> String {
     format!("{:?}", bc_core::filekind::detect(name, bytes))
 }
 
+/// The ink text of a run's back-translation (running text with codes): its codes as the ink shows them
+/// (bc_core::ink::without_codes, spec 25 20.4).
+#[wasm_bindgen]
+pub fn ink_text(running: &str) -> String {
+    bc_core::ink::without_codes(&Shown::from_running(running))
+}
+
+/// When this build was made (seconds since 1970, UTC; build.rs), for the About box's build date.
+#[wasm_bindgen]
+pub fn build_epoch() -> f64 {
+    env!("BC_BUILD_EPOCH").parse().unwrap_or(0.0)
+}
+
+/// The Global, Fonts list (bc_core::font_list) of `names` (JSON list of the fonts found), for the print font
+/// (`print`) or the status line font, as JSON.
+#[wasm_bindgen]
+pub fn font_list(names: &str, print: bool) -> Result<String, JsError> {
+    let names: Vec<String> = serde_json::from_str(names).map_err(error)?;
+    Ok(serde_json::to_string(&bc_core::font_list::font_list(&names, print)).unwrap_or_default())
+}
+
+/// The eBraille Metadata dialog's XML Preview of `meta` (JSON of bc_core::ebraille::Metadata): the metadata element
+/// as made from the fields, as the desktop dialog shows it.
+#[wasm_bindgen]
+pub fn ebraille_xml(meta: &str) -> Result<String, JsError> {
+    let mut m: bc_core::ebraille::Metadata = serde_json::from_str(meta).map_err(error)?;
+    m.edited_xml = None;
+    Ok(bc_core::ebraille::metadata_xml(&m, &bc_core::ebraille::identifier_text(&m)))
+}
+
 /// A PEF file (Portable Embosser Format, bc_core::pef) as a braille document's text, as the desktop program opens
 /// one: its rows in North American ASCII braille, a line each, and a blank line between pages.
 #[wasm_bindgen]
@@ -316,7 +374,6 @@ impl Imported {
 pub fn import_file(bytes: &[u8], kind: &str, code_page: &str, unknown: u8, braide: Vec<i32>) -> Result<Imported, JsError> {
     use bc_core::filekind::FileKind;
     use bc_core::import_chain::Recipe;
-    let filter = kind;
     let kind = FileKind::filters().iter().find(|f| format!("{:?}", f.0) == kind).map(|f| f.0);
     let recipe = match kind {
         Some(FileKind::CodedText) => Recipe::CodedText(code_page.to_string(), unknown),
@@ -337,7 +394,8 @@ pub fn import_file(bytes: &[u8], kind: &str, code_page: &str, unknown: u8, braid
             s.preserve = at(8, 0) != 0;
             Recipe::FormattedBraille(s)
         }
-        _ => return Err(JsError::new(&format!("{filter} files are not read through an import chain."))),
+        // A kind with no import chain is refused as an unsupported file is (bc_core::filekind::UNSUPPORTED).
+        _ => return Err(JsError::new(bc_core::filekind::UNSUPPORTED)),
     };
     let out = bc_core::import_chain::run(bytes, &recipe, &Fetched);
     let (long_page, wide_line) = (out.warnings.long_page, out.warnings.wide_line);
@@ -360,6 +418,32 @@ pub fn help_page_for_dialog(id: i32) -> String {
 #[wasm_bindgen]
 pub fn version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
+}
+
+/// A translated line (running text) with the codes Global, View Preferences hides taken out, each with the
+/// editor's own line break after it (`mode`: 0 every code, 1 the idle code only, 2 none), as the desktop program's
+/// translated line shows it (spec 24 2d.2).
+#[wasm_bindgen]
+pub fn line_codes_running(running: &str, mode: u8) -> String {
+    if mode >= 2 {
+        return running.to_string();
+    }
+    let s = Shown::from_running(running);
+    let len = s.text.chars().count();
+    let mut out = Shown::default();
+    let mut at = 0;
+    for &(start, end) in &s.codes {
+        if start < at || end > len {
+            continue;
+        }
+        let name: String = s.text.chars().skip(start + 1).take(end.saturating_sub(start + 2)).collect();
+        if mode == 0 || bc_core::doctext::is_idle_code(&name) {
+            out.push(&s.slice(at, start));
+            at = if s.is_own_break(end) { end + 1 } else { end };
+        }
+    }
+    out.push(&s.slice(at, len));
+    out.to_running()
 }
 
 /// Running text (a translation's result) as the editor shows it, its codes kept for the calls given it (a braille
@@ -1915,6 +1999,16 @@ pub fn markdown_braille(text: &str, cells: u32, lines: u32, shown_cells: &str) -
     Ok(bc_core::markdown::braille_pages(&pages).into_bytes())
 }
 
+/// Save As PEF for a braille document (as the desktop's write_pef): its laid-out pages as Unicode braille, through
+/// the encoding it is shown in (`shown_cells`, a list of 64 strings), the page size and `duplex` (interpoint) of its
+/// layout, `title` (the name without its extension), `identifier` and `date` (YYYY-MM-DD) given by the page.
+#[wasm_bindgen]
+pub fn pef(text: &str, cells: u32, lines: u32, shown_cells: &str, duplex: bool, title: &str, identifier: &str, date: &str) -> Result<String, JsError> {
+    let shown: Vec<String> = serde_json::from_str(shown_cells).map_err(error)?;
+    let cell = |c: char| shown.iter().position(|s| s.contains(c)).map_or(0, |p| p as u8);
+    Ok(bc_core::pef::write(&laid_out(text, cells, lines, true), cells as usize, lines as usize, duplex, title, identifier, date, cell))
+}
+
 #[wasm_bindgen]
 pub fn formatted_braille(text: &str, cells: u32, lines: u32, shown_cells: &str, codes: Vec<u32>) -> Result<Vec<u8>, JsError> {
     let shown: Vec<String> = serde_json::from_str(shown_cells).map_err(error)?;
@@ -2762,6 +2856,74 @@ impl Embossers {
         Ok((options, sides, which))
     }
 
+    /// Whether File, Emboss shows the TranSend SE dialog (1038, spec 25 17.1): a TranSend model whose setup names an
+    /// ink printer (audit print-emboss E13).
+    pub fn transend(&self, setup: &str) -> Result<bool, JsError> {
+        let s: Setup = serde_json::from_str(setup).map_err(error)?;
+        Ok(find_model(&self.0, &s.model).is_some_and(|m| m.flag("TranSend")) && !s.ink_printer.trim().is_empty())
+    }
+
+    /// The ink pass of an embossing job (spec 25 14.3, 14.5, 17.4 and 17.7), as the desktop program places it: for each
+    /// chosen page (`pages`, from 0; empty for all), in the job's order, each run of cells of its lines placed in twips
+    /// by the setup's ink adjustments and the page layout; with interpoint, even-numbered pages are back pages. JSON
+    /// {"face": the setup's interline font, "height": the font's cell height in twips, "pages": [[{"x", "top",
+    /// "bottom", "width", "fill": a fill row's full stops or null, "source": what its print is made from as running
+    /// text (its span of the text with codes, or its cells for a run with no span), "spaced": whether the text has a
+    /// space before the span's end}]]}.
+    /// The page back-translates each run (bc_core::ink::page_items, made in two halves here because the page's
+    /// translation is asynchronous). `text` is the document's text as files keep it; `font_size` and `vshift` are the
+    /// ink_font_size and ink_vshift settings of the setup's TranSend SE font size (-1 when not set).
+    #[allow(clippy::too_many_arguments)]
+    pub fn ink_pass(&self, setup: &str, layout: &str, text: &str, braille: bool, cells: u32, lines: u32, pages: Vec<i32>, font_size: i32, vshift: i32) -> Result<String, JsError> {
+        use bc_core::ink;
+        let (s, l) = parse(setup, layout)?;
+        let model = find_model(&self.0, &s.model).ok_or_else(|| JsError::new("Embosser not found."))?;
+        let laid = laid_out(text, cells, lines, braille);
+        let shown = shown_of(text);
+        let chars: Vec<char> = shown.text.chars().collect();
+        let set = |v: i32| (v >= 0).then_some(v);
+        let (height, vshift) = ink::ink_font(s.transend_font_size, model.driver() == "Emb_IndexEmbosserDriver", set(font_size), set(vshift));
+        let prog = |cid: i32| s.device_other.iter().find(|(c, _)| *c == cid).and_then(|(_, v)| v.trim().parse::<i32>().ok()).unwrap_or(0);
+        let form = model.forms.iter().find(|f| f.id == l.form);
+        let place = ink::Placement {
+            binding: l.binding as i32,
+            left_prog: prog(27),
+            top_margin: l.top_margin as i32,
+            top_prog: prog(33),
+            cells: cells as i32,
+            form_cells: form.map_or(cells as i32, |f| f.maximum.0 as i32),
+            form_width: form.map_or(85, |f| f.width as i32),
+            adjust_h: s.ink_adjust_h,
+            adjust_v: s.ink_adjust_v,
+            vshift,
+        };
+        let chosen: Vec<usize> = if pages.is_empty() { (0..laid.len()).collect() } else { pages.iter().filter_map(|&i| usize::try_from(i).ok()).collect() };
+        let end_of = |p: usize| Some((p + 1).min(chars.len()));
+        let out: Vec<serde_json::Value> = chosen
+            .iter()
+            .enumerate()
+            .map(|(k, &p)| {
+                let Some(page) = laid.get(p) else { return serde_json::json!([]) };
+                let back = l.interpoint && (k + 1) % 2 == 0;
+                let side = bc_core::picture::side_lines(page, |t| t.to_string());
+                let mut items = Vec::new();
+                for (n, line) in side.iter().enumerate() {
+                    for run in ink::runs_mapped(line, page.lines.get(n).map(|l| &l.sources), end_of) {
+                        let (top, bottom) = place.rows(n as i32);
+                        let fill = run.fill().filter(|_| run.source.is_none());
+                        let spaced = run.source.and_then(|(_, e)| e.checked_sub(1)).and_then(|i| chars.get(i)) == Some(&' ');
+                        items.push(serde_json::json!({
+                            "x": place.x(place.column(run.start as i32, back)), "top": top, "bottom": bottom, "width": place.width(),
+                            "fill": fill, "source": run.source.map_or_else(|| Shown::plain(&run.cells), |(a, b)| shown.slice(a, b)).to_running(), "spaced": spaced,
+                        }));
+                    }
+                }
+                serde_json::Value::Array(items)
+            })
+            .collect();
+        Ok(serde_json::json!({ "face": s.interline_font, "height": height, "pages": out }).to_string())
+    }
+
     /// Whether a job through this setup and layout is embossed in two passes, fronts then backs (spec 25 19.1): a
     /// ManualInterpoint model with interpoint on (the web File Emboss dialog leaves every pass flag set).
     pub fn manual_interpoint(&self, setup: &str, layout: &str) -> Result<bool, JsError> {
@@ -2907,6 +3069,27 @@ pub fn printer_page_css(setup: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn translated_line_codes_follow_view_preferences() {
+        let running = Shown::marked("[idle]a[g1]b").to_running();
+        assert_eq!(Shown::from_running(&line_codes_running(&running, 0)).text, "ab");
+        assert_eq!(Shown::from_running(&line_codes_running(&running, 1)).text, "a[g1]b");
+        assert_eq!(line_codes_running(&running, 2), running);
+    }
+
+    #[test]
+    fn parked_documents_keep_their_codes() {
+        editor_load(&Shown::marked("one[g1]").to_running());
+        editor_park(7);
+        assert_eq!(EDITOR.with(|e| e.borrow().shown.text.clone()), "");
+        editor_load(&Shown::marked("two").to_running());
+        editor_park(8);
+        editor_resume(7);
+        assert_eq!(EDITOR.with(|e| e.borrow().shown.codes.len()), 1);
+        editor_drop(8);
+        assert!(PARKED.with(|p| p.borrow().is_empty()));
+    }
 
     #[test]
     fn learning_steps_select_the_step_in_use() {

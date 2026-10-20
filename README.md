@@ -60,7 +60,7 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
 ## What it does
 
 - **Documents.** The desktop program starts with no document open (File, New, Ctrl+N, makes one; the web build
-  always holds one). Print documents and braille documents, each in a tab of its own (as a browser shows its
+  starts with one). Print documents and braille documents, each in a tab of its own (as a browser shows its
   pages), with formatting codes and styles kept apart from the text. The tab carries the document's name;
   Ctrl+Tab and Ctrl+Shift+Tab move to the next and previous document, Ctrl+W (Cmd+W on macOS) closes one, as does
   the close button on its tab; tabs are dragged to reorder, or moved with Ctrl+Shift+Page Up and Page Down; the list
@@ -72,7 +72,15 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   (File, New), Cmd+Shift+] and Cmd+Shift+[ as well as Ctrl+Tab, the edited mark on a tab with unsaved changes, and
   the Window menu's Move Tab to New Window and Merge All Windows; closing the last tab closes the window and the
   program stays open with its menu bar. Screen readers read the tabs as a tab list (a tab group to VoiceOver) with
-  each tab named by its document and the active one selected. Opens and saves .dxp (print) and .dxb (braille) documents, and opens text and braille
+  each tab named by its document and the active one selected. The web build holds several documents the same way:
+  File, New, Open, a recent document and File, Translate each add a tab, with the document's name and a close sign;
+  the tabs are a tab list (the arrow keys, Home and End bring a document to the front, Delete closes it) with the
+  editing area as its tab panel, and the document brought to the front is announced; Ctrl+Tab, Ctrl+Shift+Tab and
+  Ctrl+W work where the browser passes them on (an installed app window; a browser tab keeps them), and the View
+  menu ends with the list of open documents. File, Close asks about that document's changes and brings the next
+  one to the front; with the last one closed the page says that no document is open and only the commands that need
+  none stay available. File, Exit asks about each changed document in turn. Each document keeps its own undo steps there too.
+  Opens and saves .dxp (print) and .dxb (braille) documents, and opens text and braille
   files (.txt, .brf, .brl), PEF (.pef) files and PDF files. A PDF becomes a print document: a tagged PDF through
   its structure (headings, paragraphs, lists, tables as styles and codes), any other PDF from its page layout
   (paragraphs, line breaks, and ledger tables of dates, text and amounts).
@@ -80,7 +88,7 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   newest first, as "1 name" to "5 name"; Save As to a new document file name puts the old name there. Choosing one
   opens it as File, Open does, in the view and at the place it was saved in; a file opened leaves the list. The list
   is kept between runs (RecentDocs). The web build keeps the list in the browser, with the bytes of each file, and
-  adds a document when the page gives it up (File, New, Open, Close, Exit, or the page closing).
+  adds a document when the page gives it up (File, Close, Exit, or the page closing).
 - **File Locations and autosave.** Global, File Locations sets the folder File, Open starts in and the folder Save
   and Save As start in (each only when set; the system's file dialog remembers its own folder otherwise), whether
   autosave is on, the autosaved file location ("[MYDOCS]" is the Documents folder; by default the hidden folder
@@ -89,9 +97,9 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   close; a saved document's autosave file goes. Exit takes the files away. When BrailleCraft did not end that way,
   the Autosave Recovery Wizard at the next start lists the documents it left: Open opens all of them (each again
   with its own file name, or untitled, and marked changed), Finish takes them away, Exit ends BrailleCraft and keeps
-  them for the next start. Only the first copy of BrailleCraft running autosaves. The web build autosaves into the
-  browser (IndexedDB) in the same way; its wizard opens the first document and keeps the others for the next page
-  load, as it holds one document at a time.
+  them for the next start. Only the first copy of BrailleCraft running autosaves. The web build autosaves every open
+  document into the browser (IndexedDB) in the same way, and its wizard opens every document it lists, each in a tab
+  of its own.
 - **Formatted and coded views.** The editing area is drawn by BrailleCraft itself, and
   its caret is a place in the document, not in the text on the screen. A document opens in the formatted view: its
   laid-out page lines with the codes hidden and a line across after each page. The caret can stand on a space the
@@ -191,7 +199,8 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
 - **View preferences.** A margin bell a chosen number of cells before the end of a braille line, which codes the
   translated line shows, line numbers beside each line of a braille document in the formatted view when
   that setting is on, and the Cursor Locator: a rectangle that closes in on the caret when a document is opened or
-  translated, when the view changes, or when Shift is pressed alone.
+  translated, when the view changes, or when Shift is pressed alone. The web build keeps and applies them too
+  (the Cursor Locator shows as one still rectangle when the system asks for reduced motion).
 - **Braille pages.** Lines per page, cells per line, margins, centred headings and page numbering, shown in the
   status line as page, line and column. A page number shares the first or last line with text, which keeps three
   cells clear of it; print documents get page numbers too, and [pg] and [pv] codes can renumber pages; [pntr] gives roman page numbers ([pnta] back to arabic), and the number sign, digits and roman indicator can be changed ([svgan], [svgrn]). Print page lines follow [svles]: the American or British line, letters on continuation pages or none, and how near the page end a print page change moves to the next page. Tab stops start at fixed default places, take a fill ([stb], [#], [>]), and [ctb] moves them all to the line end; a table can carry a caption ([htbcs] ... [htbce]) drawn above its rows. Codes are read under every name in the code list (French and Spanish names too); [ifprt] and [ifbrl] keep the next word only in a print or a braille document; [vcs] and [vce] centre the text of a page vertically. Dictionary-style guide words go in the foot ([meg], [mec], [med]), [lec] and [led] set and end the print page number on continuation pages, and [remw] drops the next word. Line-numbered poetry and prose work this way: [linenum] takes the next word as a line number on the right edge (or at a chosen cell and alignment), keeps room on the right for the widest number on the page, and [svpal] sets how the text after a number goes on; [rmN:O] sets the margin a line number cannot go below. Reference points ([rps] ... [rpe]) keep the braille and print page numbers of the text they mark, for a table of contents. Letter-format fold lines ([folds]) are left blank or filled with the fold character at the fold places. A major formatting context ([mfcs] ... [mfce]) sets its level margins from the [hl] levels inside it. In a contents list with a right margin of 6, the last word of an entry can run up to its page number. Whole-line fills ([wlf], for box lines) put the text where the fill style says and fill the rest of the line, and a tab inside a centred heading is kept. Footnotes and endnotes written where they are referenced ([kdtxs] ... [kdtxe]) are held back and laid where [kdtxp] places them, or before the next print page number. Each document's styles (headings, lists, paragraphs) are laid out from its
@@ -257,7 +266,11 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   break.
 - **Web build.** File, New offers the template list with Mark as Default, Hide, Show Template Always, Region and Show
   Hidden Templates, kept in the browser as the desktop program keeps them; the import dialog has the same list; a
-  PEF file opens straight into a braille document.
+  PEF file opens straight into a braille document, and Insert File puts one in as braille. Save As writes PEF too.
+  Document, eBraille Metadata has the desktop dialog's Required, Recommended, Additional and XML Preview pages (Allow
+  editing keeps the preview as edited), and Global, PDF Importer its General, Headers, Footers, Fonts and Scraping
+  Setup pages, as tabs. The About box gives the build date. Global, Fonts lists the computer's fonts where the
+  browser lets the page read them (else the common fonts it has) and checks the sizes as the desktop dialog does.
 - **Find and Replace.** Each document keeps its own Find and Replace. A search looks in the
   selection first, then offers the rest of the document and the other end of it; it can search for codes, for a
   style by its name (Replace renames a style's codes, or takes them out), or with a `*` at the end of a code standing
@@ -335,8 +348,11 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   on the desktop is run through PRINT55.EXE when the setup names it. Puma and Elekul 03 models send their own code
   pages (PUMA binary, ELEKUL mode, USA mode). A serial port
   gets the handshaking the setup chooses with the model's own serial settings. The web build
-  embosses through Web Serial where the browser has it (with XON/XOFF handshaking done by the page), or to a
-  downloaded file. Embosser Setup fits the page to the
+  embosses through Web Serial to a serial port and through WebUSB to a USB port where the browser has them (with
+  XON/XOFF handshaking done by the page; an FTDI device is set to 38400 baud, 8N1, first; the Typewriter driver's
+  messages go as bytes), with the progress window; a printer queue or parallel port, which a page cannot reach, gets a
+  downloaded file named after the document (.ebf), and Write to File the setup's file or the name asked for. Its
+  TranSend SE dialog and ink pass are the desktop program's, the ink going through the browser's print dialog. Embosser Setup fits the page to the
   embosser: lines and cells within range and lowered before the margins, a table of the old and
   new values when OK had to change them, and a question before a document is reformatted to new cells or lines.
 - **Braille keyboard.** The EBrailler Cosmo's keys type as the keyboard does: a cell types its character into the

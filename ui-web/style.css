@@ -210,6 +210,17 @@ button:disabled, input:disabled, select:disabled, .disabled { opacity: 0.6; }
 /* Message boxes keep the line breaks of their messages. */
 dialog p.message { margin: 0; max-width: 36rem; white-space: pre-wrap; }
 
+/* The document tabs: one per open document, the active one marked; the close sign a 24 px target. */
+#doc-tabs { margin-bottom: 0.25rem; }
+#doc-tabs [role="tab"] { display: inline-flex; align-items: center; gap: 0.35rem; max-width: 16rem; }
+#doc-tabs [role="tab"] > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab-close { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px; font-size: 1.1rem; line-height: 1; }
+.tab-close:hover { background: var(--face); outline: 1px solid var(--line); }
+#no-document { margin: 1rem 0; }
+
+/* The Cursor Locator: a rectangle closing in on the caret, over the page and taking no input. */
+.cursor-locator { position: fixed; pointer-events: none; border-style: solid; border-color: CanvasText; z-index: 10; }
+
 /* The embosser setup sheet: its pages as tabs. */
 [role="tablist"] { display: flex; flex-wrap: wrap; gap: 0.25rem; align-self: stretch; border-bottom: 1px solid var(--line); }
 [role="tab"] { min-width: 0; border-bottom: 0; }
@@ -228,6 +239,9 @@ dialog p.message { margin: 0; max-width: 36rem; white-space: pre-wrap; }
   .printed-line { display: flex; align-items: baseline; }
   .printed-text, .printed-number { flex: none; white-space: pre; }
   .printed-number { text-align: right; }
+  /* The ink pass: each run of print in its box, drawn against the box's bottom, placed from the page's corner. */
+  .ink-page { position: relative; height: 100vh; }
+  .printed-ink-run { position: absolute; display: flex; align-items: flex-end; white-space: pre; line-height: 1; }
 }
 
 /* The reading toolbar: the functions of the screen reader scripts as buttons, each 24 px or more to touch. */
