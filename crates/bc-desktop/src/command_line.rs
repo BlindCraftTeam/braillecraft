@@ -74,6 +74,11 @@ pub fn run(cl: &CommandLine) -> bool {
         let Some(key) = commands::open_path_asking(&action.file, action.mode == Mode::Open) else { continue };
         note_memory("open");
         if action.mode == Mode::Open {
+            if app::with(|a| a.index_of(key).map(|i| a.docs[i].document_file)).unwrap_or(false) {
+                if let Some(p) = app::with(|a| a.index_of(key).and_then(|i| a.docs[i].path.clone())) {
+                    crate::recent::add(&p);
+                }
+            }
             opened = true;
             continue;
         }
