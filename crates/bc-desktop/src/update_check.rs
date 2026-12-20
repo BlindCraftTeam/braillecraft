@@ -27,7 +27,7 @@ use crate::app;
 use crate::commands::message;
 use crate::settings_store;
 
-// The newest release first, pre-releases included: every release below 1.0.0 is a pre-release, which the
+// The newest release first, pre-releases (tags with a hyphen, such as v1.2.0-rc1) included, which the
 // releases/latest address leaves out.
 const LATEST: &str = "https://api.github.com/repos/BlindCraftTeam/braillecraft/releases?per_page=1";
 const SECTION: &str = "Mutable";
