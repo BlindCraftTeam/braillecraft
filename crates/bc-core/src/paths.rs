@@ -85,9 +85,10 @@ pub fn resource_dir(installed: &str, source: &str, marker: &str) -> Option<PathB
 }
 
 /// The workspace root above a build folder: the nearest ancestor holding a Cargo.toml with a [workspace] table.
+/// Eight levels: newer Cargo puts test programs in target/debug/build/<crate>/<hash>/out, six below the root.
 fn workspace_root(from: &Path) -> Option<PathBuf> {
     let mut dir = from.to_path_buf();
-    for _ in 0..6 {
+    for _ in 0..8 {
         let cargo = dir.join("Cargo.toml");
         if std::fs::read_to_string(&cargo).is_ok_and(|t| t.contains("[workspace]")) {
             return Some(dir);

@@ -2,7 +2,8 @@
 //! (BlindCraftTeam/braillecraft, the releases API) against the running version; when it is newer, the offer to
 //! install it: one request, then a message for up to date, newer or no connection (2218), and the install:
 //! - Windows: the .msi is downloaded to the temporary folder, its size and SHA-256 checked, and it is started after
-//!   every open document's save question, BrailleCraft ending.
+//!   every open document's save question, BrailleCraft ending; a copy installed just for the user is updated just
+//!   for the user.
 //! - macOS: the .dmg is downloaded and checked, mounted, and its BrailleCraft.app copied over the running one, which
 //!   is started again.
 //! - Linux: running as a Flatpak, the host's flatpak installs the new bundle; as an AppImage, the new AppImage
@@ -412,6 +413,27 @@ fn install(kind: Kind, asset: Asset, sums: Option<String>, page: &str) {
     }
 }
 
+/// msiexec's arguments for the new .msi. A copy installed just for the user (under %LOCALAPPDATA%\Programs, as the
+/// installer's per-user choice and the BlindCraft launcher put it) is updated just for the user too: installed for
+/// everyone it would ask for administrator rights and sit beside the old copy, which Windows upgrades only within
+/// the same install scope.
+fn msi_args(file: &Path, per_user: bool) -> Vec<std::ffi::OsString> {
+    let mut args: Vec<std::ffi::OsString> = vec!["/i".into(), file.into()];
+    if per_user {
+        args.push("ALLUSERS=2".into());
+        args.push("MSIINSTALLPERUSER=1".into());
+    }
+    args
+}
+
+/// Whether the running program was installed just for the user: its file is under %LOCALAPPDATA%.
+fn per_user_install() -> bool {
+    match (std::env::current_exe(), std::env::var_os("LOCALAPPDATA")) {
+        (Ok(exe), Some(local)) => exe.starts_with(local),
+        _ => false,
+    }
+}
+
 /// Starts BrailleCraft again from `program` and ends this one.
 fn restart(program: &Path) {
     let _ = std::process::Command::new(program).spawn();
@@ -424,7 +446,7 @@ fn run_installer(kind: Kind, file: &Path) -> Result<(), String> {
             if !crate::commands::ready_to_end() {
                 return Ok(());
             }
-            std::process::Command::new("msiexec").arg("/i").arg(file).spawn().map_err(|e| e.to_string())?;
+            std::process::Command::new("msiexec").args(msi_args(file, per_user_install())).spawn().map_err(|e| e.to_string())?;
             crate::commands::end_program();
             Ok(())
         }
@@ -581,5 +603,12 @@ mod tests {
         let mut sha = ring::digest::Context::new(&ring::digest::SHA256);
         sha.update(b"abc");
         assert_eq!(hex(sha.finish().as_ref()), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    }
+
+    #[test]
+    fn update_check_keeps_a_per_user_install_per_user() {
+        let f = Path::new("new.msi");
+        assert_eq!(msi_args(f, false), ["/i", "new.msi"]);
+        assert_eq!(msi_args(f, true), ["/i", "new.msi", "ALLUSERS=2", "MSIINSTALLPERUSER=1"]);
     }
 }

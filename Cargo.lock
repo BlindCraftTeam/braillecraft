@@ -68,6 +68,7 @@ dependencies = [
 name = "bc-core"
 version = "0.1.2"
 dependencies = [
+ "cfb",
  "encoding_rs",
  "flate2",
  "pdf-extract",

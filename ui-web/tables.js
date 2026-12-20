@@ -9050,6 +9050,139 @@ export const DIALOGS = {
    }
   ]
  },
+ "1056": {
+  "title": "Install Word Template",
+  "w": 192,
+  "h": 162,
+  "panel": false,
+  "controls": [
+   {
+    "class": "wxButton",
+    "label": "&Yes",
+    "x": 89,
+    "y": 142,
+    "w": 45,
+    "h": 12,
+    "default": false,
+    "hidden": false,
+    "enabled": true,
+    "id": 4,
+    "kind": "button"
+   },
+   {
+    "class": "wxButton",
+    "label": "&No",
+    "x": 139,
+    "y": 142,
+    "w": 45,
+    "h": 12,
+    "default": false,
+    "hidden": false,
+    "enabled": true,
+    "id": 5,
+    "kind": "button"
+   },
+   {
+    "class": "wxStaticText",
+    "label": "",
+    "x": 8,
+    "y": 8,
+    "w": 176,
+    "h": 57,
+    "default": false,
+    "hidden": false,
+    "enabled": true,
+    "id": 6,
+    "kind": "static"
+   },
+   {
+    "class": "wxStaticText",
+    "label": "This template change will not affect existing Word or BrailleCraft documents.",
+    "x": 8,
+    "y": 70,
+    "w": 176,
+    "h": 57,
+    "default": false,
+    "hidden": false,
+    "enabled": true,
+    "id": 7,
+    "kind": "static"
+   },
+   {
+    "class": "wxCheckBox",
+    "label": "Do not ask this again",
+    "x": 8,
+    "y": 130,
+    "w": 176,
+    "h": 9,
+    "default": false,
+    "hidden": false,
+    "enabled": true,
+    "id": 8,
+    "kind": "check"
+   }
+  ]
+ },
+ "1057": {
+  "title": "Install Word Template",
+  "w": 192,
+  "h": 102,
+  "panel": false,
+  "controls": [
+   {
+    "class": "wxButton",
+    "label": "&Yes",
+    "x": 89,
+    "y": 82,
+    "w": 45,
+    "h": 12,
+    "default": false,
+    "hidden": false,
+    "enabled": true,
+    "id": 4,
+    "kind": "button"
+   },
+   {
+    "class": "wxButton",
+    "label": "&No",
+    "x": 139,
+    "y": 82,
+    "w": 45,
+    "h": 12,
+    "default": false,
+    "hidden": false,
+    "enabled": true,
+    "id": 5,
+    "kind": "button"
+   },
+   {
+    "class": "wxStaticText",
+    "label": "",
+    "x": 8,
+    "y": 8,
+    "w": 176,
+    "h": 57,
+    "default": false,
+    "hidden": false,
+    "enabled": true,
+    "id": 6,
+    "kind": "static"
+   },
+   {
+    "class": "wxCheckBox",
+    "label": "Do not ask this again",
+    "x": 8,
+    "y": 70,
+    "w": 176,
+    "h": 9,
+    "default": false,
+    "hidden": false,
+    "enabled": true,
+    "id": 8,
+    "kind": "check"
+   }
+  ]
+ },
  "1058": {
   "title": "Install JAWS Scripts",
   "w": 192,
