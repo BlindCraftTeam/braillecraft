@@ -64,10 +64,18 @@ fn shared_templates_in(templates: &Path, machine: Option<PathBuf>) -> PathBuf {
     machine.filter(|m| writable_dir(m)).unwrap_or(own)
 }
 
-/// Whether files can be made in `dir` (made first when it is missing): a probe file is written and removed.
+/// Whether files can be made in `dir`: a probe file is written and removed, in the folder made for the test when it
+/// is missing and removed again after it, so a check leaves nothing behind (the folder is made when a template is
+/// saved; an uninstall would otherwise leave an empty Shared folder in the program's folder).
 fn writable_dir(dir: &Path) -> bool {
+    let missing: Vec<&Path> = dir.ancestors().take_while(|d| !d.exists()).collect();
     let probe = dir.join(".braillecraft-write-test");
-    std::fs::create_dir_all(dir).is_ok() && std::fs::write(&probe, b"").is_ok() && std::fs::remove_file(&probe).is_ok()
+    let ok = std::fs::create_dir_all(dir).is_ok() && std::fs::write(&probe, b"").is_ok() && std::fs::remove_file(&probe).is_ok();
+    // Deepest first; a folder something else has put a file in since stays.
+    for d in missing {
+        let _ = std::fs::remove_dir(d);
+    }
+    ok
 }
 
 /// A data folder (tables, templates, embossers, ...) found beside the running program: next to the executable, in
@@ -111,10 +119,16 @@ mod tests {
         std::fs::write(&program, b"").unwrap();
         let machine = base.join("machine").join("Templates");
         assert_eq!(shared_templates_in(&program, Some(machine.clone())), machine);
-        assert!(machine.is_dir());
-        // A writable program folder is used as it was.
+        // The check makes no folder that stays: neither Templates nor the machine folder above it.
+        assert!(!base.join("machine").exists());
+        // A writable program folder is used as it was, and its Shared folder is not left behind by the check.
         let writable = base.join("templates");
         assert_eq!(shared_templates_in(&writable, Some(machine.clone())), writable.join("Shared"));
+        assert!(!writable.exists());
+        // A Shared folder that is already there stays, with nothing added to it.
+        std::fs::create_dir_all(writable.join("Shared")).unwrap();
+        assert_eq!(shared_templates_in(&writable, Some(machine.clone())), writable.join("Shared"));
+        assert_eq!(std::fs::read_dir(writable.join("Shared")).unwrap().count(), 0);
         // Neither writable: the program's folder, so the write reports its error.
         assert_eq!(shared_templates_in(&program, Some(program.join("x"))), program.join("Shared"));
         std::fs::remove_dir_all(&base).unwrap();
