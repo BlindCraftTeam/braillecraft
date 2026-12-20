@@ -1,6 +1,7 @@
 {
  "id": "spanish",
  "name": "Spanish",
+ "font": "Spanish",
  "order": 7,
  "source": "Cell assignments for Spanish braille.",
  "cells": [

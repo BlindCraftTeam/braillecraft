@@ -1,6 +1,7 @@
 {
  "id": "russian",
  "name": "Russian",
+ "font": "Russian",
  "order": 10,
  "source": "Cell assignments for Russian braille.",
  "cells": [

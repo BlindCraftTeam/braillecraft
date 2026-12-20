@@ -1,6 +1,7 @@
 {
  "id": "czech-unicode",
  "name": "Czech-Unicode",
+ "font": "Czech",
  "order": 14,
  "source": "Cell assignments for Czech-Unicode braille.",
  "cells": [

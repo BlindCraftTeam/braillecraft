@@ -60,7 +60,9 @@ def main():
                 seen[cp] = p
                 kept.append(cp)
             clean.append(entry(kept) if kept else "")
-        table = {"id": table_id, "name": name, "order": order,
+        # The font a table already names is kept (make_braille_fonts.py wants a short one); a new table's is its name.
+        font = json.loads(path.read_text(encoding="utf-8")).get("font", name) if path.exists() else name
+        table = {"id": table_id, "name": name, "font": font, "order": order,
                  "source": f"Cell assignments for {name} braille.", "cells": clean}
         path.write_text(json.dumps(table, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         print(path.name)

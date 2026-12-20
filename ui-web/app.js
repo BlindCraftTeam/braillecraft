@@ -407,7 +407,7 @@ async function loadEncoding() {
   const all = await encodings();
   currentEncoding = all.find((e) => e.id === settings.encoding) ?? all.find((e) => e.id === "north-american") ?? null;
 }
-const encodingNow = () => currentEncoding ?? { id: "north-american", name: "North American English", cells: [] };
+const encodingNow = () => currentEncoding ?? { id: "north-american", name: "North American English", font: "North American", font_id: "north-american", cells: [] };
 const naCells = () => encodingTable?.find((e) => e.id === "north-american")?.cells ?? [];
 
 // Braille is kept, translated, saved and embossed in North American ASCII braille, whatever encoding it is shown in;
@@ -512,15 +512,15 @@ function linePatterns(text) {
   return toPatterns(text, Uint32Array.from(codes));
 }
 
-// The braille fonts of the shown encoding ("BrailleCraft Braille North American English" and its SimBraille),
+// The braille fonts of the shown encoding ("BrailleCraft North American" and "BrailleCraft Sim North American"),
 // loaded from fonts/ beside the page when first used.
 const facesAdded = new Set();
 function brailleFamily(kind) {
   const e = encodingNow();
-  const family = `BrailleCraft ${kind} ${e.name}`;
+  const family = `BrailleCraft ${kind === "SimBraille" ? "Sim " : ""}${e.font}`;
   if (!facesAdded.has(family) && "FontFace" in window) {
     facesAdded.add(family);
-    const face = new FontFace(family, `url("fonts/BrailleCraft-${kind}-${e.id}.ttf")`);
+    const face = new FontFace(family, `url("fonts/BrailleCraft-${kind}-${e.font_id}.ttf")`);
     document.fonts.add(face);
     face.load().catch(() => {});
   }

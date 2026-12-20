@@ -1,6 +1,7 @@
 {
  "id": "euro",
  "name": "Euro",
+ "font": "Euro",
  "order": 9,
  "source": "Cell assignments for Euro braille.",
  "cells": [

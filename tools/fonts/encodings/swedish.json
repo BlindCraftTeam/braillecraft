@@ -1,6 +1,7 @@
 {
  "id": "swedish",
  "name": "Swedish",
+ "font": "Swedish",
  "order": 11,
  "source": "Cell assignments for Swedish braille.",
  "cells": [

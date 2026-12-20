@@ -1,6 +1,7 @@
 {
  "id": "north-american-variant",
  "name": "North American English Variant",
+ "font": "North American",
  "order": 2,
  "source": "North American ASCII Braille (the BRF encoding used in the United States and Canada); the published standard, as in liblouis en-us-brf.dis. Lowercase letters show the same cells as capitals. Variant: the characters ` { | } ~ are the ones written for the cells of @ [ \\ ] ^.",
  "cells": [

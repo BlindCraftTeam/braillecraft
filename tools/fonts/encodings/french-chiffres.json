@@ -1,6 +1,7 @@
 {
  "id": "french-chiffres",
  "name": "French Chiffres",
+ "font": "French",
  "order": 12,
  "source": "Cell assignments for French Chiffres braille.",
  "cells": [

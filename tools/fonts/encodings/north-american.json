@@ -1,6 +1,7 @@
 {
  "id": "north-american",
  "name": "North American English",
+ "font": "North American",
  "order": 1,
  "source": "North American ASCII Braille (the BRF encoding used in the United States and Canada); the published standard, as in liblouis en-us-brf.dis. Lowercase letters show the same cells as capitals.",
  "cells": [

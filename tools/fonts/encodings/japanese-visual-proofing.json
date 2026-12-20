@@ -1,6 +1,7 @@
 {
  "id": "japanese-visual-proofing",
  "name": "Japanese visual proofing",
+ "font": "Japanese",
  "order": 17,
  "source": "Cell assignments for Japanese visual proofing braille.",
  "cells": [

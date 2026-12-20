@@ -3,6 +3,8 @@ window.BRAILLE_ENCODINGS = [
   {
     "id": "north-american",
     "name": "North American English",
+    "font": "North American",
+    "font_id": "north-american",
     "order": 1,
     "source": "North American ASCII Braille (the BRF encoding used in the United States and Canada); the published standard, as in liblouis en-us-brf.dis. Lowercase letters show the same cells as capitals.",
     "cells": [
@@ -75,6 +77,8 @@ window.BRAILLE_ENCODINGS = [
   {
     "id": "north-american-variant",
     "name": "North American English Variant",
+    "font": "North American",
+    "font_id": "north-american",
     "order": 2,
     "source": "North American ASCII Braille (the BRF encoding used in the United States and Canada); the published standard, as in liblouis en-us-brf.dis. Lowercase letters show the same cells as capitals. Variant: the characters ` { | } ~ are the ones written for the cells of @ [ \\ ] ^.",
     "cells": [
@@ -147,6 +151,8 @@ window.BRAILLE_ENCODINGS = [
   {
     "id": "british",
     "name": "British",
+    "font": "British",
+    "font_id": "british",
     "order": 3,
     "source": "Cell assignments for British braille.",
     "cells": [
@@ -219,6 +225,8 @@ window.BRAILLE_ENCODINGS = [
   {
     "id": "french",
     "name": "French",
+    "font": "French",
+    "font_id": "french",
     "order": 4,
     "source": "Cell assignments for French braille.",
     "cells": [
@@ -291,6 +299,8 @@ window.BRAILLE_ENCODINGS = [
   {
     "id": "norwegian",
     "name": "Norwegian",
+    "font": "Norwegian",
+    "font_id": "norwegian",
     "order": 5,
     "source": "Cell assignments for Norwegian braille.",
     "cells": [
@@ -363,6 +373,8 @@ window.BRAILLE_ENCODINGS = [
   {
     "id": "german",
     "name": "German",
+    "font": "German",
+    "font_id": "german",
     "order": 6,
     "source": "Cell assignments for German braille.",
     "cells": [
@@ -435,6 +447,8 @@ window.BRAILLE_ENCODINGS = [
   {
     "id": "spanish",
     "name": "Spanish",
+    "font": "Spanish",
+    "font_id": "spanish",
     "order": 7,
     "source": "Cell assignments for Spanish braille.",
     "cells": [
@@ -507,6 +521,8 @@ window.BRAILLE_ENCODINGS = [
   {
     "id": "italian",
     "name": "Italian",
+    "font": "Italian",
+    "font_id": "italian",
     "order": 8,
     "source": "Cell assignments for Italian braille.",
     "cells": [
@@ -579,6 +595,8 @@ window.BRAILLE_ENCODINGS = [
   {
     "id": "euro",
     "name": "Euro",
+    "font": "Euro",
+    "font_id": "euro",
     "order": 9,
     "source": "Cell assignments for Euro braille.",
     "cells": [
@@ -651,6 +669,8 @@ window.BRAILLE_ENCODINGS = [
   {
     "id": "russian",
     "name": "Russian",
+    "font": "Russian",
+    "font_id": "russian",
     "order": 10,
     "source": "Cell assignments for Russian braille.",
     "cells": [
@@ -723,6 +743,8 @@ window.BRAILLE_ENCODINGS = [
   {
     "id": "swedish",
     "name": "Swedish",
+    "font": "Swedish",
+    "font_id": "swedish",
     "order": 11,
     "source": "Cell assignments for Swedish braille.",
     "cells": [
@@ -795,6 +817,8 @@ window.BRAILLE_ENCODINGS = [
   {
     "id": "french-chiffres",
     "name": "French Chiffres",
+    "font": "French",
+    "font_id": "french",
     "order": 12,
     "source": "Cell assignments for French Chiffres braille.",
     "cells": [
@@ -867,6 +891,8 @@ window.BRAILLE_ENCODINGS = [
   {
     "id": "french-6-points",
     "name": "French 6 points",
+    "font": "French",
+    "font_id": "french",
     "order": 13,
     "source": "Cell assignments for French 6 points braille.",
     "cells": [
@@ -939,6 +965,8 @@ window.BRAILLE_ENCODINGS = [
   {
     "id": "czech-unicode",
     "name": "Czech-Unicode",
+    "font": "Czech",
+    "font_id": "czech",
     "order": 14,
     "source": "Cell assignments for Czech-Unicode braille.",
     "cells": [
@@ -1011,6 +1039,8 @@ window.BRAILLE_ENCODINGS = [
   {
     "id": "icelandic",
     "name": "Icelandic",
+    "font": "Icelandic",
+    "font_id": "icelandic",
     "order": 15,
     "source": "Cell assignments for Icelandic braille.",
     "cells": [
@@ -1083,6 +1113,8 @@ window.BRAILLE_ENCODINGS = [
   {
     "id": "slovak-unicode",
     "name": "Slovak - unicode",
+    "font": "Slovak",
+    "font_id": "slovak",
     "order": 16,
     "source": "Cell assignments for Slovak - unicode braille.",
     "cells": [
@@ -1155,6 +1187,8 @@ window.BRAILLE_ENCODINGS = [
   {
     "id": "japanese-visual-proofing",
     "name": "Japanese visual proofing",
+    "font": "Japanese",
+    "font_id": "japanese",
     "order": 17,
     "source": "Cell assignments for Japanese visual proofing braille.",
     "cells": [
@@ -1227,6 +1261,8 @@ window.BRAILLE_ENCODINGS = [
   {
     "id": "estonian",
     "name": "Estonian",
+    "font": "Estonian",
+    "font_id": "estonian",
     "order": 18,
     "source": "Cell assignments for Estonian braille.",
     "cells": [

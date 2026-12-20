@@ -1,6 +1,7 @@
 {
  "id": "norwegian",
  "name": "Norwegian",
+ "font": "Norwegian",
  "order": 5,
  "source": "Cell assignments for Norwegian braille.",
  "cells": [

@@ -1,6 +1,7 @@
 {
  "id": "french",
  "name": "French",
+ "font": "French",
  "order": 4,
  "source": "Cell assignments for French braille.",
  "cells": [

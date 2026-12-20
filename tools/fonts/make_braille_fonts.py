@@ -1,19 +1,27 @@
 """Builds the BrailleCraft braille screen fonts.
 
-For every encoding table in tools/fonts/encodings/*.json two TrueType fonts are written to ui/fonts/:
-  BrailleCraft Braille <Name>     the six-dot cells, raised dots only
-  BrailleCraft SimBraille <Name>  the same cells with small marks at the unraised positions
+For every font named by the encoding tables in tools/fonts/encodings/*.json (their "font"), two TrueType fonts are
+written to ui/fonts/:
+  BrailleCraft <Font>      BrailleCraft-Braille-<font id>.ttf, the six-dot cells, raised dots only
+  BrailleCraft Sim <Font>  BrailleCraft-SimBraille-<font id>.ttf, the same cells with small marks at the unraised
+                           positions
 Each table lists, for the 64 cells in dot-pattern order (dot 1 = 1, dot 2 = 2, dot 3 = 4, dot 4 = 8, dot 5 = 16,
 dot 6 = 32), the characters that show that cell in that encoding. Every font also shows the Unicode braille
 patterns U+2800 to U+283F and draws U+00A0 (no-break space) as the blank cell.
 
+Encodings that differ only in which character of a cell is written (North American English and its Variant; the
+three French encodings) draw the same cells, so they name the same font, and this program checks that they do.
+A family name is at most 31 characters: Windows cuts longer ones (LF_FACESIZE), and two fonts cut to the same name
+become one in every program's font list.
+
 The glyphs are drawn here, by this program; no outside font is used.
-Run: /srv/dev/tools/fontvenv/bin/python tools/fonts/make_braille_fonts.py   (from the repository root)
+Run: python3 tools/fonts/make_braille_fonts.py   (from the repository root; needs fontTools, python-fonttools)
 """
 
 import json
 import math
 import pathlib
+import re
 import sys
 
 from fontTools.fontBuilder import FontBuilder
@@ -69,9 +77,25 @@ def code_points(entry):
         yield int(item[2:], 16) if isinstance(item, str) and item.startswith("U+") and len(item) > 2 else ord(item)
 
 
-def build(table, shadow):
+def font_id(font):
+    """The font's part of its file names: "North American" -> "north-american"."""
+    return re.sub(r"[^a-z0-9]+", "-", font.lower()).strip("-")
+
+
+def family_name(font, shadow):
+    return f"BrailleCraft {'Sim ' if shadow else ''}{font}"
+
+
+def cell_sets(table):
+    """Per cell, the code points that show it: what a font of this table draws."""
+    return [frozenset(code_points(entry)) for entry in table["cells"]]
+
+
+def build(font, tables, shadow):
+    """The font named font for the encoding tables that name it, which all draw the same cells."""
     kind = "SimBraille" if shadow else "Braille"
-    family = f"BrailleCraft {kind} {table['name']}"
+    family = family_name(font, shadow)
+    table = tables[0]
     names = [".notdef"] + [f"cell{p:02d}" for p in range(64)]
     glyphs = {".notdef": notdef_glyph()}
     for p in range(64):
@@ -84,6 +108,7 @@ def build(table, shadow):
             if cp in cmap and cp < 0x2800 and cmap[cp] != f"cell{p:02d}":
                 raise SystemExit(f"{table['name']}: U+{cp:04X} is listed for cell {p} and for {cmap[cp]}")
             cmap[cp] = f"cell{p:02d}"
+    encodings = ", ".join(t["name"] for t in tables)
 
     fb = FontBuilder(UPM, isTTF=True)
     fb.setupGlyphOrder(names)
@@ -100,13 +125,14 @@ def build(table, shadow):
         "version": "Version 0.1",
         "copyright": "Copyright 2026 BlindCraft Team and BrailleCraft contributors",
         "licenseDescription": "MIT OR Apache-2.0, at your option (LICENSE-MIT, LICENSE-APACHE)",
-        "description": f"Braille cells for the {table['name']} braille encoding. Source of the encoding: {table['source']}",
+        "description": f"Braille cells for the braille encodings {encodings}. Source of the encoding: {table['source']}"
+        if len(tables) > 1 else f"Braille cells for the {table['name']} braille encoding. Source of the encoding: {table['source']}",
     })
     fb.setupOS2(sTypoAscender=ASCENT, sTypoDescender=-DESCENT, sTypoLineGap=0,
                 usWinAscent=ASCENT, usWinDescent=DESCENT, achVendID="BMKR", fsType=0)
     fb.setupPost(isFixedPitch=1)
     fb.setupHead(unitsPerEm=UPM)
-    out = OUT / f"BrailleCraft-{kind}-{table['id']}.ttf"
+    out = OUT / f"BrailleCraft-{kind}-{font_id(font)}.ttf"
     fb.save(str(out))
     return out
 
@@ -117,23 +143,37 @@ def main():
     if not tables:
         raise SystemExit(f"no tables in {TABLES}")
     index = []
+    by_font = {}
     for path in tables:
         table = json.loads(path.read_text(encoding="utf-8"))
         if len(table["cells"]) != 64:
             raise SystemExit(f"{path.name}: {len(table['cells'])} cells, expected 64")
+        font = table["font"]
         for shadow in (False, True):
-            print(build(table, shadow).relative_to(ROOT))
+            if len(family_name(font, shadow)) > 31:
+                raise SystemExit(f"{path.name}: \"{family_name(font, shadow)}\" is longer than 31 characters")
+        by_font.setdefault(font, []).append(table)
         # For the page: every cell's characters in this encoding, the first being the one BrailleCraft writes.
         chars = ["".join(chr(cp) for cp in code_points(entry)) for entry in table["cells"]]
-        index.append({"id": table["id"], "name": table["name"], "order": table.get("order", 99),
-                      "source": table["source"], "cells": chars})
+        index.append({"id": table["id"], "name": table["name"], "font": font, "font_id": font_id(font),
+                      "order": table.get("order", 99), "source": table["source"], "cells": chars})
+    # The fonts of an earlier run go, so a font no table names any more is not left behind.
+    for old in OUT.glob("BrailleCraft-*.ttf"):
+        old.unlink()
+    for font, same in sorted(by_font.items()):
+        same.sort(key=lambda t: (t.get("order", 99), t["name"]))
+        for other in same[1:]:
+            if cell_sets(other) != cell_sets(same[0]):
+                raise SystemExit(f"{other['id']} and {same[0]['id']} name the font {font} but show different cells")
+        for shadow in (False, True):
+            print(build(font, same, shadow).relative_to(ROOT))
     index.sort(key=lambda t: (t["order"], t["name"]))
     (OUT / "encodings.json").write_text(json.dumps(index, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     # The same list as a script, so the page can read it without a fetch (a page opened from a file cannot fetch).
     (OUT / "encodings.js").write_text(
         "// Written by tools/fonts/make_braille_fonts.py; do not edit.\n"
         f"window.BRAILLE_ENCODINGS = {json.dumps(index, indent=2, ensure_ascii=False)};\n", encoding="utf-8")
-    print(f"{len(tables)} encodings, {2 * len(tables)} fonts")
+    print(f"{len(tables)} encodings, {2 * len(by_font)} fonts")
 
 
 if __name__ == "__main__":

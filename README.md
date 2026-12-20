@@ -447,7 +447,7 @@ step does. The installers are made by the scripts in `packaging` (WiX 5 on Windo
 | `tables` | The translation tables in BrailleCraft's own source format, with `index.tsv` and `languages.tsv`. |
 | `templates` | The document templates. |
 | `embossers` | The embosser models. |
-| `ui/fonts` | The BrailleCraft Braille and SimBraille screen fonts, one pair per braille encoding. |
+| `ui/fonts` | The braille and SimBraille screen fonts ("BrailleCraft North American", "BrailleCraft Sim North American"), one pair per braille encoding; encodings that show the same cells share a pair. |
 | `scripts/jaws` | The JAWS scripts. |
 | `scripts/nvda` | The NVDA add-on (packed by `tools/nvda/make_addon.py`). |
 | `scripts/voiceover` | The VoiceOver scripts for macOS (compiled, with `BrailleCraft.voprefs`, by `tools/voiceover/build.py`). |

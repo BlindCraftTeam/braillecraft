@@ -1,6 +1,7 @@
 {
  "id": "german",
  "name": "German",
+ "font": "German",
  "order": 6,
  "source": "Cell assignments for German braille.",
  "cells": [

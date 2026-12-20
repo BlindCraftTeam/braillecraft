@@ -1,6 +1,7 @@
 {
  "id": "slovak-unicode",
  "name": "Slovak - unicode",
+ "font": "Slovak",
  "order": 16,
  "source": "Cell assignments for Slovak - unicode braille.",
  "cells": [

@@ -1,6 +1,7 @@
 {
  "id": "icelandic",
  "name": "Icelandic",
+ "font": "Icelandic",
  "order": 15,
  "source": "Cell assignments for Icelandic braille.",
  "cells": [

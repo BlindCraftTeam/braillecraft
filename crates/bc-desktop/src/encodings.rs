@@ -12,6 +12,9 @@ use serde::Deserialize;
 pub struct Encoding {
     pub id: String,
     pub name: String,
+    /// The name of this encoding's fonts: "North American" for "BrailleCraft North American" and
+    /// "BrailleCraft Sim North American". Encodings that draw the same cells share one.
+    pub font: String,
     pub order: u32,
     /// Per cell (dot pattern 0 to 63): the characters for it, the first being the one written.
     cells: Vec<Entry>,
@@ -121,9 +124,15 @@ impl Encoding {
             .collect()
     }
 
-    /// The family names of this encoding's braille fonts (ui/fonts/BrailleCraft-<kind>-<id>.ttf).
+    /// The family name of this encoding's braille font of a kind, "Braille" or "SimBraille"
+    /// (ui/fonts/BrailleCraft-<kind>-<font id>.ttf): "BrailleCraft <font>" or "BrailleCraft Sim <font>", at most 31
+    /// characters, as Windows keeps of a family name.
     pub fn font_family(&self, kind: &str) -> String {
-        format!("BrailleCraft {kind} {}", self.name)
+        if kind == "SimBraille" {
+            format!("BrailleCraft Sim {}", self.font)
+        } else {
+            format!("BrailleCraft {}", self.font)
+        }
     }
 }
 
@@ -136,6 +145,20 @@ mod tests {
         let e = find("north-american");
         assert_eq!(e.cells_to_text("⠮⠀⠟⠅"), "! qk");
         assert_eq!(e.text_to_cells("! QK"), "⠮⠀⠟⠅");
+    }
+
+    #[test]
+    fn font_families_fit_windows_and_have_files() {
+        let fonts = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ui/fonts");
+        for e in all() {
+            for kind in ["Braille", "SimBraille"] {
+                let family = e.font_family(kind);
+                assert!(family.chars().count() <= 31, "{family}");
+                let id = e.font.to_lowercase().replace(' ', "-");
+                assert!(fonts.join(format!("BrailleCraft-{kind}-{id}.ttf")).exists(), "{} {kind}", e.id);
+            }
+        }
+        assert_eq!(find("north-american-variant").font_family("SimBraille"), "BrailleCraft Sim North American");
     }
 
     #[test]

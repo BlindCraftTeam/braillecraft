@@ -1,6 +1,7 @@
 {
  "id": "estonian",
  "name": "Estonian",
+ "font": "Estonian",
  "order": 18,
  "source": "Cell assignments for Estonian braille.",
  "cells": [

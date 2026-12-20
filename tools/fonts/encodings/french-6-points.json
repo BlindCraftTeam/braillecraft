@@ -1,6 +1,7 @@
 {
  "id": "french-6-points",
  "name": "French 6 points",
+ "font": "French",
  "order": 13,
  "source": "Cell assignments for French 6 points braille.",
  "cells": [
