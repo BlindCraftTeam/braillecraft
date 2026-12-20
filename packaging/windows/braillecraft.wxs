@@ -6,11 +6,17 @@
   and desktop shortcuts; the print and braille document types with their icons and the Open, Print and Emboss
   verbs; older versions removed on upgrade; and a check box on the last page to start BrailleCraft.
 
+  It can also be installed for the installing user only, with no administrator, as BlindCraft Launcher does when it
+  installs for "you only" (msiexec /i ... ALLUSERS=2 MSIINSTALLPERUSER=1): the program then goes in
+  %LOCALAPPDATA%\Programs\BrailleCraft, the fonts in the user's own fonts folder (the UserFonts group of fonts.wxs),
+  and the shortcuts, document types and their registry values under HKEY_CURRENT_USER (HKMU below).
+
   Built in CI (.github/workflows/build.yml):
     wix build packaging/windows/braillecraft.wxs fonts.wxs -arch x64 -ext WixToolset.UI.wixext
       -ext WixToolset.Util.wixext -d Version=<version> -bindpath dist=<program folder> -bindpath icons=packaging/icons
       -bindpath licence=packaging/windows (license.rtf, the licence page)
-  fonts.wxs is written by packaging/windows/fonts_fragment.py from the program folder's fonts.
+  fonts.wxs is written by packaging/windows/fonts_fragment.py from the program folder's fonts: the fonts for
+  everyone (SystemFonts) and for the installing user only (UserFonts), one group or the other by ALLUSERS.
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
   <Package Name="BrailleCraft" Manufacturer="BlindCraft Team" Version="$(Version)" UpgradeCode="{6C1E8B9A-3F4D-4E27-9B6A-2D5C8F1A7E43}" Scope="perMachine" Language="1033">
@@ -77,11 +83,11 @@
     <Component Id="StartMenuShortcut" Directory="MenuFolder">
       <Shortcut Id="StartMenuBrailleCraft" Name="BrailleCraft" Target="[#BrailleCraftExe]" WorkingDirectory="INSTALLFOLDER" Icon="BrailleCraftIcon" />
       <RemoveFolder Id="RemoveMenuFolder" On="uninstall" />
-      <RegistryValue Root="HKLM" Key="Software\BrailleCraft" Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
+      <RegistryValue Root="HKMU" Key="Software\BrailleCraft" Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
     </Component>
     <Component Id="DesktopShortcut" Directory="DesktopFolder">
       <Shortcut Id="DesktopBrailleCraft" Name="BrailleCraft" Target="[#BrailleCraftExe]" WorkingDirectory="INSTALLFOLDER" Icon="BrailleCraftIcon" />
-      <RegistryValue Root="HKLM" Key="Software\BrailleCraft" Name="DesktopShortcut" Type="integer" Value="1" KeyPath="yes" />
+      <RegistryValue Root="HKMU" Key="Software\BrailleCraft" Name="DesktopShortcut" Type="integer" Value="1" KeyPath="yes" />
     </Component>
 
     <Feature Id="Program" Title="BrailleCraft" Description="The program, its translation tables, templates and embosser models." Level="1" AllowAbsent="no" Display="expand" ConfigurableDirectory="INSTALLFOLDER">
@@ -89,8 +95,9 @@
       <ComponentGroupRef Id="ProgramFiles" />
       <ComponentRef Id="DocumentTypes" />
       <ComponentRef Id="StartMenuShortcut" />
-      <Feature Id="Fonts" Title="Braille Fonts" Description="The braille and simulated braille fonts, for every program on this computer." Level="1">
+      <Feature Id="Fonts" Title="Braille Fonts" Description="The braille and simulated braille fonts, for every program." Level="1">
         <ComponentGroupRef Id="SystemFonts" />
+        <ComponentGroupRef Id="UserFonts" />
       </Feature>
       <Feature Id="Jaws" Title="JAWS Scripts" Description="The BrailleCraft scripts for JAWS; BrailleCraft offers to put them in each JAWS version's settings when it starts." Level="1">
         <ComponentGroupRef Id="JawsScripts" />
