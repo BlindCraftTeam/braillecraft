@@ -1541,6 +1541,12 @@ impl Document {
         self.0.styles.retain(|s| s.0 != name);
     }
 
+    /// The Word style map the document names (its "word:mws" style's begin codes), "" when none.
+    #[wasm_bindgen(getter)]
+    pub fn word_map(&self) -> String {
+        self.0.styles.iter().find(|s| s.0.eq_ignore_ascii_case("word:mws")).map(|s| s.1.clone()).unwrap_or_default()
+    }
+
     /// The ending codes of style `name` (running text), None when the document has none.
     fn style_end(&self, name: &str) -> Option<String> {
         self.0.styles.iter().find(|s| s.0.eq_ignore_ascii_case(name)).map(|s| s.2.clone())
@@ -1651,9 +1657,14 @@ impl Document {
 
     /// Document, Create Template's file (B13): with `flags` 0x32 (no printer setup, no embosser setup, no text) the
     /// text template, else the document file with what the flags leave in (bit 0x20 set: no printer setup, 0x10: no
-    /// embosser setup, 0x01: the text, `text` in editor form).
-    pub fn template_bytes(&self, text: &str, name: &str, flags: u32, tocdef: &str) -> Vec<u8> {
+    /// embosser setup, 0x01: the text, `text` in editor form). `word_map` is the Word style map the template names
+    /// (its "word:mws" style, added at the end; "" none); the document's own styles are left as they are.
+    pub fn template_bytes(&self, text: &str, name: &str, flags: u32, tocdef: &str, word_map: &str) -> Vec<u8> {
         let mut doc = DxDocument { text: shown_of(text).to_running(), ..self.0.clone() };
+        doc.styles.retain(|s| !s.0.eq_ignore_ascii_case("word:mws"));
+        if !word_map.is_empty() {
+            doc.styles.push(("word:mws".to_string(), word_map.to_string(), String::new()));
+        }
         if flags == 0x32 {
             let tocdef = bc_core::toc::parse(tocdef).unwrap_or_default();
             let number = bc_core::toc::from_settings(&doc.settings).0;
@@ -1700,6 +1711,14 @@ fn codes_for_dialog(running: &str) -> String {
 #[wasm_bindgen]
 pub fn template_file_text(bytes: &[u8], tocdef: &str, name: &str) -> String {
     bc_core::templates::template_text(bytes, &bc_core::toc::parse(tocdef).unwrap_or_default(), name)
+}
+
+/// The Word style maps (tables/word-styles/<name>.map) by name, sorted, as Create Template's list 17 shows them.
+#[wasm_bindgen]
+pub fn word_map_names() -> Vec<String> {
+    let mut names: Vec<String> = bc_core::import_chain::WORD_MAPS.iter().map(|n| n.to_string()).collect();
+    names.sort();
+    names
 }
 
 /// Create Template's name check (2828, 2830, 2416); empty when the name is accepted.
@@ -2429,6 +2448,50 @@ pub fn picture_command(id: i32, code: &str) -> String {
     new.map(|c| format!("{}{c}{}", bc_core::doctext::OPEN, bc_core::doctext::CLOSE)).unwrap_or_default()
 }
 
+/// A picture as the screen and the print draw it (spec 39 section 6, bc_core::picture::dot_layout), for code text
+/// `code` (between brackets), a line height `h` and a text width `avail` (pixels): JSON {"lines", "x", "width",
+/// "height", "boxes": [left, top, right, bottom, ...]} for [gd~], {"lines", "rows": [...]} for [lg~]; empty when the
+/// code is not a picture.
+#[wasm_bindgen]
+pub fn picture_drawing(code: &str, h: i32, avail: i32) -> String {
+    bc_core::picture::Picture::parse(code).map(|p| drawing(&p, h, avail).to_string()).unwrap_or_default()
+}
+
+fn drawing(p: &bc_core::picture::Picture, h: i32, avail: i32) -> serde_json::Value {
+    match p {
+        bc_core::picture::Picture::Dots(g) => {
+            let d = bc_core::picture::dot_layout(g, h, avail);
+            let boxes: Vec<i32> = d.boxes.iter().flat_map(|&(l, t, r, b)| [l, t, r, b]).collect();
+            serde_json::json!({ "lines": p.height_lines(), "x": d.x, "width": d.width, "height": d.height, "boxes": boxes })
+        }
+        bc_core::picture::Picture::Letters(rows) => serde_json::json!({ "lines": p.height_lines(), "rows": rows }),
+    }
+}
+
+/// The pictures of laid-out pages as `page_lines` takes them: for each page, [[first line, drawing], ...] with the
+/// drawing of `picture_drawing` at line height `h` and text width `avail`.
+#[wasm_bindgen]
+pub fn page_pictures(text: &str, cells: u32, lines: u32, braille: bool, pages: Vec<i32>, h: i32, avail: i32) -> String {
+    let laid = laid_out(text, cells, lines, braille);
+    let side = |p: &bc_core::format::Page| {
+        let mut out = Vec::new();
+        for (i, l) in p.lines.iter().enumerate() {
+            if let Some((place, pic)) = &l.graphic {
+                if i == 0 || p.lines[i - 1].graphic.as_ref().map_or(true, |(q, _)| q != place) {
+                    out.push(serde_json::json!([i, drawing(pic, h, avail)]));
+                }
+            }
+        }
+        serde_json::Value::Array(out)
+    };
+    let out: Vec<serde_json::Value> = if pages.is_empty() {
+        laid.iter().map(side).collect()
+    } else {
+        pages.iter().map(|&i| usize::try_from(i).ok().and_then(|i| laid.get(i)).map_or(serde_json::Value::Null, side)).collect()
+    };
+    serde_json::Value::Array(out).to_string()
+}
+
 /// The code at the editor's caret (a UTF-16 place), its text between brackets; empty when the caret is not at a
 /// code's start.
 #[wasm_bindgen]
@@ -2444,6 +2507,12 @@ pub fn editor_code_at(caret: u32) -> String {
 #[wasm_bindgen]
 pub fn hyphenation_file(choice: u32, print: bool) -> String {
     bc_core::hyphen::file_name(choice.min(4) as u8, print).to_string()
+}
+
+/// Sets the short date order the Excel import's built-in formats use, from the browser locale (spec B23).
+#[wasm_bindgen]
+pub fn set_month_first_date(month_first: bool) {
+    bc_core::xml_import::set_month_first_date(month_first);
 }
 
 /// Sets the hyphenation table the active document's pages are laid out with, from the table's text (empty: none);
@@ -2778,6 +2847,23 @@ impl Embossers {
         Ok(bc_core::emboss::job_sides(&options, &sides, copies, which))
     }
 
+    /// A Tiger setup (not in Legacy Mode) whose output is a printer is driven through the system's printer driver,
+    /// which embosses what is drawn (spec 06 section 9.6), as the desktop program draws it: JSON {"pages": [[x, y,
+    /// ...] for each side, in hundredths of a millimetre from the printable area's top left], "dot": the dot's
+    /// width}, which the page draws and prints through the browser; empty for any other setup.
+    #[allow(clippy::too_many_arguments)]
+    pub fn tiger_job(&self, setup: &str, layout: &str, text: &str, braille: bool, cells: u32, lines: u32, copies: u32, pages: Vec<i32>, encoding: Vec<u8>, pass_sides: u8, _month: u32) -> Result<String, JsError> {
+        let (s, _) = parse(setup, layout)?;
+        let model = find_model(&self.0, &s.model).ok_or_else(|| JsError::new("Embosser not found."))?;
+        if s.driver(model) != bc_core::emboss_setup::TIGER_DRIVER || !matches!(s.output, bc_core::emboss_setup::Output::Printer(_)) {
+            return Ok(String::new());
+        }
+        let (options, sides, _) = self.job_input(setup, layout, text, braille, (cells, lines, copies), pages, encoding, pass_sides)?;
+        let pages: Vec<Vec<u32>> = bc_core::emboss::tiger_pages(&options, &sides).into_iter().map(|p| p.into_iter().flat_map(|(x, y)| [x, y]).collect()).collect();
+        // INFERENCE: 1.5 mm dots, as the desktop program draws them; the driver turns what is drawn into its own dots.
+        Ok(serde_json::json!({ "pages": pages, "dot": 150 }).to_string())
+    }
+
     /// The same job as `job`, in the pieces it is sent in a page at a time (the progress window shows each page and
     /// Cancel stops the job between pages): JSON {"pages": the page number of each page piece, "pieces": the start
     /// codes, each page, the end codes, as byte arrays}. A Typewriter job is one piece with no page.
@@ -3069,6 +3155,20 @@ pub fn printer_page_css(setup: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn template_word_map_goes_in_the_template_only() {
+        let mut doc = new_document(false, "text", "");
+        doc.put_style("word:mws", "french", "");
+        assert_eq!(doc.word_map(), "french");
+        let file = dxfile::read(&doc.template_bytes("text", "t", 0x03, "", "bana")).unwrap();
+        assert_eq!(file.styles.iter().filter(|s| s.0 == "word:mws").map(|s| s.1.as_str()).collect::<Vec<_>>(), ["bana"]);
+        assert!(!dxfile::read(&doc.template_bytes("text", "t", 0x03, "", "")).unwrap().styles.iter().any(|s| s.0 == "word:mws"));
+        // The document keeps its own map, and its text is what the new document takes from the template.
+        assert_eq!(doc.word_map(), "french");
+        assert_eq!(Shown::from_running(&file.text).text, "text");
+        assert!(word_map_names().windows(2).all(|w| w[0] < w[1]));
+    }
 
     #[test]
     fn translated_line_codes_follow_view_preferences() {

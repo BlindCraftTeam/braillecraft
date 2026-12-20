@@ -6,7 +6,8 @@
 //! (import_chain, Recipe::Doc).
 //!
 //! The model is read as it is: what it does not keep (the formatting boundaries of the file, the field
-//! instructions it has resolved, pictures, equations) is not seen here. Each rule that had to be guessed is marked
+//! instructions it has resolved) is not seen here. Pictures give their alt text; MathType and Equation Editor objects
+//! are read from the file's ObjectPool (the `ole` module below). Each rule that had to be guessed is marked
 //! INFERENCE.
 
 use std::collections::HashMap;
@@ -139,6 +140,12 @@ struct Writer<'a> {
     font: String,
     lang: String,
     in_table: bool,
+    /// The file's OLE objects by story, and the story being written (0 main text, 1 footnotes, 2 headers and
+    /// footers, 3 comments, 4 endnotes, 5 text boxes).
+    ole: ole::Objects,
+    story: usize,
+    /// An equation field was met (+0x9c4): the text is put between [tcs] and [tce].
+    equation: bool,
 }
 
 /// The internal text of a .doc file (UTF-8, codes as 0x1C name 0x1F), with the style map's text form.
@@ -148,10 +155,10 @@ pub fn import(bytes: &[u8], map_text: &str, opt: &Options) -> Result<Vec<u8>, St
     }
     let doc = wordcraft_docbin::read(bytes).map_err(|e| format!("Cannot read this Word file: {e}"))?;
     let map = if map_text.is_empty() { HashMap::new() } else { read_map(map_text)? };
-    Ok(write(&doc, map, opt).into_bytes())
+    Ok(write(&doc, map, opt, ole::Objects::read(bytes)).into_bytes())
 }
 
-fn write(doc: &Document, map: HashMap<String, Entry>, opt: &Options) -> String {
+fn write(doc: &Document, map: HashMap<String, Entry>, opt: &Options, ole: ole::Objects) -> String {
     let mut w = Writer {
         doc,
         map,
@@ -166,6 +173,9 @@ fn write(doc: &Document, map: HashMap<String, Entry>, opt: &Options) -> String {
         font: String::new(),
         lang: String::new(),
         in_table: false,
+        ole,
+        story: 0,
+        equation: false,
     };
     // The sections in order: each paragraph that ends one carries its properties, the last section's are the
     // document's.
@@ -191,6 +201,12 @@ fn write(doc: &Document, map: HashMap<String, Entry>, opt: &Options) -> String {
     }
     let endnotes = std::mem::take(&mut w.endnotes);
     w.out.push_str(&endnotes);
+    // Spec B20.2 step 8 (O L2141823-2141826): after an equation [tce] at the end, then the position set to 0 and
+    // [tcs] written there.
+    if w.equation {
+        w.out.push_str(&code("tce"));
+        w.out.insert_str(0, &code("tcs"));
+    }
     w.out
 }
 
@@ -509,8 +525,41 @@ impl Writer<'_> {
                     Some(InlineObject::FieldStart { instr, .. }) if instr.trim_start().starts_with("TOC") => toc = true,
                     Some(InlineObject::FieldEnd) => toc = false,
                     Some(InlineObject::Field { instr, result, .. }) => {
-                        if !instr.trim_start().starts_with("FILENAME") {
+                        // An OLE object's field (EMBED) takes the story's next object. INFERENCE: the objects are
+                        // matched to the EMBED fields by their order in the story; the reader takes the object's
+                        // storage from the field's own character properties, which the model does not keep.
+                        let object = if instr.trim_start().starts_with("EMBED") { self.ole.next(self.story) } else { None };
+                        if instr.contains("EMBED Equation") {
+                            // Spec B20.4 (O FUN_00e0a3b0 L2147203-2147220): the object converted, or the message.
+                            match object {
+                                Some(id) => {
+                                    self.equation = true;
+                                    // A paragraph with text before the equation gets a line code first.
+                                    let line = !out.is_empty();
+                                    if let Some(eq) = self.ole.equation(id, !instr.contains('.')) {
+                                        if line {
+                                            out.push_str(&code("l"));
+                                        }
+                                        out.push_str(&code("ts"));
+                                        out.push_str(&eq);
+                                        out.push_str(&code("te"));
+                                    }
+                                }
+                                None => out.push_str("[MathType-Related Error: Math object missing or invalid]"),
+                            }
+                        } else if !instr.trim_start().starts_with("FILENAME") {
                             out.push_str(result);
+                        }
+                    }
+                    // Spec B20.2 step 5 (O FUN_00e0d330, FUN_00e0d960, FUN_00e0dab0 L2148606-2148940): an inline
+                    // picture's alt text (the shape's wzDescription, property 0x381), between the AltText block's
+                    // MappedName codes when it has one. A floating picture (0x08) gives nothing.
+                    Some(obj @ InlineObject::Image { alt, .. }) if !obj.is_floating() && !alt.is_empty() => {
+                        let name = self.entry("AltText").map(|e| e.mapped.clone()).unwrap_or_default();
+                        if name.is_empty() {
+                            out.push_str(alt);
+                        } else {
+                            out.push_str(&format!("{}{alt}{}", code(&format!("es~{name}")), code(&format!("ee~{name}"))));
                         }
                     }
                     Some(InlineObject::Shape { story: Some(id), .. }) => {
@@ -530,7 +579,7 @@ impl Writer<'_> {
                             }
                         }
                     }
-                    // INFERENCE (STILL UNKNOWN B20-3): pictures and other objects write nothing.
+                    // Other objects write nothing.
                     _ => {}
                 },
                 c if (c as u32) < 0x20 || c == '\u{ad}' || c == '\u{e}' => {}
@@ -582,9 +631,21 @@ impl Writer<'_> {
 
     /// A story's text (a note, a comment, a text box, a header): its paragraphs joined by line codes.
     fn part_text(&mut self, id: u32) -> String {
+        use wordcraft_doc::PartKind;
         let Some(part) = self.doc.parts.get(&id) else { return String::new() };
+        let story = std::mem::replace(
+            &mut self.story,
+            match part.kind {
+                PartKind::Footnote => 1,
+                PartKind::Header | PartKind::Footer => 2,
+                PartKind::Comment => 3,
+                PartKind::Endnote => 4,
+                PartKind::TextBox => 5,
+            },
+        );
         let paras: Vec<&Paragraph> = part.blocks.iter().filter_map(|b| b.as_para()).collect();
         let texts: Vec<String> = paras.iter().map(|p| self.runs(p, None).0).filter(|t| !t.is_empty()).collect();
+        self.story = story;
         texts.join(&code("l"))
     }
 
@@ -667,6 +728,459 @@ impl Writer<'_> {
     }
 }
 
+/// The OLE objects of a Word 97-2003 file and the equations among them (spec B20.4, B20-3 settled from FUN_00e0ddd0,
+/// FUN_00e0ea80, FUN_00e0ece0, FUN_00e0dfe0 L2149032-2149330).
+mod ole {
+    use std::collections::VecDeque;
+    use std::io::{Cursor, Read};
+
+    /// Each story's OLE objects in text order: their ObjectPool storage numbers.
+    #[derive(Default)]
+    pub(super) struct Objects {
+        stories: [VecDeque<u32>; 6],
+        file: Option<cfb::CompoundFile<Cursor<Vec<u8>>>>,
+    }
+
+    fn u16_at(d: &[u8], at: usize) -> u32 {
+        d.get(at..at + 2).map_or(0, |b| u32::from(u16::from_le_bytes([b[0], b[1]])))
+    }
+
+    fn u32_at(d: &[u8], at: usize) -> u32 {
+        d.get(at..at + 4).map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+    }
+
+    fn stream(file: &mut cfb::CompoundFile<Cursor<Vec<u8>>>, name: &str) -> Option<Vec<u8>> {
+        let mut s = file.open_stream(name).ok()?;
+        let mut v = Vec::new();
+        s.read_to_end(&mut v).ok()?;
+        Some(v)
+    }
+
+    impl Objects {
+        /// The objects found by the character runs that are OLE objects (sprmCFOle2) and name their storage
+        /// (sprmCPicLocation), placed in the text by the piece table. A Word 6/95 file, or one that cannot be read
+        /// this way, has none.
+        pub(super) fn read(bytes: &[u8]) -> Objects {
+            let Ok(mut file) = cfb::CompoundFile::open(Cursor::new(bytes.to_vec())) else { return Objects::default() };
+            let mut o = Objects::default();
+            if let Some(word) = stream(&mut file, "/WordDocument") {
+                if u16_at(&word, 0) == 0xA5EC {
+                    let table = if u16_at(&word, 0x0A) & 0x0200 != 0 { "/1Table" } else { "/0Table" };
+                    if let Some(table) = stream(&mut file, table) {
+                        let mut found = objects(&word, &table);
+                        found.sort_unstable();
+                        found.dedup();
+                        // The stories' lengths (FibRgLw97): main, footnotes, headers, (reserved), comments, endnotes,
+                        // text boxes, header text boxes.
+                        let mut ends = [0u32; 6];
+                        let mut at = 0u32;
+                        for (k, off) in [0x4C, 0x50, 0x54, 0x5C, 0x60, 0x64].into_iter().enumerate() {
+                            at = at.saturating_add(u32_at(&word, off));
+                            ends[k] = at;
+                        }
+                        ends[5] = ends[5].saturating_add(u32_at(&word, 0x68));
+                        for (cp, id) in found {
+                            if let Some(k) = ends.iter().position(|&e| cp < e) {
+                                o.stories[k].push_back(id);
+                            }
+                        }
+                    }
+                }
+            }
+            o.file = Some(file);
+            o
+        }
+
+        #[cfg(test)]
+        pub(super) fn queued(main: &[u32]) -> Objects {
+            let mut o = Objects::default();
+            o.stories[0].extend(main);
+            o
+        }
+
+        pub(super) fn next(&mut self, story: usize) -> Option<u32> {
+            self.stories.get_mut(story)?.pop_front()
+        }
+
+        /// The equation in storage ObjectPool/_N converted to codes: "Equation Native" (an instruction with a '.',
+        /// as Equation.3 and Equation.DSMT4) or "\x01Ole10Native" (FUN_00e0ddd0). The specified reader first hands the
+        /// object to MathType's own translator (+0x1b, always set) and uses this walker when that fails and the
+        /// EqnEditor setting (default 1, FUN_008209a0 L980741) is on. BrailleCraft has no MathType translator: the
+        /// walker always runs (INFERENCE: as the specified reader does on a machine without MathType, whose
+        /// "[MathType Conversion Error: ...]" message is left out). `None` when the object cannot be read
+        /// (spec B20.12: nothing is written then).
+        pub(super) fn equation(&mut self, id: u32, ole10: bool) -> Option<String> {
+            let file = self.file.as_mut()?;
+            let name = if ole10 { "\u{1}Ole10Native" } else { "Equation Native" };
+            let data = stream(file, &format!("/ObjectPool/_{id}/{name}"))?;
+            let mtef = native(&data, ole10)?;
+            Some(walk_equation(mtef))
+        }
+    }
+
+    /// The MTEF bytes of a native stream (FUN_00e0ea80): after the 28-byte header with its size at 8, or after an
+    /// Ole10Native's 4-byte size with trailing 0xFF bytes dropped.
+    pub(super) fn native(data: &[u8], ole10: bool) -> Option<&[u8]> {
+        let (head, at) = if ole10 { (4, 0) } else { (0x1c, 8) };
+        if data.len() < head {
+            return None;
+        }
+        let size = u32_at(data, at) as usize;
+        let mut m = data.get(head..head.checked_add(size)?)?;
+        if ole10 {
+            while let [rest @ .., 0xFF] = m {
+                m = rest;
+            }
+        }
+        Some(m)
+    }
+
+    /// Every OLE object run of the text: (character position, storage number). The CHPX runs (PlcBteChpx, FIB
+    /// pair 12) that carry sprmCFOle2 on and sprmCPicLocation are placed through the pieces (Clx, pair 33).
+    pub(super) fn objects(word: &[u8], table: &[u8]) -> Vec<(u32, u32)> {
+        let pair = |i: usize| (u32_at(word, 0x9A + i * 8) as usize, u32_at(word, 0x9A + i * 8 + 4) as usize);
+        // The pieces: (first cp, cp count, fc, 8-bit).
+        let mut pieces = Vec::new();
+        let (fc, lcb) = pair(33);
+        if let Some(clx) = table.get(fc..fc.saturating_add(lcb)) {
+            let mut k = 0;
+            while clx.get(k) == Some(&1) {
+                k += 3 + u16_at(clx, k + 1) as usize;
+            }
+            if clx.get(k) == Some(&2) {
+                let plc = clx.get(k + 5..).unwrap_or_default();
+                let n = (u32_at(clx, k + 1) as usize).saturating_sub(4) / 12;
+                for i in 0..n {
+                    let (a, b) = (u32_at(plc, i * 4), u32_at(plc, i * 4 + 4));
+                    let raw = u32_at(plc, (n + 1) * 4 + i * 8 + 2);
+                    let small = raw & 0x4000_0000 != 0;
+                    let fc = if small { (raw & !0x4000_0000) / 2 } else { raw };
+                    pieces.push((a, b.saturating_sub(a), fc, small));
+                }
+            }
+        }
+        let mut out = Vec::new();
+        let (fc, lcb) = pair(12);
+        let Some(bte) = table.get(fc..fc.saturating_add(lcb)) else { return out };
+        let n = lcb.saturating_sub(4) / 8;
+        for i in 0..n {
+            let pn = (u32_at(bte, (n + 1) * 4 + i * 4) & 0x3F_FFFF) as usize;
+            let Some(page) = word.get(pn * 512..pn * 512 + 512) else { continue };
+            let crun = page[511] as usize;
+            for r in 0..crun {
+                let (start, end) = (u32_at(page, r * 4), u32_at(page, r * 4 + 4));
+                let b = *page.get(4 * (crun + 1) + r).unwrap_or(&0) as usize;
+                if b == 0 {
+                    continue;
+                }
+                let cb = *page.get(b * 2).unwrap_or(&0) as usize;
+                let Some(grpprl) = page.get(b * 2 + 1..(b * 2 + 1 + cb).min(511)) else { continue };
+                let (mut ole, mut pic) = (false, None);
+                let mut k = 0;
+                while k + 2 <= grpprl.len() {
+                    let op = u16_at(grpprl, k);
+                    k += 2;
+                    let len = match op >> 13 {
+                        0 | 1 => 1,
+                        2 | 4 | 5 => 2,
+                        3 => 4,
+                        7 => 3,
+                        _ => 1 + *grpprl.get(k).unwrap_or(&0) as usize,
+                    };
+                    match op {
+                        0x080A => ole = grpprl.get(k).is_some_and(|&v| v != 0),
+                        0x6A03 => pic = Some(u32_at(grpprl, k)),
+                        _ => {}
+                    }
+                    k += len;
+                }
+                let (true, Some(id)) = (ole, pic) else { continue };
+                for &(cp, count, pfc, small) in &pieces {
+                    let width = if small { 1 } else { 2 };
+                    let pend = pfc.saturating_add(count.saturating_mul(width));
+                    if start < pend && end > pfc {
+                        out.push((cp + (start.max(pfc) - pfc) / width, id));
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    const O: char = '\x1c';
+    const C: char = '\x1f';
+
+    fn code(out: &mut String, name: &str) {
+        out.push(O);
+        out.push_str(name);
+        out.push(C);
+    }
+
+    /// An MTEF equation's codes (FUN_00e0ece0): the header skipped by the MTEF version, then records walked until
+    /// the end.
+    pub(super) fn walk_equation(d: &[u8]) -> String {
+        let ver = *d.first().unwrap_or(&0) as i8;
+        let mut p = match ver {
+            1 | 0x65 => 1,
+            2..=4 => 5,
+            _ => {
+                let key = d.get(5..).unwrap_or_default().iter().position(|&b| b == 0).unwrap_or(d.len());
+                5 + (key + 2).min(d.len().saturating_sub(5))
+            }
+        };
+        let mut out = String::new();
+        while p < d.len() {
+            walk(&mut out, ver, d, &mut p, 0);
+        }
+        out
+    }
+
+    fn byte(d: &[u8], p: usize) -> u8 {
+        *d.get(p).unwrap_or(&0)
+    }
+
+    /// A record's options (FUN_00e0e8a0): MTEF 2-4 the tag's own high bits, MTEF 5 the next byte; a nudge (8) is
+    /// skipped (2 bytes, or 6 after 0x80 0x80).
+    fn options(d: &[u8], p: &mut usize, ver: i8) -> i32 {
+        let o = if ver < 5 {
+            byte(d, p.wrapping_sub(1)) as i8
+        } else {
+            *p += 1;
+            byte(d, *p - 1) as i8
+        };
+        if o & 8 != 0 {
+            if d.len() <= *p + 2 {
+                return 0;
+            }
+            *p += if byte(d, *p) == 0x80 && byte(d, *p + 1) == 0x80 { 6 } else { 2 };
+        }
+        *p = (*p).min(d.len());
+        i32::from(o)
+    }
+
+    /// A template's selector and variation (FUN_00e0e960); MTEF 2-4 selectors 13, 14, 15 are read as 10 (root),
+    /// 11 (fraction) and 27-29 (subscript, superscript, both by the variation).
+    fn template(d: &[u8], p: &mut usize, ver: i8) -> (i32, u32) {
+        if d.len() <= *p + 2 {
+            return (-1, 0);
+        }
+        let mut sel = i32::from(byte(d, *p));
+        let mut var = u32::from(byte(d, *p + 1));
+        *p += 2;
+        if var > 0x7f {
+            var &= 0x7f;
+            *p += 1;
+        }
+        if ver <= 4 {
+            match sel {
+                0xd => sel = 10,
+                0xe => sel = 0xb,
+                0xf => {
+                    sel = match var {
+                        1 => 0x1c,
+                        2 => 0x1d,
+                        _ => 0x1b,
+                    };
+                    var = 0;
+                }
+                _ => {}
+            }
+        }
+        *p += 1;
+        (sel, var)
+    }
+
+    /// Records from `p` until the END that closes a line opened here (FUN_00e0dfe0): characters, and the codes of
+    /// parentheses, roots, fractions, sub- and superscripts and matrices; other records are passed over.
+    /// The nesting is cut at 64 (BrailleCraft's guard against a hostile file; spec B20.12 has none).
+    fn walk(out: &mut String, ver: i8, d: &[u8], p: &mut usize, nest: u32) {
+        if nest > 64 {
+            *p = d.len();
+            return;
+        }
+        let mut depth = 0i32;
+        let ch = |out: &mut String, c: u32| out.extend(char::from_u32(c));
+        while *p < d.len() {
+            let b = byte(d, *p);
+            *p += 1;
+            let tag = if ver < 5 { b & 0xf } else { b };
+            if tag >= 100 {
+                *p += byte(d, *p + 1) as usize;
+                continue;
+            }
+            match tag {
+                0 => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return;
+                    }
+                }
+                1 => {
+                    options(d, p, ver);
+                    depth += 1;
+                }
+                2 => {
+                    let o = options(d, p, ver);
+                    *p += 1;
+                    if ver < 5 {
+                        ch(out, u32::from(byte(d, *p)));
+                        *p += 1;
+                    } else {
+                        if o & 0x20 == 0 {
+                            let c = u16_at(d, *p);
+                            *p += 2;
+                            // Typefaces 0x96 and 0x98 (the embellishment and space faces) give no character.
+                            if !matches!(byte(d, *p - 3), 0x96 | 0x98) {
+                                ch(out, c);
+                            }
+                        }
+                        if o & 4 != 0 {
+                            *p += 1;
+                        }
+                        if o & 0x10 != 0 {
+                            *p += 2;
+                        }
+                    }
+                }
+                3 => {
+                    options(d, p, ver);
+                    let (sel, var) = template(d, p, ver);
+                    match sel {
+                        1 => {
+                            out.push('(');
+                            walk(out, ver, d, p, nest + 1);
+                            out.push(')');
+                            walk(out, ver, d, p, nest + 1);
+                        }
+                        4 => return,
+                        10 if var == 0 => {
+                            code(out, "sqrts");
+                            walk(out, ver, d, p, nest + 1);
+                            code(out, "sqrte");
+                            *p += 1;
+                        }
+                        10 => {
+                            // The radicand is read first and put after the index: [ixrts] index [ixrtd] radicand
+                            // [ixrte] (spec B20.12: it is written, stepped back over and the index written there).
+                            code(out, "ixrts");
+                            let at = out.len();
+                            walk(out, ver, d, p, nest + 1);
+                            let radicand = out.split_off(at);
+                            walk(out, ver, d, p, nest + 1);
+                            code(out, "ixrtd");
+                            out.push_str(&radicand);
+                            code(out, "ixrte");
+                            *p += 1;
+                        }
+                        // INFERENCE: with a variation the specified walker advances its pointer variable itself (a slip
+                        // in the code), which changes nothing here.
+                        0xb | 0x29 => {
+                            code(out, "fs");
+                            walk(out, ver, d, p, nest + 1);
+                            code(out, "fl");
+                            walk(out, ver, d, p, nest + 1);
+                            code(out, "fe");
+                            *p += 1;
+                        }
+                        0x1b => {
+                            code(out, "bs");
+                            walk(out, ver, d, p, nest + 1);
+                            code(out, "be");
+                        }
+                        0x1c => {
+                            code(out, "ps");
+                            walk(out, ver, d, p, nest + 1);
+                            code(out, "pe");
+                        }
+                        _ => {}
+                    }
+                }
+                5 => {
+                    let first = byte(d, *p);
+                    *p += 1;
+                    if first == 1 {
+                        let (rows, cols) = (byte(d, *p + 2) as i8, byte(d, *p + 3) as i8);
+                        *p += 6;
+                        for _ in 0..rows {
+                            for c in 0..cols {
+                                walk(out, ver, d, p, nest + 1);
+                                if c < cols - 1 {
+                                    code(out, ">");
+                                }
+                            }
+                            code(out, "l");
+                        }
+                        *p += 0xd;
+                    }
+                }
+                6 => {
+                    options(d, p, ver);
+                    *p += 1;
+                }
+                0x11 => {
+                    *p += 1;
+                    skip_string(d, p);
+                }
+                0x12 => {
+                    *p += 1;
+                    skip_nibbles(d, p);
+                    skip_nibbles(d, p);
+                    skip_pairs(d, p);
+                }
+                0x13 => skip_string(d, p),
+                _ => {}
+            }
+        }
+    }
+
+    /// FUN_00e0e750: past the next NUL.
+    fn skip_string(d: &[u8], p: &mut usize) {
+        while *p < d.len() && d[*p] != 0 {
+            *p += 1;
+        }
+        *p += 1;
+    }
+
+    /// FUN_00e0e790: a count, then nibbles until that many 0xF nibbles were seen.
+    fn skip_nibbles(d: &[u8], p: &mut usize) {
+        if *p >= d.len() {
+            return;
+        }
+        let mut n = i32::from(d[*p]);
+        loop {
+            *p += 1;
+            if n <= 0 || *p >= d.len() {
+                break;
+            }
+            if d[*p] & 0xf0 == 0xf0 {
+                n -= 1;
+            }
+            if d[*p] & 0x0f == 0x0f {
+                n -= 1;
+            }
+        }
+    }
+
+    /// FUN_00e0e820: a count, then that many entries of one byte, two when the byte after it is not 0.
+    fn skip_pairs(d: &[u8], p: &mut usize) {
+        if *p >= d.len() {
+            return;
+        }
+        let mut n = i32::from(d[*p]);
+        loop {
+            let prev = *p;
+            *p += 1;
+            if n < 1 || *p >= d.len() {
+                break;
+            }
+            n -= 1;
+            if d[*p] != 0 {
+                *p = prev + 2;
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -706,7 +1220,72 @@ mod tests {
         doc.parts.insert(900, wordcraft_doc::Part { kind: wordcraft_doc::PartKind::Footnote, blocks: vec![std::sync::Arc::new(Block::Para(note))], body: Default::default() });
         doc.body = vec![std::sync::Arc::new(Block::Para(h)), std::sync::Arc::new(Block::Para(p))];
         doc.last_section = SectionProps::default();
-        let got = write(&doc, read_map(MAP).unwrap(), &Options::default()).replace(O, "[").replace(C, "]");
+        let got = write(&doc, read_map(MAP).unwrap(), &Options::default(), ole::Objects::default()).replace(O, "[").replace(C, "]");
         assert_eq!(got, "[es~h1.]Title[ee~h1.][es~para.]a [fts~b]bold[fte~b]1 word[ee~para.][es~note.]1 The note[ee~note.]");
+    }
+
+    #[test]
+    fn doc_import_writes_picture_alt_text_and_equation_fields() {
+        let mut doc = wordcraft_docbin::read(&sample("word-97.doc")).unwrap();
+        let mut p = Paragraph::new();
+        p.text = "See \u{FFFC} and \u{FFFC}\u{FFFC}".into();
+        p.runs = vec![wordcraft_doc::para::Run { len: p.text.len(), props: CharProps::default() }];
+        let field = |instr: &str| InlineObject::Field { instr: instr.into(), result: String::new(), locked: false, dirty: false, code: false, form: String::new() };
+        p.objects = vec![
+            InlineObject::Image { media: String::new(), w: 1.0, h: 1.0, alt: "A map".into(), float: Default::default(), crop: [0.0; 4], ole: None },
+            field("EMBED Equation.DSMT4"),
+            field("EMBED Equation.3"),
+        ];
+        doc.body = vec![std::sync::Arc::new(Block::Para(p))];
+        doc.last_section = SectionProps::default();
+        // The first equation field has an object (unreadable here: nothing written), the second none: the message.
+        let got = write(&doc, read_map(MAP).unwrap(), &Options::default(), ole::Objects::queued(&[7])).replace(O, "[").replace(C, "]");
+        assert_eq!(got, "[tcs][es~para.]See [es~note.]A map[ee~note.] and [MathType-Related Error: Math object missing or invalid][ee~para.][tce]");
+    }
+
+    #[test]
+    fn doc_import_reads_mathtype_equations() {
+        let mut d = vec![5, 1, 0, 6, 9];
+        d.extend(b"DSMT6\0\x01");
+        d.extend([1, 0, 3, 0, 11, 0, 0, 1, 0, 2, 0, 0x81, b'x', 0, 0, 1, 0, 2, 0, 0x81, b'y', 0, 0, 0]);
+        d.extend([3, 0, 10, 0, 0, 1, 0, 2, 0, 0x81, b'2', 0, 0, 0]);
+        d.extend([3, 0, 10, 1, 0, 1, 0, 2, 0, 0x81, b'a', 0, 0, 1, 0, 2, 0, 0x81, b'3', 0, 0, 0, 0]);
+        let got = ole::walk_equation(&d).replace(O, "[").replace(C, "]");
+        assert_eq!(got, "[fs]x[fl]y[fe][sqrts]2[sqrte][ixrts]3[ixrtd]a[ixrte]");
+        // The native stream's header: the MTEF after 28 bytes, its size at 8; an Ole10Native's trailing 0xFF dropped.
+        let mut native = vec![0u8; 28];
+        native[8] = 3;
+        native.extend([5, 6, 7, 8]);
+        assert_eq!(ole::native(&native, false), Some(&[5u8, 6, 7][..]));
+        assert_eq!(ole::native(&[3, 0, 0, 0, 1, 0xFF, 0xFF], true), Some(&[1u8][..]));
+    }
+
+    #[test]
+    fn doc_import_finds_ole_objects_by_their_runs() {
+        let mut word = vec![0u8; 1536];
+        let put = |d: &mut Vec<u8>, at: usize, v: u32| d[at..at + 4].copy_from_slice(&v.to_le_bytes());
+        word[0..2].copy_from_slice(&0xA5ECu16.to_le_bytes());
+        put(&mut word, 0x4C, 10);
+        put(&mut word, 0xFA, 0);
+        put(&mut word, 0xFE, 12);
+        put(&mut word, 0x1A2, 100);
+        put(&mut word, 0x1A6, 21);
+        // One FKP page (pn 2): one run, fc 0x805-0x806, with sprmCFOle2 1 and sprmCPicLocation 4242.
+        put(&mut word, 1024, 0x805);
+        put(&mut word, 1028, 0x806);
+        word[1024 + 8] = 0x80;
+        word[1024 + 511] = 1;
+        let chpx = [10, 0x0A, 0x08, 1, 0x03, 0x6A, 0x92, 0x10, 0, 0];
+        word[1024 + 0x100..1024 + 0x100 + 10].copy_from_slice(&chpx);
+        let mut table = vec![0u8; 121];
+        put(&mut table, 0, 0x800);
+        put(&mut table, 4, 0x900);
+        put(&mut table, 8, 2);
+        table[100] = 2;
+        put(&mut table, 101, 16);
+        put(&mut table, 105, 0);
+        put(&mut table, 109, 10);
+        put(&mut table, 115, (0x800 * 2) | 0x4000_0000);
+        assert_eq!(ole::objects(&word, &table), vec![(5, 4242)]);
     }
 }

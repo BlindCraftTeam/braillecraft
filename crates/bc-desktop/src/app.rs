@@ -92,6 +92,9 @@ pub struct Doc {
     /// The document's autosave numbers (autosave.rs): the file the last pass wrote it in and the one before, -1 for
     /// none.
     pub autosave: [i32; 2],
+    /// Never autosaved: a document another program made through the control channel (document.new, document.open)
+    /// asking for {"autosave": false}, as the original's other-program requests set doc+0xab8 (spec B3).
+    pub never_autosave: bool,
     pub path: Option<PathBuf>,
     /// The document's tables by code: print-to-braille rules and scan table, braille-to-print rules and scan table.
     pub tables: [String; 4],

@@ -11,9 +11,103 @@
 #include <cstring>
 #include "../include/wxdragon.h"
 
+#if defined(__WXGTK__) || defined(__WXOSX__)
+#include <memory>
+// The frame's menu item now highlighted (wxEVT_MENU_HIGHLIGHT; -1 when none) and whether a menu is open.
+struct MenuWatch {
+    wxd_Help_Fn fn;
+    void* data;
+    int highlighted = -1;
+    int open = 0;
+};
+
+// F1 in an open menu on item `id`: the item's help once the menu's own event is over (the menus are closed by the
+// caller, after it took the id: closing them unhighlights the item).
+static void menu_f1(MenuWatch* m, int id) {
+    wxd_Help_Fn fn = m->fn;
+    void* data = m->data;
+    wxTheApp->CallAfter([fn, data, id] { fn(data, id > 0 ? id : -1); });
+}
+#endif
+
+#ifdef __WXGTK__
+#include <gtk/gtk.h>
+// The menu bar a menu hangs from, or the menu itself when it is a pop-up: the shell whose deactivation closes them all.
+static GtkWidget* top_shell(GtkWidget* menu) {
+    GtkWidget* w = menu;
+    while (GTK_IS_MENU(w)) {
+        GtkWidget* item = gtk_menu_get_attach_widget(GTK_MENU(w));
+        GtkWidget* parent = item && GTK_IS_MENU_ITEM(item) ? gtk_widget_get_parent(item) : nullptr;
+        if (!parent || !GTK_IS_MENU_SHELL(parent)) break;
+        w = parent;
+    }
+    return w;
+}
+
+static gboolean menu_key(GtkWidget* menu, GdkEventKey* key, gpointer watch) {
+    const guint mods = GDK_CONTROL_MASK | GDK_SHIFT_MASK | GDK_MOD1_MASK | GDK_META_MASK | GDK_SUPER_MASK;
+    if (key->keyval != GDK_KEY_F1 || (key->state & mods)) return FALSE;
+    MenuWatch* m = static_cast<MenuWatch*>(watch);
+    const int id = m->highlighted;
+    GtkWidget* shell = top_shell(menu);
+    if (GTK_IS_MENU_SHELL(shell)) gtk_menu_shell_deactivate(GTK_MENU_SHELL(shell));
+    menu_f1(m, id);
+    return TRUE;
+}
+#endif
+
+#ifdef __WXOSX__
+bool wxd_osx_voiceover_running();
+// help_osx.mm: while `open` is nonzero, F1 with no modifier ends the menu tracking and calls `f1(watch)`.
+void wxd_osx_watch_menu_f1(const int* open, void (*f1)(void*), void* watch);
+static void osx_f1(void* watch) {
+    MenuWatch* m = static_cast<MenuWatch*>(watch);
+    menu_f1(m, m->highlighted);
+}
+#endif
+
+#if defined(__WXGTK__) || defined(__WXOSX__)
+static void watch_menus(wxWindow* w, wxd_Help_Fn fn, void* data) {
+    // Kept as long as the frame: freed on its destroy, after which no menu of it can be open.
+    MenuWatch* m = new MenuWatch{fn, data};
+    w->Bind(wxEVT_MENU_HIGHLIGHT, [m](wxMenuEvent& e) {
+        m->highlighted = e.GetMenuId();
+        e.Skip();
+    });
+    w->Bind(wxEVT_MENU_OPEN, [m](wxMenuEvent& e) {
+        m->open++;
+#ifdef __WXGTK__
+        wxMenu* menu = e.GetMenu();
+        if (menu && menu->m_menu && !g_object_get_data(G_OBJECT(menu->m_menu), "bc-help-f1")) {
+            g_object_set_data(G_OBJECT(menu->m_menu), "bc-help-f1", m);
+            g_signal_connect(menu->m_menu, "key-press-event", G_CALLBACK(menu_key), m);
+        }
+#endif
+        e.Skip();
+    });
+    w->Bind(wxEVT_MENU_CLOSE, [m](wxMenuEvent& e) {
+        if (m->open > 0) m->open--;
+        if (!m->open) m->highlighted = -1;
+        e.Skip();
+    });
+#ifdef __WXOSX__
+    wxd_osx_watch_menu_f1(&m->open, osx_f1, m);
+#endif
+    w->Bind(wxEVT_DESTROY, [w, m](wxWindowDestroyEvent& e) {
+        e.Skip();
+        if (e.GetEventObject() == w) {
+#ifdef __WXOSX__
+            wxd_osx_watch_menu_f1(nullptr, nullptr, m);
+#endif
+            delete m;
+        }
+    });
+}
+#endif
+
 extern "C" {
 
-void wxd_Window_OnHelp(wxd_Window_t* window, wxd_Help_Fn fn, void* data) {
+void wxd_Window_OnHelp(wxd_Window_t* window, wxd_Help_Fn fn, void* data, wxd_Help_Free_Fn free_fn) {
     wxWindow* w = reinterpret_cast<wxWindow*>(window);
     if (!w || !fn) return;
     w->Bind(wxEVT_CHAR_HOOK, [fn, data](wxKeyEvent& e) {
@@ -29,6 +123,15 @@ void wxd_Window_OnHelp(wxd_Window_t* window, wxd_Help_Fn fn, void* data) {
         const bool menu = e.GetEventObject() == w && e.GetId() != w->GetId();
         fn(data, menu ? e.GetId() : -1);
     });
+#if defined(__WXGTK__) || defined(__WXOSX__)
+    if (w->IsTopLevel()) watch_menus(w, fn, data);
+#endif
+    if (free_fn) {
+        w->Bind(wxEVT_DESTROY, [w, free_fn, data](wxWindowDestroyEvent& e) {
+            e.Skip();
+            if (e.GetEventObject() == w) free_fn(data);
+        });
+    }
 }
 
 void wxd_Window_OnPlainKey(wxd_Window_t* window, int key, wxd_Help_Fn fn, void* data) {
@@ -41,6 +144,42 @@ void wxd_Window_OnPlainKey(wxd_Window_t* window, int key, wxd_Help_Fn fn, void* 
             e.Skip();
         }
     });
+}
+
+void wxd_Window_OnCtrlKey(wxd_Window_t* window, int key, wxd_Help_Fn fn, void* data) {
+    wxWindow* w = reinterpret_cast<wxWindow*>(window);
+    if (!w || !fn) return;
+    w->Bind(wxEVT_CHAR_HOOK, [key, fn, data](wxKeyEvent& e) {
+        if (e.GetKeyCode() == key && e.GetModifiers() == wxMOD_CONTROL) {
+            fn(data, key);
+        } else {
+            e.Skip();
+        }
+    });
+}
+
+bool wxd_ScreenReaderRunning(void) {
+#if defined(__WXGTK__)
+    GDBusConnection* bus = g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, nullptr);
+    if (!bus) return false;
+    bool on = false;
+    GVariant* r = g_dbus_connection_call_sync(bus, "org.a11y.Bus", "/org/a11y/bus", "org.freedesktop.DBus.Properties",
+        "Get", g_variant_new("(ss)", "org.a11y.Status", "ScreenReaderEnabled"), G_VARIANT_TYPE("(v)"),
+        G_DBUS_CALL_FLAGS_NONE, 500, nullptr, nullptr);
+    if (r) {
+        GVariant* v = nullptr;
+        g_variant_get(r, "(v)", &v);
+        if (v && g_variant_is_of_type(v, G_VARIANT_TYPE_BOOLEAN)) on = g_variant_get_boolean(v);
+        if (v) g_variant_unref(v);
+        g_variant_unref(r);
+    }
+    g_object_unref(bus);
+    return on;
+#elif defined(__WXOSX__)
+    return wxd_osx_voiceover_running();
+#else
+    return false;
+#endif
 }
 
 bool wxd_Window_HasFocusWithin(wxd_Window_t* window) {
@@ -92,6 +231,20 @@ int wxd_HtmlPage_Opened(wxd_Window_t* page, char* buffer, int len) {
         buffer[n] = 0;
     }
     return need;
+}
+
+void wxd_HtmlPage_Reload(wxd_Window_t* page) {
+    wxHtmlWindow* h = wxDynamicCast(reinterpret_cast<wxWindow*>(page), wxHtmlWindow);
+    if (h && !h->GetOpenedPage().empty()) h->LoadPage(h->GetOpenedPage());
+}
+
+void wxd_HtmlPage_SetZoom(wxd_Window_t* page, int level) {
+    wxHtmlWindow* h = wxDynamicCast(reinterpret_cast<wxWindow*>(page), wxHtmlWindow);
+    if (!h) return;
+    static const double scale[5] = {0.7, 0.85, 1.0, 1.25, 1.5};
+    const int base = wxNORMAL_FONT->GetPointSize();
+    h->SetStandardFonts(wxMax(4, (int)(base * scale[level < 0 ? 0 : level > 4 ? 4 : level] + 0.5)));
+    wxd_HtmlPage_Reload(page);
 }
 
 void wxd_HtmlPage_Print(wxd_Window_t* page) {

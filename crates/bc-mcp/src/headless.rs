@@ -856,10 +856,14 @@ impl Headless {
                 let copies = params.get("copies").and_then(Value::as_u64).unwrap_or(1).max(1) as u32;
                 let pages = self.pages(Some(cells), Some(lines));
                 let sides: Vec<Option<Vec<String>>> = pages.iter().map(|p| Some(bc_core::picture::side_lines(p, |t| t.to_string()))).collect();
-                let options = bc_core::emboss::Options { cells, lines, ..bc_core::emboss::Options::default() };
-                let bytes = bc_core::emboss::job(&options, &sides, copies);
+                let port = params.get("port").and_then(Value::as_str).filter(|p| !p.is_empty());
+                let catalog = match params.get("embosser").and_then(Value::as_str).filter(|e| !e.is_empty()) {
+                    Some(_) => Some(bc_core::embossers::Catalog::read(&self.dirs.embossers.join("embossers.txt"), None)?),
+                    None => None,
+                };
+                let bytes = emboss_job(catalog.as_ref(), &params, &sides, cells, lines, copies)?;
                 let mut result = json!({"bytes": bytes.len(), "pages": pages.len(), "base64": crate::base64(&bytes)});
-                if let Some(port) = params.get("port").and_then(Value::as_str).filter(|p| !p.is_empty()) {
+                if let Some(port) = port {
                     let path = Path::new(port);
                     self.roots.check_write(path)?;
                     std::fs::write(path, &bytes).map_err(|e| format!("{port}: {e}"))?;
@@ -879,6 +883,32 @@ impl Headless {
             other => Err(format!("unknown method `{other}`")),
         }
     }
+}
+
+/// The bytes of the emboss tool's job: the Generic driver's, or with `embosser` (a model in `catalog`) that model's
+/// driver's; an Interpoint 55 renders its own dots and goes in one piece, as desktop and web do (spec B30), as XML
+/// text when `port` names an .x55, .xml or .txt file. `form` and `interpoint` choose the layout.
+pub fn emboss_job(catalog: Option<&bc_core::embossers::Catalog>, params: &Value, sides: &[Option<Vec<String>>], cells: u32, lines: u32, copies: u32) -> Result<Vec<u8>, String> {
+    use bc_core::{emboss_p55 as p55, emboss_setup as es};
+    let label = params.get("embosser").and_then(Value::as_str).filter(|e| !e.is_empty());
+    let Some(label) = label else {
+        return Ok(bc_core::emboss::job(&bc_core::emboss::Options { cells, lines, ..bc_core::emboss::Options::default() }, sides, copies));
+    };
+    let catalog = catalog.ok_or("The embosser models were not found.")?;
+    let model = es::find_model(catalog, label).ok_or_else(|| format!("embosser `{label}` not found (see list_embossers)"))?;
+    let setup = es::Setup::for_model(catalog, label, false);
+    let form = params.get("form").and_then(Value::as_str).map_or_else(|| setup.form.clone(), str::to_string);
+    let layout = es::Layout { form, interpoint: params.get("interpoint").and_then(Value::as_bool).unwrap_or(false), ..es::Layout::default() };
+    let options = es::job_options(&setup, model, &layout, cells, lines, copies, None);
+    Ok(match p55::elekul_form(catalog, &setup, &layout) {
+        Some((_, form)) => {
+            // shortcut: the month of UTC for Auto Rotate, as desktop does; a day off at most at a month's turn.
+            let month0 = bc_core::ebraille::utc_now().1.saturating_sub(1);
+            let port = params.get("port").and_then(Value::as_str).filter(|p| !p.is_empty());
+            p55::job(&setup, form, &options, sides, copies, port, month0)
+        }
+        None => bc_core::emboss::job(&options, sides, copies),
+    })
 }
 
 /// A document's style list as the engine looks it up.

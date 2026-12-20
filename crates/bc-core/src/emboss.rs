@@ -92,6 +92,10 @@ pub struct Graphics {
     pub enabling: bool,
     /// The Braillo driver: a page with a picture as a dot bitmap cut back into cells.
     pub braillo: bool,
+    /// The setup's Customize (setup+0x3f0, the model's Customize line copied in on a change of model, spec 25
+    /// 18.3): for the Index SI form, the low byte the place of the resolution (27 when 0) and byte 1 the count of
+    /// places (40 when 0); a low byte of 1 sends the one byte 0x05 instead (the string at 0x1050a00e is 05 00).
+    pub customize: u32,
 }
 
 impl Graphics {
@@ -108,6 +112,7 @@ impl Graphics {
             index_level: driver.contains("Index").then_some(index_level),
             enabling: driver.contains("Enabling"),
             braillo: driver.contains("Braillo"),
+            customize: model.number("Customize").map_or(0, |n| n as u32),
         }
     }
 
@@ -479,11 +484,20 @@ impl Writer<'_> {
                         if n != 0 {
                             self.out.extend_from_slice(&[n, b';']);
                         }
+                    } else if g.customize & 0xff == 1 {
+                        self.out.push(0x05);
                     } else {
+                        // Signed characters, as the driver holds them: a count above 127 gives no places.
+                        let count = match (g.customize >> 8) as u8 as i8 { 0 => 40, c => c };
+                        let place = match g.customize as u8 as i8 { 0 => 27, p => p };
                         self.out.extend_from_slice(b"\x1b\x0f\x02");
-                        for i in 1..=40 {
-                            if i == 27 {
-                                self.out.extend_from_slice(&[n, b',']);
+                        for i in 1..=count {
+                            if i == place {
+                                // "%c," with a 0 resolution character ([lg]) writes a NUL that the next part is
+                                // written over: the place is left out.
+                                if n != 0 {
+                                    self.out.extend_from_slice(&[n, b',']);
+                                }
                             } else {
                                 self.out.extend_from_slice(b"x,");
                             }
@@ -1268,6 +1282,10 @@ mod tests {
         assert!(v2.starts_with(&si));
         assert_eq!(v2.windows(si.len()).filter(|w| *w == &si[..]).count(), 1);
         assert_eq!(v2.windows(2).filter(|w| *w == b"\x1b1").count(), 2);
+        // Customize: place 2 of 3; a low byte of 1, the one byte 0x05.
+        let custom = |c| Graphics { customize: c, ..index(2) };
+        assert!(job(&o(custom(0x0302)), &two, 1).starts_with(b"\x1b\x0f\x02x,1,x,\x1b\x0f\x1b1a"));
+        assert!(job(&o(custom(1)), &two, 1).starts_with(b"\x05\x1b1a"));
         // Index at levels 4 and 5: ESC DGD 1 ; then ESC 1.
         assert!(job(&o(index(4)), &two, 1).starts_with(b"\x1bDGD1;\x1b1a\r\n\x1b]"));
         // Mountbatten: {GF} at each change.

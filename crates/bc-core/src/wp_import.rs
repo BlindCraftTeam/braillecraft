@@ -2480,6 +2480,15 @@ mod tests {
     }
 
     #[test]
+    fn wordperfect_mac_text_attributes_character_and_note() {
+        // A WordPerfect Macintosh 2.x file (file type 0x2c, major 2) made from the Macintosh tokenizer's tables: text
+        // (0x41), the attribute group C3 (0 bold, 1 italic), the extended character C0 (set 1 char 23), the hard
+        // return 0x80 (0x43) and a note (D6 0, 0xcf: its number at 0x0d, its text from 0x2b).
+        let got = import(include_bytes!("../tests/samples/wordperfect-mac.wp"), &Options::default()).unwrap();
+        assert_eq!(shown(&got), "[g2]Hi [fts~b]bold[fte~b] and [fts~i]slant[fte~i].[l]Caf&ss[l]x1[l][ind5][tab7]1Note[l][ind]End[l]");
+    }
+
+    #[test]
     fn blank_lines_start_a_paragraph() {
         // Paragraph style Skipped Line: one blank line before text gives [p]; each further one is kept as a skipped
         // line ([cp<n>][sc<n>:0], one with Compress skipped lines).

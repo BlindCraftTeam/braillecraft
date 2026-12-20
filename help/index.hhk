@@ -398,6 +398,18 @@
 		<param name="Local" value="menus/global/embosser-setup.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Embosser Setup, Advanced tab">
+		<param name="Local" value="menus/global/embosser-setup-advanced.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Embosser Setup, Device Settings tab">
+		<param name="Local" value="menus/global/embosser-setup-device-settings.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Embosser Setup, General tab">
+		<param name="Local" value="menus/global/embosser-setup-general.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Embossers">
 		<param name="Local" value="embossers/index.htm">
 		</OBJECT>
@@ -1024,6 +1036,10 @@
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Macedonian">
 		<param name="Local" value="languages/mkd.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Macro menu">
+		<param name="Local" value="menus/macro/index.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Madurese">

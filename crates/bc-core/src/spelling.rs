@@ -117,8 +117,9 @@ impl UserWords {
     }
 
     /// Puts `word` in with `flag`, or changes the flag of the word already there.
+    /// A typographic apostrophe is written as `'`, the form words are looked up in.
     pub fn add(&mut self, word: &str, flag: Flag) {
-        self.words.insert(word.to_string(), flag);
+        self.words.insert(word.replace('\u{2019}', "'"), flag);
     }
 
     pub fn get(&self, word: &str) -> Option<Flag> {
@@ -154,12 +155,25 @@ pub struct Found {
 }
 
 // INFERENCE: Unicode's letter cases stand in for the internal-code class table of spec 37 3.2 (the same for the
-// letters of the one-byte code); a letter with no case counts as small.
+// letters of the one-byte code); a one-byte letter with no case counts as small. A character of a two-byte code is
+// a letter only through the character table's case pairs (O FUN_00d8e830 / FUN_00d8e890 read the maps the "-chitab
+// 2" lines fill): small when it has a capital, capital when it has a small form, else no letter (spec 37 14.9);
+// Unicode's one-character case mappings stand in for those pairs.
+fn two_byte(c: char) -> bool {
+    !c.is_ascii() && crate::internal::code_of(c).is_some_and(|k| k >= 0x100)
+}
+
 fn is_capital(c: char) -> bool {
+    if two_byte(c) {
+        return to_small(c) != c;
+    }
     c.is_uppercase()
 }
 
 fn is_small(c: char) -> bool {
+    if two_byte(c) {
+        return to_capital(c) != c;
+    }
     c.is_alphabetic() && !c.is_uppercase()
 }
 
@@ -190,7 +204,8 @@ pub fn extract(token: &[char], max_len: usize) -> Option<Word> {
     let mut i = 0;
     let word = |buf: Vec<char>, start: Option<usize>, end: usize, class: u8| start.map(|start| Word { text: buf, start, end, class });
     while i < token.len() && buf.len() < max_len {
-        let c = token[i];
+        // The typographic apostrophe (U+2019, as Word files have it) is the apostrophe (owner's rule, spec 37 14.8).
+        let c = if token[i] == '\u{2019}' { '\'' } else { token[i] };
         if is_small(c) || is_capital(c) {
             if buf.is_empty() {
                 start = Some(i);
@@ -543,6 +558,8 @@ mod tests {
         assert_eq!(w("iPhone"), Some(("iPhone".into(), 0, 6, 4)));
         assert_eq!(w("PARis"), Some(("PARis".into(), 0, 5, 5)));
         assert_eq!(w("''tis"), None);
+        assert_eq!(w("isn\u{2019}t."), Some(("isn't".into(), 0, 5, 1)));
+        assert_eq!(w("ab\u{2019}'cd"), Some(("ab".into(), 0, 3, 1)));
         assert_eq!(w("'"), None);
         assert_eq!(w("1234"), None);
         assert_eq!(w("abcdef").map(|x| x.0), Some("abcdef".into()));
@@ -570,6 +587,37 @@ mod tests {
         let mut s = s;
         s.user.add("blrg", Flag::Session);
         assert!(s.check("blrg"));
+    }
+
+    #[test]
+    fn a_two_byte_letter_is_a_letter_only_with_a_case_pair() {
+        let two = |c: char| two_byte(c);
+        // Find a cased and a caseless letter that internal text holds as two-byte codes.
+        let cased = ('\u{100}'..'\u{2000}').find(|&c| two(c) && c.is_lowercase() && to_capital(c) != c);
+        let caseless = ('\u{100}'..'\u{3000}').find(|&c| two(c) && c.is_alphabetic() && to_capital(c) == c && to_small(c) == c);
+        if let Some(c) = cased {
+            assert!(is_small(c) && is_capital(to_capital(c)));
+        }
+        if let Some(c) = caseless {
+            assert!(!is_small(c) && !is_capital(c));
+            let t: Vec<char> = format!("ab{c}cd").chars().collect();
+            assert_eq!(extract(&t, 28).map(|w| w.text.into_iter().collect::<String>()), Some("ab".into()));
+        }
+        assert!(cased.is_some() && caseless.is_some());
+        // One-byte letters keep the class table's rule.
+        assert!(is_small('é') && is_capital('É') && is_small('a'));
+    }
+
+    #[test]
+    fn a_typographic_apostrophe_is_the_apostrophe() {
+        let mut s = speller("isn't the wouldn't", "");
+        let text = "the isn\u{2019}t isnt\u{2019}d";
+        assert!(s.check("isn\u{2019}t"));
+        let f = s.next_misspelling(text, &[], 0, usize::MAX).unwrap();
+        assert_eq!((f.text.as_str(), f.word.as_str()), ("isnt\u{2019}d", "isnt'd"));
+        s.user.add(&f.text, Flag::Accept);
+        assert_eq!(s.next_misspelling(text, &[], 0, usize::MAX), None);
+        assert_eq!(s.user.to_text(), "isnt'd\n");
     }
 
     #[test]

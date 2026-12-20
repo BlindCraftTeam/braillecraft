@@ -83,7 +83,7 @@ pub enum Recipe {
     /// A WordPerfect document (spec B26): the reader (`wp_import`) with the WordPerfect Importer's settings, then the
     /// spacing tail with the Word importer's hyperlink and Import Options settings.
     WordPerfect(crate::wp_import::Options, crate::word::Options),
-    /// An HWP document (spec B27): the BodyText streams as hex text (`hwp`), then the spacing tail.
+    /// An HWP 5 document (spec B27): its paragraphs read by BrailleCraft's HWP reader (`hwp`), then the spacing tail.
     Hangul(crate::word::Options),
     /// A LaTeX or Scientific Notebook file (spec B28): the preprocessor script, the grammar's translation
     /// (`mavis`), the codes script, the spacing tail and the math steps by the document's styles (no reference page
@@ -347,9 +347,13 @@ pub fn run_with(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut
             return out;
         }
         Recipe::Hangul(opt) => {
-            let text = crate::hwp::body_text_hex(bytes);
-            progress("hwp", text.len());
-            out.text = spacing_tail(text, opt, files, &mut out.errors, progress);
+            match crate::hwp::import(bytes, &opt.styles) {
+                Ok(text) => {
+                    progress("hwp", text.len());
+                    out.text = spacing_tail(text, opt, files, &mut out.errors, progress);
+                }
+                Err(e) => out.errors.push(e),
+            }
             return out;
         }
         Recipe::Mavis(opt) => {
@@ -1051,7 +1055,7 @@ mod tests {
         let hwp = include_bytes!("../tests/samples/sample.hwp");
         let got = run(hwp, &Recipe::Hangul(crate::word::Options::default()), &Shipped);
         assert!(got.errors.is_empty(), "{:?}", got.errors);
-        assert!(String::from_utf8_lossy(&got.text).starts_with("01 ff 7a ab 00"), "{:?}", String::from_utf8_lossy(&got.text));
+        assert!(String::from_utf8_lossy(&got.text).contains("Title"), "{:?}", String::from_utf8_lossy(&got.text));
         let wp = include_bytes!("../tests/samples/wordperfect5.wp");
         let got = run(wp, &Recipe::WordPerfect(crate::wp_import::Options::default(), crate::word::Options::default()), &Shipped);
         assert!(got.errors.is_empty() && !got.text.is_empty(), "{:?}", got.errors);

@@ -82,6 +82,13 @@ fn commands_text_translation_and_pages() {
     let v: Value = serde_json::from_str(&text).unwrap();
     assert!(v["bytes"].as_u64().unwrap() > 10, "{text}");
     assert_eq!(crate::unbase64(v["base64"].as_str().unwrap()).unwrap().len() as u64, v["bytes"].as_u64().unwrap());
+    // An Interpoint 55 job goes through its own dot rendering: the escape protocol's job start (spec B30.4).
+    let (err, text) = tool(&mut s, "emboss_bytes", json!({"cells": 40, "lines": 25, "embosser": "Interpoint NV Elekul 55"}));
+    assert!(!err, "{text}");
+    let p55 = crate::unbase64(serde_json::from_str::<Value>(&text).unwrap()["base64"].as_str().unwrap()).unwrap();
+    assert!(p55.starts_with(&[0x1b, b'I' - 0x40, 1]), "{:?}", &p55[..p55.len().min(8)]);
+    let (err, text) = tool(&mut s, "emboss_bytes", json!({"embosser": "No Such Embosser"}));
+    assert!(err && text.contains("not found"), "{text}");
     // Undo brings the print document back.
     let (err, text) = tool(&mut s, "undo", json!({}));
     assert!(!err, "{text}");

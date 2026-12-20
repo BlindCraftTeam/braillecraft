@@ -280,6 +280,10 @@ fn keyboard_loop(id: u32, log: &dyn Fn(&str)) {
             if let Ok(mut c) = COSMO.lock() {
                 *c = Some((node.description, d));
             }
+            // macOS sends the keyboard's keys only with the accessibility permission: the system's prompt on connect.
+            wxdragon::call_after(Box::new(|| {
+                crate::keyinject::ask_trust();
+            }));
             continue;
         }
         // shortcut: the queue is polled every 20 ms where the original waits on the library's event; upgrade if

@@ -2356,16 +2356,20 @@ impl Formatter {
     /// has begun; its height in lines (one more on an Index), cut to a page at a page's top; to the next page whole
     /// when it does not fit; its lines, which carry the picture and no cells; a new page after it when the setup asks.
     /// INFERENCE: the interpoint rule that keeps a picture off a back side is not followed (spec 39 STILL UNKNOWN 5).
+    /// [lg~TEXT] letter graphics (case 0xa3) the same way, two lines a row, without the setup's new pages and the
+    /// Index line.
     fn picture(&mut self, code: &str) {
-        let Some(p) = crate::picture::GdPicture::parse(code) else { return };
+        let Some(p) = crate::picture::Picture::parse(code) else { return };
+        let dots = matches!(p, crate::picture::Picture::Dots(_));
+        let separate = if dots { self.layout.separate_graphics } else { 0 };
         let place = self.last_place;
         if self.line_has_text() {
             self.end_line(self.left);
         }
-        if !self.page.is_empty() && self.layout.separate_graphics & 1 != 0 {
+        if !self.page.is_empty() && separate & 1 != 0 {
             self.finish_page();
         }
-        let mut count = p.height_lines() + usize::from(self.layout.index_graphics);
+        let mut count = p.height_lines() + usize::from(dots && self.layout.index_graphics);
         if self.page.is_empty() {
             count = count.min(self.capacity());
         } else if count > self.capacity().saturating_sub(self.page.len()) {
@@ -2375,7 +2379,7 @@ impl Formatter {
         for _ in 0..count {
             self.push_line(Line { graphic: Some((place, shared.clone())), ..Line::default() });
         }
-        if !self.page.is_empty() && self.layout.separate_graphics & 2 != 0 {
+        if !self.page.is_empty() && separate & 2 != 0 {
             self.finish_page();
         }
         self.start_col = self.left;
@@ -2806,7 +2810,7 @@ impl Formatter {
             self.start_table(code);
             return;
         }
-        if code.starts_with("gd~") {
+        if code.starts_with("gd~") || code.starts_with("lg~") {
             self.picture(code);
             return;
         }
@@ -3882,6 +3886,7 @@ impl Formatter {
 
 fn is_layout(code: &str) -> bool {
     code.starts_with("gd~")
+        || code.starts_with("lg~")
         || code.starts_with("htbs")
         || code == "htbe"
         || code.starts_with("htbfmt")
@@ -4612,6 +4617,11 @@ mod tests {
         // The rows a job sends: once, on the picture's first line.
         let rows = crate::picture::side_lines(&pages[0], |t| t.to_string());
         assert_eq!(rows[..2], [crate::picture::graphic_line(2, 1, "ab "), crate::picture::graphic_line(2, 1, " c ")]);
+        // Letter graphics: two lines a row, the rows sent in mode 0x10, aligned left.
+        let pages = format(&m("[lg~BIG~CAT]x"), &Layout::braille(10, 5), None);
+        assert_eq!(graphic(&pages[0])[..3], [Some(0), Some(0), None]);
+        let rows = crate::picture::side_lines(&pages[0], |t| t.to_string());
+        assert_eq!(rows[0], crate::picture::graphic_line(0x10, 0, "BIG CAT"));
     }
 
     #[test]

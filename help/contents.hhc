@@ -437,6 +437,10 @@
 				</OBJECT>
 		</UL>
 		<LI> <OBJECT type="text/sitemap">
+			<param name="Name" value="The Macro menu">
+			<param name="Local" value="menus/macro/index.htm">
+			</OBJECT>
+		<LI> <OBJECT type="text/sitemap">
 			<param name="Name" value="The Global menu">
 			<param name="Local" value="menus/global/index.htm">
 			</OBJECT>
@@ -445,6 +449,20 @@
 				<param name="Name" value="Embosser Setup">
 				<param name="Local" value="menus/global/embosser-setup.htm">
 				</OBJECT>
+			<UL>
+				<LI> <OBJECT type="text/sitemap">
+					<param name="Name" value="General tab">
+					<param name="Local" value="menus/global/embosser-setup-general.htm">
+					</OBJECT>
+				<LI> <OBJECT type="text/sitemap">
+					<param name="Name" value="Device Settings tab">
+					<param name="Local" value="menus/global/embosser-setup-device-settings.htm">
+					</OBJECT>
+				<LI> <OBJECT type="text/sitemap">
+					<param name="Name" value="Advanced tab">
+					<param name="Local" value="menus/global/embosser-setup-advanced.htm">
+					</OBJECT>
+			</UL>
 			<LI> <OBJECT type="text/sitemap">
 				<param name="Name" value="Printer Setup">
 				<param name="Local" value="menus/global/printer-setup.htm">

@@ -13,6 +13,8 @@
 #include <wx/dcbuffer.h>
 #include <wx/scrolwin.h>
 #include <algorithm>
+#include <cstdio>
+#include <cstring>
 #include <vector>
 #include "../include/wxdragon.h"
 #include "doc_editor_internal.h"
@@ -279,6 +281,8 @@ DocEditor::RowEntry& DocEditor::Entry(int row)
     e.row = row;
     e.extents.clear();
     SplitCodes(wxString::FromUTF8(given), e.text, e.codes);
+    const char* picture = m_kinds[row] == 1 || !m_row ? "" : m_row(m_data, row, 3);
+    e.picture = wxString::FromUTF8(picture ? picture : "");
     return e;
 }
 
@@ -466,6 +470,58 @@ int DocEditor::GetVisibleRows() const
     return wxMax(GetClientSize().GetHeight() / wxMax(m_rowHeight, 1), 1);
 }
 
+// A picture whose row `row` is shown, drawn from its top (FUN_0083b3b0, FUN_0083bdd0, FUN_0083b8d0; the same
+// numbers as bc-core picture.rs dot_layout, which the print and the web use): a tactile picture's dots as hollow
+// ellipses (the original's brush style 1, BS_NULL) in the text colour; letter graphics' rows as text, each row's
+// bottom two rows below the last (INFERENCE: the text's bottom at (i + 1) * 2 rows; the original's font for them is
+// not known). The text width is the longest row's, the page's cells.
+void DocEditor::DrawPicture(wxDC& dc, int row, const wxString& picture, bool first, const wxColour& fore)
+{
+    const std::string s(picture.utf8_str());
+    const int h = m_rowHeight, left = m_gutter + m_margin, avail = m_longest * m_charWidth;
+    int k = 0, res = 0, align = 1, cols = 0, rows = 0, lines = 0, at = 0;
+    if (s.rfind("L ", 0) == 0) {
+        if (sscanf(s.c_str(), "L %d%n", &k, &at) < 1 || (k != 0 && !first)) return;
+        const int y0 = (row - k) * h;
+        dc.SetTextForeground(fore);
+        wxArrayString parts = wxSplit(wxString::FromUTF8(s.substr(at)), '\t', 0);
+        int i = 0;
+        for (size_t n = 1; n < parts.size(); ++n, ++i) dc.DrawText(parts[n], left, y0 + (i + 1) * 2 * h - h);
+        return;
+    }
+    if (sscanf(s.c_str(), "G %d %d %d %d %d %d %n", &k, &res, &align, &cols, &rows, &lines, &at) < 6) return;
+    if ((k != 0 && !first) || cols <= 0 || rows <= 0 || h <= 0) return;
+    const char* cells = s.c_str() + at;
+    const int d = res == 0 ? (h * 75 + 99) / 100 : res == 1 ? (h * 60 + 99) / 100 : (h * 48 + 99) / 100;
+    const int pitch = (d * 2 + 3) / 6;
+    const int height = h * lines, width = cols * 2 * height / (rows * 3);
+    const int dot = wxMax((pitch * 90 + 50) / 100, 1);
+    const int xstep = width * 100 / (cols * 2), ystep = height * 100 / (rows * 3);
+    int a = (pitch * 5 + 50) / 100, b = a;
+    while (pitch < a + b + dot) {
+        if (a == b) --b; else --a;
+    }
+    while (a + b + dot < pitch) {
+        if (a == b) ++a; else ++b;
+    }
+    const int x0 = left + (align == 0 ? 0 : align == 2 ? avail - width : (avail - width) / 2);
+    const int y0 = (row - k) * h;
+    dc.SetBrush(*wxTRANSPARENT_BRUSH);
+    dc.SetPen(wxPen(fore, 1));
+    const int count = (int)strlen(cells);
+    for (int r = 0; r < rows; ++r) {
+        for (int c = 0; c < cols; ++c) {
+            const int i = r * cols + c;
+            const int bits = i < count ? (cells[i] - '0') & 0x3f : 0;
+            for (int n = 0; n < 6; ++n) {
+                if (!(bits & (1 << n))) continue;
+                const int l = (c * 2 + n / 3) * xstep / 100 + a, t = (r * 3 + n % 3) * ystep / 100 + a;
+                dc.DrawEllipse(x0 + l, y0 + t, dot - a - b, dot - a - b);
+            }
+        }
+    }
+}
+
 void DocEditor::OnPaint(wxPaintEvent&)
 {
     wxAutoBufferedPaintDC dc(this);
@@ -515,6 +571,12 @@ void DocEditor::OnPaint(wxPaintEvent&)
             if (b > a) DrawPart(dc, row, a, b, true, y);
             if (b < n) DrawPart(dc, row, b, n, false, y);
         }
+    }
+    // Pictures, each once, from its first row shown (spec 39 section 6).
+    for (int row = top; row <= last; ++row) {
+        if (IsBreakRow(row)) continue;
+        const wxString& picture = Entry(row).picture;
+        if (!picture.empty()) DrawPicture(dc, row, picture, row == top, fore);
     }
     if (m_locatorShown && m_locatorOut >= 0) {
         const int h = m_rowHeight;

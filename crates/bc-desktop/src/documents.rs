@@ -92,6 +92,7 @@ pub fn new_document(kind: DocKind, name: Option<String>, shown: &Shown) -> u64 {
         document_file: false,
         dirty: false,
         autosave: [-1, -1],
+        never_autosave: false,
         path: None,
         // A new document is made with the default template: its tables and its styles.
         tables: crate::translation::template_tables(&crate::translation::default_template())
@@ -714,7 +715,9 @@ pub fn braille_key(data: u16) {
         Action::Char(c) => match target {
             Some(key) => area_char(key, c as i32, 0),
             None => {
-                sim().text(&c.to_string());
+                if !crate::keyinject::send(crate::keyinject::char_keyval(c)) {
+                    sim().text(&c.to_string());
+                }
             }
         },
         Action::Key(k) => {
@@ -728,12 +731,17 @@ pub fn braille_key(data: u16) {
                 Key::Back => BACK,
                 Key::Enter => ENTER,
             };
-            let s = sim();
-            s.key_down(code, KeyModifier::NONE);
-            s.key_up(code, KeyModifier::NONE);
+            // Under Wayland (no XTest) the key goes to GTK for the active window (keyinject).
+            if !crate::keyinject::send(crate::keyinject::keyval(k)) {
+                let s = sim();
+                s.key_down(code, KeyModifier::NONE);
+                s.key_up(code, KeyModifier::NONE);
+            }
         }
         Action::AltF => {
-            sim().char_with_modifiers(i32::from(b'F'), KeyModifier::ALT);
+            if !crate::keyinject::send(crate::keyinject::ALT_F) {
+                sim().char_with_modifiers(i32::from(b'F'), KeyModifier::ALT);
+            }
         }
         Action::Command(id) => crate::commands::run(id, false),
         Action::Nothing => {}

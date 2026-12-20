@@ -9,11 +9,12 @@ use std::rc::Rc;
 use wxdragon::prelude::*;
 
 use crate::app;
-use crate::commands::{message, open_dialog};
+use crate::commands::{error_box, note_box, open_dialog};
 use crate::dlg::Dlg;
 use bc_core::doctext::Shown;
 use bc_core::spelling::{Flag, Found, Speller, UserWords, WordList};
 
+// The failures are shown in the "Error" box and the end messages in the "Note" box (spec 37 14.7).
 const NOT_READY: &str = "The spell checker was not properly initialized.";
 const NO_USER_FILE: &str = "No override dictionary was found for the spell checker.";
 const ADD_FAILED: &str = "Unable to add word to dictionary.";
@@ -59,7 +60,7 @@ fn ready() -> bool {
         _ => (UserWords::default(), false),
     };
     if !writable && list.is_some() {
-        message(NO_USER_FILE);
+        error_box(NO_USER_FILE);
     }
     let speller = list.map(|l| Speller::new(l, user));
     let ok = speller.is_some();
@@ -89,7 +90,7 @@ fn add_word(word: &str, flag: Flag) {
         _ => false,
     };
     if !written {
-        message(ADD_FAILED);
+        error_box(ADD_FAILED);
     }
 }
 
@@ -129,7 +130,7 @@ fn select(i: usize, from: usize, to: usize) {
 pub fn find_misspelling() {
     let Some((i, caret, _)) = print_document() else { return };
     if !ready() {
-        message(NOT_READY);
+        error_box(NOT_READY);
         return;
     }
     match search(i, caret, usize::MAX) {
@@ -139,7 +140,7 @@ pub fn find_misspelling() {
         }
         None => {
             select(i, caret, caret);
-            message(END_OF_DOCUMENT);
+            note_box(END_OF_DOCUMENT);
         }
     }
 }
@@ -222,7 +223,7 @@ fn moved(p: usize, replaced: &[(usize, usize, usize)]) -> usize {
 pub fn spell_check() {
     let Some((i, caret, anchor)) = print_document() else { return };
     if !ready() {
-        message(NOT_READY);
+        error_box(NOT_READY);
         return;
     }
     let selected = caret != anchor;
@@ -234,7 +235,7 @@ pub fn spell_check() {
     let first = search(i, from, end);
     let check = Rc::new(RefCell::new(Check { i, from, end, word: first.clone(), done: false, replaced: Vec::new() }));
     match first {
-        None => message(end_message),
+        None => note_box(end_message),
         Some(f) => {
             let d = open_dialog(1050, None);
             d.set_text(7, label);
@@ -274,7 +275,7 @@ pub fn spell_check() {
             let answer = d.show();
             d.destroy();
             if answer == 1 && check.borrow().done {
-                message(end_message);
+                note_box(end_message);
             }
         }
     }

@@ -1188,9 +1188,14 @@ fn file_new() {
 
 /// The file dialog of File, Open (`insert` false) and Edit, Insert File (`insert` true), with the
 /// type lists in a set order, the last (All Files) chosen; the type does not limit what opens, the file's content
-/// decides. PEF is BrailleCraft's addition, before All Files. The dialog starts in Global, File Locations' open
-/// folder (AutoSave, openPath) when one is set and it exists, else where the system's file dialog starts; the
-/// folder opened from is not kept.
+/// decides. The original's types come first in its order (FUN_008591d0: strings 3006, 3048, 2998, 3008, 3010 for
+/// Open; 3006, 3048, 3000, 2996, 3008, 3010 for Insert File; 3012 All Files last). BrailleCraft's additions follow,
+/// before All Files: the other kinds it imports, in the original's import kind order (HTML 8, DAISY 9, LaTeX 10,
+/// Excel 0xc, OpenDocument 0xd, Pages 0xe, Hangul 0x10; spec 04c), then PEF and Markdown. The dialog starts in Global,
+/// File Locations' open folder (AutoSave, openPath) when one is set and it exists, else where the system's file
+/// dialog starts; the folder opened from is not kept. The name box starts empty: every caller of the original's
+/// Open dialog hands it a file spec whose name is empty (case 0x44e L921182-921183, FUN_0083a960 L963064,
+/// FUN_00861c00 L986936), the name SetFileName gets (L809763).
 fn pick_file(insert: bool) -> Option<std::path::PathBuf> {
     const DOCUMENTS: &str = "BrailleCraft Files (*.dxp; *.dxb)|*.dxp;*.dxb";
     const BRF: &str = "Formatted Braille Files (*.brf)|*.brf";
@@ -1199,13 +1204,23 @@ fn pick_file(insert: bool) -> Option<std::path::PathBuf> {
     const MUSIC: &str = "Music Files (*.lim; *.mid; *.mus)|*.lim;*.mid;*.mus";
     const WORD: &str = "Word Documents (*.doc; *.docx)|*.doc;*.docx";
     const WORDPERFECT: &str = "WordPerfect Files (*.wp; *.wpd; *.wp5; *.wp6)|*.wp;*.wpd;*.wp5;*.wp6";
+    const HTML: &str = "HTML Files (*.htm; *.html)|*.htm;*.html";
+    const DAISY: &str = "DAISY Files (*.xml)|*.xml";
+    const LATEX: &str = "LaTeX Files (*.tex)|*.tex";
+    const EXCEL: &str = "Excel Workbooks (*.xlsx)|*.xlsx";
+    const OPENDOCUMENT: &str = "OpenDocument Text (*.odt)|*.odt";
+    const PAGES: &str = "Pages Documents (*.pages)|*.pages";
+    const HANGUL: &str = "Hangul Documents (*.hwp)|*.hwp";
     const PEF: &str = "PEF Files (*.pef)|*.pef";
     const MARKDOWN: &str = "Markdown Files (*.md; *.markdown)|*.md;*.markdown";
     const ALL: &str = "All Files (*.*)|*";
     let (title, types): (&str, &[&str]) = if insert {
-        ("Select file to insert\u{2026}", &[DOCUMENTS, BRF, GRAPHICS, MUSIC, WORD, WORDPERFECT, PEF, MARKDOWN, ALL])
+        (
+            "Select file to insert\u{2026}",
+            &[DOCUMENTS, BRF, GRAPHICS, MUSIC, WORD, WORDPERFECT, HTML, DAISY, LATEX, EXCEL, OPENDOCUMENT, PAGES, HANGUL, PEF, MARKDOWN, ALL],
+        )
     } else {
-        ("Open", &[DOCUMENTS, BRF, PDF, WORD, WORDPERFECT, PEF, MARKDOWN, ALL])
+        ("Open", &[DOCUMENTS, BRF, PDF, WORD, WORDPERFECT, HTML, DAISY, LATEX, EXCEL, OPENDOCUMENT, PAGES, HANGUL, PEF, MARKDOWN, ALL])
     };
     let folder = Some(settings_store::get_folder("AutoSave", "openPath", "")).filter(|f| !f.is_empty() && Path::new(f).is_dir());
     let f = app::frame();
@@ -2505,6 +2520,14 @@ pub fn close_document(key: Option<u64>) {
         documents::destroy(key);
         crate::autosave::pass();
     }
+}
+
+/// A document a command-line run made or opened, closed as a window close closes it (the original's document
+/// delete, FUN_008a0180, spec B1 items 5 and 8): its document file goes to the front of the recent documents. No
+/// autosave pass: autosave starts after the command line.
+pub(crate) fn close_for_batch(key: u64) {
+    add_to_recent(key);
+    documents::destroy(key);
 }
 
 /// A closing document's file put in the recent documents, when it has a document file.

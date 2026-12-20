@@ -91,6 +91,13 @@ pub fn lowest_free(used: &[i32]) -> u32 {
     (0..).find(|n| !used.contains(&(*n as i32))).unwrap_or(0)
 }
 
+/// Whether a pass touches the folder at all, given each open document's "never autosave" flag and current autosave
+/// number: not when every document is excluded and none holds a file (the original's pass, FUN_00840630, writes
+/// nothing then and leaves the index as it is).
+pub fn pass_writes(docs: &[(bool, i32)]) -> bool {
+    docs.iter().any(|&(never, number)| !never || number >= 0)
+}
+
 /// Whether a "saved" entry is offered for recovery: not when its document file is at least as new as its autosave
 /// file (or the autosave file cannot be read); always when the document file cannot be read. The times are
 /// `dos_stamp` values of the two files' modification times.
@@ -128,6 +135,14 @@ pub fn dos_stamp(seconds: i64) -> Option<u32> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn excluded_documents_without_files_leave_the_folder_alone() {
+        use super::pass_writes;
+        assert!(!pass_writes(&[(true, -1), (true, -1)]));
+        assert!(pass_writes(&[(true, -1), (false, -1)]));
+        assert!(pass_writes(&[(true, 3)]));
+    }
+
     use super::*;
 
     #[test]

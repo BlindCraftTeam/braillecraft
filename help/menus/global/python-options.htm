@@ -8,7 +8,32 @@
 <body>
 <main>
 <h1>Global, Python Options</h1>
-<p>This page is still to be written.</p>
+<p>BrailleCraft for the desktop carries its own Python 3.12, which runs the macros of the Macro menu. This dialog
+sets where that Python finds modules and where it writes its log. The settings are read when the program starts, so
+a change takes effect the next time BrailleCraft starts. They work whether or not a macro is installed, and they
+do not change how PDF files are read: BrailleCraft reads PDFs with its own reader.</p>
+<h2>The settings</h2>
+<ul>
+<li><strong>Custom Library Path</strong>: folders, separated by semicolons (<code>;</code>), whose modules a macro
+can import. They are searched first, in the order given. Write <code>\;</code> for a semicolon that is part of a
+folder name. Empty parts are left out. Empty: no folder of your own.</li>
+<li><strong>Include Built-In Library</strong>: when checked (the default), the standard library of the Python that
+comes with BrailleCraft is searched after the custom folders. Unchecked, only the custom folders are searched, and
+most scripts then cannot start.</li>
+<li><strong>Logging Level</strong>: Critical, Error, Warning, Info (the default) or Debug. Messages of this level and
+above that a macro writes with Python's <code>logging</code> module go to the log file.</li>
+<li><strong>Logging Destination</strong>: the file Python's log goes to. Leave it blank for no log file; a macro's
+messages to the program (see the Macro menu page) are shown in a message box either way.</li>
+</ul>
+<p>OK keeps the settings; Cancel leaves them as they were.</p>
+<h2>What Python sees</h2>
+<p>Python starts isolated from any Python installed on the computer: no <code>PYTHON</code> environment variable,
+no user site folder and no other installation is used. Its module path is exactly the custom folders, then the
+built-in library when that is checked.</p>
+<h2>The web build</h2>
+<p>The web build has no Python and no macros; its Python Options dialog keeps the same four settings in the
+browser.</p>
+<p>See also: <a href="../macro/index.htm">the Macro menu</a>.</p>
 </main>
 </body>
 </html>

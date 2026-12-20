@@ -175,7 +175,7 @@ fn carry_out(key: u64, mode: &Mode, cl: &CommandLine, copies: u32) -> bool {
             Ok(k) => {
                 // The opened document is closed once its translation is made; the translation stands in its place,
                 // with its translated line off.
-                documents::destroy(key);
+                commands::close_for_batch(key);
                 bc_core::memory::release();
                 note_memory("close of the opened document");
                 translated_line_off(k);
@@ -188,7 +188,7 @@ fn carry_out(key: u64, mode: &Mode, cl: &CommandLine, copies: u32) -> bool {
                 // The run goes on with the next file in every case; only /prompt:continue closes the opened document.
                 let (close, _) = bc_core::cmdline::after_failed_translation(cl.prompt);
                 if close {
-                    documents::destroy(key);
+                    commands::close_for_batch(key);
                     bc_core::memory::release();
                 }
                 return !close;
@@ -249,7 +249,7 @@ fn carry_out(key: u64, mode: &Mode, cl: &CommandLine, copies: u32) -> bool {
         Mode::Open | Mode::RemoveInfo(_) => {}
     }
     note_memory("output");
-    documents::destroy(key);
+    commands::close_for_batch(key);
     false
 }
 

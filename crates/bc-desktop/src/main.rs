@@ -21,6 +21,7 @@ mod help;
 mod ftdi;
 #[cfg(windows)]
 mod jaws_install;
+mod keyinject;
 mod macros;
 mod menu;
 mod menu_table;
@@ -176,6 +177,9 @@ fn main() {
     let _ = wxdragon::main(move |wx_app| {
         set_program_name();
         let fonts = early.unwrap_or_else(load_fonts);
+        // The Excel import's built-in date format follows the system locale's short date (spec B23).
+        let locale = wxdragon::translations::Locale::get_language_canonical_name(wxdragon::translations::Locale::get_system_language());
+        bc_core::xml_import::set_month_first_date(bc_core::xml_import::month_first_locale(&locale.unwrap_or_default()));
         match resource_dir("tables", "../../tables", "index.tsv") {
             Some(dir) => {
                 if let Err(e) = translation::load(&dir) {
@@ -380,6 +384,12 @@ fn main() {
         }
         command_line::run(&cl);
         if cl.is_batch() {
+            // The documents still open are closed as Exit closes them, and the run's end writes the settings, the
+            // recent documents among them (spec B1 items 5 and 8).
+            for key in app::with(|a| a.docs.iter().map(|d| d.key).collect::<Vec<_>>()) {
+                commands::close_for_batch(key);
+            }
+            recent::save();
             app::with(|a| {
                 for d in a.docs.drain(..) {
                     d.page.destroy();

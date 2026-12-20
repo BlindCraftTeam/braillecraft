@@ -1775,6 +1775,21 @@
 "text": "global default views this page is still to be written"
 },
 {
+"page": "menus/global/embosser-setup-advanced.htm",
+"title": "Embosser Setup, Advanced tab",
+"text": "embosser setup the advanced tab last changes what is sent around braille itself most embossers need none of it changed job with use custom checked start codes are before each and end after in place model s own line page indicator eol on a full eop send them even when or pad lines fills out spaces prompt for new sheet stops one to be put timing character at time port file only milliseconds wait text extra control"
+},
+{
+"page": "menus/global/embosser-setup-device-settings.htm",
+"title": "Embosser Setup, Device Settings tab",
+"text": "embosser setup the device settings tab second holds of itself which them are shown depends on model chosen general a that has none kind does not show it version where comes in more than one allow escape codes whether braillecraft sends its own control form length line interpoint and like before job some below only while is checked speech paper manage et speaks leave send seek top page 1 facing down emboss serial number include separator sheet z fold reverse order for models have graphics force new after put tactile picture pages spacing binding space single or double lines divide output into signatures with target least counts signature legacy mode tiger takes as an older would embossing enabled set to both sides encoding high punctuation letter case how braille cells become characters sent these normally changed even english 55 location print55 program vshift setting auto rotate moving by each month"
+},
+{
+"page": "menus/global/embosser-setup-general.htm",
+"title": "Embosser Setup, General tab",
+"text": "embosser setup the general tab first of names and says which it is for where its output goes press f1 on this to come back page other tabs have pages their own model choosing another fills with that s settings forms name stay as they are listed under in global a document configuration location whether kept you only or every user computer default form paper size used when does not choose one list holds has options send printer system knows chosen write port parallel serial usb file blank braillecraft asks at each job initialize baud rate parity data bits stop handshaking set shown needs them ok keeps cancel leaves was"
+},
+{
 "page": "menus/global/embosser-setup.htm",
 "title": "Global, Embosser Setup",
 "text": "global embosser setup this page is still to be written"
@@ -1832,7 +1847,7 @@
 {
 "page": "menus/global/python-options.htm",
 "title": "Global, Python Options",
-"text": "global python options this page is still to be written"
+"text": "global python options braillecraft for the desktop carries its own 3 12 which runs macros of macro menu this dialog sets where that finds modules and it writes log settings are read when program starts so a change takes effect next time they work whether or not is installed do how pdf files reads pdfs with reader custom library path folders separated by semicolons whose can import searched first in order given write semicolon part folder name empty parts left out no your include built checked default standard comes after unchecked only most scripts then cannot start logging level critical error warning info debug messages above s module go to file destination goes leave blank see page shown message box either way ok keeps cancel leaves them as were what sees isolated from any on computer environment variable user site other installation used exactly web build has same four browser also"
 },
 {
 "page": "menus/global/shortcut-preferences.htm",
@@ -2113,6 +2128,11 @@
 "page": "menus/layout/vertical-centering.htm",
 "title": "Layout, Page Codes, Vertical Centering",
 "text": "layout page codes vertical centering this is still to be written"
+},
+{
+"page": "menus/macro/index.htm",
+"title": "The Macro menu",
+"text": "the macro menu a is small python program that changes document in front macros are written by you or someone trust and put folder braillecraft reads them when it starts on bar between global only at least one installed has item for each order were registered choosing an runs where go every file named __init__ py these folders this your settings beside subfolders read too s before those of its name hidden whose with dot skipped other files run imports script fails rest not still scripts once time so restart after changing writing module registers function takes no arguments import def fix_teh doc get_topmost_doc if none is_print content replace teh register_macro fix label marks access key already whatever capitals added again most 99 fit adds must be as open wx_log level message box shown ends levels logging 10 debug to standard error 20 information 30 warning 40 50 answers true false any nothing set_progress n set_progress_total accepted do done show progress is_braille 1 0 whether braille print title window shows whole text code marked characters u 001c 001f around character outside given unicode cell 2800 setting replaces cells become dots 7 8 left out replacement step edit undo styles new dictionary style list beginning ending codes ones entries value cannot undone which waits until there way stop part raises was raised together anything logged messages logs while start up can computer install web build see also options"
 },
 {
 "page": "menus/table/create.htm",

@@ -544,15 +544,37 @@ impl Book<'_> {
 
 // ------------------------------------------------------------------ the Excel number format
 
-/// The default short date when a cell's number format is a built-in one (excel.xsl reads only the workbook's own
-/// formats). INFERENCE (STILL UNKNOWN in spec B23): the system's locale picks "m/d/yyyy" for a United States short
-/// date and "yyyy-m-d" otherwise; BrailleCraft takes the first.
-const DEFAULT_DATE: &str = "m/d/yyyy";
+/// Whether the locale's short date is month/day/year (spec B23: the constructor compares the locale's short date
+/// with "%m/%d/%y"): set from the system locale by the desktop program and from the browser's by the web build.
+static MONTH_FIRST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+/// Sets the locale short date the Excel import's built-in formats use: month first gives "m/d/yyyy", any other
+/// order "yyyy-m-d".
+pub fn set_month_first_date(month_first: bool) {
+    MONTH_FIRST.store(month_first, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether a locale name (en_US, en-PH, fr_CA.UTF-8) has a month/day/year short date. INFERENCE (STILL UNKNOWN B23,
+/// the exact text wx gives): the regions whose short date starts with the month.
+pub fn month_first_locale(name: &str) -> bool {
+    let region = name.split(['_', '-']).nth(1).unwrap_or("").split(['.', '@']).next().unwrap_or("");
+    matches!(region.to_ascii_uppercase().as_str(), "US" | "PH" | "FM" | "MH" | "PW" | "BZ" | "AS" | "GU" | "MP" | "PR" | "UM" | "VI")
+}
+
+/// The short date when a cell's number format is a built-in one (excel.xsl reads only the workbook's own formats):
+/// "m/d/yyyy" for a month-first locale, else "yyyy-m-d".
+fn default_date() -> &'static str {
+    date_for(MONTH_FIRST.load(std::sync::atomic::Ordering::Relaxed))
+}
+
+fn date_for(month_first: bool) -> &'static str {
+    if month_first { "m/d/yyyy" } else { "yyyy-m-d" }
+}
 
 /// A cell's number in its format (excelNumFormatter, spec B23): the format section by the value's sign, then the
 /// format's digit, date, time and literal parts.
 pub fn excel_number(value: &str, format: &str) -> String {
-    let format = if format.is_empty() { DEFAULT_DATE.to_string() } else { section(value, format).replace("&quot;", "\"") };
+    let format = if format.is_empty() { default_date().to_string() } else { section(value, format).replace("&quot;", "\"") };
     let v = leading_number(value);
     render(value.trim(), v, &format)
 }
@@ -1157,6 +1179,13 @@ pub fn pages_bundle(dir: &std::path::Path) -> std::io::Result<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn excel_dates_take_the_locale_short_date() {
+        assert!(month_first_locale("en_US.UTF-8") && month_first_locale("en-PH") && !month_first_locale("en_GB") && !month_first_locale("de-DE") && !month_first_locale("C"));
+        assert_eq!(render("45000", 45000.0, date_for(true)), "3/15/2023");
+        assert_eq!(render("45000", 45000.0, date_for(false)), "2023-3-15");
+    }
 
     #[test]
     fn excel_numbers_take_their_formats() {

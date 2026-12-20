@@ -35,7 +35,10 @@ typedef void (*wxd_DocEditor_FreeFn)(void* data);
 // the characters U+E000 and U+E001: the window takes the markers out and draws the code in the code font inside a
 // box, spec 27 4a; the markers do not count as columns), 1 the text screen readers get for the row (the same length,
 // no markers: braille may be written in another form for screen readers than on screen), 2 the row's line number
-// label ("" for none). The answer is NUL-terminated UTF-8 and stays valid until the next call. NULL means the program
+// label ("" for none), 3 the picture on the row ("" for none; spec 39 section 6, bc-core picture.rs editor_row:
+// "G k res align cols rows lines CELLS" for a tactile picture, CELLS each cell's dots as '0' + its dot bits, or
+// "L k" and each row of letter graphics after a tab; k is the row's place in the picture, which the window draws
+// from its first row shown). The answer is NUL-terminated UTF-8 and stays valid until the next call. NULL means the program
 // cannot answer now (it is busy giving the window its rows): the window then draws nothing for the row and keeps
 // nothing, and asks again later.
 typedef const char* (*wxd_DocEditor_RowFn)(void* data, int row, int which);

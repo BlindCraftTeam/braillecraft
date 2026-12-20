@@ -27,6 +27,12 @@ async function loadCore() {
   } catch {
     core = null;
   }
+  // The Excel import's built-in date format follows the browser locale's short date: month first or not.
+  if (core?.set_month_first_date) {
+    const order = new Intl.DateTimeFormat(undefined, { dateStyle: "short" }).formatToParts(new Date(2023, 2, 15))
+      .map((p) => p.type).filter((t) => t === "year" || t === "month" || t === "day");
+    core.set_month_first_date(order[0] === "month");
+  }
 }
 
 async function engine(name) {
@@ -699,6 +705,7 @@ function showStatus() {
       item?.setAttribute("aria-checked", String(checked));
     }
   }
+  showPicture();
   // Spell Check and Find Misspelling work on a print document only (spec 37 7).
   for (const id of [1220, 1221]) menubar.querySelector(`[data-id="${id}"]`)?.setAttribute("aria-disabled", String(doc.kind !== "print"));
   // Layout, Generate Table of Contents: braille documents only.
@@ -1523,8 +1530,8 @@ async function showDialog(rid, { title, setup, onOk, memory, after, closes = [],
 
 // A message box (the desktop program's message, yes_no, yes_no_cancel and ok_cancel): OK, or Yes and No, or Yes, No
 // and Cancel, or OK and Cancel; Escape answers No, or Cancel when there is one. Answers "ok", "no" or "cancel".
-async function messageBox(text, yesNo = false, cancel = false, okCancel = false) {
-  const { dialog, form } = newDialog("BrailleCraft", "message");
+async function messageBox(text, yesNo = false, cancel = false, okCancel = false, title = "BrailleCraft") {
+  const { dialog, form } = newDialog(title, "message");
   dialog.setAttribute("role", "alertdialog");
   const p = document.createElement("p");
   p.className = "message";
@@ -1552,6 +1559,9 @@ async function messageBox(text, yesNo = false, cancel = false, okCancel = false)
   return cancel ? answer : answer === "ok";
 }
 const message = (text) => messageBox(text, false);
+// The boxes titled "Note" and "Error" (the desktop program's note_box and error_box).
+const noteBox = (text) => messageBox(text, false, false, false, "Note");
+const errorBox = (text) => messageBox(text, false, false, false, "Error");
 
 // A whole number field checked as a dialog checks one (an onOk): string 2644 when it is not a
 // number, else `low` or `high` with the limit for %d when it is out of 1 ... 2147483647. On a failure the message is
@@ -1607,6 +1617,7 @@ async function editSetup(setup, cat) {
   ];
   const title = `Embosser Setup - ${shownName(setup) || "Untitled Configuration"}`;
   const { dialog, form } = newDialog(title, "dlg10000");
+  dialog.dataset.rid = "10000";
   const tablist = document.createElement("div");
   tablist.setAttribute("role", "tablist");
   tablist.setAttribute("aria-label", title);
@@ -1625,6 +1636,8 @@ async function editSetup(setup, cat) {
     panel.setAttribute("role", "tabpanel");
     panel.id = `sheet-page-${rid}`;
     panel.className = "page";
+    // F1 inside a tab opens that tab's page (help_map: Embosser Setup has one per tab).
+    panel.dataset.rid = String(rid);
     panel.setAttribute("aria-labelledby", tab.id);
     tab.setAttribute("aria-controls", panel.id);
     form.append(panel);
@@ -2279,6 +2292,47 @@ function printFaceOf(font, table) {
 
 // The height of a line of `family` at `points` (its ascent and descent), in CSS pixels; null when it cannot be
 // measured.
+// A picture drawn on a canvas at (x0, y0) with line height h (core picture_drawing, the desktop window's numbers,
+// spec 39 section 6): a tactile picture's dots as hollow ellipses, as the original draws them; letter graphics as
+// rows of text in the given font, each row's bottom two lines below the last (INFERENCE, as on the desktop).
+function drawPicture(ctx, d, x0, y0, h, font, colour) {
+  ctx.strokeStyle = ctx.fillStyle = colour;
+  ctx.lineWidth = 1;
+  if (d.boxes) {
+    for (let i = 0; i + 3 < d.boxes.length; i += 4) {
+      const [l, t, r, b] = d.boxes.slice(i, i + 4);
+      ctx.beginPath();
+      ctx.ellipse(x0 + d.x + (l + r) / 2, y0 + (t + b) / 2, Math.max((r - l) / 2, 0.5), Math.max((b - t) / 2, 0.5), 0, 0, 2 * Math.PI);
+      ctx.stroke();
+    }
+    return;
+  }
+  ctx.font = font;
+  ctx.textBaseline = "bottom";
+  for (const [k, row] of (d.rows ?? []).entries()) ctx.fillText(row, x0, y0 + (2 * k + 2) * h);
+}
+
+// The picture of the code at the caret, drawn under the editor as the desktop formatted view draws it (the web
+// editor shows a picture as its code). Hidden from screen readers: the status line gives its description.
+function showPicture() {
+  const view = $("picture-view");
+  if (!view) return;
+  const code = core.editor_code_at(editor.selectionStart);
+  const [family, size] = faceOf(doc.view.font);
+  const font = `${size}pt ${family}`;
+  const h = Math.max(1, Math.round(lineHeightOf(family, size) ?? 16));
+  const ctx = view.getContext("2d");
+  if (ctx) ctx.font = font;
+  const avail = Math.round(doc.cells * (ctx ? ctx.measureText("a").width : 8));
+  const d = code ? JSON.parse(core.picture_drawing(code, h, avail) || "null") : null;
+  view.hidden = !d || !ctx;
+  if (!d || !ctx) return;
+  view.width = Math.max(avail, d.width ?? 0, 1);
+  view.height = Math.max(d.lines * h, 1);
+  ctx.clearRect(0, 0, view.width, view.height);
+  drawPicture(ctx, d, 0, 0, h, font, getComputedStyle(editor).color);
+}
+
 function lineHeightOf(family, points) {
   const ctx = (lineHeightOf.canvas ??= document.createElement("canvas")).getContext("2d");
   if (!ctx) return null;
@@ -2346,6 +2400,23 @@ async function print() {
   const ctx = document.createElement("canvas").getContext("2d");
   if (ctx) ctx.font = `${windowSize}pt ${windowFamily}`;
   const numberWidth = ctx ? ctx.measureText("25").width : 0;
+  // Pictures print as the screen draws them, over the blank lines they are laid on (spec 39 section 6), at three
+  // canvas pixels a CSS pixel.
+  const printFont = `${settings.fonts.print_auto ? 12 : size}pt ${family}`;
+  const lineH = Math.max(1, Math.round(height ? height * 0.9 : lineHeightOf(family, settings.fonts.print_auto ? 12 : size) ?? 16));
+  if (ctx) ctx.font = printFont;
+  const printAvail = Math.round(doc.cells * (ctx ? ctx.measureText("a").width : 8));
+  const pictures = JSON.parse(core.page_pictures(job.text ?? editorText(), doc.cells, doc.lines, braille, Int32Array.from(job.pages), lineH * 3, printAvail * 3));
+  const pictureCanvas = (d) => {
+    const c = document.createElement("canvas");
+    c.width = Math.max(printAvail * 3, d.width ?? 0, 1);
+    c.height = Math.max(d.lines * lineH * 3, 1);
+    Object.assign(c.style, { position: "absolute", left: "0", top: "0", width: `${c.width / 3}px`, height: `${c.height / 3}px` });
+    c.setAttribute("aria-hidden", "true");
+    const g = c.getContext("2d");
+    if (g) drawPicture(g, d, 0, 0, lineH * 3, `${(settings.fonts.print_auto ? 12 : size) * 3}pt ${family}`, "#000");
+    return c;
+  };
   const number = (n, side) => {
     const span = document.createElement("span");
     span.className = "printed-number";
@@ -2357,9 +2428,10 @@ async function print() {
     return span;
   };
   for (let copy = 0; copy < job.copies; copy++) {
-    for (const lines of pages) {
+    for (const [p, lines] of pages.entries()) {
       const page = document.createElement("section");
       page.className = "printed-page";
+      const drawn = new Map((pictures[p] ?? []).map(([i, d]) => [i, d]));
       for (const [i, line] of (lines ?? []).entries()) {
         // The interline print goes above its braille line.
         if (back?.e && line.trim()) {
@@ -2384,6 +2456,10 @@ async function print() {
         text.className = "printed-text";
         text.style.width = `${doc.cells}ch`;
         text.textContent = line || " ";
+        if (drawn.has(i)) {
+          text.style.position = "relative";
+          text.append(pictureCanvas(drawn.get(i)));
+        }
         if (numbers) row.append(number(i + 1, "left"), text, number(i + 1, "right"));
         else row.append(text);
         page.append(row);
@@ -2815,6 +2891,13 @@ async function emboss() {
   // two braille passes, each a whole job (side 1 the fronts, 2 the backs; 0 every side).
   const sides = cat.manual_interpoint(setupJson, layoutJson) && (job.flags & 8) !== 0 ? [1, 2] : [0];
   const codes = await encodingCodes(setup.encoding);
+  // A Tiger (not in Legacy Mode) to a printer is driven through the system's printer driver, which embosses what is
+  // drawn (spec 06 section 9.6): its sides are drawn and go through the browser's print dialog.
+  const tiger = cat.tiger_job(setupJson, layoutJson, text, braille, doc.cells, doc.lines, job.copies, Int32Array.from(job.pages), codes, 0, new Date().getMonth());
+  if (tiger) {
+    printTiger(JSON.parse(tiger), job.copies);
+    return;
+  }
   const serial = kind === "Port" && /^com/i.test(target) && "serial" in navigator;
   const usb = kind === "Port" && /^usb/i.test(target) && "usb" in navigator;
   // The progress window (dialog 28000) while a job goes to a device: "Starting Document" at each pass, then
@@ -2928,6 +3011,45 @@ async function inkPrint(cat, setupJson, layoutJson, text, braille, job) {
   area.replaceChildren();
 }
 
+// A Tiger job through the browser's print dialog, where the Tiger's printer is chosen: each side's dots (hundredths of
+// a millimetre from the printable area's top left, core tiger_job) as filled circles on a canvas at 12 pixels a
+// millimetre, printed at their size, `copies` times, as the desktop program draws them on the printer.
+function printTiger(tiger, copies) {
+  const area = $("print-area");
+  area.replaceChildren();
+  const px = 0.12;
+  for (let copy = 0; copy < copies; copy++) {
+    for (const dots of tiger.pages) {
+      const page = document.createElement("section");
+      page.className = "printed-page";
+      let [w, h] = [1, 1];
+      for (let i = 0; i + 1 < dots.length; i += 2) [w, h] = [Math.max(w, dots[i] + tiger.dot), Math.max(h, dots[i + 1] + tiger.dot)];
+      const c = document.createElement("canvas");
+      c.width = Math.ceil(w * px);
+      c.height = Math.ceil(h * px);
+      Object.assign(c.style, { width: `${w / 100}mm`, height: `${h / 100}mm`, display: "block" });
+      c.setAttribute("aria-hidden", "true");
+      const g = c.getContext("2d");
+      if (g) {
+        g.fillStyle = "#000";
+        for (let i = 0; i + 1 < dots.length; i += 2) {
+          g.beginPath();
+          g.arc(dots[i] * px, dots[i + 1] * px, Math.max((tiger.dot / 2) * px, 1), 0, 2 * Math.PI);
+          g.fill();
+        }
+      }
+      page.append(c);
+      area.append(page);
+    }
+  }
+  const style = document.createElement("style");
+  style.textContent = "@page { margin: 0; }";
+  document.head.append(style);
+  window.print();
+  style.remove();
+  area.replaceChildren();
+}
+
 // A job to a USB embosser through WebUSB, where the browser has it: the device chosen in the browser's list, the
 // first interface with a bulk output endpoint claimed (a printer-class or FTDI interface), and the pieces written as
 // the progress window counts the pages. An FTDI device (vendor 0x0403) is set to 38400 baud, 8 data bits, 1 stop
@@ -3029,6 +3151,19 @@ async function templateFileText(t) {
   if (!t.user) return (await fetch(`templates/${t.file}.template`)).text();
   const kept = store.get(userTemplateKey(t.name, t.shared)) ?? "";
   return kept.startsWith("b64:") ? core.template_file_text(base64ToBytes(kept.slice(4)), await tocdefText(), t.name) : kept;
+}
+// The text (running form) of a user's document-file template `t`, or "" (a text template, a shipped one, or none).
+function templateBody(t) {
+  const kept = t?.user ? store.get(userTemplateKey(t.name, t.shared)) ?? "" : "";
+  if (!kept.startsWith("b64:")) return "";
+  try {
+    const d = core.read_document(base64ToBytes(kept.slice(4)));
+    const running = d.running;
+    d.free();
+    return running;
+  } catch {
+    return "";
+  }
 }
 // tocdef.txt beside the templates (the contents styles of Layout, Table of Contents), read once; "" when missing.
 let tocdef = null;
@@ -3175,6 +3310,13 @@ async function newDocument(braille, template) {
   doc.view = newView(braille);
   setEditorText("");
   core?.editor_load_plain("");
+  // A document-file template's text and codes go into the new document, as the desktop program's File, New does.
+  const body = templateBody(template);
+  if (body) {
+    const text = core.editor_load(body);
+    setEditorText(braille ? fromNA(text) : text);
+    if (braille) core.editor_convert(editorText());
+  }
   showTitle();
   editor.focus();
   applyView();
@@ -3565,9 +3707,103 @@ fileInput.addEventListener("change", async () => {
   if (file) await openBytes(file.name, new Uint8Array(await file.arrayBuffer()));
 });
 
+// File, Open's file types in the desktop dialog's order (commands.rs pick_file): the original's types, then the
+// other kinds BrailleCraft imports; the browser adds All Files. Only a browser with a file picker API shows them.
+// shortcut: the browser's picker chooses the first type, not All Files as the desktop dialog does; no browser API
+// chooses another.
+const OPEN_TYPES = [
+  ["BrailleCraft Files", [".dxp", ".dxb"]],
+  ["Formatted Braille Files", [".brf"]],
+  ["Portable Document Format", [".pdf"]],
+  ["Word Documents", [".doc", ".docx"]],
+  ["WordPerfect Files", [".wp", ".wpd", ".wp5", ".wp6"]],
+  ["HTML Files", [".htm", ".html"]],
+  ["DAISY Files", [".xml"]],
+  ["LaTeX Files", [".tex"]],
+  ["Excel Workbooks", [".xlsx"]],
+  ["OpenDocument Text", [".odt"]],
+  ["Pages Documents", [".pages"]],
+  ["Hangul Documents", [".hwp"]],
+  ["PEF Files", [".pef"]],
+  ["Markdown Files", [".md", ".markdown"]],
+];
+
+async function pickOpenFile() {
+  if (!window.showOpenFilePicker) return fileInput.click();
+  let handle;
+  try {
+    [handle] = await window.showOpenFilePicker({
+      types: OPEN_TYPES.map(([description, ext]) => ({ description, accept: { "application/octet-stream": ext } })),
+    });
+  } catch (e) {
+    // Cancel ends quietly; a picker the page may not open (no user gesture, a frame) falls back to the file box.
+    if (e.name !== "AbortError") fileInput.click();
+    return;
+  }
+  const file = await handle.getFile();
+  await openBytes(file.name, new Uint8Array(await file.arrayBuffer()));
+}
+
+// A Pages 2009 folder bundle (a .pages folder rather than a zip), read as the desktop program reads one
+// (xml_import::pages_bundle): its index.xml, or index.xml.gz inflated; null when it holds neither. `get` gives the
+// folder's file of a name, or null.
+async function pagesFolderBytes(get) {
+  const plain = await get("index.xml");
+  if (plain) return new Uint8Array(await plain.arrayBuffer());
+  const packed = await get("index.xml.gz");
+  if (!packed) return null;
+  return new Uint8Array(await new Response(packed.stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
+}
+
+async function openPagesFolder(name, get) {
+  const bytes = await pagesFolderBytes(get);
+  if (!bytes) return message(`The folder ${name} is not a Pages document: it holds no index.xml.`);
+  await openBytes(/\.pages$/i.test(name) ? name : `${name}.pages`, bytes);
+}
+
+// File, Open Pages Folder (BrailleCraft's own, web only: a browser's file picker cannot choose a folder): the
+// browser's folder picker where it has one, else a file box that takes a folder.
+const folderInput = document.createElement("input");
+folderInput.type = "file";
+folderInput.webkitdirectory = true;
+folderInput.hidden = true;
+document.body.append(folderInput);
+folderInput.addEventListener("change", async () => {
+  const files = [...folderInput.files];
+  folderInput.value = "";
+  if (!files.length) return;
+  const name = files[0].webkitRelativePath.split("/")[0];
+  // Only the folder's own files, not those of folders inside it.
+  await openPagesFolder(name, async (n) => files.find((f) => f.webkitRelativePath === `${name}/${n}`) ?? null);
+});
+
+async function pickPagesFolder() {
+  if (!window.showDirectoryPicker) return folderInput.click();
+  let dir;
+  try {
+    dir = await window.showDirectoryPicker();
+  } catch (e) {
+    if (e.name !== "AbortError") folderInput.click();
+    return;
+  }
+  await openPagesFolder(dir.name, async (n) => {
+    try {
+      return await (await dir.getFileHandle(n)).getFile();
+    } catch {
+      return null;
+    }
+  });
+}
+
+const OPEN_PAGES_FOLDER = 1190;
+{
+  const items = MENUS[0].items;
+  items.splice(items.findIndex((e) => e.id === 1102) + 1, 0, { id: OPEN_PAGES_FOLDER, label: "Open Pages &Folder...", shortcut: "", kind: "normal" });
+}
+
 // A file opened as a new document beside those open (File, Open; a recent document; with `recovered`, an autosaved
 // document from the recovery wizard, given back what it was).
-async function openBytes(name, bytes, recovered = null) {
+async function openBytes(name, bytes, recovered = null, choice = null) {
   const file = { name };
   const ext = file.name.split(".").pop().toLowerCase();
   // The file's kind from its name and first bytes, as the desktop program finds it; a file that is not a document
@@ -3591,7 +3827,8 @@ async function openBytes(name, bytes, recovered = null) {
       return;
     }
   } else if (core) {
-    const choice = await importDialog(detected);
+    // A choice given (the help's Emboss) skips the import dialog.
+    choice ??= await importDialog(detected);
     if (!choice) return;
     read = await readImport(bytes, choice);
     if (!read) return;
@@ -4807,6 +5044,47 @@ function openHelp(page = HELP_HOME, tab = "contents") {
   w?.focus();
 }
 
+// The help window's Emboss (B11 item 4): the page read as an HTML file with the default template, translated and
+// embossed through the Emboss dialog under the name "HTML Help"; both documents are closed afterwards.
+async function embossHelpPage(page) {
+  let bytes;
+  try {
+    const r = await fetch(`help/${page.split("#")[0]}`);
+    if (!r.ok) throw new Error(r.statusText);
+    bytes = new Uint8Array(await r.arrayBuffer());
+  } catch (err) {
+    await message(`Unable to open file: help/${page}`);
+    return;
+  }
+  const before = docs.length;
+  await openBytes("HTML Help", bytes, null, { kind: "Sgml", template: null });
+  if (docs.length === before) return;
+  const print = docs[active];
+  doc.saved = false;
+  await translateDocument();
+  const braille = docs[active];
+  if (braille !== print) {
+    doc.name = "HTML Help";
+    showTitle();
+    await emboss();
+    doc.dirty = false;
+    await closeDocument();
+  }
+  const at = docs.indexOf(print);
+  if (at >= 0) {
+    await bringToFront(at);
+    doc.dirty = false;
+    await closeDocument();
+  }
+}
+
+addEventListener("message", (e) => {
+  if (e.origin !== location.origin || e.data?.braillecraft !== "help-emboss" || typeof e.data.page !== "string") return;
+  // Only a page of the help folder, by its relative path.
+  if (/^[a-z]+:|^\/|\.\./i.test(e.data.page)) return;
+  embossHelpPage(e.data.page);
+});
+
 function helpForCommand(id) {
   openHelp(core ? core.help_page_for_command(id) : HELP_HOME);
 }
@@ -4823,7 +5101,7 @@ document.addEventListener(
     if (e.key !== "F1" || e.ctrlKey || e.shiftKey || e.altKey || e.metaKey) return;
     e.preventDefault();
     const item = document.activeElement?.closest?.("[data-id]");
-    const dlg = document.activeElement?.closest?.("dialog[data-rid]") ?? [...document.querySelectorAll("dialog[open][data-rid]")].pop();
+    const dlg = document.activeElement?.closest?.("dialog [data-rid], dialog[data-rid]") ?? [...document.querySelectorAll("dialog[open][data-rid]")].pop();
     if (item && menubar.contains(item)) helpForCommand(Number(item.dataset.id));
     else if (dlg) helpForDialog(Number(dlg.dataset.rid));
     else openHelp();
@@ -5394,6 +5672,7 @@ async function replacementsMessage(count) {
 const SPELL_NOT_READY = "The spell checker was not properly initialized.";
 const SPELL_END_DOCUMENT = "End of document reached.";
 const SPELL_END_SELECTION = "End of selection reached.";
+// The failures are shown in the "Error" box and the end messages in the "Note" box (spec 37 14.7).
 let spellerLoaded = null;
 
 // The word list (tables/spelling/en.words), fetched at the first use, and the user dictionary the browser keeps
@@ -5422,14 +5701,14 @@ function nextMisspelling(from, to) {
 // caret where it was. Print documents only (the menu item is greyed for braille).
 async function findMisspelling() {
   if (!core || doc.kind !== "print") return;
-  if (!(await speller())) return message(SPELL_NOT_READY);
+  if (!(await speller())) return errorBox(SPELL_NOT_READY);
   const caret = editor.selectionDirection === "backward" ? editor.selectionStart : editor.selectionEnd;
   const f = nextMisspelling(caret, editor.value.length);
   editor.focus();
   if (f) editor.setSelectionRange(f.from, f.to);
   else {
     editor.setSelectionRange(caret, caret);
-    await message(SPELL_END_DOCUMENT);
+    await noteBox(SPELL_END_DOCUMENT);
   }
   showStatus();
 }
@@ -5440,7 +5719,7 @@ async function findMisspelling() {
 // and selection put back, moved by the replacements before them.
 async function spellCheck() {
   if (!core || doc.kind !== "print") return;
-  if (!(await speller())) return message(SPELL_NOT_READY);
+  if (!(await speller())) return errorBox(SPELL_NOT_READY);
   const forward = editor.selectionDirection !== "backward";
   const caret0 = forward ? editor.selectionEnd : editor.selectionStart;
   const anchor0 = forward ? editor.selectionStart : editor.selectionEnd;
@@ -5463,7 +5742,7 @@ async function spellCheck() {
     d.setRadio([11, 12, 13, 14], id - 11);
     for (let c = 15; c <= 18; c++) d.enable(c, id === 14);
   };
-  if (!word) await message(endMessage);
+  if (!word) await noteBox(endMessage);
   else {
     const { result } = await showDialog(1050, {
       setup(d) {
@@ -5496,7 +5775,7 @@ async function spellCheck() {
         return true;
       },
     });
-    if (result === "ok" && done) await message(endMessage);
+    if (result === "ok" && done) await noteBox(endMessage);
   }
   const moved = (p) => replaced.reduce((q, [at, old, now]) => (q >= at + old ? q + now - old : q), p);
   if (replaced.length) {
@@ -5951,6 +6230,7 @@ async function createTemplate() {
   const file = await documentFile();
   const names = (await templateNames()).map((t) => t.name);
   let flags = 2;
+  const maps = core.word_map_names();
   const kind = (d) => {
     d.show(21, flags === 0x32);
     d.show(22, flags !== 0x32);
@@ -5962,9 +6242,14 @@ async function createTemplate() {
       d.setChecked(11, true);
       d.setChecked(12, true);
       d.enable(13, editorText().length > 0);
-      // The Word style maps are the desktop program's (its import reads them); the web build's import takes the
-      // template's own.
-      for (const id of [15, 16, 17]) d.enable(id, false);
+      // The Word style maps (list 17): the document's own map chosen and "use customized" on when it names one.
+      const at = maps.findIndex((m) => m.toLowerCase() === file.word_map.toLowerCase());
+      d.setItems(17, maps, Math.max(at, 0));
+      d.setChecked(15, at >= 0);
+      for (const id of [16, 17]) d.enable(id, at >= 0);
+      d.get(15)?.addEventListener("change", () => {
+        for (const id of [16, 17]) d.enable(id, d.checked(15));
+      });
       d.setText(8, "Untitled Template");
       kind(d);
       for (const [id, bit] of [[11, 0x20], [12, 0x10], [13, 0x01]]) {
@@ -5998,7 +6283,9 @@ async function createTemplate() {
   if (result !== "ok") return;
   const name = d.text(8);
   const shared = d.radio([19, 20]) === 1;
-  const bytes = file.template_bytes(storedText(), name, flags, await tocdefText());
+  // The map is put in the template only; the document's own word:mws is left as it was (B13.1 item 2).
+  const map = d.checked(15) ? d.selected(17) ?? "" : "";
+  const bytes = file.template_bytes(storedText(), name, flags, await tocdefText(), map);
   const kept = flags === 0x32 ? new TextDecoder("latin1").decode(bytes) : `b64:${bytesToBase64(bytes)}`;
   const list = store.json("UserTemplates", []).filter((t) => !(t.name === name && !!t.shared === shared));
   list.push({ name, shared });
@@ -6411,7 +6698,7 @@ editor.addEventListener("input", (e) => {
 
 // The commands that work with no document open: File, New, Open, Exit and the recent documents, and the Global
 // and Help menus.
-const NEEDS_NO_DOCUMENT = (id) => [1101, 1102, 1114].includes(id) || (id >= 1116 && id <= 1120) || (id >= 3101 && id < 3300);
+const NEEDS_NO_DOCUMENT = (id) => [1101, 1102, 1114, OPEN_PAGES_FOLDER].includes(id) || (id >= 1116 && id <= 1120) || (id >= 3101 && id < 3300);
 
 // Layout, Join Lines, Join Styles and New Paragraph, as the desktop program (spec 31).
 const joinLines = () => styleCommand("join-lines");
@@ -6731,7 +7018,8 @@ async function insertCode(id) {
 
 const COMMANDS = {
   1101: fileNew,
-  1102: () => fileInput.click(),
+  1102: () => pickOpenFile(),
+  [OPEN_PAGES_FOLDER]: () => pickPagesFolder(),
   // An autosave pass after Save, and after Save As that leaves the document unchanged.
   1105: async () => {
     await save(false);

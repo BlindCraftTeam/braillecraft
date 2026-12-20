@@ -86,8 +86,8 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   (paragraphs, line breaks, and ledger tables of dates, text and amounts).
 - **Recent files.** The File menu lists, after Exit, the last five document files closed (File, Close or Exit),
   newest first, as "1 name" to "5 name"; Save As to a new document file name puts the old name there. Choosing one
-  opens it as File, Open does, in the view and at the place it was saved in; a file opened leaves the list. The list
-  is kept between runs (RecentDocs). The web build keeps the list in the browser, with the bytes of each file, and
+  opens it as File, Open does, in the view and at the place it was saved in; a file opened leaves the list. A
+  command-line run does the same with the files it opens and closes. The list is kept between runs (RecentDocs). The web build keeps the list in the browser, with the bytes of each file, and
   adds a document when the page gives it up (File, Close, Exit, or the page closing).
 - **File Locations and autosave.** Global, File Locations sets the folder File, Open starts in and the folder Save
   and Save As start in (each only when set; the system's file dialog remembers its own folder otherwise), whether
@@ -122,7 +122,9 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   that way, line ends joined or not. Accented capitals (É, Ñ) and the other capitals the
   character table pairs with a small letter (Ā, Cyrillic А) get the capital sign as A to Z do. Every character the built-in character
   table names translates (accented letters, £, €, œ, dashes, curly quotes and thousands more); File, Open (its file types
-  listed, All Files chosen, starting in the folder last opened from) finds a
+  listed: BrailleCraft files, formatted braille, PDF, Word, WordPerfect, HTML, DAISY, LaTeX, Excel, OpenDocument, Pages,
+  Hangul, PEF, Markdown and All Files, which is chosen; the web build lists them where the browser's file picker can)
+  finds a
   file's kind from its name and content (formatted text, formatted braille, coded text, coded braille, PDF, PEF, a
   document file) and, for any file that is not a document file, asks in the import dialog for its template, its
   kind, and the code page or braille encoding to read it in; Insert File does the same and refuses braille in a print
@@ -165,20 +167,25 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   the file is read by WordCraft's reader of the Word binary format and written as the Word import's codes (the style
   map's paragraph styles, joined like-named paragraphs, emphasis, superscripts and subscripts, list numbers, tabs,
   line and page breaks, tables, footnotes after their paragraph and endnotes at the end, hyperlinks, headers and
-  footers, and a Word comment starting `bc:code` as the code it holds), then through the Word import's steps from the
+  footers, a picture's alt text (between the style map's AltText style codes), MathType and Equation Editor
+  equations as the math codes (fractions, roots, scripts, matrices; the document then between [tcs] and [tce]), and
+  a Word comment starting `bc:code` as the code it holds), then through the Word import's steps from the
   character map on. OpenDocument files (.odt and the other OpenDocument zips) are imported through their own steps:
   headings, paragraphs and spans by their styles (tables/import/opendocument-styles.xml), bold, italic and underline,
   numbered and bulleted lists with their levels, tables as outlines (each cell's first paragraph), and formulas
   embedded as objects as the math codes. Excel 2007 workbooks (.xlsx) are imported sheet by sheet with a page break
   between sheets: each row and cell as a table (an outline), shared strings, and numbers in their workbook number
-  format (digits, thousands separators, dates and times; a built-in format gives the short date). DAISY books
+  format (digits, thousands separators, dates and times; a built-in format gives the short date of the system's
+  locale on the desktop and the browser's on the web: month/day/year where the locale puts the month first, else
+  year-month-day). DAISY books
   (DTBook XML) are imported with the DAISY style map (tables/import/daisy-styles.xml), MathML as the math codes and
   the DAISY rule scripts (lists, levels, tables, page numbers). All four do so on the desktop, on the web and in the
-  MCP server's `import_file`. Pages 2009 documents (.pages, as a zip or, on the desktop, a folder bundle) come in
+  MCP server's `import_file`. Pages 2009 documents (.pages, as a zip or a folder bundle: on the web through File, Open Pages Folder) come in
   as plain paragraphs (the import reads each paragraph's text only: no headings, emphasis or tables), through the Word import's
   style map and steps; a document saved by Pages 2013 or later is refused with a note to save it in Pages 09 format.
-  HWP files (Hangul Word Processor 5) are read as the import reads them: the bytes of each section of the
-  document's body written out as hex digits, not as its text. WordPerfect 5.x, 6.x and Macintosh documents (also
+  HWP files (Hangul Word Processor 5) are read by BrailleCraft's own HWP reader: each section's paragraphs (the
+  compressed sections inflated), line breaks and tabs, and outline styles as headings where the template has them;
+  a password-protected or distribution document is refused. WordPerfect 5.x, 6.x and Macintosh documents (also
   inside a compound file) are read by their tokens with the WordPerfect Importer's settings: paragraphs by the chosen
   paragraph style, tabs and indents, bold and italic, Courier as computer braille, page breaks and print page
   numbers, header and footer A, footnotes after their paragraph, extended characters through the twelve character
@@ -238,11 +245,14 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   the word-break modes [wb-no] and [wb-cb], and a print page beginning on the last lines of a page.
 - **Templates and Table of Contents.** Document, Create Template keeps the document's settings and styles as a
   template, for the user alone (Templates in the settings folder) or shared with others (Shared in the program's
-  templates folder; in the browser, kept with the other settings): a text template, or with the printer or embosser
-  setup or the document's text included a document file. It checks the name, asks before replacing a template, can
-  make the new one the default, and its Table of Contents Options button opens the Table of Contents settings.
-  Document, Delete Template removes one of those templates after asking; the shipped ones stay. File, New lists the
-  user's templates with the shipped ones, and a new document takes its template's Contents settings. Layout, Generate
+  templates folder, or, when the program's folder cannot be written to, the computer's own BrailleCraft Templates
+  folder: %ProgramData% on Windows, /Users/Shared on macOS, /var/lib/braillecraft on Linux; in the browser, kept with
+  the other settings): a text template, or with the printer or embosser setup or the document's text included a
+  document file. It can name a Word style map for the template (desktop and browser), checks the name, asks before
+  replacing a template, can make the new one the default, and its Table of Contents Options button opens the Table of
+  Contents settings. Document, Delete Template removes one of those templates after asking; the shipped ones stay.
+  File, New lists the user's templates with the shipped ones, and a new document takes its template's Contents
+  settings and, from a document-file template, its text (desktop and browser). Layout, Generate
   Table of Contents (braille documents) offers the contents styles of `templates/tocdef.txt` or Custom settings,
   adds the rp codes (reference points) to the heading styles when they lack them, and puts the table at the caret (above
   a style the caret is inside), followed by the style's end codes; a later run replaces the table it made. The
@@ -259,7 +269,11 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   so. Embossing sends the picture's rows with each embosser family's own graphics codes (Index, Enabling and
   VersaPoint, Mountbatten), as dot coordinates on an Index at level 6, as a dot picture cut back into cells on a
   Braillo, and drawn as dots through the system's printer on a Tiger; a model with no graphics leaves the picture's
-  lines blank. Pictures are not drawn on screen or on paper yet.
+  lines blank. The formatted view and Print draw a picture's dots (as outlined dots, square to the line height);
+  on the web, where the editor shows the code, the picture at the caret is drawn under the editor, and a Tiger whose
+  setup prints to a printer is drawn and printed through the browser's print dialog. Letter graphics codes
+  ([lg~TEXT], rows of up to 20 characters, two lines each) are laid out, drawn as text rows and sent to the embosser
+  as letter graphics rows.
 - **Word add-in.** On Windows and macOS, when Word is installed, BrailleCraft offers at start-up to put its Word
   add-in (BrailleCraft.dotm, built from `packaging/word`) in Word's Startup folder, and to update or replace it when
   the copies differ; its macro marks where each Word page starts as a comment the Word import reads as a print page
@@ -285,7 +299,8 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   to the user dictionary (user.words in the settings folder; in the browser, kept with the other settings) or
   replaced; the replacements are one undo step and the caret and selection go back where they were. Find
   Misspelling (F11) selects the next unknown word. Both work in print documents; codes, numbers and one-letter words
-  are passed over. The NVDA add-on speaks and spells the unknown word.
+  are passed over; a typographic apostrophe (isn’t, as Word files have it) counts as the apostrophe.
+  The NVDA add-on speaks and spells the unknown word.
 - **Tables.** Table, Create puts a new table at the caret: its type (Unrelated Columns, Matrix, or
   one of the six table formats), swap and header rows and columns in the table's start code, and its rows of empty
   cells, with the caret in the first cell. With the caret in a table, Create and Table Properties change that table's
@@ -360,7 +375,9 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   space with dots gives the arrow keys, Tab, Escape, Backspace and Enter, and the command keys run menu commands
   (Ctrl+letter, File Emboss, File Translate, the File menu). The desktop program finds the device through FTDI's
   driver library while it runs; the web build through Web Serial, once the Reading toolbar's Braille keyboard
-  button has given the page the device. Keys shows "+" while it is connected.
+  button has given the page the device. Keys shows "+" while it is connected. Under Wayland the arrow, Tab, Escape,
+  Backspace and Enter keys go straight to the window with the focus (there is no system key simulation there); on
+  macOS the system asks once for the Accessibility permission the keys need when the keyboard connects.
 - **Screen readers.** The editing area gives screen readers its text (the formatted lines or the coded rows, one
   line each), the caret, the selection and every change: through UI Automation on Windows while Global,
   Internationalization, Support UI Automation is on; through the macOS accessibility
@@ -457,11 +474,19 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   without opening the editor.
 - **Help.** Help, Help Topics opens the help window: Contents, Index, Search and Favorites tabs beside the page,
   which is the system's own browser engine (WebKitGTK, WKWebView or WebView2), so screen readers read it as a web
-  page; F6 moves between the tabs and the page. F1 in a dialog, or the dialog's Help button, opens that dialog's
-  page; on Windows F1 on a highlighted menu item opens the item's page. Favorite Topics opens the Favorites tab,
-  whose topics are kept between runs; New in BrailleCraft opens the what's-new page. The web build opens the same
-  help in a tab of its own (`help/index.html`). Every command, dialog, language and embosser model has its page; the
-  pages themselves are still being written. Translate Help opens the help on the web, which offers it in other
+  page; F6 moves between the tabs and the page. Above the page are Hide (Show) for the tabs, Back, Forward, Stop,
+  Refresh, Home, Locate (finds the page shown in the contents), Print, Font (the text a size larger each time, back
+  to the smallest after the largest) and Emboss (Ctrl+E: the page translated and sent through File, Emboss's dialog,
+  its documents closed afterwards; with the `BC_HELP_AUTHOR` environment variable set, Open in BrailleCraft opens the
+  page as a new document instead). While a screen reader runs (Windows' screen reader flag, Orca on Linux, VoiceOver
+  on macOS) a tip about F6 is shown before the help opens, until No is answered. F1 in a dialog, or the dialog's
+  Help button, opens that dialog's page, and on a tab of Embosser Setup that tab's page; F1 on a highlighted menu
+  item opens the item's page (on Linux and macOS too: the menus close first). Favorite Topics opens the Favorites
+  tab, whose topics are kept between runs; New in BrailleCraft opens the what's-new page. The web build opens the
+  same help in a tab of its own (`help/index.html`), with the same buttons; its Emboss and Ctrl+E emboss the page in
+  the BrailleCraft tab that opened the help, and it shows no F6 tip (a web page cannot tell a screen reader runs).
+  Every command, dialog, language and embosser model has its page; the Macro menu and Python Options pages are
+  written, the others are still being written. Translate Help opens the help on the web, which offers it in other
   languages through an online translation service.
 - **Check for Updates.** Help, Check for Updates asks GitHub for the latest BrailleCraft release and, when it is
   newer, offers to install it: the Windows installer, the macOS disk image (the new application replaces the
@@ -495,7 +520,8 @@ program). Its tools: `list_commands` and `execute` (every menu command by id), `
 braille, refreshable braille, HTML, HTML with MathJax, LaTeX, Markdown, the document formats), `get_text`,
 `inspect_document`, `type_text`, `select_text`, `translate` and `back_translate` (the document, or a given text;
 braille returned as North American ASCII and as Unicode braille patterns), `format_document` (the pages as they
-would be embossed), `emboss_bytes`, `list_tables`, `list_templates`, `list_embossers`, `undo` and `redo`; and
+would be embossed), `emboss_bytes` (the Generic driver's job, or a named embosser model's, an Interpoint 55 through
+its own dot rendering as in the program), `list_tables`, `list_templates`, `list_embossers`, `undo` and `redo`; and
 resources for the document, the commands, the tables, the templates and the embossers.
 
 ### Driving the running program
@@ -514,7 +540,8 @@ claude mcp add braillecraft -- braillecraft-cli mcp --connect 7991
 The program listens on 127.0.0.1 only and writes a key file, `control-7991.key`, in its settings folder; the
 command-line program reads it from there (or from `BRAILLECRAFT_CONTROL_KEY`) and sends it with every request, so
 only programs run by you on this computer reach the channel. Every request runs in the program as a menu command
-does: a change an agent makes is one undo step, and the status line follows it. A command that opens a dialog is
+does: a change an agent makes is one undo step, and the status line follows it. `new_document` and `open_document`
+with `"autosave": false` make a document of the agent's own that autosave never writes. A command that opens a dialog is
 started and answered at once; the agent then reads the dialog with `screenshot` and answers it with `key` and
 `click`, which press real keys and buttons in whichever window has the focus (on macOS the system asks once to allow
 BrailleCraft to control the computer, and `screenshot` needs Screen Recording for it). The web build has no server:

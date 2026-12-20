@@ -8,9 +8,16 @@
 //! topics are kept in the settings, section Help, keys Favorite1, Favorite2 and on, each "page<tab>title".
 //!
 //! Keys: F6 moves between the tabs and the page; Ctrl+Tab and Ctrl+Shift+Tab (the notebook's own) between the tabs;
-//! Enter on a contents entry, an index entry, a search result or a favorite shows its page; Escape closes the window.
+//! Enter on a contents entry, an index entry, a search result or a favorite shows its page; Ctrl+E embosses the page
+//! shown; Escape closes the window.
+//!
+//! The buttons above the page are the help viewer's toolbar (spec 38 1.5, B08 3.1 and 3.2): Hide (Show) the tabs,
+//! Back, Forward, Stop, Refresh, Home, Locate (the page shown found in the contents), Print, Font (the text a size
+//! larger each time, from the largest back to the smallest) and Emboss (the page translated and embossed through the
+//! Emboss dialog, as File, Emboss); with the BC_HELP_AUTHOR environment variable set, also Open in BrailleCraft (the
+//! page as a new document).
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::ffi::{c_char, c_int, c_void, CString};
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -29,9 +36,14 @@ pub enum Tab {
     Favorites = 3,
 }
 
-/// wxWidgets' key codes for F6 and Escape.
+/// wxWidgets' key codes for F6, Escape and E (Ctrl+E, Emboss).
 const WXK_F6: c_int = 345;
 const WXK_ESCAPE: c_int = 27;
+const KEY_E: c_int = b'E' as c_int;
+
+/// The text sizes Font steps through (wxWebView's five zoom levels), the usual one third.
+const ZOOMS: usize = 5;
+const USUAL_ZOOM: usize = 2;
 
 const TITLE: &str = "BrailleCraft Help";
 const FAVORITES: &str = "Help";
@@ -164,17 +176,54 @@ impl PageView {
             PageView::Html(h) => unsafe { ffi::wxd_HtmlPage_Print(h.0) },
         }
     }
+
+    /// Stop: the page stops loading (the wxHtmlWindow reads a page at once, so has nothing to stop).
+    fn stop(&self) {
+        if let PageView::Web(w) = self {
+            w.stop();
+        }
+    }
+
+    fn reload(&self) {
+        match self {
+            PageView::Web(w) => w.reload(wxdragon::widgets::WebViewReloadFlags::Default),
+            PageView::Html(h) => unsafe { ffi::wxd_HtmlPage_Reload(h.0) },
+        }
+    }
+
+    /// The text size, 0 (smallest) to ZOOMS - 1 (largest).
+    fn zoom(&self, level: usize) {
+        use wxdragon::widgets::WebViewZoom as Z;
+        match self {
+            PageView::Web(w) => w.set_zoom([Z::Tiny, Z::Small, Z::Medium, Z::Large, Z::Largest][level.min(ZOOMS - 1)]),
+            PageView::Html(h) => unsafe { ffi::wxd_HtmlPage_SetZoom(h.0, level as c_int) },
+        }
+    }
+}
+
+/// Font: the next text size, after the largest the smallest (as the viewer's Font button steps through them).
+pub fn next_zoom(level: usize) -> usize {
+    (level + 1) % ZOOMS
 }
 
 // ------------------------------------------------------------------ the window
 
 struct Viewer {
     frame: Frame,
+    split: SplitterWindow,
+    left: Panel,
+    right: Panel,
+    hide: Button,
+    hidden: Cell<bool>,
+    zoom: Cell<usize>,
+    /// Set while Locate chooses a contents entry, so choosing it does not load its page again.
+    locating: Cell<bool>,
     tabs: Notebook,
     page: PageView,
     contents: TreeCtrl,
-    /// The page of each contents entry, by the number its tree item carries.
+    /// The page of each contents entry, by the number its tree item carries, and the tree item.
     contents_pages: Vec<String>,
+    contents_items: Vec<TreeItemId>,
     index_find: TextCtrl,
     index_list: ListBox,
     index: Vec<help_map::Topic>,
@@ -203,6 +252,7 @@ pub fn show(page: &str, tab: Tab) {
         crate::commands::message("The BrailleCraft help folder was not found beside the program.");
         return;
     };
+    f6_tip();
     let v = match viewer() {
         Some(v) => v,
         None => {
@@ -257,29 +307,53 @@ pub fn translate() {
     }
 }
 
-/// Whether the system reports a screen reader running: Windows' SPI_GETSCREENREADER; elsewhere no (INFERENCE: the
-/// other systems have no such flag a program can read).
+/// Whether the system reports a screen reader running: Windows' SPI_GETSCREENREADER; on Linux the accessibility
+/// bus's ScreenReaderEnabled, which Orca sets; on macOS VoiceOver (vendor wxd_help.h).
 fn screen_reader_running() -> bool {
     #[cfg(windows)]
     return crate::jaws_install::screen_reader_running();
     #[cfg(not(windows))]
-    false
+    unsafe {
+        ffi::wxd_ScreenReaderRunning()
+    }
+}
+
+/// The tip shown before the help opens while a screen reader runs (B11 item 5, message 2500 titled 2502), until No
+/// is answered once; Global, Notification Settings shows it again (the Mutable section is cleared).
+const TIP: &str = "Here's a tip for keyboard use of the help: Use the F6 key to switch between the pane containing the table of contents and the pane containing the text for the current topic.  Would you like to see this message in the future?";
+const TIP_KEY: (&str, &str) = ("Mutable", "SuppressHTMLHelpNotice");
+
+/// Whether the tip is to be shown: a screen reader running and the tip not turned off.
+pub fn tip_wanted(reader: bool, suppressed: Option<&str>) -> bool {
+    reader && !suppressed.is_some_and(|v| v.trim().eq_ignore_ascii_case("yes") || v.trim() == "1")
+}
+
+fn f6_tip() {
+    if !tip_wanted(screen_reader_running(), settings_store::get(TIP_KEY.0, TIP_KEY.1).as_deref()) {
+        return;
+    }
+    let f = crate::app::frame();
+    let answer = MessageDialog::builder(&f, TIP, "Tip").with_style(MessageDialogStyle::YesNo | MessageDialogStyle::IconInformation).build().show_modal();
+    if answer == wxdragon::id::ID_NO {
+        settings_store::set(TIP_KEY.0, TIP_KEY.1, "yes");
+    }
 }
 
 extern "C" fn on_help(data: *mut c_void, id: c_int) {
     let f = unsafe { &*(data as *const Box<dyn Fn(i32)>) };
-    let id = id as i32;
-    // Run once the key or menu event is over, so a dialog that is modal goes on taking its events.
-    f(id);
+    f(id as i32);
+}
+
+extern "C" fn free_help(data: *mut c_void) {
+    drop(unsafe { Box::from_raw(data as *mut Box<dyn Fn(i32)>) });
 }
 
 /// F1 in `window` (no Ctrl, Shift or Alt) and the system's help request on it: `handler` gets the highlighted menu
-/// item's id (Windows, a frame's menus) or -1.
+/// item's id (a frame's menus: Windows' own menu help; on GTK and macOS F1 pressed in an open menu) or -1. The
+/// handler is freed when the window is destroyed.
 pub fn on_help_key(window: &dyn WxWidget, handler: impl Fn(i32) + 'static) {
-    // shortcut: the handler is never freed (a few bytes per dialog opened); free it on the window's destroy if dialogs
-    // are ever opened in large numbers.
     let data = Box::into_raw(Box::new(Box::new(handler) as Box<dyn Fn(i32)>)) as *mut c_void;
-    unsafe { ffi::wxd_Window_OnHelp(window.handle_ptr(), Some(on_help), data) };
+    unsafe { ffi::wxd_Window_OnHelp(window.handle_ptr(), Some(on_help), data, Some(free_help)) };
 }
 
 extern "C" fn on_f6(_data: *mut c_void, _id: c_int) {
@@ -321,14 +395,27 @@ fn build(dir: &std::path::Path) -> Viewer {
     let left = Panel::builder(&split).build();
     let right = Panel::builder(&split).build();
 
-    // The page, with Back, Forward, Home and Print above it.
+    // The page, with the toolbar above it (B08 3.1: Hide/Show, Back, Forward, Stop, Refresh, Home, Locate, Print and
+    // Font, in that order; 3.2: Emboss, and Open in BrailleCraft for help authors).
     let page = PageView::create(&right);
     let rs = BoxSizer::builder(Orientation::Vertical).build();
+    // In two rows, so all of them fit beside the tabs.
     let bar = BoxSizer::builder(Orientation::Horizontal).build();
+    let bar2 = BoxSizer::builder(Orientation::Horizontal).build();
+    let hide = button(&bar, &right, HIDE);
     let back = button(&bar, &right, "&Back");
     let forward = button(&bar, &right, "&Forward");
+    let stop = button(&bar, &right, "S&top");
+    let refresh = button(&bar, &right, "&Refresh");
     let home = button(&bar, &right, "&Home");
+    let first = bar;
+    let bar = bar2;
+    let locate = button(&bar, &right, "&Locate");
     let print = button(&bar, &right, "&Print");
+    let font = button(&bar, &right, "F&ont");
+    let emboss = button(&bar, &right, "&Emboss");
+    let open = std::env::var_os("BC_HELP_AUTHOR").map(|_| button(&bar, &right, "Open in Braille&Craft"));
+    rs.add_sizer(&first, 0, SizerFlag::Expand, 0);
     rs.add_sizer(&bar, 0, SizerFlag::Expand, 0);
     match &page {
         PageView::Web(w) => rs.add(w, 1, SizerFlag::Expand, 0),
@@ -349,6 +436,7 @@ fn build(dir: &std::path::Path) -> Viewer {
     p.set_sizer(s, true);
     tabs.add_page(&p, "Contents", true, None);
     let mut contents_pages = Vec::new();
+    let mut contents_items = Vec::new();
     if let Some(root) = contents.add_root("Help", None, None) {
         let mut parents = vec![root];
         for t in help_map::sitemap(&read(dir, help_map::CONTENTS)) {
@@ -357,6 +445,7 @@ fn build(dir: &std::path::Path) -> Viewer {
             let n = contents_pages.len();
             contents_pages.push(t.page.clone());
             if let Some(item) = contents.append_item_with_data(&parent, &t.name, n, None, None) {
+                contents_items.push(item.clone());
                 parents.push(item);
             }
         }
@@ -416,10 +505,18 @@ fn build(dir: &std::path::Path) -> Viewer {
 
     let v = Viewer {
         frame,
+        split,
+        left,
+        right,
+        hide,
+        hidden: Cell::new(false),
+        zoom: Cell::new(USUAL_ZOOM),
+        locating: Cell::new(false),
         tabs,
         page,
         contents,
         contents_pages,
+        contents_items,
         index_find,
         index_list,
         index,
@@ -438,8 +535,25 @@ fn build(dir: &std::path::Path) -> Viewer {
     forward.on_click(|_| with(|v| v.page.forward()));
     home.on_click(|_| with(|v| v.page.load(help_map::HOME)));
     print.on_click(|_| with(|v| v.page.print()));
+    v.hide.on_click(|_| with(|v| v.hide_or_show()));
+    stop.on_click(|_| with(|v| v.page.stop()));
+    refresh.on_click(|_| with(|v| v.page.reload()));
+    locate.on_click(|_| with(|v| v.locate()));
+    font.on_click(|_| {
+        with(|v| {
+            v.zoom.set(next_zoom(v.zoom.get()));
+            v.page.zoom(v.zoom.get());
+        })
+    });
+    emboss.on_click(|_| emboss_page(false));
+    if let Some(open) = open {
+        open.on_click(|_| emboss_page(true));
+    }
     let open_contents = |item: Option<TreeItemId>| {
         with(|v| {
+            if v.locating.get() {
+                return;
+            }
             let n = item.and_then(|i| v.contents.get_custom_data(&i)).and_then(|d| d.downcast_ref::<usize>().copied());
             if let Some(page) = n.and_then(|n| v.contents_pages.get(n)).filter(|p| !p.is_empty()) {
                 v.page.load(page);
@@ -460,6 +574,7 @@ fn build(dir: &std::path::Path) -> Viewer {
     v.favorites_list.on_item_double_clicked(|_| with(|v| v.show_favorite()));
     unsafe { ffi::wxd_Window_OnPlainKey(v.frame.handle_ptr(), WXK_F6, Some(on_f6), std::ptr::null_mut()) };
     unsafe { ffi::wxd_Window_OnPlainKey(v.frame.handle_ptr(), WXK_ESCAPE, Some(on_escape), std::ptr::null_mut()) };
+    unsafe { ffi::wxd_Window_OnCtrlKey(v.frame.handle_ptr(), KEY_E, Some(on_ctrl_e), std::ptr::null_mut()) };
     // F1 in the help window shows the help's own first page.
     on_help_key(&v.frame, |_| with(|v| v.page.load(help_map::HOME)));
     // Closing hides the window, which keeps its place in the contents and its history for the next help.
@@ -478,6 +593,52 @@ extern "C" fn on_escape(_data: *mut c_void, _id: c_int) {
     with(|v| v.frame.show(false));
 }
 
+/// Ctrl+E in the help window: Emboss (B08 3.2: Ctrl+E in the topic pane).
+extern "C" fn on_ctrl_e(_data: *mut c_void, _id: c_int) {
+    emboss_page(false);
+}
+
+const HIDE: &str = "Hi&de";
+const SHOW: &str = "Sh&ow";
+
+/// Emboss (B11 item 4): the page shown read as an HTML file with the default template, translated, and embossed
+/// through the Emboss dialog under the name "HTML Help"; both documents are closed afterwards. With `open_only`
+/// (Open in BrailleCraft), the page is left open as a new document instead. The page's own file is read where the
+/// help this follows takes the page's HTML from its browser (INFERENCE: the same text, as every help page is a file
+/// of the help folder); either document is given no file, so saving it asks for a name and never writes over the page.
+fn emboss_page(open_only: bool) {
+    let Some(path) = viewer().and_then(|v| v.page.current()).and_then(|p| folder().map(|f| f.join(p))) else { return };
+    let Some(print) = crate::commands::open_path(&path) else { return };
+    let detach = |key: u64| {
+        crate::app::with(|a| {
+            if let Some(i) = a.index_of(key) {
+                a.docs[i].path = None;
+                a.docs[i].saved = false;
+                a.docs[i].name = "HTML Help".to_string();
+                crate::app::set_tab_title(&a.docs[i].page, &a.docs[i].full_name());
+            }
+            a.set_title();
+        })
+    };
+    detach(print);
+    if open_only {
+        crate::documents::activate_key(print);
+        return;
+    }
+    let made = crate::commands::translate_input(print).ok_or_else(String::new).and_then(crate::commands::translate_from);
+    crate::documents::destroy(print);
+    match made {
+        Ok(braille) => {
+            detach(braille);
+            crate::documents::activate_key(braille);
+            crate::commands::emboss_with(None);
+            crate::documents::destroy(braille);
+        }
+        Err(e) if !e.is_empty() => crate::commands::message(&e),
+        Err(_) => {}
+    }
+}
+
 fn with(f: impl FnOnce(&Viewer)) {
     if let Some(v) = viewer() {
         f(&v);
@@ -485,6 +646,35 @@ fn with(f: impl FnOnce(&Viewer)) {
 }
 
 impl Viewer {
+    /// Hide: the tabs taken away, the page across the window; Show puts them back.
+    fn hide_or_show(&self) {
+        if !self.hidden.get() {
+            self.split.unsplit(Some(&self.left));
+            self.hide.set_label(SHOW);
+        } else {
+            self.left.show(true);
+            self.split.split_vertically(&self.left, &self.right, 340);
+            self.hide.set_label(HIDE);
+        }
+        self.hidden.set(!self.hidden.get());
+    }
+
+    /// Locate: the contents entry of the page shown chosen (and the Contents tab, and the tabs shown when hidden).
+    fn locate(&self) {
+        let Some(page) = self.page.current() else { return };
+        let Some(n) = locate_entry(&self.contents_pages, &page) else { return };
+        if self.hidden.get() {
+            self.hide_or_show();
+        }
+        self.tabs.set_selection(Tab::Contents as usize);
+        let item = &self.contents_items[n];
+        self.locating.set(true);
+        self.contents.ensure_visible(item);
+        self.contents.select_item(item);
+        self.locating.set(false);
+        self.contents.set_focus();
+    }
+
     fn fill_index(&self, typed: &str) {
         let typed = typed.trim().to_lowercase();
         let shown: Vec<usize> =
@@ -563,6 +753,12 @@ impl Viewer {
     }
 }
 
+/// The contents entry of `page`: the first entry with that page (a part after "#" left out).
+pub fn locate_entry(pages: &[String], page: &str) -> Option<usize> {
+    let page = page.split('#').next().unwrap_or(page);
+    pages.iter().position(|p| p.split('#').next() == Some(page))
+}
+
 /// The pages (page, title) whose words hold every word of `typed`, as a word or its start, in search.json order.
 pub fn search_pages(list: &[(String, String, String)], typed: &str) -> Vec<(String, String)> {
     let words: Vec<String> = typed.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_lowercase).collect();
@@ -607,6 +803,21 @@ mod tests {
         assert_eq!(search_pages(&list, "Find  DOCUMENT"), vec![("b.htm".into(), "Edit, Find".into())]);
         assert!(search_pages(&list, "  ").is_empty());
         assert!(search_pages(&list, "printer").is_empty());
+    }
+
+    #[test]
+    fn help_viewer_font_locate_and_tip() {
+        assert_eq!((0..6).scan(USUAL_ZOOM, |z, _| { *z = next_zoom(*z); Some(*z) }).collect::<Vec<_>>(), vec![3, 4, 0, 1, 2, 3]);
+        let pages = vec!["".to_string(), "a.htm".to_string(), "b.htm#x".to_string(), "a.htm".to_string()];
+        assert_eq!(locate_entry(&pages, "a.htm"), Some(1));
+        assert_eq!(locate_entry(&pages, "b.htm"), Some(2));
+        assert_eq!(locate_entry(&pages, "a.htm#part"), Some(1));
+        assert_eq!(locate_entry(&pages, "c.htm"), None);
+        assert!(tip_wanted(true, None));
+        assert!(tip_wanted(true, Some("no")));
+        assert!(!tip_wanted(true, Some("yes")));
+        assert!(!tip_wanted(true, Some("1")));
+        assert!(!tip_wanted(false, None));
     }
 
     #[test]

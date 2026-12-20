@@ -20,6 +20,8 @@ root=$stage/root
 install -d "$root/opt/braillecraft" "$root/usr/bin" "$root/usr/share/applications" "$root/usr/share/mime/packages" \
   "$root/usr/share/fonts/truetype/braillecraft"
 cp -r "$dist/." "$root/opt/braillecraft/"
+# The shared templates ("Share with Others") every user can write to, sticky as /tmp is; /opt is read-only for users.
+install -d -m 1777 "$root/var/lib/braillecraft/Templates"
 chmod 755 "$root/opt/braillecraft/braillecraft-desktop" "$root/opt/braillecraft/braillecraft-cli"
 ln -s /opt/braillecraft/braillecraft-desktop "$root/usr/bin/braillecraft"
 ln -s /opt/braillecraft/braillecraft-cli "$root/usr/bin/braillecraft-cli"
@@ -86,6 +88,7 @@ cp -a $root/. %{buildroot}/
 /usr/share/fonts/truetype/braillecraft
 /usr/share/icons/hicolor/*/apps/braillecraft.png
 /usr/share/icons/hicolor/*/mimetypes/application-x-braillecraft-*.png
+%dir %attr(1777, root, root) /var/lib/braillecraft/Templates
 %post
 update-mime-database /usr/share/mime >/dev/null 2>&1 || :
 update-desktop-database /usr/share/applications >/dev/null 2>&1 || :

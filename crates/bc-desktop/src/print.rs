@@ -333,6 +333,31 @@ fn draw_page<D: DeviceContext>(job: &Job, fit_found: &mut Option<Fit>, dc: &D, g
                 k = e;
             }
         }
+        // A picture, drawn once from its first line (spec 39 section 6: printing draws the dots as the screen does).
+        if let Some((place, picture)) = &line.graphic {
+            if i == 0 || page.lines[i - 1].graphic.as_ref().map_or(true, |(q, _)| q != place) {
+                let y0 = base - f.metrics.ascent;
+                match picture.as_ref() {
+                    bc_core::picture::Picture::Dots(p) => {
+                        let d = bc_core::picture::dot_layout(p, f.step, job.chars as i32 * f.char_w);
+                        dc.set_brush(Colour::new(0, 0, 0, 0), BrushStyle::Transparent);
+                        dc.set_pen(Colour::new(0, 0, 0, 255), 1, PenStyle::Solid);
+                        for &(l, t, r, b) in &d.boxes {
+                            dc.draw_ellipse(text_x + d.x + l, y0 + t, r - l, b - t);
+                        }
+                    }
+                    // Letter graphics: each row's bottom two lines below the last (INFERENCE, as the window draws them).
+                    bc_core::picture::Picture::Letters(rows) => {
+                        if let Some(font) = text_fonts.entry(0).or_insert_with(|| crate::app::styled_font(&job.face, f.size, 0)) {
+                            dc.set_font(font);
+                        }
+                        for (k, row) in rows.iter().enumerate() {
+                            dc.draw_text(row, text_x, y0 + (2 * k as i32 + 1) * f.step);
+                        }
+                    }
+                }
+            }
+        }
         // The interline print above its braille, in the extra space, from the line's first cell.
         if let Some(Some(print)) = job.interline.get(n - 1).and_then(|l| l.get(i)) {
             if let Some(font) = &interline_font {

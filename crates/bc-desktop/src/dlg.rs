@@ -202,7 +202,14 @@ impl Dlg {
         notebook.move_window(margin.width, margin.height);
         notebook.set_size(book);
         let sheet = Dlg { id: shell, dialog, page: None };
-        sheet.help_on_f1();
+        // F1 opens the page of the tab shown where it has one (help_map: Embosser Setup has one per tab), else the
+        // sheet's.
+        let tabs: Vec<(usize, i32)> = out.iter().filter_map(|d: &Dlg| d.page.map(|p| (p.handle_ptr() as usize, d.id))).collect();
+        crate::help::on_help_key(&dialog, move |_| {
+            let shown = notebook.get_page(notebook.selection() as _).map(|w| w.handle_ptr() as usize);
+            let tab = tabs.iter().find(|(w, _)| Some(*w) == shown).map(|(_, id)| *id);
+            crate::help::dialog(tab.filter(|id| bc_core::help_map::page_for_dialog(*id).is_some()).unwrap_or(shell));
+        });
         if cfg!(not(windows)) {
             sheet.plain_ok_cancel();
         }

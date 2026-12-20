@@ -208,9 +208,9 @@ pub fn load_templates(folder: &Path) -> Result<usize, String> {
 }
 
 /// The folders of the templates users make: the user's own (Save for Me Only), then the shared one (Share with
-/// Others) under the shipped templates' folder `shipped`.
+/// Others) under the shipped templates' folder `shipped`, or the per-machine one when that cannot be written to.
 pub fn user_template_folders(shipped: &Path) -> Vec<std::path::PathBuf> {
-    bc_core::paths::user_templates_dir().into_iter().chain([bc_core::paths::shared_templates_dir(shipped)]).collect()
+    bc_core::paths::user_templates_dir().into_iter().chain(bc_core::paths::shared_template_folders(shipped)).collect()
 }
 
 /// The user's own templates folder and the shared one, when the templates were loaded.

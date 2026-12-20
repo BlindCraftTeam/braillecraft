@@ -60,7 +60,7 @@ thread_local! {
     static ROW_ANSWER: std::cell::RefCell<Option<CString>> = const { std::cell::RefCell::new(None) };
 }
 
-/// A row the window asks for: `which` 0 as drawn, 1 as screen readers get it, 2 its line number label. NULL while
+/// A row the window asks for: `which` 0 as drawn, 1 as screen readers get it, 2 its line number label, 3 its picture. NULL while
 /// the program state is in use (the window asked during a call of the program's own: it asks again later).
 extern "C" fn on_row(data: *mut c_void, row: c_int, which: c_int) -> *const c_char {
     let key = key_of(data);
@@ -76,6 +76,11 @@ extern "C" fn on_row(data: *mut c_void, row: c_int, which: c_int) -> *const c_ch
                 _ => String::new(),
             },
             1 => access_row(ed, row, d.area_rows.forms.access),
+            // The picture on the row, which the window draws (spec 39 section 6).
+            3 => match ed.row(row) {
+                Some(Row::Line { page, line }) if !ed.coded => bc_core::picture::editor_row(&ed.pages[page], line),
+                _ => String::new(),
+            },
             _ => row_form(ed, row, &ed.row_text(row), d.area_rows.forms.paint, true),
         })
     });

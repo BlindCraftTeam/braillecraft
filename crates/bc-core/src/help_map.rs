@@ -24,6 +24,11 @@ const OPEN_DOCUMENTS: (i32, i32) = (6100, 6999);
 pub const LANGUAGES: (i32, i32) = (9000, 9497);
 /// Document, Learning Tables, the course items (menu.rs COURSE_BASE on).
 const COURSES: (i32, i32) = (9500, 9999);
+/// Macro, the heading (3000) and the registered macros (3001 to 3099, macros.rs FIRST_ID and LAST_ID): one page, as
+/// the Macro menu has one page in the help this map follows (B08 1.2, macro_menu).
+const MACROS: (i32, i32) = (3000, 3099);
+/// The page of the Macro menu.
+pub const MACRO_PAGE: &str = "menus/macro/index.htm";
 
 /// The page of each menu command and menu heading, by command id.
 pub const COMMAND_PAGES: &[(i32, &str)] = &[
@@ -261,6 +266,14 @@ pub const DIALOG_PAGES: &[(i32, &str)] = &[
     (1070, "menus/global/file-locations.htm"),
     (1071, "menus/global/printer-setup.htm"),
     (2606, "menus/document/ebraille-metadata.htm"),
+    // Embosser Setup, the sheet (10000) and its tabs: F1 on a tab opens that tab's page, as the setup's page callback
+    // sets one page per tab (FUN_007ea8d0: general, settings, advanced, else the whole setup's page). INFERENCE: the
+    // TranSend SE tab (10003), which that callback does not name, takes the whole setup's page, its "else".
+    (10000, "menus/global/embosser-setup.htm"),
+    (10001, "menus/global/embosser-setup-general.htm"),
+    (10002, "menus/global/embosser-setup-device-settings.htm"),
+    (10003, "menus/global/embosser-setup.htm"),
+    (10004, "menus/global/embosser-setup-advanced.htm"),
 ];
 
 /// The help page of menu command or heading `id`: its own page, the page of the range it is in (recent documents,
@@ -279,6 +292,8 @@ pub fn page_for_command(id: i32) -> &'static str {
         "languages/index.htm"
     } else if within(COURSES) {
         page_for_command(2800)
+    } else if within(MACROS) {
+        MACRO_PAGE
     } else {
         HOME
     }
@@ -418,7 +433,7 @@ mod tests {
     fn help_map_every_command_maps_and_every_page_exists() {
         assert_eq!(commands_without_a_page(), Vec::<i32>::new(), "commands with no help page");
         assert!(COMMAND_PAGES.windows(2).all(|w| w[0].0 < w[1].0) && DIALOG_PAGES.windows(2).all(|w| w[0].0 < w[1].0));
-        let ranges = [1116, 1120, 6100, 9000, 9500, 9999, 7];
+        let ranges = [1116, 1120, 6100, 9000, 9500, 9999, 3000, 3099, 7];
         for page in COMMAND_PAGES.iter().chain(DIALOG_PAGES).map(|(_, p)| *p).chain(ranges.map(page_for_command)) {
             assert!(exists(page), "help page missing: {page}");
         }
@@ -430,6 +445,19 @@ mod tests {
         assert_eq!(page_for_command(9600), page_for_command(2800));
         assert_eq!(page_for_dialog(1041), Some(page_for_command(1416)));
         assert_eq!(page_for_dialog(1016), None);
+    }
+
+    #[test]
+    fn help_map_macro_menu_and_embosser_setup_tabs() {
+        assert_eq!(page_for_command(3000), MACRO_PAGE);
+        assert_eq!(page_for_command(3001), MACRO_PAGE);
+        assert_eq!(page_for_command(3099), MACRO_PAGE);
+        assert_ne!(page_for_command(3101), MACRO_PAGE);
+        assert_eq!(page_for_dialog(10001), Some("menus/global/embosser-setup-general.htm"));
+        assert_eq!(page_for_dialog(10002), Some("menus/global/embosser-setup-device-settings.htm"));
+        assert_eq!(page_for_dialog(10004), Some("menus/global/embosser-setup-advanced.htm"));
+        assert_eq!(page_for_dialog(10003), page_for_dialog(1032));
+        assert_eq!(page_for_dialog(10000), page_for_dialog(1032));
     }
 
     #[test]

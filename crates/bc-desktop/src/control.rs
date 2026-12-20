@@ -741,8 +741,7 @@ fn dispatch(method: &str, p: &Value) -> Result<Value, String> {
             let copies = u32_param(p, "copies").unwrap_or(1).max(1);
             let pages = pages_of(i, Some(cells), Some(lines));
             let sides: Vec<Option<Vec<String>>> = pages.iter().map(|page| Some(bc_core::picture::side_lines(page, |t| line_text(i, t)))).collect();
-            let options = bc_core::emboss::Options { cells, lines, ..bc_core::emboss::Options::default() };
-            let bytes = bc_core::emboss::job(&options, &sides, copies);
+            let bytes = crate::embosser::with_catalog(|c| bc_mcp::headless::emboss_job(c.ok(), p, &sides, cells, lines, copies))?;
             let mut result = json!({"bytes": bytes.len(), "pages": pages.len(), "base64": bc_mcp::base64(&bytes)});
             if let Some(port) = p.get("port").and_then(Value::as_str).filter(|s| !s.is_empty()) {
                 let looks_like_file = port.contains(['/', '\\']) || Path::new(port).extension().is_some();
@@ -936,6 +935,7 @@ fn new_document(p: &Value) -> Result<Value, String> {
             a.docs[i].dirty = false;
         }
     });
+    never_autosave(key, p);
     if let Some(t) = p.get("template").and_then(Value::as_str).filter(|t| !t.is_empty()) {
         if !translation::with_templates(|ts| ts.is_some_and(|ts| ts.by_name(t).is_some())) {
             return Err(format!("no template named {t} (see list_templates)"));
@@ -945,12 +945,27 @@ fn new_document(p: &Value) -> Result<Value, String> {
     Ok(inspect_doc(index_of(key)?))
 }
 
+/// {"autosave": false} on document.new or document.open: the document is the asking program's own and autosave never
+/// writes it, as the original's other-program requests (window messages 0x8064, 0x8066, 0x8131: FUN_007fe3d0,
+/// FUN_007fe470, FUN_007febb0) set doc+0xab8 from a field of the request. INFERENCE: that field is the request's
+/// "the user's document" word; its name is not in the decompile.
+fn never_autosave(key: u64, p: &Value) {
+    if p.get("autosave").and_then(Value::as_bool) == Some(false) {
+        app::with(|a| {
+            if let Some(i) = a.index_of(key) {
+                a.docs[i].never_autosave = true;
+            }
+        });
+    }
+}
+
 fn open_document(p: &Value) -> Result<Value, String> {
     let path = PathBuf::from(p.get("path").and_then(Value::as_str).ok_or("missing `path`")?);
     if !path.is_file() {
         return Err(format!("{}: no such file", path.display()));
     }
     let key = commands::open_path(&path).ok_or_else(|| format!("{} could not be opened (the program showed why)", path.display()))?;
+    never_autosave(key, p);
     if let Some(t) = p.get("template").and_then(Value::as_str).filter(|t| !t.is_empty()) {
         commands::apply_template(key, t);
     }

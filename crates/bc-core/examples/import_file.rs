@@ -1,7 +1,11 @@
 //! Imports one file through its recipe and reports the time it took, the size of the result and the process's peak
 //! memory, for the large-document measurements (plan line L1). Usage:
 //!
-//!   cargo run --release -p bc-core --example import_file -- <file> [markdown|html|docx|doc|odt|xlsx|daisy|brf|text|coded-text|coded-braille] [out]
+//!   cargo run --release -p bc-core --example import_file -- <file> [markdown|html|docx|doc|odt|xlsx|daisy|brf|text|coded-text|coded-braille] [out] [autosave folder]
+//!
+//! A fourth argument names a folder in which one autosave pass is timed on the result as the desktop pass does it
+//! (the running text from the shown text, the document file bytes, bc00000.asv, the index autosave.new renamed over
+//! autosave.txt).
 //!
 //! The kind defaults to the file's extension. The rule scripts, scan tables and character maps are read from the
 //! repository's tables folder.
@@ -118,7 +122,59 @@ fn main() {
     }
     println!("first 300 characters: {:?}", text.chars().take(300).collect::<String>());
     // A third argument names a file the whole internal text is written to (to compare two builds' results).
-    if let Some(out) = args.get(3) {
+    if let Some(out) = args.get(3).filter(|o| !o.is_empty() && o.as_str() != "-") {
         std::fs::write(out, &got.text).unwrap_or_else(|e| eprintln!("{out}: {e}"));
     }
+    if let Some(dir) = args.get(4) {
+        autosave_pass(std::path::Path::new(dir), &text, path);
+    }
+}
+
+/// One autosave pass over one changed document holding `running`, timed (spec B3, the large-document measurement).
+fn autosave_pass(dir: &std::path::Path, running: &str, name: &str) {
+    use bc_core::autosave::{file_name, Entry, Origin, INDEX, INDEX_NEW};
+    let start = Instant::now();
+    let shown = bc_core::doctext::Shown::from_running(running);
+    let made = start.elapsed();
+    let pass = Instant::now();
+    let text = shown.to_running();
+    let ran = pass.elapsed();
+    let doc = bc_core::dxfile::DxDocument {
+        kind: bc_core::DocumentKind::Print,
+        version: 1,
+        page_numbering: [0; 5],
+        translated_line: false,
+        six_key: false,
+        tables: ["amerc".into(), "AMEDXP".into(), "AMEBPC".into(), "AMEDXB".into()],
+        text,
+        styles: Vec::new(),
+        style_index: Vec::new(),
+        coded_view: false,
+        hyphenation: 2,
+        view_font: 1201,
+        settings: Vec::new(),
+        embosser: String::new(),
+        sections: Vec::new(),
+        layout: None,
+        print_page: (0, 0),
+        caret: 0,
+        ebraille: None,
+    };
+    let bytes = bc_core::dxfile::write(&doc);
+    let built = pass.elapsed() - ran;
+    std::fs::create_dir_all(dir).expect("autosave folder");
+    std::fs::write(dir.join(file_name(0)), &bytes).expect("autosave file");
+    let line = Entry { number: 0, origin: Origin::Unsaved(name.into()) }.line();
+    std::fs::write(dir.join(INDEX_NEW), line).expect("index");
+    let _ = std::fs::remove_file(dir.join(INDEX));
+    std::fs::rename(dir.join(INDEX_NEW), dir.join(INDEX)).expect("rename");
+    println!(
+        "autosave pass: {:.3} s ({} bytes; running text {:.3} s, document bytes {:.3} s, writing {:.3} s; the shown text made first {:.3} s, not part of a pass)",
+        pass.elapsed().as_secs_f64(),
+        bytes.len(),
+        ran.as_secs_f64(),
+        built.as_secs_f64(),
+        (pass.elapsed() - built - ran).as_secs_f64(),
+        made.as_secs_f64()
+    );
 }

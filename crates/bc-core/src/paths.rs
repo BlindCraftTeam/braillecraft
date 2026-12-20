@@ -28,9 +28,46 @@ pub fn user_templates_dir() -> Option<PathBuf> {
 }
 
 /// The folder of templates shared with the computer's other users ("Share with Others"): Shared under the program's
-/// templates folder `templates` (INFERENCE: written only where the program's folder can be written to).
+/// templates folder `templates` when that can be written to, else the per-machine folder of `machine_templates_dir`
+/// (INFERENCE: the all-users data folder, as the shared settings folder of the user's own templates' scheme).
 pub fn shared_templates_dir(templates: &Path) -> PathBuf {
-    templates.join("Shared")
+    shared_templates_in(templates, machine_templates_dir())
+}
+
+/// The shared folders templates are read from: the one written to, and the program's own Shared folder when that is
+/// another folder and exists (templates put there before, or by the installer, are still listed).
+pub fn shared_template_folders(templates: &Path) -> Vec<PathBuf> {
+    let write = shared_templates_dir(templates);
+    let own = templates.join("Shared");
+    if own != write && own.is_dir() { vec![write, own] } else { vec![write] }
+}
+
+/// The per-machine Templates folder every user can write to: %ProgramData%\BrailleCraft\Templates on Windows,
+/// /Users/Shared/BrailleCraft/Templates on macOS, /var/lib/braillecraft/Templates on Linux (the packages make it
+/// writable by everyone, with the sticky bit).
+pub fn machine_templates_dir() -> Option<PathBuf> {
+    if cfg!(windows) {
+        std::env::var_os("ProgramData").map(|p| PathBuf::from(p).join("BrailleCraft").join("Templates"))
+    } else if cfg!(target_os = "macos") {
+        Some(PathBuf::from("/Users/Shared/BrailleCraft/Templates"))
+    } else {
+        Some(PathBuf::from("/var/lib/braillecraft/Templates"))
+    }
+}
+
+fn shared_templates_in(templates: &Path, machine: Option<PathBuf>) -> PathBuf {
+    let own = templates.join("Shared");
+    if writable_dir(&own) {
+        return own;
+    }
+    // Neither can be written to: the program's folder, so the write fails with its message as before.
+    machine.filter(|m| writable_dir(m)).unwrap_or(own)
+}
+
+/// Whether files can be made in `dir` (made first when it is missing): a probe file is written and removed.
+fn writable_dir(dir: &Path) -> bool {
+    let probe = dir.join(".braillecraft-write-test");
+    std::fs::create_dir_all(dir).is_ok() && std::fs::write(&probe, b"").is_ok() && std::fs::remove_file(&probe).is_ok()
 }
 
 /// A data folder (tables, templates, embossers, ...) found beside the running program: next to the executable, in
@@ -58,4 +95,27 @@ fn workspace_root(from: &Path) -> Option<PathBuf> {
         dir = dir.parent()?.to_path_buf();
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shared_templates_fall_back_when_program_folder_read_only() {
+        let base = std::env::temp_dir().join(format!("bc-shared-{}", std::process::id()));
+        std::fs::create_dir_all(&base).unwrap();
+        // A file where the program's templates folder should be: nothing can be made under it (even by root).
+        let program = base.join("program-templates");
+        std::fs::write(&program, b"").unwrap();
+        let machine = base.join("machine").join("Templates");
+        assert_eq!(shared_templates_in(&program, Some(machine.clone())), machine);
+        assert!(machine.is_dir());
+        // A writable program folder is used as it was.
+        let writable = base.join("templates");
+        assert_eq!(shared_templates_in(&writable, Some(machine.clone())), writable.join("Shared"));
+        // Neither writable: the program's folder, so the write reports its error.
+        assert_eq!(shared_templates_in(&program, Some(program.join("x"))), program.join("Shared"));
+        std::fs::remove_dir_all(&base).unwrap();
+    }
 }

@@ -110,9 +110,13 @@ fn origin(d: &app::Doc) -> Origin {
 }
 
 fn run_pass() {
-    let docs: Vec<(u64, bool)> = app::with(|a| a.docs.iter().map(|d| (d.key, d.dirty)).collect());
+    // A document that is never autosaved is taken as unchanged: a file it still has goes.
+    let docs: Vec<(u64, bool)> = app::with(|a| a.docs.iter().map(|d| (d.key, d.dirty && !d.never_autosave)).collect());
     if docs.is_empty() {
         remove_all();
+        return;
+    }
+    if !files::pass_writes(&app::with(|a| a.docs.iter().map(|d| (d.never_autosave, d.autosave[0])).collect::<Vec<_>>())) {
         return;
     }
     let dir = folder();

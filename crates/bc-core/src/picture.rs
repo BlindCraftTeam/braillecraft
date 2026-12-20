@@ -497,9 +497,7 @@ pub fn side_lines(page: &Page, text: impl Fn(&str) -> String) -> Vec<String> {
         match &l.graphic {
             Some((place, p)) => {
                 if last != Some(*place) {
-                    for r in 0..p.rows {
-                        out.push(graphic_line(p.res.mode(), p.align.number(), &p.row(r)));
-                    }
+                    out.extend(p.job_rows());
                 }
                 last = Some(*place);
             }
@@ -512,8 +510,172 @@ pub fn side_lines(page: &Page, text: impl Fn(&str) -> String) -> Vec<String> {
     out
 }
 
+/// A picture a code lays out: a [gd~] tactile picture, or [lg~TEXT] letter graphics (rows of text the embosser
+/// draws as large print letters, pgifmt case 0xa3).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Picture {
+    Dots(GdPicture),
+    Letters(Vec<String>),
+}
+
 /// A picture shared by the lines it is laid on.
-pub type Shared = Arc<GdPicture>;
+pub type Shared = Arc<Picture>;
+
+impl Picture {
+    /// The picture of a code's text (between its brackets): [gd~...] or [lg~TEXT].
+    pub fn parse(code: &str) -> Option<Picture> {
+        GdPicture::parse(code).map(Picture::Dots).or_else(|| letter_rows(code).map(Picture::Letters))
+    }
+
+    /// The lines it takes: a [gd~] picture its height (spec 39 section 5), letter graphics two a row (FUN_00db9b10).
+    pub fn height_lines(&self) -> usize {
+        match self {
+            Picture::Dots(p) => p.height_lines(),
+            Picture::Letters(rows) => rows.len() * 2,
+        }
+    }
+
+    /// What a screen reader and the status line give for it.
+    pub fn spoken(&self) -> String {
+        match self {
+            Picture::Dots(p) => p.spoken(),
+            Picture::Letters(rows) => format!("Letter graphics: {}", rows.join(" ")),
+        }
+    }
+
+    /// The rows a job sends for it (FUN_0081af20): a [gd~] picture's rows in its mode and alignment, letter graphics
+    /// rows in mode 0x10, aligned left.
+    pub fn job_rows(&self) -> Vec<String> {
+        match self {
+            Picture::Dots(p) => (0..p.rows).map(|r| graphic_line(p.res.mode(), p.align.number(), &p.row(r))).collect(),
+            Picture::Letters(rows) => rows.iter().map(|r| graphic_line(LETTERS_MODE, 0, r)).collect(),
+        }
+    }
+}
+
+/// The mode letter graphics rows are sent in (FUN_0081af20 L942424).
+pub const LETTERS_MODE: u8 = 0x10;
+
+/// The rows of a letter graphics code `lg~TEXT` (FUN_00db95b0, FUN_00db9b30, FUN_00db9ba0, FUN_00db9cb0; the text
+/// as the inserter wrote it, a space as '~'): rows of at most 20 characters, '~' read as a space. A row that would be
+/// longer breaks at the last '~' or '-' read: at a '~' the row keeps the characters before the one before it, at a
+/// '-' the characters before it, and the next row starts after it (as the original reads it). None when the code
+/// is not one.
+pub fn letter_rows(code: &str) -> Option<Vec<String>> {
+    let c: Vec<char> = code.strip_prefix("lg~")?.chars().collect();
+    let mut rows = Vec::new();
+    let mut at = 0;
+    loop {
+        // FUN_00db9ba0: the row's length and where the next row starts.
+        let (mut n, mut brk, mut more) = (0usize, None::<(usize, usize)>, false);
+        let mut p = at;
+        loop {
+            if n > 19 {
+                more = true;
+                if let Some((len, next)) = brk {
+                    n = len;
+                    p = next;
+                }
+                break;
+            }
+            let Some(&ch) = c.get(p) else { break };
+            p += 1;
+            if ch == '\u{1c}' || ch == '\u{1f}' {
+                p -= 1;
+                break;
+            }
+            if n >= 1 && ch == '~' {
+                brk = Some((n - 1, p));
+            } else if n >= 1 && ch == '-' {
+                brk = Some((n, p));
+            }
+            n += 1;
+        }
+        if n == 0 {
+            break;
+        }
+        rows.push(c[at..(at + n).min(c.len())].iter().map(|&ch| if ch == '~' { ' ' } else { ch }).collect());
+        at = p;
+        if !more {
+            break;
+        }
+    }
+    Some(rows)
+}
+
+/// A [gd~] picture as the formatted view and print draw it (FUN_0083bdd0, FUN_0083b8d0, FUN_0083b3b0), for a line
+/// height of `h` and a text width of `avail`, in device units: the picture `width` by `height` (h times its lines,
+/// its dots square), its left edge `x` from the text's left edge (left, centred or right), and each set dot's
+/// ellipse box (left, top, right, bottom) from the picture's top left. The original draws them hollow: its brush is
+/// style 1, LOGBRUSH BS_NULL (INFERENCE: the outline in the text colour, one unit wide).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct DotLayout {
+    pub x: i32,
+    pub width: i32,
+    pub height: i32,
+    pub boxes: Vec<(i32, i32, i32, i32)>,
+}
+
+pub fn dot_layout(p: &GdPicture, h: i32, avail: i32) -> DotLayout {
+    let (cols, rows) = (p.cols as i32, p.rows as i32);
+    if cols == 0 || rows == 0 || h <= 0 {
+        return DotLayout::default();
+    }
+    let d = [(h * 75 + 99) / 100, (h * 60 + 99) / 100, (h * 48 + 99) / 100][p.res as usize];
+    let pitch = (d * 2 + 3) / 6;
+    let height = h * p.height_lines() as i32;
+    let width = cols * 2 * height / (rows * 3);
+    let dot = ((pitch * 90 + 50) / 100).max(1);
+    let (xstep, ystep) = (width * 100 / (cols * 2), height * 100 / (rows * 3));
+    // The margins either side, moved one unit at a time until they and the dot make the pitch.
+    let fit = || {
+        let (mut a, mut b) = ((pitch * 5 + 50) / 100, (pitch * 5 + 50) / 100);
+        while pitch < a + b + dot {
+            if a == b { b -= 1 } else { a -= 1 }
+        }
+        while a + b + dot < pitch {
+            if a == b { a += 1 } else { b += 1 }
+        }
+        (a, b)
+    };
+    let ((ml, mr), (mt, mb)) = (fit(), fit());
+    let mut boxes = Vec::new();
+    for r in 0..rows {
+        for c in 0..cols {
+            let ch = p.data.get((r * cols + c) as usize).copied().unwrap_or(b' ');
+            let bits = if ch == b'{' { 0 } else { cell_dots(ch) };
+            for k in 0..6 {
+                if bits & (1 << k) != 0 {
+                    let (xi, yi) = (c * 2 + k / 3, r * 3 + k % 3);
+                    let (l, t) = (xi * xstep / 100 + ml, yi * ystep / 100 + mt);
+                    boxes.push((l, t, l - ml + dot - mr, t - mt + dot - mb));
+                }
+            }
+        }
+    }
+    let x = match p.align {
+        Align::Left => 0,
+        Align::Centre => (avail - width) / 2,
+        Align::Right => avail - width,
+    };
+    DotLayout { x, width, height, boxes }
+}
+
+/// What the drawn editing window is given for screen row `line` of `page` (its row function, `which` 3): "" for a
+/// line without a picture; for a [gd~] picture's line "G k res align cols rows lines CELLS", k the line's place in
+/// the picture, CELLS each cell's dots as the character '0' + its dot bits ('{' none); for letter graphics
+/// "L k" and the rows, each after a tab. The window draws a picture from its first line shown.
+pub fn editor_row(page: &Page, line: usize) -> String {
+    let Some(Some((place, p))) = page.lines.get(line).map(|l| l.graphic.as_ref()) else { return String::new() };
+    let k = page.lines[..line].iter().rev().take_while(|l| l.graphic.as_ref().is_some_and(|(q, _)| q == place)).count();
+    match p.as_ref() {
+        Picture::Dots(p) => {
+            let cells: String = p.data.iter().map(|&b| char::from(b'0' + if b == b'{' { 0 } else { cell_dots(b) })).collect();
+            format!("G {k} {} {} {} {} {} {cells}", p.res as u8, p.align.number(), p.cols, p.rows, p.height_lines())
+        }
+        Picture::Letters(rows) => rows.iter().fold(format!("L {k}"), |s, r| s + "\t" + r),
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -603,6 +765,45 @@ mod tests {
         let mut p = GdPicture::parse("gd~vp:c3x2~ab{{c{").unwrap();
         p.alt = "A cat".into();
         assert_eq!(crate::status::char_field(&p.shown(), 0, false), "[gd] Picture: A cat, 2 cells by 2 lines, 2.5 mm dots");
+    }
+
+    #[test]
+    fn letter_graphics_rows() {
+        assert_eq!(letter_rows("lg~BIG~CAT").unwrap(), ["BIG CAT"]);
+        // Past 20 characters a row breaks at the last '~' read, keeping what is before the character before it.
+        assert_eq!(letter_rows("lg~ABCDEFGHIJ~KLMNOPQRSTUVWXY").unwrap(), ["ABCDEFGHI", "KLMNOPQRSTUVWXY"]);
+        // At a '-', the characters before it; with no break, 20 characters.
+        assert_eq!(letter_rows("lg~ABCDE-FGHIJKLMNOPQRSTU").unwrap(), ["ABCDE", "FGHIJKLMNOPQRSTU"]);
+        assert_eq!(letter_rows("lg~ABCDEFGHIJKLMNOPQRSTUVW").unwrap(), ["ABCDEFGHIJKLMNOPQRST", "UVW"]);
+        assert!(letter_rows("gd~vp:c1x1~a").is_none());
+        let p = Picture::parse("lg~BIG~CAT").unwrap();
+        assert_eq!((p.height_lines(), p.spoken().as_str()), (2, "Letter graphics: BIG CAT"));
+    }
+
+    #[test]
+    fn dot_layout_follows_the_painter() {
+        let p = GdPicture::parse("gd~vp:c1x1~b").unwrap();
+        let d = dot_layout(&p, 20, 100);
+        assert_eq!((d.x, d.width, d.height), (43, 13, 20));
+        assert_eq!(d.boxes, [(0, 0, 5, 5), (0, 6, 5, 11)]);
+        // '{' is a blank cell on screen.
+        assert!(dot_layout(&GdPicture::parse("gd~vp:l1x1~{").unwrap(), 20, 100).boxes.is_empty());
+        assert_eq!(dot_layout(&GdPicture::parse("gd~vp:r1x1~b").unwrap(), 20, 100).x, 87);
+    }
+
+    #[test]
+    fn editor_rows_carry_the_picture() {
+        let shared = Arc::new(Picture::parse("gd~vp:c3x2~ab{{c{").unwrap());
+        let mut page = Page::default();
+        page.lines.push(crate::format::Line::default());
+        for _ in 0..2 {
+            page.lines.push(crate::format::Line { graphic: Some((5, shared.clone())), ..Default::default() });
+        }
+        assert_eq!(editor_row(&page, 0), "");
+        assert_eq!(editor_row(&page, 2), "G 1 0 1 3 2 2 130090");
+        let mut lg = Page::default();
+        lg.lines.push(crate::format::Line { graphic: Some((0, Arc::new(Picture::parse("lg~A~B").unwrap()))), ..Default::default() });
+        assert_eq!(editor_row(&lg, 0), "L 0\tA B");
     }
 
     #[test]

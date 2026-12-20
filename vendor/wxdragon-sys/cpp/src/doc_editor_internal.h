@@ -101,6 +101,8 @@ private:
         wxString text;
         std::vector<std::pair<int, int>> codes;
         std::vector<int> extents;
+        // The row's picture as the program gives it (which 3), "" for none.
+        wxString picture;
     };
     struct TextEntry {
         int row = -1;
@@ -118,6 +120,7 @@ private:
     void OnFocus(wxFocusEvent& e);
 
     void DrawPart(wxDC& dc, int row, int from, int to, bool selected, int y);
+    void DrawPicture(wxDC& dc, int row, const wxString& picture, bool first, const wxColour& fore);
 
     void* m_data;
     int m_rawKey = 0;

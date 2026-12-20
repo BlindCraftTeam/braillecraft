@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Macro menu - BrailleCraft Help</title>
+</head>
+<body>
+<main>
+<h1>The Macro menu</h1>
+<p>A macro is a small Python program that changes the document in front. Macros are written by you or someone
+you trust and put in a <code>Macros</code> folder; BrailleCraft reads them when it starts. The Macro menu is on the
+menu bar, between Document and Global, only when at least one macro is installed. It has one item for each macro,
+in the order the macros were registered. Choosing an item runs that macro.</p>
+
+<h2>Where macros go</h2>
+<p>When BrailleCraft starts it runs every file named <code>__init__.py</code> in these folders, in this order:</p>
+<ol>
+<li>the <code>Macros</code> folder in your BrailleCraft settings folder;</li>
+<li>the <code>Macros</code> folder beside the program.</li>
+</ol>
+<p>Subfolders are read too: a folder's <code>__init__.py</code> runs before those of its subfolders, and subfolders
+are read in name order. Hidden folders (whose name starts with a dot) are skipped. Other <code>.py</code> files run
+only when an <code>__init__.py</code> imports them. When a script fails, the rest of its folder and its subfolders
+are not read; the other <code>Macros</code> folder still is. Scripts are read once each time the program starts, so
+restart BrailleCraft after changing one.</p>
+
+<h2>Writing a macro</h2>
+<p>A script imports the program's module, <code>braillecraft</code>, and registers each macro with a name and a
+function that takes no arguments:</p>
+<pre><code>import braillecraft
+
+def fix_teh():
+    doc = braillecraft.get_topmost_doc()
+    if doc is not None and doc.is_print:
+        doc.content = doc.content.replace("teh", "the")
+
+braillecraft.register_macro("Fix Teh", fix_teh)</code></pre>
+<p>The name is the menu item's label; an <code>&amp;</code> in it marks the item's access key. A name already
+registered (whatever its capitals) is not added again. At most 99 macros fit in the menu.</p>
+
+<h2>The braillecraft module</h2>
+<ul>
+<li><code>register_macro(name, function)</code>: adds the macro. The function must be a Python function.</li>
+<li><code>get_topmost_doc()</code>: the document in front, as a <code>Document</code>, or <code>None</code> when no
+document is open.</li>
+<li><code>wx_log(level, message)</code>: a message for the box shown after the macro ends. The levels are Python's
+logging levels: 10 (debug, written to the program's standard error only), 20 (information), 30 (warning), 40 and 50
+(error). It answers <code>True</code>, or <code>False</code> for any other level, when nothing is shown.</li>
+<li><code>set_progress(n)</code> and <code>set_progress_total(n)</code>: accepted and do nothing (BrailleCraft has
+no import done in Python to show progress for).</li>
+</ul>
+
+<h2>A Document</h2>
+<ul>
+<li><code>is_braille</code> and <code>is_print</code>: 1 or 0, whether it is a braille or a print document (read
+only).</li>
+<li><code>title</code>: the document's name as its window shows it (read only).</li>
+<li><code>content</code>: the whole text, with each code marked by the characters U+001C and U+001F around it. In a
+braille document each braille character outside a code is given as its Unicode braille cell (U+2800 and on).
+Setting <code>content</code> replaces the whole text, and Unicode braille cells become braille characters again
+(dots 7 and 8 are left out). The replacement is one step of Edit, Undo.</li>
+<li><code>styles</code>: a new dictionary each time, of style name to a list of its beginning and ending codes.
+Setting <code>styles</code> to a dictionary replaces every style of the document, hidden ones too; entries whose
+value is not a list are left out. This cannot be undone.</li>
+</ul>
+
+<h2>When a macro runs</h2>
+<p>A macro runs in the program's window, which waits until it ends; there is no way to stop one part way. If it
+raises an error, the error and where it was raised are shown in a message box, together with anything it logged.
+Messages a script logs with <code>wx_log</code> while the scripts are read at start-up are shown in one box when
+start-up ends; an error in a script while it is read is written to the program's standard error.</p>
+<p>A macro can do anything a Python program can do on your computer, so install only macros you trust.</p>
+
+<h2>The web build</h2>
+<p>The web build has no Python and no Macro menu.</p>
+<p>See also: <a href="../global/python-options.htm">Global, Python Options</a>.</p>
+</main>
+</body>
+</html>
