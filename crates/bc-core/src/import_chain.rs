@@ -1012,7 +1012,8 @@ pub(crate) mod tests {
 
     /// An RTF file (plan line D7) goes through the .doc import's writer and the Word recipe's steps: a stylesheet
     /// heading takes h1., emphasis the emphasis codes, \'hh and \uN text their characters (the \uN fallback skipped),
-    /// a hyperlink its text and URL, a table the outline style the .doc import gives tables.
+    /// a hyperlink its text and URL with the space after it kept, a table the outline style the .doc import gives
+    /// tables.
     #[test]
     fn an_rtf_file_imports() {
         let bytes = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/samples/sample.rtf")).unwrap();
@@ -1020,7 +1021,7 @@ pub(crate) mod tests {
         assert!(got.errors.is_empty(), "{:?}", got.errors);
         let text = crate::internal::decode(&got.text);
         assert!(text.starts_with("\x1ces~h1.\x1fCaf\u{e9} Notes\x1cee~h1.\x1f\x1ces~para.\x1fThis is \x1cfts~b\x1fbold\x1cfte~b\x1f, this is \x1cfts~i\x1fitalic\x1cfte~i\x1f, and this is \u{20ac} money."), "{text}");
-        assert!(text.contains("the site (https://example.org/)"), "{text}");
+        assert!(text.contains("Visit the site (https://example.org/) today."), "{text}");
         assert!(text.contains("First") && text.contains("Fourth") && text.ends_with("The end.\x1cee~para.\x1f"), "{text}");
     }
 

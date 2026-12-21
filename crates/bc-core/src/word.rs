@@ -149,6 +149,10 @@ fn controls_stripped(t: &str) -> std::borrow::Cow<'_, str> {
 /// rps:h and rpe:h around the text; an internal link (URL starting "#") under any action but 3 writes the text
 /// only. With `tag_mode` 1 or 2, URLs and e-mail addresses in plain text are wrapped in computer braille codes
 /// (mode 1: cbi and wb-cb before, txi and wb after; mode 2: the compinline style).
+///
+/// Spaces at the end of a link's text (a Word or RTF link takes the space after it, as its codes change only before
+/// a character above the space) are written after what the link becomes, so "the site (URL) today" keeps its
+/// space: BrailleCraft's own rule (OWNER 2026-12-21), where the text with " (URL)" after it lost it.
 pub fn hyperlinks(text: &[u8], action: u8, remove_duplicates: bool, tag_mode: u8) -> Vec<u8> {
     let mut out = Vec::with_capacity(text.len());
     let mut i = 0;
@@ -176,7 +180,9 @@ pub fn hyperlinks(text: &[u8], action: u8, remove_duplicates: bool, tag_mode: u8
                 plain_start = text.len();
                 break;
             };
-            let link_text = &after[..t];
+            let whole = &after[..t];
+            let kept = whole.iter().rposition(|b| !b.is_ascii_whitespace()).map_or(0, |p| p + 1);
+            let (link_text, trailing) = whole.split_at(kept);
             let internal = url.first() == Some(&b'#');
             match action {
                 3 => {
@@ -198,6 +204,7 @@ pub fn hyperlinks(text: &[u8], action: u8, remove_duplicates: bool, tag_mode: u8
                     }
                 }
             }
+            out.extend_from_slice(trailing);
             i += 1 + u + 1 + t + 1;
             plain_start = i;
         } else {
@@ -2143,6 +2150,20 @@ fn process_in(tree: &Element, map: &StyleMap, pkg: Option<&Package>, opt: &Optio
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A link whose text ends with the space after it keeps that space after what the link becomes, for every
+    /// hyperlink setting; one with no space is written as before.
+    #[test]
+    fn a_link_keeps_the_space_after_it() {
+        let text = b"Visit \x10https://example.org/\x10the site \x10today.";
+        let got = |action| String::from_utf8(hyperlinks(text, action, false, 0)).unwrap();
+        assert_eq!(got(0), "Visit https://example.org/ today.");
+        assert_eq!(got(1), "Visit the site today.");
+        assert_eq!(got(2), "Visit the site (https://example.org/) today.");
+        assert_eq!(got(3), "Visit \x1crps:h~https://example.org/\x1fthe site\x1crpe:h\x1f today.");
+        let tight = b"a \x10http://x.org/\x10link\x10, b";
+        assert_eq!(String::from_utf8(hyperlinks(tight, 2, false, 0)).unwrap(), "a link (http://x.org/), b");
+    }
 
     const STYLES: &str = r#"<w:styles><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:rPr><w:b/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Normal"><w:name w:val="Normal"/></w:style></w:styles>"#;
 

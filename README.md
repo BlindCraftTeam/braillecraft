@@ -142,8 +142,8 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   breaks, braille fonts, embedded codes, bold, italics, underline and language switches ignored; the standard
   defaults: hard page breaks kept, language switches ignored, codes typed in Word as `[[*code*]]` taken as codes,
   duplicate hyperlinks removed and URLs tagged as computer notation) and the Global,
-  Import Options settings (hyperlinks as text, URLs, both or hyperlink codes, duplicates removed, URLs tagged as
-  computer notation, spaces around signs of comparison, spaces around dashes, unknown characters). After the Word
+  Import Options settings (hyperlinks as text, URLs, both or hyperlink codes, a link keeping the space after it,
+  duplicates removed, URLs tagged as computer notation, spaces around signs of comparison, spaces around dashes, unknown characters). After the Word
   import's own steps the text is cleaned up (emphasis regularised, stray codes and spaces taken out), the math steps
   run when the template has the math and math-NLE styles, and a page break at the very end of the document is
   dropped. RTF files (.rtf, a BrailleCraft addition: the original refuses them) are read by WordCraft's RTF reader
