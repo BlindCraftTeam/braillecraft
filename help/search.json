@@ -2205,6 +2205,11 @@
 "text": "view translated line this page is still to be written"
 },
 {
+"page": "rtf.htm",
+"title": "RTF files",
+"text": "rtf files braillecraft opens rich text format as print documents is the wordpad textedit and many older programs save in most word processors can it too opening an file choose open pick import dialog shows its kind read way a 97 2003 document with same global importer options settings style map of chosen template headings become heading styles bold italic underline emphasis codes lists tables come through links follow hyperlink setting accented letters other characters are s own character set headers footers footnotes embedded objects not brought if they matter processor docx that instead edit insert takes into"
+},
+{
 "page": "tabs.htm",
 "title": "Document tabs",
 "text": "document tabs every open has a tab across the top of braillecraft window as web browser shows its pages carries s name and kind for example untitled print 1 or chapter dxb braille title repeats you are in list at end view menu names documents same order numbered with one checked moving between ctrl goes to next shift previous around row choose from press number there click move keyboard left right arrows closing w cmd on macos closes file close does changes asks whether save them first linux windows each button after middle it system reordering drag along page up moves place down follows new screen readers is control so reader reads announces selected which holds editing area status line translated they were before reading keys jaws nvda voiceover orca scripts work"

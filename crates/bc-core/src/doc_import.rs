@@ -158,6 +158,15 @@ pub fn import(bytes: &[u8], map_text: &str, opt: &Options) -> Result<Vec<u8>, St
     Ok(write(&doc, map, opt, ole::Objects::read(bytes)).into_bytes())
 }
 
+/// The internal text of an RTF file (plan line D7, BrailleCraft's own addition: the original refuses RTF): the file
+/// read by WordCraft's RTF reader into the document model a .doc file is read into, then written as a .doc file's
+/// model is. The RTF reader leaves out headers, footers, notes and embedded objects.
+pub fn import_rtf(bytes: &[u8], map_text: &str, opt: &Options) -> Result<Vec<u8>, String> {
+    let doc = wordcraft_formats::rtf::import(bytes).map_err(|e| format!("Cannot read this RTF file: {e}"))?;
+    let map = if map_text.is_empty() { HashMap::new() } else { read_map(map_text)? };
+    Ok(write(&doc, map, opt, ole::Objects::default()).into_bytes())
+}
+
 fn write(doc: &Document, map: HashMap<String, Entry>, opt: &Options, ole: ole::Objects) -> String {
     let mut w = Writer {
         doc,

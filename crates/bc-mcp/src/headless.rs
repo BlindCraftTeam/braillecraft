@@ -352,7 +352,7 @@ impl Headless {
             FileKind::CodedBraille => chain(Recipe::CodedBraille, true),
             FileKind::Orbit => chain(Recipe::Orbit, true),
             FileKind::FormattedBraille => chain(Recipe::FormattedBraille(bc_core::braide::Settings::default()), true),
-            FileKind::Rtf => Err("This document cannot be imported into BrailleCraft.  It appears to be in Rich Text Format (RTF).".into()),
+            FileKind::Rtf => chain(Recipe::Rtf(word, map, unknown), false),
             FileKind::Unsupported | FileKind::Music => Err("This document cannot be imported into BrailleCraft.  It appears to be in an unsupported file format.".into()),
         }
     }

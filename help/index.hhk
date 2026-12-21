@@ -1310,6 +1310,10 @@
 		<param name="Local" value="languages/ron.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="RTF files">
+		<param name="Local" value="rtf.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Rundi (Kirundi)">
 		<param name="Local" value="languages/run.htm">
 		</OBJECT>

@@ -3102,8 +3102,8 @@ async function sendUsb(target, job, progress) {
 // The kinds read through an import chain (kinds as the core names them).
 const CHAIN_KINDS = ["CodedText", "FormattedText", "CodedBraille", "FormattedBraille", "Orbit"];
 
-// What the desktop program says for a kind it cannot import: the core's refusal (an older Excel workbook, RTF, any
-// other unsupported file), else that of an unsupported file.
+// What the desktop program says for a kind it cannot import: the core's refusal (an older Excel workbook, any other
+// unsupported file), else that of an unsupported file.
 function importRefusal({ kind }, bytes) {
   return core.import_refusal(kind, bytes) || core.import_refusal("Unsupported", bytes);
 }
@@ -3524,15 +3524,16 @@ async function readImport(bytes, choice) {
     }
   }
   // A Word document (2007 and later, or 6 to 2003) goes through the Word recipe with the Global Word Importer and
-  // Import Options settings and the style map the chosen template names.
-  if (choice.kind === "Docx" || choice.kind === "Word") {
+  // Import Options settings and the style map the chosen template names; an RTF file through the 6 to 2003 one's.
+  if (["Docx", "Word", "Rtf"].includes(choice.kind)) {
     let imported;
     try {
       await importFiles();
       const templateSource = await templateTextNamed(template);
       const map = core.word_map_name(templateSource);
       const options = JSON.stringify(wordOptions(forwardTableOf(templateSource), styleNamesOf(templateSource)));
-      imported = (choice.kind === "Word" ? core.import_doc : core.import_docx)(bytes, options, map, unknownCharacters());
+      const run = { Word: core.import_doc, Rtf: core.import_rtf }[choice.kind] ?? core.import_docx;
+      imported = run(bytes, options, map, unknownCharacters());
     } catch (err) {
       statusLine.textContent = String(err.message ?? err);
       return null;
@@ -3733,6 +3734,7 @@ const OPEN_TYPES = [
   ["Hangul Documents", [".hwp"]],
   ["PEF Files", [".pef"]],
   ["Markdown Files", [".md", ".markdown"]],
+  ["Rich Text Format", [".rtf"]],
   ["EPUB Books", [".epub"]],
   ["eBraille Files", [".ebrl"]],
 ];

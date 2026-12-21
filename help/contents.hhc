@@ -31,6 +31,10 @@
 			<param name="Local" value="markdown.htm">
 			</OBJECT>
 		<LI> <OBJECT type="text/sitemap">
+			<param name="Name" value="RTF files">
+			<param name="Local" value="rtf.htm">
+			</OBJECT>
+		<LI> <OBJECT type="text/sitemap">
 			<param name="Name" value="The MCP server">
 			<param name="Local" value="mcp.htm">
 			</OBJECT>

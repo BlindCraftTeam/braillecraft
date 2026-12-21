@@ -1191,7 +1191,7 @@ fn file_new() {
 /// decides. The original's types come first in its order (FUN_008591d0: strings 3006, 3048, 2998, 3008, 3010 for
 /// Open; 3006, 3048, 3000, 2996, 3008, 3010 for Insert File; 3012 All Files last). BrailleCraft's additions follow,
 /// before All Files: the other kinds it imports, in the original's import kind order (HTML 8, DAISY 9, LaTeX 10,
-/// Excel 0xc, OpenDocument 0xd, Pages 0xe, Hangul 0x10; spec 04c), then PEF, Markdown, EPUB and eBraille. The dialog starts in Global,
+/// Excel 0xc, OpenDocument 0xd, Pages 0xe, Hangul 0x10; spec 04c), then PEF, Markdown, RTF, EPUB and eBraille. The dialog starts in Global,
 /// File Locations' open folder (AutoSave, openPath) when one is set and it exists, else where the system's file
 /// dialog starts; the folder opened from is not kept. The name box starts empty: every caller of the original's
 /// Open dialog hands it a file spec whose name is empty (case 0x44e L921182-921183, FUN_0083a960 L963064,
@@ -1213,16 +1213,17 @@ fn pick_file(insert: bool) -> Option<std::path::PathBuf> {
     const HANGUL: &str = "Hangul Documents (*.hwp)|*.hwp";
     const PEF: &str = "PEF Files (*.pef)|*.pef";
     const MARKDOWN: &str = "Markdown Files (*.md; *.markdown)|*.md;*.markdown";
+    const RTF: &str = "Rich Text Format (*.rtf)|*.rtf";
     const EPUB: &str = "EPUB Books (*.epub)|*.epub";
     const EBRAILLE: &str = "eBraille Files (*.ebrl)|*.ebrl";
     const ALL: &str = "All Files (*.*)|*";
     let (title, types): (&str, &[&str]) = if insert {
         (
             "Select file to insert\u{2026}",
-            &[DOCUMENTS, BRF, GRAPHICS, MUSIC, WORD, WORDPERFECT, HTML, DAISY, LATEX, EXCEL, OPENDOCUMENT, PAGES, HANGUL, PEF, MARKDOWN, EPUB, EBRAILLE, ALL],
+            &[DOCUMENTS, BRF, GRAPHICS, MUSIC, WORD, WORDPERFECT, HTML, DAISY, LATEX, EXCEL, OPENDOCUMENT, PAGES, HANGUL, PEF, MARKDOWN, RTF, EPUB, EBRAILLE, ALL],
         )
     } else {
-        ("Open", &[DOCUMENTS, BRF, PDF, WORD, WORDPERFECT, HTML, DAISY, LATEX, EXCEL, OPENDOCUMENT, PAGES, HANGUL, PEF, MARKDOWN, EPUB, EBRAILLE, ALL])
+        ("Open", &[DOCUMENTS, BRF, PDF, WORD, WORDPERFECT, HTML, DAISY, LATEX, EXCEL, OPENDOCUMENT, PAGES, HANGUL, PEF, MARKDOWN, RTF, EPUB, EBRAILLE, ALL])
     };
     let folder = Some(settings_store::get_folder("AutoSave", "openPath", "")).filter(|f| !f.is_empty() && Path::new(f).is_dir());
     let f = app::frame();
@@ -1642,7 +1643,7 @@ type ReadImport = (Shown, Option<bool>, Option<bc_core::ebraille::Metadata>);
 
 /// The file through its import chain (see `ReadImport`).
 fn read_import(bytes: &[u8], choice: &ImportChoice) -> Option<ReadImport> {
-    // An older Excel workbook, RTF and any other unsupported file are refused with their messages.
+    // An older Excel workbook and any other unsupported file are refused with their messages.
     if let Some(text) = bc_core::filekind::refusal(choice.kind, bytes) {
         message(&text);
         return None;
@@ -1692,8 +1693,8 @@ fn read_import(bytes: &[u8], choice: &ImportChoice) -> Option<ReadImport> {
             Some(shown_of(&imported))
         }
         // A Word document (2007 and later, or 6 to 2003) goes through the Word recipe with the Global Word Importer and
-        // Import Options settings and the style map the chosen template names.
-        FileKind::Docx | FileKind::Word => {
+        // Import Options settings and the style map the chosen template names; an RTF file through the 6 to 2003 one's.
+        FileKind::Docx | FileKind::Word | FileKind::Rtf => {
             let files = match translation::import_files() {
                 Ok(f) => f,
                 Err(e) => {
@@ -1704,7 +1705,12 @@ fn read_import(bytes: &[u8], choice: &ImportChoice) -> Option<ReadImport> {
             let template = choice.template.clone().unwrap_or_else(translation::default_template);
             let map = translation::word_map_of_template(&template);
             let (options, unknown) = (word_options(&template), settings_store::load_unknown_characters());
-            let recipe = if choice.kind == FileKind::Word { Recipe::Doc(options, map, unknown) } else { Recipe::Docx(options, map, unknown) };
+            let recipe = match choice.kind {
+                FileKind::Word => Recipe::Doc(options, map, unknown),
+                // An RTF file goes through the .doc import's writer and the same steps (plan line D7).
+                FileKind::Rtf => Recipe::Rtf(options, map, unknown),
+                _ => Recipe::Docx(options, map, unknown),
+            };
             let imported = bc_core::import_chain::run(bytes, &recipe, &files);
             if !imported.errors.is_empty() {
                 message(&imported.errors.join("\n"));

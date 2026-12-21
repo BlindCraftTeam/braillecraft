@@ -69,6 +69,9 @@ pub enum Recipe {
     /// A Word 6 to 2003 document (.doc, spec B20): the document read into codes (`doc_import`), then the Word
     /// recipe's steps from the character map on, without the kana script. The settings as for `Docx`.
     Doc(crate::word::Options, String, u8),
+    /// An RTF file (BrailleCraft's own addition, plan line D7): read into the .doc import's document model
+    /// (`doc_import::import_rtf`), then the steps as for `Doc`. The settings as for `Docx`.
+    Rtf(crate::word::Options, String, u8),
     /// An OpenDocument file (spec B21): the stylesheet's rules over content.xml (`xml_import::opendocument`), the
     /// control characters, the tag processor with the OpenDocument style map and its scrub rules, then the HTML
     /// recipe's scripts and steps without its post script.
@@ -234,12 +237,13 @@ pub fn run_with(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut
             html_chain(std::borrow::Cow::Borrowed(bytes), submethod, opt, *unknown, files, &mut out, progress);
             return out;
         }
-        Recipe::Doc(opt, map, unknown) => {
+        Recipe::Doc(opt, map, unknown) | Recipe::Rtf(opt, map, unknown) => {
             let map_text = files.word_map(map).unwrap_or_else(|e| {
                 out.errors.push(e);
                 String::new()
             });
-            match crate::doc_import::import(bytes, &map_text, opt) {
+            let read = if matches!(recipe, Recipe::Rtf(..)) { crate::doc_import::import_rtf(bytes, &map_text, opt) } else { crate::doc_import::import(bytes, &map_text, opt) };
+            match read {
                 Ok(text) => {
                     progress("doc reader", text.len());
                     word_tail(text, opt, *unknown, false, files, &mut out, progress);
@@ -484,6 +488,7 @@ pub fn run_with(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut
         | Recipe::Epub(..)
         | Recipe::Ebraille(..)
         | Recipe::Doc(..)
+        | Recipe::Rtf(..)
         | Recipe::OpenDocument(..)
         | Recipe::Excel(..)
         | Recipe::Daisy(..)
@@ -1003,6 +1008,40 @@ pub(crate) mod tests {
             count += 1;
         }
         assert!(count > 0, "no sample Word documents in {dir}");
+    }
+
+    /// An RTF file (plan line D7) goes through the .doc import's writer and the Word recipe's steps: a stylesheet
+    /// heading takes h1., emphasis the emphasis codes, \'hh and \uN text their characters (the \uN fallback skipped),
+    /// a hyperlink its text and URL, a table the outline style the .doc import gives tables.
+    #[test]
+    fn an_rtf_file_imports() {
+        let bytes = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/samples/sample.rtf")).unwrap();
+        let got = run(&bytes, &Recipe::Rtf(crate::word::Options::default(), "default".into(), 0), &Shipped);
+        assert!(got.errors.is_empty(), "{:?}", got.errors);
+        let text = crate::internal::decode(&got.text);
+        assert!(text.starts_with("\x1ces~h1.\x1fCaf\u{e9} Notes\x1cee~h1.\x1f\x1ces~para.\x1fThis is \x1cfts~b\x1fbold\x1cfte~b\x1f, this is \x1cfts~i\x1fitalic\x1cfte~i\x1f, and this is \u{20ac} money."), "{text}");
+        assert!(text.contains("the site (https://example.org/)"), "{text}");
+        assert!(text.contains("First") && text.contains("Fourth") && text.ends_with("The end.\x1cee~para.\x1f"), "{text}");
+    }
+
+    /// Every sample RTF file (BC_RTF_SAMPLES, such as the RTF files the original program installs) imports with no
+    /// step failing and gives text.
+    #[test]
+    fn the_sample_rtf_files_import() {
+        let Ok(dir) = std::env::var("BC_RTF_SAMPLES") else { return };
+        let mut count = 0;
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            if !path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("rtf")) {
+                continue;
+            }
+            let bytes = std::fs::read(&path).unwrap();
+            let got = run(&bytes, &Recipe::Rtf(crate::word::Options::default(), "default".into(), 0), &Shipped);
+            assert!(got.errors.is_empty(), "{}: {:?}", path.display(), got.errors);
+            assert!(got.text.iter().filter(|b| b.is_ascii_alphabetic()).count() > 100, "{}", path.display());
+            count += 1;
+        }
+        assert!(count > 0, "no sample RTF files in {dir}");
     }
 
     /// A Markdown document goes through the HTML recipe: headings, paragraphs, lists, emphasis and links come out as

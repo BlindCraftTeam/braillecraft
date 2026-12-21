@@ -210,6 +210,15 @@ pub fn import_doc(bytes: &[u8], options: &str, map: &str, unknown: u8) -> Result
     Ok(imported_of(got, false, false))
 }
 
+/// An RTF file through the .doc import's writer and the Word recipe's steps (plan line D7), with the settings
+/// import_docx takes.
+#[wasm_bindgen]
+pub fn import_rtf(bytes: &[u8], options: &str, map: &str, unknown: u8) -> Result<Imported, JsError> {
+    let opt: bc_core::word::Options = serde_json::from_str(options).map_err(error)?;
+    let got = bc_core::import_chain::run(bytes, &bc_core::import_chain::Recipe::Rtf(opt, map.to_string(), unknown), &Fetched);
+    Ok(imported_of(got, false, false))
+}
+
 /// A Pages 2009 document through its recipe (spec B25), with the settings import_docx takes.
 #[wasm_bindgen]
 pub fn import_pages(bytes: &[u8], options: &str, map: &str, unknown: u8) -> Result<Imported, JsError> {
@@ -2247,7 +2256,6 @@ pub fn import_refusal(kind: &str, bytes: &[u8]) -> String {
     let kind = match kind {
         "Unsupported" => FileKind::Unsupported,
         "Music" => FileKind::Music,
-        "Rtf" => FileKind::Rtf,
         _ => return String::new(),
     };
     bc_core::filekind::refusal(kind, bytes).unwrap_or_default()

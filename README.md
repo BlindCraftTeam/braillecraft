@@ -123,7 +123,7 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   character table pairs with a small letter (Ā, Cyrillic А) get the capital sign as A to Z do. Every character the built-in character
   table names translates (accented letters, £, €, œ, dashes, curly quotes and thousands more); File, Open (its file types
   listed: BrailleCraft files, formatted braille, PDF, Word, WordPerfect, HTML, DAISY, LaTeX, Excel, OpenDocument, Pages,
-  Hangul, PEF, Markdown, EPUB, eBraille and All Files, which is chosen; the web build lists them where the browser's file picker can)
+  Hangul, PEF, Markdown, RTF, EPUB, eBraille and All Files, which is chosen; the web build lists them where the browser's file picker can)
   finds a
   file's kind from its name and content (formatted text, formatted braille, coded text, coded braille, PDF, PEF, a
   document file) and, for any file that is not a document file, asks in the import dialog for its template, its
@@ -146,7 +146,10 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   computer notation, spaces around signs of comparison, spaces around dashes, unknown characters). After the Word
   import's own steps the text is cleaned up (emphasis regularised, stray codes and spaces taken out), the math steps
   run when the template has the math and math-NLE styles, and a page break at the very end of the document is
-  dropped. Markdown files
+  dropped. RTF files (.rtf, a BrailleCraft addition: the original refuses them) are read by WordCraft's RTF reader
+  into the same document model as a Word 97-2003 file and go through the same steps (stylesheet headings,
+  emphasis, lists, tables, hyperlinks, text in the file's code page and Unicode); headers, footers, notes and
+  embedded objects are left out. Markdown files
   (.md, .markdown) are imported too (a BrailleCraft addition): the Markdown becomes HTML and goes through the HTML
   import steps, so headings become heading styles, paragraphs and lists their styles, emphasis and strong the
   emphasis codes, inline code the computer-notation style, and links their text with the URL as the Import Options

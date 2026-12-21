@@ -46,7 +46,8 @@ pub enum FileKind {
     /// An eBraille package (BrailleCraft's own addition, plan lines D6 and A19): an .ebrl file, or an EPUB package
     /// whose metadata says eBraille and that is not named .epub; read back as a braille document.
     Ebraille,
-    /// Rich Text Format: not supported, with its own message.
+    /// Rich Text Format (BrailleCraft's own addition, plan line D7; the original refuses it with a message): imported
+    /// through the .doc import's writer.
     Rtf,
     /// Music files (.lim, .mid): not supported by BrailleCraft.
     Music,
@@ -82,6 +83,7 @@ impl FileKind {
             // entry for it, and BrailleCraft lists it so that it can be chosen.
             (FileKind::Pages, "Pages"),
             (FileKind::Markdown, "Markdown"),
+            (FileKind::Rtf, "Rich Text Format (RTF)"),
             (FileKind::Epub, "EPUB"),
             (FileKind::Ebraille, "eBraille"),
             (FileKind::Unsupported, "Unsupported file format"),
@@ -339,14 +341,13 @@ pub fn old_excel(bytes: &[u8]) -> bool {
     compound_names(bytes).iter().any(|n| n.eq_ignore_ascii_case("Workbook"))
 }
 
-/// The message for a file the import refuses, by its kind: an older Excel workbook, Rich Text Format, and any other
+/// The message for a file the import refuses, by its kind: an older Excel workbook and any other
 /// unsupported file (also music files). None for a kind that has an importer, or that BrailleCraft does not import
 /// yet (not_yet).
 pub fn refusal(kind: FileKind, bytes: &[u8]) -> Option<String> {
     match kind {
         FileKind::Unsupported | FileKind::Music if old_excel(bytes) => Some(OLD_EXCEL.to_string()),
         FileKind::Unsupported | FileKind::Music => Some(UNSUPPORTED.to_string()),
-        FileKind::Rtf => Some(RTF.to_string()),
         _ => None,
     }
 }
@@ -359,7 +360,6 @@ pub fn not_yet(kind: FileKind) -> String {
 
 pub const OLD_EXCEL: &str = "BrailleCraft only supports EXCEL 2007 documents, but this document was saved with an older version of Excel.  Try saving the document in the newer format if possible or pasting its contents into a Word document.";
 pub const UNSUPPORTED: &str = "This document cannot be imported into BrailleCraft.  It appears to be in an unsupported file format.";
-pub const RTF: &str = "This document cannot be imported into BrailleCraft.  It appears to be in Rich Text Format (RTF).  If Microsoft\u{ae} Word is installed, you can use it to convert your document to a native Word format and import that into BrailleCraft.";
 
 /// A text file's kind from its counts, in this order: coded text, coded braille, formatted braille,
 /// formatted text.
@@ -594,10 +594,12 @@ mod tests {
         assert_eq!(detect("letter.doc", &doc), FileKind::Word);
     }
 
+    /// An RTF file is imported (plan line D7), not refused.
     #[test]
-    fn refusal_rtf() {
+    fn rtf_is_not_refused() {
         let rtf = b"{\\rtf1\\ansi x}";
-        assert_eq!(refusal(detect("a.rtf", rtf), rtf).as_deref(), Some(RTF));
+        assert_eq!(detect("a.rtf", rtf), FileKind::Rtf);
+        assert_eq!(refusal(FileKind::Rtf, rtf), None);
     }
 
     #[test]
