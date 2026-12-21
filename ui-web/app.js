@@ -3543,12 +3543,16 @@ async function readImport(bytes, choice) {
   // A Markdown file becomes HTML and goes through the HTML recipe; an HTML or SGML file goes through it as it is;
   // an EPUB book's content documents go through it joined in reading order; OpenDocument, Excel and DAISY files go
   // through their recipes. All with the Word importer's hyperlink and unknown-character settings.
-  if (["Markdown", "Sgml", "Epub", "OpenDocument", "Xlsx", "Daisy"].includes(choice.kind)) {
+  if (["Markdown", "Sgml", "Epub", "Ebraille", "OpenDocument", "Xlsx", "Daisy"].includes(choice.kind)) {
     let imported;
     try {
       await importFiles();
-      const options = wordOptions(forwardTableOf(await templateTextNamed(template)));
-      if (["OpenDocument", "Xlsx", "Daisy"].includes(choice.kind)) {
+      const templateSource = await templateTextNamed(template);
+      const options = wordOptions(forwardTableOf(templateSource));
+      if (choice.kind === "Ebraille") {
+        // An eBraille package is read back as a braille document with the template's style names.
+        imported = core.import_ebraille(bytes, JSON.stringify(wordOptions("", styleNamesOf(templateSource))));
+      } else if (["OpenDocument", "Xlsx", "Daisy"].includes(choice.kind)) {
         imported = core.import_xml(bytes, choice.kind, JSON.stringify(options), unknownCharacters());
       } else {
         const run = { Sgml: core.import_html, Epub: core.import_epub }[choice.kind] ?? core.import_markdown;
@@ -3559,9 +3563,10 @@ async function readImport(bytes, choice) {
       return null;
     }
     if (imported.errors) await message(imported.errors);
-    // An EPUB book's title, authors and language, for the document's eBraille metadata.
+    // An EPUB book's title, authors and language, or an eBraille file's metadata, for the document's eBraille
+    // metadata.
     const metadata = imported.metadata ? JSON.parse(imported.metadata) : null;
-    return { braille: forcedKind(imported, false), running: imported.running, template, metadata };
+    return { braille: forcedKind(imported, choice.kind === "Ebraille"), running: imported.running, template, metadata };
   }
   // A Pages 2009 document goes through its recipe with the Word importer's settings and the style map the chosen
   // template names; a WordPerfect document with the WordPerfect Importer's settings; an HWP and a LaTeX file with the
@@ -3729,6 +3734,7 @@ const OPEN_TYPES = [
   ["PEF Files", [".pef"]],
   ["Markdown Files", [".md", ".markdown"]],
   ["EPUB Books", [".epub"]],
+  ["eBraille Files", [".ebrl"]],
 ];
 
 async function pickOpenFile() {

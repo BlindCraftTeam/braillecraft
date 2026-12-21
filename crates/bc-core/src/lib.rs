@@ -14,6 +14,7 @@ pub mod doc_import;
 pub mod docx;
 pub mod docx_export;
 pub mod ebraille;
+pub mod ebraille_import;
 pub mod word;
 pub mod wp_import;
 pub mod xml_import;

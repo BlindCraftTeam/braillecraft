@@ -62,6 +62,10 @@ pub enum Recipe {
     /// An EPUB 2 or 3 book (BrailleCraft's own addition, plan line D6): its content documents joined in reading order
     /// (`epub::read`) and run as `Html`; the book's metadata goes with the result.
     Epub(crate::word::Options, u8),
+    /// An eBraille package (BrailleCraft's own addition, plan lines D6 and A19): its content read back into a braille
+    /// document's running text (`ebraille_import::read`) with the style names of the options' template; the
+    /// package's metadata goes with the result.
+    Ebraille(crate::word::Options),
     /// A Word 6 to 2003 document (.doc, spec B20): the document read into codes (`doc_import`), then the Word
     /// recipe's steps from the character map on, without the kana script. The settings as for `Docx`.
     Doc(crate::word::Options, String, u8),
@@ -383,6 +387,17 @@ pub fn run_with(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut
             html_chain(std::borrow::Cow::Owned(html.into_bytes()), 0, opt, *unknown, files, &mut out, progress);
             return out;
         }
+        Recipe::Ebraille(opt) => {
+            match crate::ebraille_import::read(bytes, &opt.styles) {
+                Ok(read) => {
+                    out.text = crate::internal::encode_lossy(&read.running, b'?');
+                    progress("ebraille reader", out.text.len());
+                    out.metadata = Some(read.metadata);
+                }
+                Err(e) => out.errors.push(e),
+            }
+            return out;
+        }
         Recipe::Epub(opt, unknown) => {
             match crate::epub::read(bytes) {
                 Ok(book) => {
@@ -467,6 +482,7 @@ pub fn run_with(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut
         | Recipe::Html(..)
         | Recipe::Markdown(..)
         | Recipe::Epub(..)
+        | Recipe::Ebraille(..)
         | Recipe::Doc(..)
         | Recipe::OpenDocument(..)
         | Recipe::Excel(..)

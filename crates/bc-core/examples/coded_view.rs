@@ -42,6 +42,7 @@ fn main() {
     let kind = args.get(2).cloned().unwrap_or(match ext.as_str() {
         "md" | "markdown" => "markdown".into(),
         "epub" => "epub".into(),
+        "ebrl" => "ebrl".into(),
         "htm" | "html" => "html".into(),
         "docx" => "docx".into(),
         _ => "text".into(),
@@ -49,6 +50,7 @@ fn main() {
     let recipe = match kind.as_str() {
         "markdown" => Recipe::Markdown(bc_core::word::Options::default(), 0),
         "epub" => Recipe::Epub(bc_core::word::Options::default(), 0),
+        "ebrl" => Recipe::Ebraille(bc_core::word::Options::default()),
         "html" => Recipe::Html(bc_core::word::Options::default(), 0),
         "docx" => Recipe::Docx(bc_core::word::Options::default(), "default".into(), 0),
         _ => Recipe::FormattedText(0),

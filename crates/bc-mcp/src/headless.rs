@@ -345,6 +345,7 @@ impl Headless {
             FileKind::Tex => chain(Recipe::Mavis(word), false),
             FileKind::Markdown => chain(Recipe::Markdown(word, unknown), false),
             FileKind::Epub => chain(Recipe::Epub(word, unknown), false),
+            FileKind::Ebraille => chain(Recipe::Ebraille(word), true),
             FileKind::Sgml => chain(Recipe::Html(word, unknown), false),
             FileKind::CodedText => chain(Recipe::CodedText(page, unknown), false),
             FileKind::FormattedText => chain(Recipe::FormattedText(unknown), false),

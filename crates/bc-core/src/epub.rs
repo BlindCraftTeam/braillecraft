@@ -130,8 +130,16 @@ pub fn is_epub(bytes: &[u8]) -> bool {
     bytes.starts_with(b"PK\x03\x04") && bytes.windows(28).take(200).any(|w| w == b"mimetypeapplication/epub+zip")
 }
 
-/// Reads the book: its content in reading order as one HTML page, and its metadata.
-pub fn read(bytes: &[u8]) -> Result<Book, String> {
+/// A package as read: its files, the package document (as a tree and as text), and the content documents' texts in
+/// reading order (the linear ones, then those marked linear="no").
+pub(crate) struct Package {
+    pub opf: Element,
+    pub opf_text: String,
+    pub documents: Vec<String>,
+}
+
+/// Reads the package (shared with the eBraille import, `ebraille_import`).
+pub(crate) fn package(bytes: &[u8]) -> Result<Package, String> {
     let parts = docx::parts(bytes).map_err(|_| NOT_A_BOOK.to_string())?;
     let container = xml(&parts, "META-INF/container.xml")?.ok_or("The EPUB file has no META-INF/container.xml.")?;
     let opf_path = all(&container, "rootfile")
@@ -169,11 +177,18 @@ pub fn read(bytes: &[u8]) -> Result<Book, String> {
         }
     }
 
+    let opf_text = find_part(&parts, &opf_path).map(text_of).unwrap_or_default();
+    let documents = linear.iter().chain(&supplementary).filter_map(|path| find_part(&parts, path).map(text_of)).collect();
+    Ok(Package { opf, opf_text, documents })
+}
+
+/// Reads the book: its content in reading order as one HTML page, and its metadata.
+pub fn read(bytes: &[u8]) -> Result<Book, String> {
+    let package = package(bytes)?;
     let mut html = String::from("<html><body>");
     let mut first = true;
-    for path in linear.iter().chain(&supplementary) {
-        let Some(bytes) = find_part(&parts, path) else { continue };
-        let body = content(&text_of(bytes));
+    for doc in &package.documents {
+        let body = content(doc);
         if body.trim().is_empty() {
             continue;
         }
@@ -184,7 +199,7 @@ pub fn read(bytes: &[u8]) -> Result<Book, String> {
         html.push_str(&body);
     }
     html.push_str("</body></html>");
-    Ok(Book { html, metadata: metadata(&opf) })
+    Ok(Book { html, metadata: metadata(&package.opf) })
 }
 
 /// Whether META-INF/encryption.xml encrypts anything with an algorithm other than font obfuscation.
@@ -235,7 +250,7 @@ fn metadata(opf: &Element) -> Metadata {
 }
 
 /// The position of `needle` in `hay` from `from`, ignoring ASCII case.
-fn find_ci(hay: &str, needle: &str, from: usize) -> Option<usize> {
+pub(crate) fn find_ci(hay: &str, needle: &str, from: usize) -> Option<usize> {
     let h = hay.as_bytes();
     let n = needle.as_bytes();
     if n.is_empty() || from >= h.len() {
@@ -245,7 +260,7 @@ fn find_ci(hay: &str, needle: &str, from: usize) -> Option<usize> {
 }
 
 /// The end of the tag starting at `at` (just past its ">", quotes respected).
-fn tag_end(text: &str, at: usize) -> usize {
+pub(crate) fn tag_end(text: &str, at: usize) -> usize {
     let b = text.as_bytes();
     let mut quote = 0u8;
     let mut i = at + 1;
@@ -262,7 +277,7 @@ fn tag_end(text: &str, at: usize) -> usize {
 }
 
 /// An attribute's value in a tag's text, by local name.
-fn tag_attr(tag: &str, name: &str) -> Option<String> {
+pub(crate) fn tag_attr(tag: &str, name: &str) -> Option<String> {
     let b = tag.as_bytes();
     let mut i = 1;
     // Skip the tag name.
@@ -311,7 +326,7 @@ fn tag_attr(tag: &str, name: &str) -> Option<String> {
 }
 
 /// The tag's name in lower case ("" for a comment, declaration or processing instruction).
-fn tag_name(tag: &str) -> String {
+pub(crate) fn tag_name(tag: &str) -> String {
     let t = tag.trim_start_matches('<').trim_start_matches('/');
     if t.starts_with(['!', '?']) {
         return String::new();
@@ -320,7 +335,7 @@ fn tag_name(tag: &str) -> String {
 }
 
 /// The text with every tag left out (for a page marker's or an SVG title's text).
-fn strip_tags(text: &str) -> String {
+pub(crate) fn strip_tags(text: &str) -> String {
     let mut out = String::new();
     let mut rest = text;
     while let Some(k) = rest.find('<') {
@@ -334,7 +349,7 @@ fn strip_tags(text: &str) -> String {
 
 /// The end of the element whose start tag is `tag` at `at` (just past its matching end tag; the tag itself when it
 /// closes itself or has no end tag). Elements of the same name inside it are counted.
-fn element_end(text: &str, at: usize, tag: &str, name: &str) -> usize {
+pub(crate) fn element_end(text: &str, at: usize, tag: &str, name: &str) -> usize {
     let after = at + tag.len();
     if tag.ends_with("/>") {
         return after;
@@ -400,7 +415,7 @@ fn page_number_element(label: &str) -> Option<String> {
 }
 
 /// Whether the tag marks a print page break.
-fn is_page_marker(tag: &str) -> bool {
+pub(crate) fn is_page_marker(tag: &str) -> bool {
     let types = tag_attr(tag, "type").unwrap_or_default();
     types.split_whitespace().any(|t| t == "pagebreak") || tag_attr(tag, "role").is_some_and(|r| r.split_whitespace().any(|t| t == "doc-pagebreak"))
 }
@@ -411,14 +426,16 @@ fn is_outside(href: &str) -> bool {
     href.len() > scheme.len() && href[scheme.len()..].starts_with(':') && scheme.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
 }
 
+/// A content document's body: what is inside its body element (with no body element, everything after the head).
+pub(crate) fn body_of(doc: &str) -> &str {
+    let start = find_ci(doc, "<body", 0).map(|k| tag_end(doc, k)).unwrap_or_else(|| find_ci(doc, "</head>", 0).map(|k| k + 7).unwrap_or(0));
+    let end = find_ci(doc, "</body", start).unwrap_or(doc.len());
+    &doc[start..end.max(start)]
+}
+
 /// A content document's body as BrailleCraft takes it (see the module comment).
 fn content(doc: &str) -> String {
-    let start = find_ci(doc, "<body", 0).map(|k| tag_end(doc, k)).unwrap_or_else(|| {
-        // No body element: everything after the head, or after any declarations.
-        find_ci(doc, "</head>", 0).map(|k| k + 7).unwrap_or(0)
-    });
-    let end = find_ci(doc, "</body", start).unwrap_or(doc.len());
-    let body = &doc[start..end.max(start)];
+    let body = body_of(doc);
 
     let mut out = String::with_capacity(body.len());
     let mut pos = 0;
