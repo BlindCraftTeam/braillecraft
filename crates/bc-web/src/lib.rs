@@ -142,6 +142,15 @@ pub fn import_markdown(bytes: &[u8], options: &str, unknown: u8) -> Result<Impor
     Ok(imported_of(got, false, false))
 }
 
+/// An EPUB book through the HTML recipe (its content documents joined in reading order first, plan line D6), with
+/// the settings import_markdown takes; the book's metadata comes with the result.
+#[wasm_bindgen]
+pub fn import_epub(bytes: &[u8], options: &str, unknown: u8) -> Result<Imported, JsError> {
+    let opt: bc_core::word::Options = serde_json::from_str(options).map_err(error)?;
+    let got = bc_core::import_chain::run(bytes, &bc_core::import_chain::Recipe::Epub(opt, unknown), &Fetched);
+    Ok(imported_of(got, false, false))
+}
+
 /// An HTML or SGML file through the HTML recipe, with the settings import_markdown takes.
 #[wasm_bindgen]
 pub fn import_html(bytes: &[u8], options: &str, unknown: u8) -> Result<Imported, JsError> {
@@ -323,6 +332,9 @@ pub struct Imported {
     wide_line: bool,
     /// The kind the file asked for: 1 braille, 0 print, -1 nothing (import_chain::forced_kind).
     forced_braille: i8,
+    /// The file's metadata for the document's eBraille metadata (JSON of bc_core::ebraille::Metadata; empty when the
+    /// file carries none: every kind but EPUB).
+    metadata: String,
 }
 
 /// The chain's result for the page, the forced-kind step applied to the running text.
@@ -333,7 +345,8 @@ fn imported_of(got: bc_core::import_chain::Imported, long_page: bool, wide_line:
         Some(false) => 0,
         None => -1,
     };
-    Imported { running, errors: got.errors.join("\n"), long_page, wide_line, forced_braille }
+    let metadata = got.metadata.as_ref().and_then(|m| serde_json::to_string(m).ok()).unwrap_or_default();
+    Imported { running, errors: got.errors.join("\n"), long_page, wide_line, forced_braille, metadata }
 }
 
 #[wasm_bindgen]
@@ -342,6 +355,12 @@ impl Imported {
     #[wasm_bindgen(getter)]
     pub fn forced_braille(&self) -> i8 {
         self.forced_braille
+    }
+    /// The file's metadata for the document's eBraille metadata (JSON of bc_core::ebraille::Metadata; empty when
+    /// the file carries none).
+    #[wasm_bindgen(getter)]
+    pub fn metadata(&self) -> String {
+        self.metadata.clone()
     }
     /// The document text in running form (codes marked 0x1C ... 0x1F).
     #[wasm_bindgen(getter)]

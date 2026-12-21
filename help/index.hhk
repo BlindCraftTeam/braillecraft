@@ -562,6 +562,10 @@
 		<param name="Local" value="languages/eng-xueb.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="EPUB books">
+		<param name="Local" value="epub.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Esperanto">
 		<param name="Local" value="languages/epo.htm">
 		</OBJECT>

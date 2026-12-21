@@ -19,6 +19,10 @@
 			<param name="Local" value="tabs.htm">
 			</OBJECT>
 		<LI> <OBJECT type="text/sitemap">
+			<param name="Name" value="EPUB books">
+			<param name="Local" value="epub.htm">
+			</OBJECT>
+		<LI> <OBJECT type="text/sitemap">
 			<param name="Name" value="Markdown documents">
 			<param name="Local" value="markdown.htm">
 			</OBJECT>

@@ -21,7 +21,7 @@ const RESOURCE_NOT_FOUND: i64 = -32002;
 
 const INSTRUCTIONS: &str = "BrailleCraft is a braille translation, formatting and embossing program. Documents are print \
 (text with codes in square brackets, such as [es~h1.] for a style start) or braille (cells in North American ASCII \
-braille). Typical flow: new_document or open_document (or import_file for Word, PDF, Markdown, BRF and the other \
+braille). Typical flow: new_document or open_document (or import_file for Word, PDF, Markdown, EPUB, BRF and the other \
 kinds) → type_text or execute Layout menu codes → translate (print to braille) → format_document to see the pages → \
 export_file {path:\"out.brf\"} or emboss_bytes. list_commands names every menu command; execute runs one by id. \
 Codes in text are written in square brackets.";

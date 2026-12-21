@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EPUB books - BrailleCraft Help</title>
+</head>
+<body>
+<main>
+<h1>EPUB books</h1>
+<p>BrailleCraft opens EPUB books (.epub) as print documents, ready to translate into braille. EPUB is the format
+most e-books are sold and lent in. Versions 2 and 3 are read. A book protected with DRM (copy protection) cannot be
+opened: BrailleCraft says so, and the book has to come from the publisher or library without protection.</p>
+
+<h2>Opening a book</h2>
+<p>Choose <strong>File, Open</strong> and pick the book; the Import dialog shows its kind as EPUB. The book is read
+in its reading order, chapter by chapter, and each chapter starts on a new braille page. Within a chapter the text
+is read the way an HTML file is: headings become the heading styles h1. to h6., paragraphs become paragraphs, lists
+become list items, emphasis becomes the emphasis codes, and tables become table codes. A picture is replaced by its
+alternative text. A link to another place in the book keeps only its text; a link to a web site keeps its address as
+the <strong>Global, Import Options</strong> hyperlink setting says. Notes and other extra parts the book marks as
+outside the main reading order come after the main text.</p>
+<p><strong>Edit, Insert File</strong> takes a book into the open document the same way.</p>
+
+<h2>Print page numbers</h2>
+<p>Many EPUB books mark where each page of the printed edition begins. BrailleCraft turns those marks into print
+page numbers when <strong>Global, Import Options</strong> is set to treat page breaks as print page breaks;
+otherwise they are left out, as for other imported files. Page numbers in Roman numerals are kept as Roman
+numerals.</p>
+
+<h2>The book's details</h2>
+<p>The book's title, authors, language, publisher, subjects and rights become the document's eBraille metadata, and
+the book's identifier (such as its ISBN) is kept as the source of the braille edition. They show in
+<strong>Document, eBraille Metadata</strong> and are written when the document is saved as eBraille or EPUB 3.</p>
+</main>
+</body>
+</html>

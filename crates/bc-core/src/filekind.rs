@@ -40,6 +40,10 @@ pub enum FileKind {
     Pef,
     /// Markdown (BrailleCraft's own addition): by the extension .md or .markdown; imported through the HTML chain.
     Markdown,
+    /// An EPUB 2 or 3 book (BrailleCraft's own addition, plan line D6): by its mimetype entry or the extension .epub;
+    /// imported through the HTML chain. An eBraille file (.ebrl, or a package whose metadata says eBraille) is not
+    /// this kind.
+    Epub,
     /// Rich Text Format: not supported, with its own message.
     Rtf,
     /// Music files (.lim, .mid): not supported by BrailleCraft.
@@ -76,6 +80,7 @@ impl FileKind {
             // entry for it, and BrailleCraft lists it so that it can be chosen.
             (FileKind::Pages, "Pages"),
             (FileKind::Markdown, "Markdown"),
+            (FileKind::Epub, "EPUB"),
             (FileKind::Unsupported, "Unsupported file format"),
         ]
     }
@@ -166,6 +171,7 @@ fn by_extension(ext: &str) -> Option<FileKind> {
     Some(match upper.as_str() {
         "LIM" | "MID" => FileKind::Music,
         "MD" | "MARKDOWN" => FileKind::Markdown,
+        "EPUB" => FileKind::Epub,
         // INFERENCE (spec B25 0d, STILL UNKNOWN how the kind is chosen): a Pages document by its extension.
         "PAGES" => FileKind::Pages,
         _ => return None,
@@ -180,6 +186,13 @@ pub fn detect(name: &str, bytes: &[u8]) -> FileKind {
     }
     let ext = ext.to_ascii_lowercase();
     let starts = |m: &[u8]| bytes.starts_with(m);
+    // An EPUB package by its mimetype entry, before the other zip tests (a book may hold a file named content.xml or
+    // index.xml). An eBraille package has the same mimetype: an .ebrl file, or one whose metadata says eBraille and
+    // that is not named .epub, is not imported yet.
+    if crate::epub::is_epub(bytes) {
+        let ebraille = ext == "ebrl" || (ext != "epub" && bytes.windows(19).any(|w| w == b"<dc:format>eBraille"));
+        return if ebraille { FileKind::Unsupported } else { FileKind::Epub };
+    }
     // Containers and binary formats, in the order of spec B23 0d: WordPerfect (its header, in the file or in a
     // compound file's PerfectOffice_MAIN stream), then Hangul (a compound file with the HWP summary stream), then Word.
     if wordperfect_header(bytes) {
@@ -595,9 +608,9 @@ mod tests {
         assert_eq!(refusal(FileKind::Sgml, b"<html></html>"), None);
     }
 
-    /// An eBraille or EPUB 3 package is a zip with no word/, xl/ or OpenDocument part: it is not opened.
+    /// An EPUB package is an EPUB book; an eBraille package (.ebrl) is not imported yet.
     #[test]
-    fn an_ebrl_or_epub_zip_is_unsupported() {
+    fn epub_and_ebrl_packages() {
         let meta = crate::ebraille::Metadata::default();
         let kinds = |name: &str| crate::ebraille::kind_of(name, "");
         let cell = |_: char| 0u8;
@@ -605,7 +618,12 @@ mod tests {
             let input = crate::ebraille::Input { running: "\x1ces~para.\x1fText\x1cee~para.\x1f", braille, kinds: &kinds, cell: &cell, meta: &meta, default_language: None, default_system: None, name: "book" };
             let bytes = crate::ebraille::package(&input);
             assert_eq!(detect("book.ebrl", &bytes), FileKind::Unsupported);
-            assert_eq!(detect("book.epub", &bytes), FileKind::Unsupported);
+            assert_eq!(detect("book.epub", &bytes), FileKind::Epub);
+            // With no name to go by, the package's eBraille format element decides.
+            assert_eq!(detect("book", &bytes), FileKind::Unsupported);
         }
+        let plain = crate::docx::stored_zip(&[("mimetype", b"application/epub+zip"), ("OEBPS/content.xml", b"<x/>")]);
+        assert_eq!(detect("book", &plain), FileKind::Epub);
+        assert_eq!(detect("book.epub", b"not a zip"), FileKind::Epub);
     }
 }

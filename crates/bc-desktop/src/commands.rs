@@ -1191,7 +1191,7 @@ fn file_new() {
 /// decides. The original's types come first in its order (FUN_008591d0: strings 3006, 3048, 2998, 3008, 3010 for
 /// Open; 3006, 3048, 3000, 2996, 3008, 3010 for Insert File; 3012 All Files last). BrailleCraft's additions follow,
 /// before All Files: the other kinds it imports, in the original's import kind order (HTML 8, DAISY 9, LaTeX 10,
-/// Excel 0xc, OpenDocument 0xd, Pages 0xe, Hangul 0x10; spec 04c), then PEF and Markdown. The dialog starts in Global,
+/// Excel 0xc, OpenDocument 0xd, Pages 0xe, Hangul 0x10; spec 04c), then PEF, Markdown and EPUB. The dialog starts in Global,
 /// File Locations' open folder (AutoSave, openPath) when one is set and it exists, else where the system's file
 /// dialog starts; the folder opened from is not kept. The name box starts empty: every caller of the original's
 /// Open dialog hands it a file spec whose name is empty (case 0x44e L921182-921183, FUN_0083a960 L963064,
@@ -1213,14 +1213,15 @@ fn pick_file(insert: bool) -> Option<std::path::PathBuf> {
     const HANGUL: &str = "Hangul Documents (*.hwp)|*.hwp";
     const PEF: &str = "PEF Files (*.pef)|*.pef";
     const MARKDOWN: &str = "Markdown Files (*.md; *.markdown)|*.md;*.markdown";
+    const EPUB: &str = "EPUB Books (*.epub)|*.epub";
     const ALL: &str = "All Files (*.*)|*";
     let (title, types): (&str, &[&str]) = if insert {
         (
             "Select file to insert\u{2026}",
-            &[DOCUMENTS, BRF, GRAPHICS, MUSIC, WORD, WORDPERFECT, HTML, DAISY, LATEX, EXCEL, OPENDOCUMENT, PAGES, HANGUL, PEF, MARKDOWN, ALL],
+            &[DOCUMENTS, BRF, GRAPHICS, MUSIC, WORD, WORDPERFECT, HTML, DAISY, LATEX, EXCEL, OPENDOCUMENT, PAGES, HANGUL, PEF, MARKDOWN, EPUB, ALL],
         )
     } else {
-        ("Open", &[DOCUMENTS, BRF, PDF, WORD, WORDPERFECT, HTML, DAISY, LATEX, EXCEL, OPENDOCUMENT, PAGES, HANGUL, PEF, MARKDOWN, ALL])
+        ("Open", &[DOCUMENTS, BRF, PDF, WORD, WORDPERFECT, HTML, DAISY, LATEX, EXCEL, OPENDOCUMENT, PAGES, HANGUL, PEF, MARKDOWN, EPUB, ALL])
     };
     let folder = Some(settings_store::get_folder("AutoSave", "openPath", "")).filter(|f| !f.is_empty() && Path::new(f).is_dir());
     let f = app::frame();
@@ -1430,7 +1431,7 @@ pub fn open_path_asking(path: &Path, ask: bool) -> Option<u64> {
     let key = match choice.kind {
         FileKind::Pdf => open_pdf(&path)?,
         kind => {
-            let (shown, forced) = read_import(&bytes, &choice)?;
+            let (shown, forced, metadata) = read_import(&bytes, &choice)?;
             bc_core::memory::note("import");
             let doc_kind = if forced.unwrap_or(kind.is_braille()) { DocKind::Braille } else { DocKind::Print };
             let key = documents::new_document(doc_kind, Some(name), &shown);
@@ -1442,6 +1443,10 @@ pub fn open_path_asking(path: &Path, ask: bool) -> Option<u64> {
                     // A file read from disk is not a new document; Save still asks for a name and type, as its
                     // file is not a document file.
                     a.docs[i].saved = true;
+                    // An EPUB book's title, authors and language become the document's eBraille metadata.
+                    if let Some(m) = metadata {
+                        a.docs[i].ebraille = m;
+                    }
                     app::set_tab_title(&a.docs[i].page, &a.docs[i].full_name());
                 }
                 a.set_title();
@@ -1623,15 +1628,18 @@ fn global_setup_allowed((key, text): (&str, &str)) -> bool {
 /// encoding, shown in the display encoding (a form feed between pages becomes a line break). The kinds BrailleCraft
 /// cannot import say so.
 /// The imported text as the editor shows it, with the kind the file asked for (import_chain::forced_kind).
-fn shown_of(imported: &bc_core::import_chain::Imported) -> (Shown, Option<bool>) {
+fn shown_of(imported: &bc_core::import_chain::Imported) -> ReadImport {
     let mut running = bc_core::internal::decode(&imported.text);
     let forced = bc_core::import_chain::forced_kind(&mut running);
-    (Shown::from_running(&running), forced)
+    (Shown::from_running(&running), forced, imported.metadata.clone())
 }
 
-/// The file through its import chain: the text shown, and the document kind the file itself asked for (None when
-/// it said nothing; the file's kind decides then).
-fn read_import(bytes: &[u8], choice: &ImportChoice) -> Option<(Shown, Option<bool>)> {
+/// What an import read: the text shown, the document kind the file asked for (None when it said nothing), and the
+/// metadata the file carries for the document's eBraille metadata (an EPUB book's; None for the other kinds).
+type ReadImport = (Shown, Option<bool>, Option<bc_core::ebraille::Metadata>);
+
+/// The file through its import chain (see `ReadImport`).
+fn read_import(bytes: &[u8], choice: &ImportChoice) -> Option<ReadImport> {
     // An older Excel workbook, RTF and any other unsupported file are refused with their messages.
     if let Some(text) = bc_core::filekind::refusal(choice.kind, bytes) {
         message(&text);
@@ -1643,7 +1651,7 @@ fn read_import(bytes: &[u8], choice: &ImportChoice) -> Option<(Shown, Option<boo
         FileKind::Pdf => {
             let styles: Vec<String> = app::with(|a| a.doc().map(|d| d.styles.iter().map(|s| s.name.clone()).collect())).unwrap_or_default();
             match bc_core::pdf_import::import(bytes, &crate::pdf_options::PdfSettings::load().options(), &styles) {
-                Ok(running) => Some((Shown::from_running(&running), Some(false))),
+                Ok(running) => Some((Shown::from_running(&running), Some(false), None)),
                 Err(e) => {
                     message(&e);
                     None
@@ -1702,9 +1710,9 @@ fn read_import(bytes: &[u8], choice: &ImportChoice) -> Option<(Shown, Option<boo
             Some(shown_of(&imported))
         }
         // A Markdown file becomes HTML and goes through the HTML recipe; an HTML or SGML file goes through it as it
-        // is; OpenDocument, Excel and DAISY files go through their recipes. All with the Word importer's hyperlink and
-        // unknown-character settings.
-        FileKind::Markdown | FileKind::Sgml | FileKind::OpenDocument | FileKind::Xlsx | FileKind::Daisy => {
+        // is; an EPUB book's content documents go through it joined in reading order; OpenDocument, Excel and DAISY
+        // files go through their recipes. All with the Word importer's hyperlink and unknown-character settings.
+        FileKind::Markdown | FileKind::Sgml | FileKind::Epub | FileKind::OpenDocument | FileKind::Xlsx | FileKind::Daisy => {
             let files = match translation::import_files() {
                 Ok(f) => f,
                 Err(e) => {
@@ -1719,6 +1727,7 @@ fn read_import(bytes: &[u8], choice: &ImportChoice) -> Option<(Shown, Option<boo
                 FileKind::OpenDocument => Recipe::OpenDocument(options, unknown),
                 FileKind::Xlsx => Recipe::Excel(options, unknown),
                 FileKind::Daisy => Recipe::Daisy(options, unknown),
+                FileKind::Epub => Recipe::Epub(options, unknown),
                 _ => Recipe::Markdown(options, unknown),
             };
             let imported = bc_core::import_chain::run(bytes, &recipe, &files);
@@ -1875,7 +1884,7 @@ fn insert_file() {
         (Shown::plain(&text), true)
     } else {
         let Some(choice) = import_dialog(detected) else { return };
-        let Some((shown, forced)) = read_import(&bytes, &choice) else { return };
+        let Some((shown, forced, _)) = read_import(&bytes, &choice) else { return };
         (shown, forced.unwrap_or(choice.kind.is_braille()))
     };
     if braille && !braille_doc {

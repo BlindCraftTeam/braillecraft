@@ -59,6 +59,9 @@ pub enum Recipe {
     Html(crate::word::Options, u8),
     /// A Markdown file (BrailleCraft's own addition): turned into HTML (`markdown::to_html`) and run as `Html`.
     Markdown(crate::word::Options, u8),
+    /// An EPUB 2 or 3 book (BrailleCraft's own addition, plan line D6): its content documents joined in reading order
+    /// (`epub::read`) and run as `Html`; the book's metadata goes with the result.
+    Epub(crate::word::Options, u8),
     /// A Word 6 to 2003 document (.doc, spec B20): the document read into codes (`doc_import`), then the Word
     /// recipe's steps from the character map on, without the kana script. The settings as for `Docx`.
     Doc(crate::word::Options, String, u8),
@@ -98,6 +101,8 @@ pub struct Imported {
     pub text: Vec<u8>,
     pub errors: Vec<String>,
     pub warnings: braide::Warnings,
+    /// The book's metadata, for the document's eBraille metadata (EPUB import); None for the other recipes.
+    pub metadata: Option<crate::ebraille::Metadata>,
 }
 
 /// The post-import step (megfdt.sbt, run after every text import): a paragraph of the style
@@ -378,6 +383,18 @@ pub fn run_with(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut
             html_chain(std::borrow::Cow::Owned(html.into_bytes()), 0, opt, *unknown, files, &mut out, progress);
             return out;
         }
+        Recipe::Epub(opt, unknown) => {
+            match crate::epub::read(bytes) {
+                Ok(book) => {
+                    progress("epub reader", book.html.len());
+                    out.metadata = Some(book.metadata);
+                    // The joined content is UTF-8: no character-set step.
+                    html_chain(std::borrow::Cow::Owned(book.html.into_bytes()), 0, opt, *unknown, files, &mut out, progress);
+                }
+                Err(e) => out.errors.push(e),
+            }
+            return out;
+        }
         _ => {}
     }
     let mut text = match recipe {
@@ -449,6 +466,7 @@ pub fn run_with(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut
         Recipe::Docx(..)
         | Recipe::Html(..)
         | Recipe::Markdown(..)
+        | Recipe::Epub(..)
         | Recipe::Doc(..)
         | Recipe::OpenDocument(..)
         | Recipe::Excel(..)
@@ -896,11 +914,12 @@ fn unit_end(bytes: &[u8], start: usize, is_start: &dyn Fn(usize) -> bool) -> usi
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::path::PathBuf;
 
-    struct Shipped;
+    /// The shipped tables folder as the import chain's files (other modules' tests use it too).
+    pub(crate) struct Shipped;
 
     fn tables() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tables")

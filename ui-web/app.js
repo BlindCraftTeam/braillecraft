@@ -3541,9 +3541,9 @@ async function readImport(bytes, choice) {
     return { braille: forcedKind(imported, false), running: imported.running, template };
   }
   // A Markdown file becomes HTML and goes through the HTML recipe; an HTML or SGML file goes through it as it is;
-  // OpenDocument, Excel and DAISY files go through their recipes. All with the Word importer's hyperlink and
-  // unknown-character settings.
-  if (["Markdown", "Sgml", "OpenDocument", "Xlsx", "Daisy"].includes(choice.kind)) {
+  // an EPUB book's content documents go through it joined in reading order; OpenDocument, Excel and DAISY files go
+  // through their recipes. All with the Word importer's hyperlink and unknown-character settings.
+  if (["Markdown", "Sgml", "Epub", "OpenDocument", "Xlsx", "Daisy"].includes(choice.kind)) {
     let imported;
     try {
       await importFiles();
@@ -3551,7 +3551,7 @@ async function readImport(bytes, choice) {
       if (["OpenDocument", "Xlsx", "Daisy"].includes(choice.kind)) {
         imported = core.import_xml(bytes, choice.kind, JSON.stringify(options), unknownCharacters());
       } else {
-        const run = choice.kind === "Sgml" ? core.import_html : core.import_markdown;
+        const run = { Sgml: core.import_html, Epub: core.import_epub }[choice.kind] ?? core.import_markdown;
         imported = run(bytes, JSON.stringify(options), unknownCharacters());
       }
     } catch (err) {
@@ -3559,7 +3559,9 @@ async function readImport(bytes, choice) {
       return null;
     }
     if (imported.errors) await message(imported.errors);
-    return { braille: forcedKind(imported, false), running: imported.running, template };
+    // An EPUB book's title, authors and language, for the document's eBraille metadata.
+    const metadata = imported.metadata ? JSON.parse(imported.metadata) : null;
+    return { braille: forcedKind(imported, false), running: imported.running, template, metadata };
   }
   // A Pages 2009 document goes through its recipe with the Word importer's settings and the style map the chosen
   // template names; a WordPerfect document with the WordPerfect Importer's settings; an HWP and a LaTeX file with the
@@ -3726,6 +3728,7 @@ const OPEN_TYPES = [
   ["Hangul Documents", [".hwp"]],
   ["PEF Files", [".pef"]],
   ["Markdown Files", [".md", ".markdown"]],
+  ["EPUB Books", [".epub"]],
 ];
 
 async function pickOpenFile() {
@@ -3910,7 +3913,7 @@ async function openBytes(name, bytes, recovered = null, choice = null) {
       core?.editor_load_plain(editorText());
     }
     doc.file = null;
-    doc.ebraille = null;
+    doc.ebraille = read.metadata ?? null;
     doc.saved = read.saved ?? false;
     // An imported file is not a document file: File, Save asks (spec A15.10).
     doc.documentFile = false;

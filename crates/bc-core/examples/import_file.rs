@@ -57,6 +57,7 @@ fn main() {
     let ext = path.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
     let kind = args.get(2).cloned().unwrap_or(match ext.as_str() {
         "md" | "markdown" => "markdown".into(),
+        "epub" => "epub".into(),
         "htm" | "html" => "html".into(),
         "docx" => "docx".into(),
         "doc" => "doc".into(),
@@ -73,6 +74,7 @@ fn main() {
     });
     let recipe = match kind.as_str() {
         "markdown" => Recipe::Markdown(bc_core::word::Options::default(), 0),
+        "epub" => Recipe::Epub(bc_core::word::Options::default(), 0),
         "html" => Recipe::Html(bc_core::word::Options::default(), 0),
         "docx" => Recipe::Docx(bc_core::word::Options::default(), "default".into(), 0),
         "doc" => Recipe::Doc(bc_core::word::Options::default(), "default".into(), 0),
