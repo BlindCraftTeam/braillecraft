@@ -250,7 +250,9 @@ enum Kept {
 }
 
 /// The list items of the kept combo boxes, in the order of their setting words.
-const HYPERLINK_ITEMS: &[&str] = &["Text Only", "URLs Only", "Both Text and URLs", "Structured Hyperlinks"];
+/// The hyperlink choices of Import Options in the order the dialog lists them (strings 1925 to 1928), which is the
+/// order of the kept words url, text, both and hyper (spec 18) and of the import's hyperlink actions 0 to 3.
+const HYPERLINK_ITEMS: &[&str] = &["URLs Only", "Text Only", "Both Text and URLs", "Structured Hyperlinks"];
 const UNKNOWN_ITEMS: &[&str] = &["Mark with asterisk (*)", "Ignore", "Output Unicode value"];
 const PRINT_PAGE_ITEMS: &[&str] = &["Ignore", "Mark from Word document", "Treat hard page breaks as print page breaks", "Use publishers' <ipp no=#> reference page tags"];
 /// The kinds a UEB typeform mapping of the Word Importer can be (the list of spec 18 A3, with the
@@ -310,6 +312,27 @@ const KEPT_FILE_LOCATIONS: &[Kept] = &[
     Kept::Folder(12, "AutoSave", "path", crate::autosave::DEFAULT_FOLDER),
     Kept::Seconds(14, "AutoSave", "Time", 300),
 ];
+
+/// A kept setting of `table` by its control: a check box as 1 or 0, a list or radio group as the place of its kept word
+/// in the words (the place of the list's item in its items), the default where nothing (or no known word) is kept; as
+/// `Kept::restore` shows it. None for a control the table does not keep.
+fn kept_value(table: &[Kept], cid: i32) -> Option<usize> {
+    kept_value_in(table, cid, &settings_store::get)
+}
+
+/// `kept_value` over the settings `get` gives.
+fn kept_value_in(table: &[Kept], cid: i32, get: &dyn Fn(&str, &str) -> Option<String>) -> Option<usize> {
+    let kept = |section: &str, key: &str| get(section, key).map(|v| v.trim().to_string());
+    let index = |section: &str, key: &str, words: &[&str], default: usize| {
+        kept(section, key).and_then(|v| words.iter().position(|w| w.eq_ignore_ascii_case(&v))).unwrap_or(default)
+    };
+    table.iter().find_map(|k| match *k {
+        Kept::Flag(c, section, key, default) if c == cid => Some(kept(section, key).map_or(default, |v| v.eq_ignore_ascii_case("yes")) as usize),
+        Kept::Choice(c, section, key, words, _, default) if c == cid => Some(index(section, key, words, default)),
+        Kept::Radios(c, section, key, words, default) if c == cid => Some(index(section, key, words, default)),
+        _ => None,
+    })
+}
 
 impl Kept {
     /// The control's value from the kept setting, or the default.
@@ -417,6 +440,28 @@ mod kept_tests {
         assert_eq!(parse_seconds("2:"), Some(120));
         assert_eq!(parse_seconds("0"), Some(0));
         assert_eq!(parse_seconds("five"), None);
+    }
+
+    /// The import reads the kept settings by their words: Hyperlinks.Action "text" is the text-only action (1) and
+    /// a sorted list's place plays no part; with nothing kept, the defaults (both, 2; print pages none, 0; check
+    /// boxes their defaults).
+    #[test]
+    fn the_import_reads_the_kept_settings_by_their_words() {
+        let kept = |section: &str, key: &str| match (section, key) {
+            ("Hyperlinks", "Action") => Some("text".to_string()),
+            ("Word", "PrintPages") => Some(" Scanned ".to_string()),
+            ("Word", "IgnoreBold") => Some("yes".to_string()),
+            _ => None,
+        };
+        assert_eq!(kept_value_in(KEPT_IMPORT_OPTIONS, 7, &kept), Some(1));
+        assert_eq!(HYPERLINK_ITEMS[1], "Text Only");
+        assert_eq!(kept_value_in(KEPT_WORD, 10, &kept), Some(2));
+        assert_eq!(kept_value_in(KEPT_WORD, 14, &kept), Some(1));
+        let none = |_: &str, _: &str| None;
+        assert_eq!(kept_value_in(KEPT_IMPORT_OPTIONS, 7, &none), Some(2));
+        assert_eq!(kept_value_in(KEPT_IMPORT_OPTIONS, 8, &none), Some(1));
+        assert_eq!(kept_value_in(KEPT_WORD, 10, &none), Some(0));
+        assert_eq!(kept_value_in(KEPT_WORD, 99, &none), None);
     }
 
     /// Every kept control of the four dialogs has a default its words can show, and the keys are those of the
@@ -1822,36 +1867,32 @@ fn wordperfect_options() -> bc_core::wp_import::Options {
     o
 }
 
-/// The Word importer's settings from the Global Word Importer (1036) and Import Options (1037) dialogs as they were
-/// last kept, the defaults where a dialog was never confirmed; the Han script settings, with the print-to-braille
-/// table and the style names of the document the import goes into (made with `template`).
+/// The Word importer's settings: the Global, Word Importer (1036) and Import Options (1037) settings as they are kept
+/// (`Kept`, written on the dialogs' OK), the defaults where a setting was never kept; the Han script settings, with
+/// the print-to-braille table and the style names of the document the import goes into (made with `template`).
+///
+/// The kept settings are read, not the dialogs' memory: the memory is empty after a restart, and it holds a list's
+/// place as the box shows it, which for the sorted Hyperlinks and Print Page Breaks lists is not the setting's place
+/// (choosing Both Text and URLs and OK, then importing, gave the URLs only).
 fn word_options(template: &str) -> bc_core::word::Options {
-    use crate::dlg::Value;
     let mut o = bc_core::word::Options::default();
-    let (w, i) = app::with(|a| (a.memory.get(1036, "").cloned(), a.memory.get(1037, "").cloned()));
-    let flag = |v: &Option<Vec<(i32, Value)>>, id: i32, d: bool| match v.as_ref().and_then(|v| v.iter().find(|(c, _)| *c == id)) {
-        Some((_, Value::Flag(f))) => *f,
-        _ => d,
-    };
-    let choice = |v: &Option<Vec<(i32, Value)>>, id: i32, d: u32| match v.as_ref().and_then(|v| v.iter().find(|(c, _)| *c == id)) {
-        Some((_, Value::Choice(Some(n)))) => *n,
-        _ => d,
-    };
-    o.cbc = flag(&w, 6, o.cbc);
-    o.hard_pages = flag(&w, 7, o.hard_pages);
-    o.skipped_lines = flag(&w, 8, o.skipped_lines);
-    o.print_pages = bc_core::word::PrintPages::from_choice(choice(&w, 10, 0) as usize);
-    o.braille_fonts = flag(&w, 11, o.braille_fonts);
-    o.codes = flag(&w, 12, o.codes);
-    o.ignore_bold = flag(&w, 14, o.ignore_bold);
-    o.ignore_italics = flag(&w, 15, o.ignore_italics);
-    o.ignore_underline = flag(&w, 16, o.ignore_underline);
-    o.ignore_lang = flag(&w, 17, o.ignore_lang);
-    o.hyperlinks = choice(&i, 7, o.hyperlinks as u32).min(3) as u8;
-    o.remove_duplicates = flag(&i, 8, o.remove_duplicates);
-    o.auto_tag_cbc = flag(&i, 19, o.auto_tag_cbc);
-    o.add_spaces = flag(&i, 20, o.add_spaces);
-    o.remove_dash_spaces = flag(&i, 21, o.remove_dash_spaces);
+    let flag = |table: &[Kept], cid: i32, d: bool| kept_value(table, cid).map_or(d, |v| v != 0);
+    let choice = |table: &[Kept], cid: i32, d: usize| kept_value(table, cid).unwrap_or(d);
+    o.cbc = flag(KEPT_WORD, 6, o.cbc);
+    o.hard_pages = flag(KEPT_WORD, 7, o.hard_pages);
+    o.skipped_lines = flag(KEPT_WORD, 8, o.skipped_lines);
+    o.print_pages = bc_core::word::PrintPages::from_choice(choice(KEPT_WORD, 10, 0));
+    o.braille_fonts = flag(KEPT_WORD, 11, o.braille_fonts);
+    o.codes = flag(KEPT_WORD, 12, o.codes);
+    o.ignore_bold = flag(KEPT_WORD, 14, o.ignore_bold);
+    o.ignore_italics = flag(KEPT_WORD, 15, o.ignore_italics);
+    o.ignore_underline = flag(KEPT_WORD, 16, o.ignore_underline);
+    o.ignore_lang = flag(KEPT_WORD, 17, o.ignore_lang);
+    o.hyperlinks = choice(KEPT_IMPORT_OPTIONS, 7, o.hyperlinks as usize).min(3) as u8;
+    o.remove_duplicates = flag(KEPT_IMPORT_OPTIONS, 8, o.remove_duplicates);
+    o.auto_tag_cbc = flag(KEPT_IMPORT_OPTIONS, 19, o.auto_tag_cbc);
+    o.add_spaces = flag(KEPT_IMPORT_OPTIONS, 20, o.add_spaces);
+    o.remove_dash_spaces = flag(KEPT_IMPORT_OPTIONS, 21, o.remove_dash_spaces);
     o.slide_notes = crate::slide_options::speaker_notes();
     o.han_auto =
         settings_store::get("Word", "HanScriptAuto").map_or(o.han_auto, |v| v.trim().eq_ignore_ascii_case("yes"));

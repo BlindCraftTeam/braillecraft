@@ -3670,7 +3670,8 @@ function wordOptions(forwardTable = "", styles = []) {
   const flag = (m, id, d) => (typeof m.get(id) === "boolean" ? m.get(id) : d);
   const PAGES = ["Ignore", "Internal", "Scanned", "Publishers"];
   const pageItems = ["Ignore", "Mark from Word document", "Treat hard page breaks as print page breaks", "Use publishers' <ipp no=#> reference page tags"];
-  const linkItems = ["Text Only", "URLs Only", "Both Text and URLs", "Structured Hyperlinks"];
+  // In the dialog's order, which is the hyperlink action's (0 URL, 1 text, 2 both, 3 link codes).
+  const linkItems = ["URLs Only", "Text Only", "Both Text and URLs", "Structured Hyperlinks"];
   const pages = Math.max(0, pageItems.indexOf(w.get(10)));
   const links = linkItems.indexOf(i.get(7));
   const hanLanguage = (store.get("Word.HanScriptLanguage") ?? "").trim().toLowerCase();
@@ -7166,7 +7167,7 @@ const COMMANDS = {
     showDialog(1037, {
       memory: "",
       setup(d) {
-        d.setItems(7, ["Text Only", "URLs Only", "Both Text and URLs", "Structured Hyperlinks"], 2);
+        d.setItems(7, ["URLs Only", "Text Only", "Both Text and URLs", "Structured Hyperlinks"], 2);
         d.setItems(23, ["Mark with asterisk (*)", "Ignore", "Output Unicode value"], 0);
       },
     }),
