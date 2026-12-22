@@ -9,6 +9,8 @@ Checks, each failure printed and the run ending with status 1:
   that leave the folder (http:, https:, mailto:) are not followed;
 - every page is reached from the contents (a page only the index or a link reaches is reported, not failed).
 
+Pages that still say "This page is still to be written." are counted in the last line, not failed.
+
 help/search.json: one entry per page, in path order: {"page", "title", "text"}, the text being the page's words
 without its tags, in lower case, each word once, for the Search tab of the desktop viewer and of the web help.
 
@@ -103,9 +105,13 @@ def main():
             errors.append(f"help_map.rs: page {page} does not exist")
 
     entries = []
+    unwritten = []
     for page in pages:
         p = Page()
-        p.feed(open(os.path.join(HELP, page), encoding="utf-8").read())
+        text = open(os.path.join(HELP, page), encoding="utf-8").read()
+        p.feed(text)
+        if "This page is still to be written." in text:
+            unwritten.append(page)
         for link in p.links:
             if re.match(r"^[a-z]+:", link, re.I):
                 continue
@@ -124,7 +130,9 @@ def main():
         f.write("\n")
     for e in errors:
         print(e)
-    print(f"{len(pages)} pages, {len(errors)} problems; wrote {OUT}")
+    # Pages that still hold the placeholder are counted, not failed: the help text is still being written (plan lines
+    # B9 and B10), and a count of problems alone read as if every page were done.
+    print(f"{len(pages)} pages, {len(unwritten)} still to be written, {len(errors)} problems; wrote {OUT}")
     return 1 if errors else 0
 
 
