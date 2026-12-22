@@ -581,9 +581,43 @@ jobs:
           if-no-files-found: error
           path: site
 
+  # The .deb and the .rpm installed by their systems' own package tools, with what they depend on, in fresh Debian 13
+  # and Fedora containers, then checked as installed (packaging/linux/install-check.sh): the layout, the command-line
+  # program's MCP server, and the program started under Xvfb writing braille.
+  linux-install:
+    name: install ${{ matrix.name }}
+    needs: build
+    runs-on: ubuntu-22.04
+    container: ${{ matrix.image }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: deb
+            image: debian:13
+          - name: rpm
+            image: fedora:latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: braillecraft-linux-packages
+          path: installers
+
+      - name: Install and check
+        run: |
+          if [ "${{ matrix.name }}" = deb ]; then
+            apt-get update > /dev/null
+            DEBIAN_FRONTEND=noninteractive apt-get install -y ./installers/*.deb xvfb > /dev/null
+          else
+            dnf install -y installers/*.rpm xorg-x11-server-Xvfb > /dev/null
+          fi
+          bash packaging/linux/install-check.sh
+
   # The Arch Linux package (packaging/linux/build-arch.sh, plan line B53), made from the Linux program folder in an Arch
-  # container, then installed there with its dependencies from Arch's repositories and the program started, by its
-  # command-line program and its MCP server answering one request.
+  # container, then installed there with its dependencies from Arch's repositories and checked as the .deb and .rpm are.
   arch:
     name: arch
     needs: build
@@ -605,14 +639,9 @@ jobs:
           chown -R builder .
           runuser -u builder -- bash packaging/linux/build-arch.sh dist/BrailleCraft "$version" installers
           pacman -Qip installers/*.pkg.tar.zst
-          pacman -Syu --noconfirm > /dev/null
+          pacman -Syu --noconfirm xorg-server-xvfb > /dev/null
           pacman -U --noconfirm installers/*.pkg.tar.zst > /dev/null
-          braillecraft-cli --version
-          printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}' | timeout 60 braillecraft-cli mcp > mcp.txt
-          grep -q '"serverInfo"' mcp.txt
-          test -x /usr/bin/braillecraft
-          test "$(stat -c %a /var/lib/braillecraft/Templates)" = 1777
-          test "$(ls /usr/share/fonts/truetype/braillecraft/*.ttf | wc -l)" = 30
+          bash packaging/linux/install-check.sh
 
       - uses: actions/upload-artifact@v7
         with:
@@ -626,7 +655,7 @@ jobs:
   release:
     name: release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build, web, arch]
+    needs: [build, web, linux-install, arch]
     runs-on: ubuntu-22.04
     permissions:
       contents: write
