@@ -9,6 +9,9 @@
 //! - a print page marker (epub:type "pagebreak" or role "doc-pagebreak", labelled by its title, aria-label or text)
 //!   becomes the HTML chain's print page number element, so the Print Page Breaks setting of Import Options decides
 //!   whether it is kept, as for any other import (arabic and roman labels; any other label is dropped);
+//! - a place the book's page list names (the EPUB 3 navigation document's page-list, else the EPUB 2 NCX's
+//!   pageList) becomes the same print page number element, unless a page marker is already there: books that mark
+//!   their print pages only through the page list keep them too;
 //! - a link into the book itself loses its address (it would only print a file name), a link out keeps it;
 //! - scripts and style sheets are dropped.
 //!
@@ -130,12 +133,76 @@ pub fn is_epub(bytes: &[u8]) -> bool {
     bytes.starts_with(b"PK\x03\x04") && bytes.windows(28).take(200).any(|w| w == b"mimetypeapplication/epub+zip")
 }
 
-/// A package as read: its files, the package document (as a tree and as text), and the content documents' texts in
-/// reading order (the linear ones, then those marked linear="no").
+/// A package as read: its files, the package document (as a tree and as text), the content documents' texts in
+/// reading order (the linear ones, then those marked linear="no") with their paths, and the page list.
 pub(crate) struct Package {
     pub opf: Element,
     pub opf_text: String,
     pub documents: Vec<String>,
+    pub paths: Vec<String>,
+    pub pages: Vec<PageTarget>,
+}
+
+/// A print page of the book's page list: the content document's path, the id of the place in it (empty for the
+/// document's start) and the page's label.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct PageTarget {
+    pub path: String,
+    pub id: String,
+    pub label: String,
+}
+
+/// The fragment of an href ("" when it has none), %XX escapes undone.
+fn fragment(href: &str) -> String {
+    href.split_once('#').map(|(_, f)| unescape(f)).unwrap_or_default()
+}
+
+/// The page list of the EPUB 3 navigation document (nav.xhtml, at `path`): each link of its nav element typed
+/// page-list (or with the role doc-pagelist), resolved against the document's folder.
+fn nav_pages(text: &str, path: &str) -> Vec<PageTarget> {
+    let base = path.rsplit_once('/').map_or(String::new(), |(d, _)| format!("{d}/"));
+    let mut out = Vec::new();
+    let mut at = 0;
+    while let Some(k) = find_ci(text, "<nav", at) {
+        let e = tag_end(text, k);
+        let tag = &text[k..e];
+        let end = element_end(text, k, tag, "nav");
+        let typed = tag_attr(tag, "type").is_some_and(|t| t.split_whitespace().any(|t| t == "page-list"))
+            || tag_attr(tag, "role").is_some_and(|r| r.split_whitespace().any(|r| r == "doc-pagelist"));
+        if typed {
+            let inner = &text[e.min(end)..end];
+            let mut a = 0;
+            while let Some(j) = find_ci(inner, "<a", a) {
+                let ae = tag_end(inner, j);
+                let atag = &inner[j..ae];
+                if !atag[2..].starts_with(|c: char| c.is_whitespace() || c == '>') {
+                    a = ae;
+                    continue;
+                }
+                let close = element_end(inner, j, atag, "a");
+                if let Some(href) = tag_attr(atag, "href") {
+                    let label = strip_tags(&inner[ae.min(close)..close]);
+                    out.push(PageTarget { path: resolve(&base, &href), id: fragment(&href), label: label.trim().to_string() });
+                }
+                a = close.max(ae);
+            }
+        }
+        at = end.max(e);
+    }
+    out
+}
+
+/// The page list of the EPUB 2 NCX (at `path`): each pageTarget's label and content src.
+fn ncx_pages(ncx: &Element, path: &str) -> Vec<PageTarget> {
+    let base = path.rsplit_once('/').map_or(String::new(), |(d, _)| format!("{d}/"));
+    all(ncx, "pageTarget")
+        .into_iter()
+        .filter_map(|t| {
+            let label = all(t, "text").first().map(|x| x.text()).unwrap_or_default();
+            let src = all(t, "content").first().and_then(|c| attr(c, "src"))?.to_string();
+            Some(PageTarget { path: resolve(&base, &src), id: fragment(&src), label: label.trim().to_string() })
+        })
+        .collect()
 }
 
 /// Reads the package (shared with the eBraille import, `ebraille_import`).
@@ -161,6 +228,26 @@ pub(crate) fn package(bytes: &[u8]) -> Result<Package, String> {
         .filter_map(|i| Some((attr(i, "id")?.to_string(), resolve(&base, attr(i, "href")?), attr(i, "media-type").unwrap_or("").to_string())))
         .collect();
     let spine = children(&opf, "spine").next().ok_or("The EPUB package has no spine.")?;
+
+    // The page list: the navigation document's (EPUB 3), else the NCX's (EPUB 2: the spine's toc, else any NCX).
+    let nav = children(&opf, "manifest")
+        .flat_map(|m| children(m, "item"))
+        .find(|i| attr(i, "properties").is_some_and(|p| p.split_whitespace().any(|p| p == "nav")))
+        .and_then(|i| attr(i, "href"))
+        .map(|h| resolve(&base, h));
+    let mut pages = nav.as_deref().and_then(|n| find_part(&parts, n).map(|b| nav_pages(&text_of(b), n))).unwrap_or_default();
+    if pages.is_empty() {
+        let ncx = attr(spine, "toc")
+            .and_then(|t| manifest.iter().find(|(id, _, _)| id == t))
+            .or_else(|| manifest.iter().find(|(_, _, m)| m == "application/x-dtbncx+xml"))
+            .map(|(_, p, _)| p.clone());
+        if let Some(n) = ncx {
+            // A damaged NCX only loses the page list.
+            if let Ok(Some(tree)) = xml(&parts, &n) {
+                pages = ncx_pages(&tree, &n);
+            }
+        }
+    }
     let mut linear = Vec::new();
     let mut supplementary = Vec::new();
     for item in children(spine, "itemref") {
@@ -178,8 +265,8 @@ pub(crate) fn package(bytes: &[u8]) -> Result<Package, String> {
     }
 
     let opf_text = find_part(&parts, &opf_path).map(text_of).unwrap_or_default();
-    let documents = linear.iter().chain(&supplementary).filter_map(|path| find_part(&parts, path).map(text_of)).collect();
-    Ok(Package { opf, opf_text, documents })
+    let (paths, documents) = linear.iter().chain(&supplementary).filter_map(|path| find_part(&parts, path).map(|b| (path.clone(), text_of(b)))).unzip();
+    Ok(Package { opf, opf_text, documents, paths, pages })
 }
 
 /// Reads the book: its content in reading order as one HTML page, and its metadata.
@@ -187,8 +274,9 @@ pub fn read(bytes: &[u8]) -> Result<Book, String> {
     let package = package(bytes)?;
     let mut html = String::from("<html><body>");
     let mut first = true;
-    for doc in &package.documents {
-        let body = content(doc);
+    for (doc, path) in package.documents.iter().zip(&package.paths) {
+        let pages: Vec<&PageTarget> = package.pages.iter().filter(|p| p.path.eq_ignore_ascii_case(path)).collect();
+        let body = content(doc, &pages);
         if body.trim().is_empty() {
             continue;
         }
@@ -414,6 +502,11 @@ fn page_number_element(label: &str) -> Option<String> {
     Some(format!("<{name}>{n}</{name}>"))
 }
 
+/// A page label as the page number element: the label itself, else its last word ("Page 12", "page xiv").
+fn page_label_element(label: &str) -> Option<String> {
+    page_number_element(label).or_else(|| label.split_whitespace().last().filter(|w| *w != label.trim()).and_then(page_number_element))
+}
+
 /// Whether the tag marks a print page break.
 pub(crate) fn is_page_marker(tag: &str) -> bool {
     let types = tag_attr(tag, "type").unwrap_or_default();
@@ -433,11 +526,16 @@ pub(crate) fn body_of(doc: &str) -> &str {
     &doc[start..end.max(start)]
 }
 
-/// A content document's body as BrailleCraft takes it (see the module comment).
-fn content(doc: &str) -> String {
+/// A content document's body as BrailleCraft takes it (see the module comment), with the print pages of the page
+/// list that fall in it.
+fn content(doc: &str, pages: &[&PageTarget]) -> String {
     let body = body_of(doc);
 
     let mut out = String::with_capacity(body.len());
+    // A page the list puts at the document itself starts it.
+    for p in pages.iter().filter(|p| p.id.is_empty()) {
+        out.extend(page_label_element(&p.label));
+    }
     let mut pos = 0;
     while let Some(k) = body[pos..].find('<').map(|k| pos + k) {
         out.push_str(&body[pos..k]);
@@ -449,6 +547,14 @@ fn content(doc: &str) -> String {
         let tag = &body[k..e];
         let name = tag_name(tag);
         let opening = !tag.starts_with("</");
+        // A place the page list names, unless it is a page marker (which gives its own number below).
+        if opening && !pages.is_empty() && !is_page_marker(tag) {
+            if let Some(id) = tag_attr(tag, "id") {
+                for p in pages.iter().filter(|p| p.id == id) {
+                    out.extend(page_label_element(&p.label));
+                }
+            }
+        }
         match name.as_str() {
             "script" | "style" if opening => {
                 pos = element_end(body, k, tag, &name);
@@ -492,11 +598,11 @@ fn content(doc: &str) -> String {
         }
         if opening && !name.is_empty() && is_page_marker(tag) {
             let end = element_end(body, k, tag, &name);
-            let label = tag_attr(tag, "title")
-                .or_else(|| tag_attr(tag, "aria-label"))
-                .filter(|l| !l.trim().is_empty())
-                .unwrap_or_else(|| strip_tags(&body[e.min(end)..end]));
-            if let Some(element) = page_number_element(&label) {
+            // Its number: the page list's label for it, else its title, aria-label or text, the first that reads as a
+            // number (a label such as "Page 12" by its last word).
+            let listed = tag_attr(tag, "id").and_then(|id| pages.iter().find(|p| p.id == id).map(|p| p.label.clone()));
+            let labels = [listed, tag_attr(tag, "title"), tag_attr(tag, "aria-label"), Some(strip_tags(&body[e.min(end)..end]))];
+            if let Some(element) = labels.iter().flatten().find_map(|l| page_label_element(l)) {
                 out.push_str(&element);
             }
             pos = end;
@@ -555,6 +661,81 @@ mod tests {
             entries.push(("META-INF/encryption.xml", e.as_bytes()));
         }
         docx::deflated_zip(&entries)
+    }
+
+    /// A book whose print pages are only in its page list: the EPUB 3 navigation document's (`nav`), else the EPUB 2
+    /// NCX's. Page 1 is the second chapter's start (no fragment), page 2 a plain anchor, page iii a page marker that
+    /// already gives its number (not given twice).
+    fn paged(nav: bool) -> Vec<u8> {
+        let container = br#"<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OPS/book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#;
+        let opf = format!(
+            r#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="{}" unique-identifier="u"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="u">x</dc:identifier><dc:title>Paged</dc:title></metadata>
+<manifest>{}<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/><item id="a" href="text/a.xhtml" media-type="application/xhtml+xml"/><item id="b" href="text/b.xhtml" media-type="application/xhtml+xml"/></manifest>
+<spine toc="ncx"><itemref idref="a"/><itemref idref="b"/></spine></package>"#,
+            if nav { "3.0" } else { "2.0" },
+            if nav { r#"<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>"# } else { "" }
+        );
+        let navdoc = br#"<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><body>
+<nav epub:type="toc"><ol><li><a href="text/a.xhtml">A</a></li></ol></nav>
+<nav epub:type="page-list" hidden=""><ol><li><a href="text/a.xhtml#pg-iii">iii</a></li><li><a href="text/b.xhtml">1</a></li><li><a href="text/b.xhtml#p2">2</a></li></ol></nav></body></html>"#;
+        let ncx = br#"<?xml version="1.0"?><ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1"><navMap/><pageList>
+<pageTarget id="t1" type="front" value="3"><navLabel><text>iii</text></navLabel><content src="text/a.xhtml#pg-iii"/></pageTarget>
+<pageTarget id="t2" type="normal" value="1"><navLabel><text>1</text></navLabel><content src="text/b.xhtml"/></pageTarget>
+<pageTarget id="t3" type="normal" value="2"><navLabel><text>2</text></navLabel><content src="text/b.xhtml#p2"/></pageTarget></pageList></ncx>"#;
+        let a = br#"<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><body><p>Front.</p><span epub:type="pagebreak" id="pg-iii" title="iii"/><p>Preface.</p></body></html>"#;
+        let b = br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><h1>One</h1><p>First page.</p><p><a id="p2"/>Second page.</p></body></html>"#;
+        let mut entries: Vec<(&str, &[u8])> =
+            vec![("mimetype", b"application/epub+zip"), ("META-INF/container.xml", container), ("OPS/book.opf", opf.as_bytes()), ("OPS/toc.ncx", ncx), ("OPS/text/a.xhtml", a), ("OPS/text/b.xhtml", b)];
+        if nav {
+            entries.push(("OPS/nav.xhtml", navdoc));
+        }
+        docx::deflated_zip(&entries)
+    }
+
+    /// Every sample book (BC_EPUB_SAMPLES, a folder of .epub files) imports with no step failing and gives text, or
+    /// is refused as protected; the print page numbers each gives are printed (with --nocapture).
+    #[test]
+    fn the_sample_epub_files_import() {
+        let Ok(dir) = std::env::var("BC_EPUB_SAMPLES") else { return };
+        let mut count = 0;
+        let mut paths: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path()).filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("epub"))).collect();
+        paths.sort();
+        for path in paths {
+            let bytes = std::fs::read(&path).unwrap();
+            match read(&bytes) {
+                // A protected book, or a file that is not a zip package (a damaged sample), is refused with its
+                // message.
+                Err(e) => assert!(e == PROTECTED || e == NOT_A_BOOK, "{}: {e}", path.display()),
+                Ok(book) => {
+                    let pages = book.html.matches("<bc:pageNum").count();
+                    let got = import_chain::run(&bytes, &Recipe::Epub(crate::word::Options::default(), 0), &Shipped);
+                    assert!(got.errors.is_empty(), "{}: {:?}", path.display(), got.errors);
+                    assert!(got.text.iter().filter(|b| b.is_ascii_alphabetic()).count() > 20, "{}", path.display());
+                    println!("{}: {pages} print page numbers", path.file_name().unwrap().to_string_lossy());
+                }
+            }
+            count += 1;
+        }
+        assert!(count > 0, "no .epub files in {dir}");
+    }
+
+    #[test]
+    fn a_page_label_reads_by_its_number() {
+        assert_eq!(page_label_element("Page 12").as_deref(), Some("<bc:pageNumStart>12</bc:pageNumStart>"));
+        assert_eq!(page_label_element("page xiv").as_deref(), Some("<bc:pageNumLRStart>14</bc:pageNumLRStart>"));
+        assert_eq!(page_label_element("7").as_deref(), Some("<bc:pageNumStart>7</bc:pageNumStart>"));
+        assert_eq!(page_label_element("Cover"), None);
+    }
+
+    #[test]
+    fn the_page_list_gives_print_page_numbers() {
+        for nav in [true, false] {
+            let h = read(&paged(nav)).unwrap().html;
+            // Page iii once (the marker's own), page 1 at the second document's start, page 2 at its anchor.
+            assert_eq!(h.matches("<bc:pageNumLRStart>3</bc:pageNumLRStart>").count(), 1, "{h}");
+            assert!(h.contains("<bc:hardpage/><bc:pageNumStart>1</bc:pageNumStart><h1>One</h1>"), "{h}");
+            assert!(h.contains("<p><bc:pageNumStart>2</bc:pageNumStart><a id=\"p2\"/>Second page."), "{h}");
+        }
     }
 
     #[test]

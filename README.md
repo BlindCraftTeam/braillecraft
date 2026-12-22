@@ -160,8 +160,10 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   tables and footnotes are read too. EPUB books
   (.epub, EPUB 2 and 3, DRM-free; a BrailleCraft addition) are imported through the same HTML import steps: the
   package's spine gives the reading order, each content document starts a new braille page, a picture becomes its
-  alternative text, a print page marker becomes a print page number when Import Options treats page breaks as print
-  pages, a link inside the book keeps only its text, and supplementary documents (linear="no") follow the main text.
+  alternative text, a print page marker, and any other place the book's page list names (the EPUB 3 navigation
+  document's page-list, else the EPUB 2 NCX's pageList), becomes a print page number when the Word Importer's Print
+  Page Breaks setting treats page breaks as print pages (a label such as "Page 12" read by its number), a link inside
+  the book keeps only its text, and supplementary documents (linear="no") follow the main text.
   The book's title, authors, language, publisher, subjects and rights become the document's eBraille metadata, with
   the book's identifier as the source. A book whose content is encrypted is refused with a message. The HTML
   import steps read the page as bytes and copy its tags as they are written, so real web pages import whether or
