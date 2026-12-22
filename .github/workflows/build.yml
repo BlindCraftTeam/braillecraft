@@ -1,6 +1,6 @@
 # Builds BrailleCraft for Linux, Windows and macOS on every push to main and keeps the installers as
-# downloads on the run page (Actions, the run, Artifacts). The macOS build is for the runner's processor (Apple
-# Silicon).
+# downloads on the run page (Actions, the run, Artifacts). The macOS build is universal: one program for Apple Silicon
+# and Intel Macs (plan line B53).
 # Builds are unsigned: Windows SmartScreen and macOS Gatekeeper ask before the first launch.
 name: Build
 
@@ -53,7 +53,8 @@ jobs:
       # The macros' Python (crates/bc-desktop/src/macros.rs): CPython 3.12 from python-build-standalone (PSF licence),
       # pinned by release and checksum for each system, unpacked outside the tree; pyo3 is pointed at it alone
       # (PYO3_CONFIG_FILE), so a Python on the runner is never used and bc-desktop does not build without it (build.rs).
-      # Windows: its folder goes on PATH, where the tests find python312.dll.
+      # Windows: its folder goes on PATH, where the tests find python312.dll. macOS: the Apple Silicon and Intel runtimes
+      # joined into one universal runtime (packaging/macos/universal-python.sh), which both builds link against.
       - name: Python runtime
         shell: bash
         env:
@@ -72,6 +73,15 @@ jobs:
           # sha256sum where the shell has it (Linux, Windows Git Bash), else shasum (macOS).
           if command -v sha256sum >/dev/null; then echo "$sum  $f" | sha256sum -c -; else echo "$sum  $f" | shasum -a 256 -c -; fi
           tar xzf "$f"
+          if [ "$RUNNER_OS" = macOS ]; then
+            x86=cpython-$PBS_PYTHON+$PBS_TAG-x86_64-apple-darwin-install_only_stripped.tar.gz
+            curl -fsSL -o "$x86" "https://github.com/astral-sh/python-build-standalone/releases/download/$PBS_TAG/${x86/+/%2B}"
+            echo "d09998f85752b646873a8a6bc7eea442a0d251b1c8d2413aa8ea06ef131c3335  $x86" | shasum -a 256 -c -
+            mv python python-arm64
+            mkdir intel && tar xzf "$x86" -C intel
+            bash "$GITHUB_WORKSPACE/packaging/macos/universal-python.sh" python-arm64 intel/python python
+            rm -rf python-arm64 intel
+          fi
           home=$PWD/python
           if [ "$RUNNER_OS" = Windows ]; then
             home=$(cygpath -m "$home")
@@ -88,6 +98,12 @@ jobs:
           cat pyo3.txt
           echo "PYO3_CONFIG_FILE=$home/../pyo3.txt" >> "$GITHUB_ENV"
           echo "BC_PYTHON=$PWD/python" >> "$GITHUB_ENV"
+
+      # The oldest macOS the application runs on (LSMinimumSystemVersion in packaging/macos/Info.plist), for the Rust
+      # code and for wxWidgets (CMake reads it too), on both processors.
+      - name: macOS deployment target
+        if: runner.os == 'macOS'
+        run: echo "MACOSX_DEPLOYMENT_TARGET=11.0" >> "$GITHUB_ENV"
 
       - name: Tests
         run: cargo test --workspace
@@ -121,6 +137,14 @@ jobs:
           mkdir -p dist/BrailleCraft
           cp target/release/braillecraft-desktop${{ runner.os == 'Windows' && '.exe' || '' }} dist/BrailleCraft/
           cp target/release/braillecraft-cli${{ runner.os == 'Windows' && '.exe' || '' }} dist/BrailleCraft/
+          # macOS: the Intel build beside the Apple Silicon one, joined into one universal program each.
+          if [ "$RUNNER_OS" = macOS ]; then
+            cargo build --release --target x86_64-apple-darwin -p bc-desktop -p bc-cli
+            for p in braillecraft-desktop braillecraft-cli; do
+              lipo -create target/release/$p target/x86_64-apple-darwin/release/$p -output dist/BrailleCraft/$p
+              lipo -archs dist/BrailleCraft/$p
+            done
+          fi
           cp -r ui/fonts dist/BrailleCraft/fonts
           cp -r tables dist/BrailleCraft/tables
           cp -r templates dist/BrailleCraft/templates
@@ -473,7 +497,8 @@ jobs:
 
       # The program starts on macOS, from the plain folder and from the application in the disk image, loads its
       # braille fonts and its tables, and writes formatted braille: a line of text saved as BRF on the command line.
-      # Any message about the fonts fails the step.
+      # Any message about the fonts fails the step. The application's Intel half is started the same way under Rosetta,
+      # with its command-line program's MCP server translating a line.
       - name: macOS start check
         if: runner.os == 'macOS'
         timeout-minutes: 5
@@ -481,15 +506,25 @@ jobs:
           printf 'BrailleCraft start check.\n' > check.txt
           check() {
             rm -f check.brf
-            "$1" /brf:check.brf check.txt 2> err.txt || true
+            "$@" /brf:check.brf check.txt 2> err.txt || true
             cat err.txt
-            if grep -i "^BrailleCraft:.*font" err.txt; then echo "font message from $1"; exit 1; fi
-            test -s check.brf || { echo "no BRF written by $1"; exit 1; }
+            if grep -i "^BrailleCraft:.*font" err.txt; then echo "font message from $*"; exit 1; fi
+            test -s check.brf || { echo "no BRF written by $*"; exit 1; }
             cat check.brf
           }
           check dist/BrailleCraft/braillecraft-desktop
           hdiutil attach installers/*.dmg -mountpoint /tmp/bcdmg -nobrowse
-          check /tmp/bcdmg/BrailleCraft.app/Contents/MacOS/braillecraft-desktop
+          app=/tmp/bcdmg/BrailleCraft.app/Contents/MacOS
+          check $app/braillecraft-desktop
+          if ! arch -x86_64 /usr/bin/true 2> /dev/null; then sudo softwareupdate --install-rosetta --agree-to-license > /dev/null; fi
+          check arch -x86_64 $app/braillecraft-desktop
+          arch -x86_64 $app/braillecraft-cli --version
+          printf '%s\n%s\n%s\n' \
+            '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}' \
+            '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
+            '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"translate","arguments":{"text":"Hello world"}}}' \
+            | arch -x86_64 $app/braillecraft-cli mcp > mcp-intel.txt
+          grep -q ',hello _w' mcp-intel.txt
           hdiutil detach /tmp/bcdmg
 
       - uses: actions/upload-artifact@v7

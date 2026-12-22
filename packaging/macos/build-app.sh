@@ -47,7 +47,14 @@ ln -s /Applications "$stage/dmg/Applications"
 # The VoiceOver preferences file and its notes beside the application, for VoiceOver Utility, Import Preferences.
 cp "$app/Contents/Resources/VoiceOver/BrailleCraft.voprefs" "$stage/dmg/BrailleCraft.voprefs"
 cp "$app/Contents/Resources/VoiceOver/README.txt" "$stage/dmg/VoiceOver keys.txt"
+# Named for the processors the program runs on: -universal when it holds both (the Build workflow joins them), else
+# the one it was built for.
+archs=$(lipo -archs "$dist/braillecraft-desktop")
+case "$archs" in
+  *arm64*x86_64* | *x86_64*arm64*) kind=universal ;;
+  *) kind=$archs ;;
+esac
 hdiutil create -volname "BrailleCraft $version" -srcfolder "$stage/dmg" -ov -format UDZO \
-  "$out/BrailleCraft-$version-$(uname -m).dmg"
+  "$out/BrailleCraft-$version-$kind.dmg"
 rm -rf "$stage"
 ls -la "$out"
