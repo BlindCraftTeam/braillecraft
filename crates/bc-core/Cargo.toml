@@ -32,6 +32,11 @@ wordcraft-doc = { git = "https://github.com/storytold/wordcraft", rev = "9b4b948
 # RTF import (plan line D7): the file read by WordCraft's RTF reader into the same document model, which the .doc
 # import's writer turns into codes (MIT or Apache-2.0, the same revision).
 wordcraft-formats = { git = "https://github.com/storytold/wordcraft", rev = "9b4b948c6ecf29401e01ad58626d3c1983b83770" }
+# Spreadsheet import (plan line D8): the readers GridCraft is built on, from craft-libs (MIT or Apache-2.0, pinned to
+# the revision GridCraft uses): CSV and TSV text, OpenDocument spreadsheets and Excel 97-2003 workbooks.
+craft-csv = { git = "https://github.com/storytold/craft-libs", rev = "d525cf04982a102cd219b437c96f4823b831d436" }
+craft-ods = { git = "https://github.com/storytold/craft-libs", rev = "d525cf04982a102cd219b437c96f4823b831d436" }
+craft-xls = { git = "https://github.com/storytold/craft-libs", rev = "d525cf04982a102cd219b437c96f4823b831d436" }
 
 [dev-dependencies]
 serde_json = "1"

@@ -49,6 +49,17 @@ pub enum FileKind {
     /// Rich Text Format (BrailleCraft's own addition, plan line D7; the original refuses it with a message): imported
     /// through the .doc import's writer.
     Rtf,
+    /// An Excel 97-2003 workbook (BrailleCraft's own addition, plan line D8; the original refuses it with a message):
+    /// a compound file with a Workbook stream; imported through the Excel recipe's steps.
+    Xls,
+    /// An OpenDocument spreadsheet (BrailleCraft's own addition, plan line D8): by its mimetype; imported through the
+    /// Excel recipe's steps.
+    Ods,
+    /// Comma-separated values (BrailleCraft's own addition, plan line D8): by the extension .csv; imported as one
+    /// sheet through the Excel recipe's steps.
+    Csv,
+    /// Tab-separated values (BrailleCraft's own addition, plan line D8): by the extension .tsv or .tab; as `Csv`.
+    Tsv,
     /// Music files (.lim, .mid): not supported by BrailleCraft.
     Music,
     /// Not a supported file (18).
@@ -86,6 +97,10 @@ impl FileKind {
             (FileKind::Rtf, "Rich Text Format (RTF)"),
             (FileKind::Epub, "EPUB"),
             (FileKind::Ebraille, "eBraille"),
+            (FileKind::Xls, "Excel 97-2003"),
+            (FileKind::Ods, "OpenDocument spreadsheet"),
+            (FileKind::Csv, "Comma-separated values (CSV)"),
+            (FileKind::Tsv, "Tab-separated values (TSV)"),
             (FileKind::Unsupported, "Unsupported file format"),
         ]
     }
@@ -178,6 +193,8 @@ fn by_extension(ext: &str) -> Option<FileKind> {
         "MD" | "MARKDOWN" => FileKind::Markdown,
         "EPUB" => FileKind::Epub,
         "EBRL" => FileKind::Ebraille,
+        "CSV" => FileKind::Csv,
+        "TSV" | "TAB" => FileKind::Tsv,
         // INFERENCE (spec B25 0d, STILL UNKNOWN how the kind is chosen): a Pages document by its extension.
         "PAGES" => FileKind::Pages,
         _ => return None,
@@ -212,10 +229,9 @@ pub fn detect(name: &str, bytes: &[u8]) -> FileKind {
         if names.iter().any(|n| n == "\u{5}HwpSummaryInformation") {
             return FileKind::Hangul;
         }
-        // A compound file: Word 6 to 2003; one with a Workbook stream is an older Excel workbook, not supported
-        // (refusal gives it its own message).
+        // A compound file: Word 6 to 2003; one with a Workbook stream is an Excel 97-2003 workbook (plan line D8).
         return if old_excel(bytes) {
-            FileKind::Unsupported
+            FileKind::Xls
         } else {
             FileKind::Word
         };
@@ -227,6 +243,8 @@ pub fn detect(name: &str, bytes: &[u8]) -> FileKind {
         } else if has(b"xl/worksheets/sheet1.xml") {
             // An Excel workbook by the part of its first sheet, as the import recipe reads it (spec B23 0d).
             FileKind::Xlsx
+        } else if has(b"mimetypeapplication/vnd.oasis.opendocument.spreadsheet") || crate::sheets::is_ods(bytes) {
+            FileKind::Ods
         } else if has(b"mimetypeapplication/vnd.oasis.opendocument") || has(b"content.xml") {
             FileKind::OpenDocument
         } else if has(b"index.xml") || has(b"Index/Document.iwa") {
@@ -341,12 +359,10 @@ pub fn old_excel(bytes: &[u8]) -> bool {
     compound_names(bytes).iter().any(|n| n.eq_ignore_ascii_case("Workbook"))
 }
 
-/// The message for a file the import refuses, by its kind: an older Excel workbook and any other
-/// unsupported file (also music files). None for a kind that has an importer, or that BrailleCraft does not import
+/// The message for a file the import refuses, by its kind: an unsupported file (also music files). None for a kind that has an importer, or that BrailleCraft does not import
 /// yet (not_yet).
-pub fn refusal(kind: FileKind, bytes: &[u8]) -> Option<String> {
+pub fn refusal(kind: FileKind) -> Option<String> {
     match kind {
-        FileKind::Unsupported | FileKind::Music if old_excel(bytes) => Some(OLD_EXCEL.to_string()),
         FileKind::Unsupported | FileKind::Music => Some(UNSUPPORTED.to_string()),
         _ => None,
     }
@@ -358,7 +374,6 @@ pub fn not_yet(kind: FileKind) -> String {
     format!("BrailleCraft cannot import {name} files yet.")
 }
 
-pub const OLD_EXCEL: &str = "BrailleCraft only supports EXCEL 2007 documents, but this document was saved with an older version of Excel.  Try saving the document in the newer format if possible or pasting its contents into a Word document.";
 pub const UNSUPPORTED: &str = "This document cannot be imported into BrailleCraft.  It appears to be in an unsupported file format.";
 
 /// A text file's kind from its counts, in this order: coded text, coded braille, formatted braille,
@@ -583,11 +598,11 @@ mod tests {
     }
 
     #[test]
-    fn refusal_old_excel() {
+    fn an_old_excel_workbook_is_imported() {
         let xls = compound(&["Workbook", "\u{5}SummaryInformation"]);
         assert!(old_excel(&xls));
-        assert_eq!(detect("sheet.xls", &xls), FileKind::Unsupported);
-        assert_eq!(refusal(detect("sheet.xls", &xls), &xls).as_deref(), Some(OLD_EXCEL));
+        assert_eq!(detect("sheet.xls", &xls), FileKind::Xls);
+        assert_eq!(refusal(FileKind::Xls), None);
         // A Word 6 to 2003 document is still Word.
         let doc = compound(&["WordDocument", "1Table"]);
         assert!(!old_excel(&doc));
@@ -599,19 +614,27 @@ mod tests {
     fn rtf_is_not_refused() {
         let rtf = b"{\\rtf1\\ansi x}";
         assert_eq!(detect("a.rtf", rtf), FileKind::Rtf);
-        assert_eq!(refusal(FileKind::Rtf, rtf), None);
+        assert_eq!(refusal(FileKind::Rtf), None);
+    }
+
+    /// CSV and TSV by their extensions (plan line D8).
+    #[test]
+    fn separated_values_by_extension() {
+        assert_eq!(detect("a.csv", b"x,y\n1,2\n"), FileKind::Csv);
+        assert_eq!(detect("a.TSV", b"x\ty\n"), FileKind::Tsv);
+        assert_eq!(detect("a.tab", b"x\ty\n"), FileKind::Tsv);
     }
 
     #[test]
     fn refusal_unsupported() {
         let junk = b"ab\x01\x02cd";
-        assert_eq!(refusal(detect("a.bin", junk), junk).as_deref(), Some(UNSUPPORTED));
+        assert_eq!(refusal(detect("a.bin", junk)).as_deref(), Some(UNSUPPORTED));
     }
 
     #[test]
     fn refusal_none_for_docx() {
-        assert_eq!(refusal(FileKind::Docx, b"PK\x03\x04word/"), None);
-        assert_eq!(refusal(FileKind::Sgml, b"<html></html>"), None);
+        assert_eq!(refusal(FileKind::Docx), None);
+        assert_eq!(refusal(FileKind::Sgml), None);
     }
 
     /// An EPUB package is an EPUB book; an eBraille package (.ebrl) is eBraille.

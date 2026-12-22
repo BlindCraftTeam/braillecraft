@@ -738,6 +738,22 @@ mod tests {
         );
     }
 
+    /// The other spreadsheets (plan line D8) come out as the Excel 2007 workbook with the same cells does: an Excel
+    /// 97-2003 workbook with its number formats (a date among them), an OpenDocument spreadsheet by the text its
+    /// cells show (a cell under a merge left out), CSV text as one sheet. A boolean shows as TRUE, as the
+    /// spreadsheet shows it.
+    #[test]
+    fn import_chain_other_spreadsheets() {
+        let sheet1 = "[es~body][es~outline.][hl1]Item[hl2]Price[hl1]Pen[hl2]1,234.50[hl1][hl1][hl2][hl3]7";
+        let sheet2 = "[ee~outline.][pg][es~outline.][hl1]TRUE[ee~outline.][ee~body]";
+        let (text, _) = imported("sample.xls", &Recipe::Xls(Options::default(), 0));
+        assert_eq!(text, format!("{sheet1}[hl1]21 Dec 2026{sheet2}"));
+        let (text, _) = imported("sample.ods", &Recipe::Ods(Options::default(), 0));
+        assert_eq!(text, format!("{sheet1}[hl1]21 Dec 2026[hl2]Merged{sheet2}"));
+        let (text, _) = imported("sample.csv", &Recipe::Csv(Options::default(), 0, false));
+        assert_eq!(text, format!("{sheet1}[ee~outline.][ee~body]"));
+    }
+
     #[test]
     fn import_chain_daisy() {
         let (text, steps) = imported("dtbook.xml", &Recipe::Daisy(Options::default(), 0));

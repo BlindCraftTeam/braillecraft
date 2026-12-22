@@ -310,6 +310,10 @@
 		<param name="Local" value="languages/hrv.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="CSV files">
+		<param name="Local" value="spreadsheets.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Cut (Edit)">
 		<param name="Local" value="menus/edit/cut.htm">
 		</OBJECT>
@@ -580,6 +584,14 @@
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Ewe">
 		<param name="Local" value="languages/ewe.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Excel 97-2003 workbooks">
+		<param name="Local" value="spreadsheets.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Excel workbooks">
+		<param name="Local" value="spreadsheets.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Exit (File)">
@@ -1214,6 +1226,10 @@
 		<param name="Local" value="menus/file/open.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="OpenDocument spreadsheets">
+		<param name="Local" value="spreadsheets.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Oriya">
 		<param name="Local" value="languages/ori.htm">
 		</OBJECT>
@@ -1442,6 +1458,10 @@
 		<param name="Local" value="menus/edit/spell-check.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Spreadsheets">
+		<param name="Local" value="spreadsheets.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Style Level + (Layout)">
 		<param name="Local" value="menus/layout/style-level.htm">
 		</OBJECT>
@@ -1624,6 +1644,10 @@
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Tsonga">
 		<param name="Local" value="languages/tso.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="TSV files">
+		<param name="Local" value="spreadsheets.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Tswana">

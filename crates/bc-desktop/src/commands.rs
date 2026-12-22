@@ -1207,7 +1207,9 @@ fn pick_file(insert: bool) -> Option<std::path::PathBuf> {
     const HTML: &str = "HTML Files (*.htm; *.html)|*.htm;*.html";
     const DAISY: &str = "DAISY Files (*.xml)|*.xml";
     const LATEX: &str = "LaTeX Files (*.tex)|*.tex";
-    const EXCEL: &str = "Excel Workbooks (*.xlsx)|*.xlsx";
+    const EXCEL: &str = "Excel Workbooks (*.xlsx; *.xls)|*.xlsx;*.xls";
+    const SPREADSHEET: &str = "OpenDocument Spreadsheets (*.ods)|*.ods";
+    const SEPARATED: &str = "CSV and TSV Files (*.csv; *.tsv; *.tab)|*.csv;*.tsv;*.tab";
     const OPENDOCUMENT: &str = "OpenDocument Text (*.odt)|*.odt";
     const PAGES: &str = "Pages Documents (*.pages)|*.pages";
     const HANGUL: &str = "Hangul Documents (*.hwp)|*.hwp";
@@ -1220,10 +1222,10 @@ fn pick_file(insert: bool) -> Option<std::path::PathBuf> {
     let (title, types): (&str, &[&str]) = if insert {
         (
             "Select file to insert\u{2026}",
-            &[DOCUMENTS, BRF, GRAPHICS, MUSIC, WORD, WORDPERFECT, HTML, DAISY, LATEX, EXCEL, OPENDOCUMENT, PAGES, HANGUL, PEF, MARKDOWN, RTF, EPUB, EBRAILLE, ALL],
+            &[DOCUMENTS, BRF, GRAPHICS, MUSIC, WORD, WORDPERFECT, HTML, DAISY, LATEX, EXCEL, SPREADSHEET, SEPARATED, OPENDOCUMENT, PAGES, HANGUL, PEF, MARKDOWN, RTF, EPUB, EBRAILLE, ALL],
         )
     } else {
-        ("Open", &[DOCUMENTS, BRF, PDF, WORD, WORDPERFECT, HTML, DAISY, LATEX, EXCEL, OPENDOCUMENT, PAGES, HANGUL, PEF, MARKDOWN, RTF, EPUB, EBRAILLE, ALL])
+        ("Open", &[DOCUMENTS, BRF, PDF, WORD, WORDPERFECT, HTML, DAISY, LATEX, EXCEL, SPREADSHEET, SEPARATED, OPENDOCUMENT, PAGES, HANGUL, PEF, MARKDOWN, RTF, EPUB, EBRAILLE, ALL])
     };
     let folder = Some(settings_store::get_folder("AutoSave", "openPath", "")).filter(|f| !f.is_empty() && Path::new(f).is_dir());
     let f = app::frame();
@@ -1643,8 +1645,8 @@ type ReadImport = (Shown, Option<bool>, Option<bc_core::ebraille::Metadata>);
 
 /// The file through its import chain (see `ReadImport`).
 fn read_import(bytes: &[u8], choice: &ImportChoice) -> Option<ReadImport> {
-    // An older Excel workbook and any other unsupported file are refused with their messages.
-    if let Some(text) = bc_core::filekind::refusal(choice.kind, bytes) {
+    // An unsupported file is refused with its message.
+    if let Some(text) = bc_core::filekind::refusal(choice.kind) {
         message(&text);
         return None;
     }
@@ -1719,8 +1721,19 @@ fn read_import(bytes: &[u8], choice: &ImportChoice) -> Option<ReadImport> {
         }
         // A Markdown file becomes HTML and goes through the HTML recipe; an HTML or SGML file goes through it as it
         // is; an EPUB book's content documents go through it joined in reading order; OpenDocument, Excel and DAISY
-        // files go through their recipes. All with the Word importer's hyperlink and unknown-character settings.
-        FileKind::Markdown | FileKind::Sgml | FileKind::Epub | FileKind::Ebraille | FileKind::OpenDocument | FileKind::Xlsx | FileKind::Daisy => {
+        // files go through their recipes, and the other spreadsheets (Excel 97-2003, OpenDocument, CSV and TSV) through the
+        // Excel recipe's steps. All with the Word importer's hyperlink and unknown-character settings.
+        FileKind::Markdown
+        | FileKind::Sgml
+        | FileKind::Epub
+        | FileKind::Ebraille
+        | FileKind::OpenDocument
+        | FileKind::Xlsx
+        | FileKind::Xls
+        | FileKind::Ods
+        | FileKind::Csv
+        | FileKind::Tsv
+        | FileKind::Daisy => {
             let files = match translation::import_files() {
                 Ok(f) => f,
                 Err(e) => {
@@ -1734,6 +1747,10 @@ fn read_import(bytes: &[u8], choice: &ImportChoice) -> Option<ReadImport> {
                 FileKind::Sgml => Recipe::Html(options, unknown),
                 FileKind::OpenDocument => Recipe::OpenDocument(options, unknown),
                 FileKind::Xlsx => Recipe::Excel(options, unknown),
+                FileKind::Xls => Recipe::Xls(options, unknown),
+                FileKind::Ods => Recipe::Ods(options, unknown),
+                FileKind::Csv => Recipe::Csv(options, unknown, false),
+                FileKind::Tsv => Recipe::Csv(options, unknown, true),
                 FileKind::Daisy => Recipe::Daisy(options, unknown),
                 FileKind::Epub => Recipe::Epub(options, unknown),
                 // An eBraille package is read back as a braille document with the template's style names.

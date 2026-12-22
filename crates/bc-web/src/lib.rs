@@ -169,8 +169,9 @@ pub fn import_html(bytes: &[u8], options: &str, unknown: u8) -> Result<Imported,
     Ok(imported_of(got, false, false))
 }
 
-/// An OpenDocument, Excel, DAISY, HWP or LaTeX file (`kind` "OpenDocument", "Xlsx", "Daisy", "Hangul" or "Tex", as
-/// `detect_file` names them) through its recipe, with the settings import_markdown takes.
+/// An OpenDocument, Excel, other spreadsheet, DAISY, HWP or LaTeX file (`kind` "OpenDocument", "Xlsx", "Xls", "Ods",
+/// "Csv", "Tsv", "Daisy", "Hangul" or "Tex", as `detect_file` names them) through its recipe, with the settings
+/// import_markdown takes.
 #[wasm_bindgen]
 pub fn import_xml(bytes: &[u8], kind: &str, options: &str, unknown: u8) -> Result<Imported, JsError> {
     use bc_core::import_chain::Recipe;
@@ -178,6 +179,10 @@ pub fn import_xml(bytes: &[u8], kind: &str, options: &str, unknown: u8) -> Resul
     let recipe = match kind {
         "OpenDocument" => Recipe::OpenDocument(opt, unknown),
         "Xlsx" => Recipe::Excel(opt, unknown),
+        "Xls" => Recipe::Xls(opt, unknown),
+        "Ods" => Recipe::Ods(opt, unknown),
+        "Csv" => Recipe::Csv(opt, unknown, false),
+        "Tsv" => Recipe::Csv(opt, unknown, true),
         "Daisy" => Recipe::Daisy(opt, unknown),
         "Hangul" => Recipe::Hangul(opt),
         "Tex" => Recipe::Mavis(opt),
@@ -2248,17 +2253,17 @@ pub fn reference_page_position(text: &str, cells: u32, lines: u32, braille: bool
     bc_core::format::reference_page_position(&laid_out(text, cells, lines, braille), number, braille).map_or(-1, |p| p as i64)
 }
 
-/// The message for a file the import refuses (bc_core::filekind::refusal), by its kind as detect_file names it and
-/// its bytes; empty when the kind is not refused.
+/// The message for a file the import refuses (bc_core::filekind::refusal), by its kind as detect_file names it; empty
+/// when the kind is not refused.
 #[wasm_bindgen]
-pub fn import_refusal(kind: &str, bytes: &[u8]) -> String {
+pub fn import_refusal(kind: &str) -> String {
     use bc_core::filekind::FileKind;
     let kind = match kind {
         "Unsupported" => FileKind::Unsupported,
         "Music" => FileKind::Music,
         _ => return String::new(),
     };
-    bc_core::filekind::refusal(kind, bytes).unwrap_or_default()
+    bc_core::filekind::refusal(kind).unwrap_or_default()
 }
 
 /// What a Layout menu code item inserts (bc_core::menu_codes), as JSON: {"text": codes}, {"pair": [before, after]}

@@ -122,8 +122,8 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   that way, line ends joined or not. Accented capitals (É, Ñ) and the other capitals the
   character table pairs with a small letter (Ā, Cyrillic А) get the capital sign as A to Z do. Every character the built-in character
   table names translates (accented letters, £, €, œ, dashes, curly quotes and thousands more); File, Open (its file types
-  listed: BrailleCraft files, formatted braille, PDF, Word, WordPerfect, HTML, DAISY, LaTeX, Excel, OpenDocument, Pages,
-  Hangul, PEF, Markdown, RTF, EPUB, eBraille and All Files, which is chosen; the web build lists them where the browser's file picker can)
+  listed: BrailleCraft files, formatted braille, PDF, Word, WordPerfect, HTML, DAISY, LaTeX, Excel, OpenDocument spreadsheets,
+  CSV and TSV, OpenDocument, Pages, Hangul, PEF, Markdown, RTF, EPUB, eBraille and All Files, which is chosen; the web build lists them where the browser's file picker can)
   finds a
   file's kind from its name and content (formatted text, formatted braille, coded text, coded braille, PDF, PEF, a
   document file) and, for any file that is not a document file, asks in the import dialog for its template, its
@@ -186,7 +186,11 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   between sheets: each row and cell as a table (an outline), shared strings, and numbers in their workbook number
   format (digits, thousands separators, dates and times; a built-in format gives the short date of the system's
   locale on the desktop and the browser's on the web: month/day/year where the locale puts the month first, else
-  year-month-day). DAISY books
+  year-month-day). Excel 97-2003 workbooks (.xls, a BrailleCraft addition: the original refuses them), OpenDocument
+  spreadsheets (.ods) and comma- or tab-separated text (.csv, .tsv, .tab) are read by the craft-libs readers into the
+  same sheets and go through the same steps: an .xls cell's number in its number format, an .ods cell's text as the
+  spreadsheet shows it (a cell under a merge left out), a .csv file's separator (comma, semicolon or tab) found from
+  its text. DAISY books
   (DTBook XML) are imported with the DAISY style map (tables/import/daisy-styles.xml), MathML as the math codes and
   the DAISY rule scripts (lists, levels, tables, page numbers). All four do so on the desktop, on the web and in the
   MCP server's `import_file`. Pages 2009 documents (.pages, as a zip or a folder bundle: on the web through File, Open Pages Folder) come in

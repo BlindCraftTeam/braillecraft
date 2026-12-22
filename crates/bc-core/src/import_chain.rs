@@ -80,6 +80,15 @@ pub enum Recipe {
     /// control character script, the tag scanner (no style map), then as `OpenDocument` with the character step's
     /// apostrophe override.
     Excel(crate::word::Options, u8),
+    /// An Excel 97-2003 workbook (BrailleCraft's own addition, plan line D8; the original refuses it with a message):
+    /// read by `sheets::read_xls` into the stylesheet's tree, then the steps as for `Excel`.
+    Xls(crate::word::Options, u8),
+    /// An OpenDocument spreadsheet (BrailleCraft's own addition, plan line D8): read by `sheets::read_ods` into the
+    /// stylesheet's tree, then the steps as for `Excel`.
+    Ods(crate::word::Options, u8),
+    /// Comma- or tab-separated text (BrailleCraft's own addition, plan line D8), tab-separated when the flag is set:
+    /// read by `sheets::read_csv` into the stylesheet's tree (one sheet), then the steps as for `Excel`.
+    Csv(crate::word::Options, u8, bool),
     /// A DAISY (DTBook) file (spec B24): the character-set step, the MathML step and the stylesheet's rules
     /// (`xml_import::daisy`), the control characters, the tag processor with the DAISY style map and its scrub
     /// rules, then the DAISY scripts and the HTML recipe's steps.
@@ -281,8 +290,14 @@ pub fn run_with(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut
             sgml_tail(text, scripts, None, opt, *unknown, files, &mut out, progress);
             return out;
         }
-        Recipe::Excel(opt, unknown) => {
-            let tree = match crate::xml_import::excel(bytes) {
+        Recipe::Excel(opt, unknown) | Recipe::Xls(opt, unknown) | Recipe::Ods(opt, unknown) | Recipe::Csv(opt, unknown, _) => {
+            let tree = match recipe {
+                Recipe::Xls(..) => crate::sheets::read_xls(bytes).map(crate::sheets::tree),
+                Recipe::Ods(..) => crate::sheets::read_ods(bytes).map(crate::sheets::tree),
+                Recipe::Csv(_, _, tab) => Ok(crate::sheets::tree(crate::sheets::read_csv(bytes, *tab))),
+                _ => crate::xml_import::excel(bytes),
+            };
+            let tree = match tree {
                 Ok(t) => t,
                 Err(e) => {
                     out.errors.push(e);
@@ -491,6 +506,9 @@ pub fn run_with(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut
         | Recipe::Rtf(..)
         | Recipe::OpenDocument(..)
         | Recipe::Excel(..)
+        | Recipe::Xls(..)
+        | Recipe::Ods(..)
+        | Recipe::Csv(..)
         | Recipe::Daisy(..)
         | Recipe::Pages(..)
         | Recipe::WordPerfect(..)

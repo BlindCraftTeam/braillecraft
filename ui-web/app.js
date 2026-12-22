@@ -3102,10 +3102,10 @@ async function sendUsb(target, job, progress) {
 // The kinds read through an import chain (kinds as the core names them).
 const CHAIN_KINDS = ["CodedText", "FormattedText", "CodedBraille", "FormattedBraille", "Orbit"];
 
-// What the desktop program says for a kind it cannot import: the core's refusal (an older Excel workbook, any other
-// unsupported file), else that of an unsupported file.
-function importRefusal({ kind }, bytes) {
-  return core.import_refusal(kind, bytes) || core.import_refusal("Unsupported", bytes);
+// What the desktop program says for a kind it cannot import: the core's refusal (an unsupported file), else that of
+// an unsupported file.
+function importRefusal({ kind }) {
+  return core.import_refusal(kind) || core.import_refusal("Unsupported");
 }
 
 // The templates as File, New lists them (templates/index.tsv), in alphabetical order.
@@ -3543,8 +3543,10 @@ async function readImport(bytes, choice) {
   }
   // A Markdown file becomes HTML and goes through the HTML recipe; an HTML or SGML file goes through it as it is;
   // an EPUB book's content documents go through it joined in reading order; OpenDocument, Excel and DAISY files go
-  // through their recipes. All with the Word importer's hyperlink and unknown-character settings.
-  if (["Markdown", "Sgml", "Epub", "Ebraille", "OpenDocument", "Xlsx", "Daisy"].includes(choice.kind)) {
+  // through their recipes, and the other spreadsheets (Excel 97-2003, OpenDocument, CSV and TSV) through the Excel
+  // recipe's steps. All with the Word importer's hyperlink and unknown-character settings.
+  const xmlKinds = ["OpenDocument", "Xlsx", "Xls", "Ods", "Csv", "Tsv", "Daisy"];
+  if (["Markdown", "Sgml", "Epub", "Ebraille", ...xmlKinds].includes(choice.kind)) {
     let imported;
     try {
       await importFiles();
@@ -3553,7 +3555,7 @@ async function readImport(bytes, choice) {
       if (choice.kind === "Ebraille") {
         // An eBraille package is read back as a braille document with the template's style names.
         imported = core.import_ebraille(bytes, JSON.stringify(wordOptions("", styleNamesOf(templateSource))));
-      } else if (["OpenDocument", "Xlsx", "Daisy"].includes(choice.kind)) {
+      } else if (xmlKinds.includes(choice.kind)) {
         imported = core.import_xml(bytes, choice.kind, JSON.stringify(options), unknownCharacters());
       } else {
         const run = { Sgml: core.import_html, Epub: core.import_epub }[choice.kind] ?? core.import_markdown;
@@ -3605,7 +3607,7 @@ async function readImport(bytes, choice) {
     if (imported.errors) await message(imported.errors);
     return { braille: forcedKind(imported, choice.braille), running: imported.running, template };
   }
-  await message(importRefusal(choice, bytes));
+  await message(importRefusal(choice));
   return null;
 }
 
@@ -3728,7 +3730,9 @@ const OPEN_TYPES = [
   ["HTML Files", [".htm", ".html"]],
   ["DAISY Files", [".xml"]],
   ["LaTeX Files", [".tex"]],
-  ["Excel Workbooks", [".xlsx"]],
+  ["Excel Workbooks", [".xlsx", ".xls"]],
+  ["OpenDocument Spreadsheets", [".ods"]],
+  ["CSV and TSV Files", [".csv", ".tsv", ".tab"]],
   ["OpenDocument Text", [".odt"]],
   ["Pages Documents", [".pages"]],
   ["Hangul Documents", [".hwp"]],

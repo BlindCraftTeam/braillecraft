@@ -35,6 +35,10 @@
 			<param name="Local" value="rtf.htm">
 			</OBJECT>
 		<LI> <OBJECT type="text/sitemap">
+			<param name="Name" value="Spreadsheets">
+			<param name="Local" value="spreadsheets.htm">
+			</OBJECT>
+		<LI> <OBJECT type="text/sitemap">
 			<param name="Name" value="The MCP server">
 			<param name="Local" value="mcp.htm">
 			</OBJECT>

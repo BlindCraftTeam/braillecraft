@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spreadsheets - BrailleCraft Help</title>
+</head>
+<body>
+<main>
+<h1>Spreadsheets</h1>
+<p>BrailleCraft opens spreadsheets as print documents:</p>
+<ul>
+<li>Excel workbooks (.xlsx), from Excel 2007 and later;</li>
+<li>Excel 97-2003 workbooks (.xls);</li>
+<li>OpenDocument spreadsheets (.ods), from LibreOffice Calc and other programs;</li>
+<li>comma-separated values (.csv) and tab-separated values (.tsv or .tab), the plain text tables that most programs
+and websites can export.</li>
+</ul>
+
+<h2>Opening a spreadsheet</h2>
+<p>Choose <strong>File, Open</strong> and pick the file; the Import dialog shows its kind. Every sheet comes in, in
+order, and each sheet after the first starts on a new page. A sheet's cells come in as a table, which BrailleCraft
+sets out as an outline: each row starts a new top-level entry, and each cell along the row is one level further in.
+The <strong>Global, Word Importer</strong> and <strong>Global, Import Options</strong> settings apply as they do to
+other documents.</p>
+<p>Each cell shows its value as the spreadsheet shows it: numbers, dates and currency in the cell's number format,
+and the result of a formula rather than the formula. A cell hidden under merged cells is left out.</p>
+
+<h2>CSV and TSV files</h2>
+<p>A CSV or TSV file is opened as one sheet. In a .csv file BrailleCraft finds the separator itself, so a file that
+uses semicolons, as many European programs write, opens the same way as one that uses commas. A field in double
+quotes can hold the separator, quotation marks and line breaks. The file's characters are read as UTF-8, or as UTF-16 when
+the file starts with a byte order mark; other text is read as Windows Western European, or as Windows Arabic when it
+reads as Arabic.</p>
+
+<h2>Spreadsheets with a password</h2>
+<p>A spreadsheet that needs a password to open cannot be imported. Open it in its own program, remove the password,
+save it, and open it in BrailleCraft again.</p>
+<p><strong>Edit, Insert File</strong> takes a spreadsheet into the open document the same way.</p>
+</main>
+</body>
+</html>
