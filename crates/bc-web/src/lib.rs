@@ -3288,8 +3288,8 @@ mod tests {
         let closest = closest_position(text, 10, 3, false, 1, 1, 5);
         assert_eq!(closest, 1);
         assert_eq!(locate(text, 10, 3, false, 0), vec![1, 1, 1]);
-        assert_eq!(import_refusal("Docx", b""), "");
-        assert_eq!(import_refusal("Unsupported", b"x"), bc_core::filekind::UNSUPPORTED);
+        assert_eq!(import_refusal("Docx"), "");
+        assert_eq!(import_refusal("Unsupported"), bc_core::filekind::UNSUPPORTED);
     }
 
     #[test]
