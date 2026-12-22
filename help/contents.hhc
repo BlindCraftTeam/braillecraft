@@ -606,6 +606,62 @@
 			</OBJECT>
 	</UL>
 	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Templates, Styles and Codes">
+		<param name="Local" value="templates.htm">
+		</OBJECT>
+	<UL>
+		<LI> <OBJECT type="text/sitemap">
+			<param name="Name" value="Templates">
+			<param name="Local" value="templates.htm">
+			</OBJECT>
+		<LI> <OBJECT type="text/sitemap">
+			<param name="Name" value="Styles">
+			<param name="Local" value="styles.htm">
+			</OBJECT>
+		<LI> <OBJECT type="text/sitemap">
+			<param name="Name" value="Codes">
+			<param name="Local" value="codes/index.htm">
+			</OBJECT>
+		<UL>
+			<LI> <OBJECT type="text/sitemap">
+				<param name="Name" value="Page codes">
+				<param name="Local" value="codes/page.htm">
+				</OBJECT>
+			<LI> <OBJECT type="text/sitemap">
+				<param name="Name" value="Line codes">
+				<param name="Local" value="codes/line.htm">
+				</OBJECT>
+			<LI> <OBJECT type="text/sitemap">
+				<param name="Name" value="Tab codes">
+				<param name="Local" value="codes/tab.htm">
+				</OBJECT>
+			<LI> <OBJECT type="text/sitemap">
+				<param name="Name" value="European codes">
+				<param name="Local" value="codes/european.htm">
+				</OBJECT>
+			<LI> <OBJECT type="text/sitemap">
+				<param name="Name" value="Greek Letters codes">
+				<param name="Local" value="codes/greek-letters.htm">
+				</OBJECT>
+			<LI> <OBJECT type="text/sitemap">
+				<param name="Name" value="CBC codes">
+				<param name="Local" value="codes/cbc.htm">
+				</OBJECT>
+			<LI> <OBJECT type="text/sitemap">
+				<param name="Name" value="Math codes">
+				<param name="Local" value="codes/math.htm">
+				</OBJECT>
+			<LI> <OBJECT type="text/sitemap">
+				<param name="Name" value="Miscellaneous codes">
+				<param name="Local" value="codes/miscellaneous.htm">
+				</OBJECT>
+		</UL>
+	</UL>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Customizing BrailleCraft">
+		<param name="Local" value="customizing.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Languages">
 		<param name="Local" value="languages/index.htm">
 		</OBJECT>

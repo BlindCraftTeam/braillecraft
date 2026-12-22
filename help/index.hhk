@@ -226,6 +226,10 @@
 		<param name="Local" value="menus/layout/cbc.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="CBC codes">
+		<param name="Local" value="codes/cbc.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Cebuano">
 		<param name="Local" value="languages/ceb.htm">
 		</OBJECT>
@@ -282,8 +286,16 @@
 		<param name="Local" value="menus/file/close.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Code list">
+		<param name="Local" value="codes/index.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Code List (Layout)">
 		<param name="Local" value="menus/layout/code-list.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Codes">
+		<param name="Local" value="codes/index.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Codes (View)">
@@ -312,6 +324,10 @@
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="CSV files">
 		<param name="Local" value="spreadsheets.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Customizing BrailleCraft">
+		<param name="Local" value="customizing.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Cut (Edit)">
@@ -586,6 +602,10 @@
 		<param name="Local" value="languages/est.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="European codes">
+		<param name="Local" value="codes/european.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Ewe">
 		<param name="Local" value="languages/ewe.htm">
 		</OBJECT>
@@ -744,6 +764,10 @@
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Greek (Modern)/Uncontracted">
 		<param name="Local" value="languages/ell.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Greek Letters codes">
+		<param name="Local" value="codes/greek-letters.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Greenlandic (Kalaallisut)">
@@ -1038,6 +1062,10 @@
 		<param name="Local" value="menus/layout/lifg-text.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Line codes">
+		<param name="Local" value="codes/line.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Line Codes (Layout)">
 		<param name="Local" value="menus/layout/line-codes.htm">
 		</OBJECT>
@@ -1102,6 +1130,10 @@
 		<param name="Local" value="markdown.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Math codes">
+		<param name="Local" value="codes/math.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Math Codes (Layout)">
 		<param name="Local" value="menus/layout/math-codes.htm">
 		</OBJECT>
@@ -1124,6 +1156,10 @@
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Mi&#x27;kmaw">
 		<param name="Local" value="languages/mic.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Miscellaneous codes">
+		<param name="Local" value="codes/miscellaneous.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Modify Style (Document)">
@@ -1246,6 +1282,10 @@
 		<param name="Local" value="languages/orm.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Page codes">
+		<param name="Local" value="codes/page.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Page Codes (Layout)">
 		<param name="Local" value="menus/layout/page-codes.htm">
 		</OBJECT>
@@ -1256,6 +1296,10 @@
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Panjabi">
 		<param name="Local" value="languages/pan.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Paragraph styles">
+		<param name="Local" value="styles.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Paste (Edit)">
@@ -1490,6 +1534,10 @@
 		<param name="Local" value="menus/layout/style-level.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Styles">
+		<param name="Local" value="styles.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Sundanese">
 		<param name="Local" value="languages/sun.htm">
 		</OBJECT>
@@ -1516,6 +1564,10 @@
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Sylheti">
 		<param name="Local" value="languages/syl.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Tab codes">
+		<param name="Local" value="codes/tab.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Tab to Runover Point (Layout, Line Codes)">
@@ -1548,6 +1600,10 @@
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Telugu">
 		<param name="Local" value="languages/tel.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Templates">
+		<param name="Local" value="templates.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Termination Sign (Layout, Character Codes)">

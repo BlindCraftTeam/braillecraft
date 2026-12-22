@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Styles - BrailleCraft Help</title>
+</head>
+<body>
+<main>
+<h1>Styles</h1>
+<p>A style is a named set of codes for a kind of text, such as a heading, a paragraph or a list. A document gets its
+styles from its template. When the document is translated and laid out, each style's codes give its text the braille
+layout the template sets for it.</p>
+
+<h2>Paragraph styles and text styles</h2>
+<p>A style whose name ends with a period, such as <strong>para.</strong> or <strong>h1.</strong>, is a paragraph
+style: it covers whole paragraphs. A style with no period, such as <strong>acronym</strong>, covers words within a
+paragraph. Each style has codes for where it starts and codes for where it ends.</p>
+<p>In the document a style is marked by a start code and an end code with its name, such as [es~h1.] and [ee~h1.].
+<strong>View, Codes</strong> (Alt+F3) shows them.</p>
+
+<h2>Working with styles</h2>
+<ul>
+<li><strong>Layout, Apply Style</strong> (F8) gives the selected text a style from the document's list; a
+paragraph style takes in the whole paragraphs the selection touches. With nothing selected, the style's codes go in
+at the cursor. <strong>Layout, Apply Last Style</strong> (Shift+F8) applies the style used last.</li>
+<li><strong>Layout, Style Level +</strong> (Alt+Right) and <strong>Style Level -</strong> (Alt+Left) raise or
+lower the level code, such as [hl2], in the paragraph style at the cursor: a list item or outline entry moves one
+level in or out. With a selection, every level in it moves. In a table these keys move to the next or previous
+cell instead.</li>
+<li><strong>Layout, Join Styles</strong> applies the paragraph style at the start of the selection to the whole
+selection, so the selected paragraphs share one style.</li>
+<li><strong>Document, Add Style</strong>, <strong>Modify Style</strong> and <strong>Delete Style</strong> change
+the open document's own list of styles. To keep them for new documents, save them in a template with
+<strong>Document, Create Template</strong>.</li>
+</ul>
+<p>Imported files get their styles too: headings, paragraphs, lists and tables come in with the styles of the
+template chosen in the Import dialog.</p>
+<p>See also <a href="templates.htm">Templates</a>, <a href="codes/index.htm">Codes</a>,
+<a href="menus/layout/apply-style.htm">Layout, Apply Style</a> and
+<a href="menus/document/add-style.htm">Document, Add Style</a>.</p>
+</main>
+</body>
+</html>
