@@ -9,8 +9,8 @@
 //!   and its BrailleCraft.app copied over the running one, which is started again.
 //! - Linux: running as a Flatpak, the host's flatpak installs the new bundle; as an AppImage, the new AppImage
 //!   replaces it in place and is started; installed from a package,
-//!   the .deb or .rpm is installed by the system's package tool through pkexec (the system's password prompt), and
-//!   BrailleCraft is started again.
+//!   the .deb, .rpm or Arch package is installed by the system's package tool through pkexec (the system's password
+//!   prompt), and BrailleCraft is started again.
 //!
 //! The answers kept, under Mutable (so Global, Notification Settings clears them with the others):
 //! - UpdateCheckAtStart: yes or no, whether the check also runs at start-up; asked once, at the first Check for
@@ -114,6 +114,8 @@ pub enum Kind {
     AppImage,
     Deb,
     Rpm,
+    /// The Arch Linux package (plan line B53).
+    Arch,
     Flatpak,
 }
 
@@ -132,6 +134,7 @@ pub fn pick<'a>(assets: &'a [Asset], kind: Kind, arch: &str) -> Option<&'a Asset
         Kind::AppImage => format!("-{arch}.AppImage"),
         Kind::Deb => format!("_{}.deb", if arm { "arm64" } else { "amd64" }),
         Kind::Rpm => format!(".{arch}.rpm"),
+        Kind::Arch => format!("-{arch}.pkg.tar.zst"),
         Kind::Flatpak => format!("-{arch}.flatpak"),
     };
     assets.iter().find(|a| a.name.ends_with(&end))
@@ -337,6 +340,8 @@ fn installed_kind() -> Option<Kind> {
         Some(Kind::Deb)
     } else if owns("rpm", &["-qf"], &exe) {
         Some(Kind::Rpm)
+    } else if owns("pacman", &["-Qo"], &exe) {
+        Some(Kind::Arch)
     } else {
         None
     }
@@ -500,9 +505,11 @@ fn run_installer(kind: Kind, file: &Path) -> Result<(), String> {
             restart(&target);
             Ok(())
         }
-        Kind::Deb | Kind::Rpm => {
+        Kind::Deb | Kind::Rpm | Kind::Arch => {
             let tool: Vec<&std::ffi::OsStr> = if kind == Kind::Deb {
                 vec!["apt-get".as_ref(), "install".as_ref(), "-y".as_ref()]
+            } else if kind == Kind::Arch {
+                vec!["pacman".as_ref(), "-U".as_ref(), "--noconfirm".as_ref()]
             } else if Path::new("/usr/bin/dnf").exists() {
                 vec!["dnf".as_ref(), "install".as_ref(), "-y".as_ref()]
             } else {
@@ -583,9 +590,17 @@ mod tests {
         assert_eq!(pick(&r.assets, Kind::Rpm, "x86_64").unwrap().name, "braillecraft-0.1.0-1.x86_64.rpm");
         let flatpak = [Asset { name: "BrailleCraft-0.1.1-x86_64.flatpak".into(), url: String::new(), size: 1, digest: None }];
         assert_eq!(pick(&flatpak, Kind::Flatpak, "x86_64").unwrap().name, "BrailleCraft-0.1.1-x86_64.flatpak");
-        // From B53: the setup.exe on Windows, the universal disk image on either Mac.
+        // From B53: the setup.exe on Windows, the universal disk image on either Mac, the Arch package.
         let named = |n: &str| Asset { name: n.into(), url: String::new(), size: 1, digest: None };
-        let b53 = [named("BrailleCraft-0.3.0-x64-setup.exe"), named("BrailleCraft-0.3.0-x64.zip"), named("BrailleCraft-0.3.0-universal.dmg")];
+        let b53 = [
+            named("BrailleCraft-0.3.0-x64-setup.exe"),
+            named("BrailleCraft-0.3.0-x64.zip"),
+            named("BrailleCraft-0.3.0-universal.dmg"),
+            named("braillecraft-0.3.0-1-x86_64.pkg.tar.zst"),
+            named("braillecraft-0.3.0-1.x86_64.rpm"),
+        ];
+        assert_eq!(pick(&b53, Kind::Arch, "x86_64").unwrap().name, "braillecraft-0.3.0-1-x86_64.pkg.tar.zst");
+        assert_eq!(pick(&b53, Kind::Rpm, "x86_64").unwrap().name, "braillecraft-0.3.0-1.x86_64.rpm");
         assert_eq!(pick(&b53, Kind::Setup, "x86_64").unwrap().name, "BrailleCraft-0.3.0-x64-setup.exe");
         assert_eq!(pick(&b53, Kind::Dmg, "x86_64").unwrap().name, "BrailleCraft-0.3.0-universal.dmg");
         assert_eq!(pick(&b53, Kind::Dmg, "aarch64").unwrap().name, "BrailleCraft-0.3.0-universal.dmg");
