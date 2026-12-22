@@ -267,7 +267,9 @@ pub const DIALOG_PAGES: &[(i32, &str)] = &[
     (1070, "menus/global/file-locations.htm"),
     (1071, "menus/global/printer-setup.htm"),
     (2606, "menus/document/ebraille-metadata.htm"),
+    // BrailleCraft's own dialogs: Global, PowerPoint Importer and Global, MCP Server.
     (3118, "menus/global/powerpoint-importer.htm"),
+    (3220, "menus/global/mcp-server.htm"),
     // Embosser Setup, the sheet (10000) and its tabs: F1 on a tab opens that tab's page, as the setup's page callback
     // sets one page per tab (FUN_007ea8d0: general, settings, advanced, else the whole setup's page). INFERENCE: the
     // TranSend SE tab (10003), which that callback does not name, takes the whole setup's page, its "else".

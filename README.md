@@ -537,7 +537,7 @@ or in a `.mcp.json` or the Claude Desktop configuration:
 DIR` confine the files the session reads and writes to those folders. The server runs headless, with a session of
 its own over the same core the program uses (the same tables, templates and embosser models, found beside the
 program). Its tools: `list_commands` and `execute` (every menu command by id), `new_document`, `open_document` and
-`import_file` (every kind the program opens), `save_document`, `export_file` (BRF, PEF, coded and formatted text and
+`import_file` (every kind the program opens; `speaker_notes` brings in a PowerPoint presentation's notes), `save_document`, `export_file` (BRF, PEF, coded and formatted text and
 braille, refreshable braille, HTML, HTML with MathJax, LaTeX, Markdown, the document formats), `get_text`,
 `inspect_document`, `type_text`, `select_text`, `translate` and `back_translate` (the document, or a given text;
 braille returned as North American ASCII and as Unicode braille patterns), `format_document` (the pages as they

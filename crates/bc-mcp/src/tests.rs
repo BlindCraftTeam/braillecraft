@@ -161,3 +161,19 @@ fn files_in_and_out() {
     assert!(err && text.contains("outside"), "{text}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A PowerPoint presentation opened by an agent: its speaker notes only when the call asks for them (plan line D8).
+#[test]
+fn a_presentation_opens_with_or_without_its_speaker_notes() {
+    let deck = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../bc-core/tests/samples/sample.pptx");
+    let path = deck.to_string_lossy().into_owned();
+    for (notes, expected) in [(false, false), (true, true)] {
+        let mut s = server();
+        let (err, text) = tool(&mut s, "open_document", json!({"path": path, "speaker_notes": notes}));
+        assert!(!err, "{text}");
+        let (err, text) = tool(&mut s, "get_text", json!({}));
+        assert!(!err, "{text}");
+        assert!(text.contains("Fire Safety"), "{text}");
+        assert_eq!(text.contains("Remind everyone about the lifts."), expected, "{text}");
+    }
+}

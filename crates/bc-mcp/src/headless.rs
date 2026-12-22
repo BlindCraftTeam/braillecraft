@@ -288,8 +288,11 @@ impl Headless {
         Ok(Shown::from_running(out.strip_prefix(lead.as_str()).unwrap_or(&out)))
     }
 
-    /// Reads a file into a document of the kind its name and content say (or `kind`).
-    fn read_file(&self, path: &Path, kind: Option<&str>, code_page: Option<&str>, template: Option<&str>) -> Result<(bool, Shown, Option<DxDocument>), String> {
+    /// Reads a file into a document of the kind its name and content say (or `kind`). `params` may also name a
+    /// PowerPoint presentation's `speaker_notes` (true brings them in; the Global, PowerPoint Importer setting of the
+    /// desktop program, which a headless session does not have).
+    fn read_file(&self, path: &Path, params: &Value) -> Result<(bool, Shown, Option<DxDocument>), String> {
+        let (kind, code_page, template) = (params.get("kind").and_then(Value::as_str), params.get("code_page").and_then(Value::as_str), params.get("template").and_then(Value::as_str));
         self.roots.check_read(path)?;
         let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
         let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -310,7 +313,8 @@ impl Headless {
         // style names for the Word recipe's math steps (the PDF import's styles too).
         let forward = template_text.as_deref().and_then(templates::tables).map(|t| t[0].clone()).unwrap_or_default();
         let styles: Vec<String> = template_text.as_deref().map(|t| templates::styles(t).entries().map(|(n, _, _)| n.to_string()).collect()).unwrap_or_default();
-        let word = bc_core::word::Options { forward_table: forward, styles: styles.clone(), ..bc_core::word::Options::default() };
+        let slide_notes = params.get("speaker_notes").and_then(Value::as_bool).unwrap_or(false);
+        let word = bc_core::word::Options { forward_table: forward, styles: styles.clone(), slide_notes, ..bc_core::word::Options::default() };
         let chain = |recipe: Recipe, braille: bool| -> Result<(bool, Shown, Option<DxDocument>), String> {
             let got = import_chain::run(&bytes, &recipe, &files);
             if !got.errors.is_empty() {
@@ -364,7 +368,7 @@ impl Headless {
 
     fn open_file(&mut self, params: &Value) -> Result<Value, String> {
         let path = PathBuf::from(params.get("path").and_then(Value::as_str).ok_or("missing `path`")?);
-        let (braille, shown, file) = self.read_file(&path, params.get("kind").and_then(Value::as_str), params.get("code_page").and_then(Value::as_str), params.get("template").and_then(Value::as_str))?;
+        let (braille, shown, file) = self.read_file(&path, params)?;
         let template = params.get("template").and_then(Value::as_str).unwrap_or(templates::BUILT_IN_DEFAULT).to_string();
         let text = self.template_text(&template)?;
         let mut doc = Doc::empty(braille);
@@ -405,7 +409,7 @@ impl Headless {
 
     fn insert_file(&mut self, params: &Value) -> Result<Value, String> {
         let path = PathBuf::from(params.get("path").and_then(Value::as_str).ok_or("missing `path`")?);
-        let (braille, shown, _) = self.read_file(&path, params.get("kind").and_then(Value::as_str), params.get("code_page").and_then(Value::as_str), params.get("template").and_then(Value::as_str))?;
+        let (braille, shown, _) = self.read_file(&path, params)?;
         if braille != self.doc.braille {
             return Err(if braille { "Braille files cannot be inserted into a print document.".into() } else { "Print files cannot be inserted into a braille document.".into() });
         }
