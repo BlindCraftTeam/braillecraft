@@ -1278,6 +1278,10 @@
 		<param name="Local" value="languages/por.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="PowerPoint Importer">
+		<param name="Local" value="menus/global/powerpoint-importer.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="PowerPoint presentations">
 		<param name="Local" value="powerpoint.htm">
 		</OBJECT>
@@ -1468,6 +1472,10 @@
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Spanish/Reducida">
 		<param name="Local" value="languages/spa-xre.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Speaker notes">
+		<param name="Local" value="powerpoint.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Spell Check (Edit)">

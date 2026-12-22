@@ -27,6 +27,7 @@ mod menu;
 mod menu_table;
 mod page_sample;
 mod pdf_options;
+mod slide_options;
 mod python_options;
 mod print;
 mod recent;

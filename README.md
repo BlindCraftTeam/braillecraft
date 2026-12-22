@@ -194,7 +194,8 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   the slides in order (hidden ones too), each slide's number a print page number, titles as headings (a title
   slide's at level 1), bulleted and numbered text as nested lists by the bullet the paragraph, its placeholder, layout
   or master gives it, tables, alt text for pictures and charts (decorative ones left out), SmartArt as a list, links
-  and emphasis; footer, date and slide number placeholders are left out. DAISY books
+  and emphasis; footer, date and slide number placeholders are left out. Global, PowerPoint Importer (a BrailleCraft
+  addition, on the desktop and the web) brings in each slide's speaker notes after it, as a block quote. DAISY books
   (DTBook XML, NIMAS textbook files among them, named in the Import dialog's kind and the file types) are imported
   with the DAISY style map (tables/import/daisy-styles.xml), MathML as the math codes and
   the DAISY rule scripts (lists, levels, tables, page numbers). All four do so on the desktop, on the web and in the

@@ -1150,6 +1150,12 @@ export const MENUS = [
     "kind": "normal"
    },
    {
+    "id": 3118,
+    "label": "PowerPoin&t Importer...",
+    "shortcut": "",
+    "kind": "normal"
+   },
+   {
     "separator": true
    },
    {

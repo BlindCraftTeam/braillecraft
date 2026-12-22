@@ -3697,6 +3697,8 @@ function wordOptions(forwardTable = "", styles = []) {
     han_language: Math.max(0, HAN_LANGUAGES.findIndex((w) => w.toLowerCase() === hanLanguage)),
     forward_table: forwardTable,
     styles,
+    // Global, PowerPoint Importer: a presentation's speaker notes after each slide.
+    slide_notes: speakerNotes(),
   };
 }
 
@@ -4695,6 +4697,23 @@ function pdfOptionsOf(s) {
   };
 }
 const shownThousandth = (v) => String(v / 1000);
+// Global, PowerPoint Importer (BrailleCraft's own, command 3118, as the desktop program's dialog): whether a
+// presentation's speaker notes come in after each slide, kept under "PowerPoint" as SpeakerNotes, "yes" or "no".
+function speakerNotes() {
+  return (store.get("PowerPoint.SpeakerNotes") ?? "no").trim().toLowerCase() === "yes";
+}
+async function slideOptions() {
+  let notes;
+  const ok = await ownDialog("PowerPoint Importer", (form) => {
+    // F1 in it opens its help page, as in the desktop program.
+    form.closest("dialog").dataset.rid = "3118";
+    notes = labelledRow(form, "pptx-notes", "Include speaker notes after each slide", document.createElement("input"));
+    notes.type = "checkbox";
+    notes.checked = speakerNotes();
+  });
+  if (ok) store.set("PowerPoint.SpeakerNotes", notes.checked ? "yes" : "no");
+}
+
 async function pdfOptions() {
   const s = pdfSettings();
   const f = {};
@@ -7167,6 +7186,7 @@ const COMMANDS = {
   // braille page numbers on even and on odd pages and print page numbers on even and on odd pages of the file; then
   // the running head and foot pages, the lines and cells of the file's pages. With "Read formatted braille without
   // interpretation" checked (formatting preserved) the other controls are disabled.
+  3118: slideOptions,
   3117: async () => {
     const GROUPS = [[8, 9, 10, 11, 12], [14, 15, 16, 17, 18], [20, 21, 22, 23, 24], [26, 27, 28, 29, 30]];
     const HEADER = [32, 33, 34, 35];

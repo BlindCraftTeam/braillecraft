@@ -25,7 +25,9 @@ RELABEL = {3206: "&New in BrailleCraft 0.1", 3211: "&About BrailleCraft...", 290
 # (manual, Document: Hyphen Table); shown as a choice group. Translation Tables: the program checks the region in
 # force, one of the six (a choice group). Learning Tables: Uncontracted and Fully Contracted are checked by the
 # program, with the learning-course items it puts between them, so they are check items rather than a group.
-CHECK = {1209, 1301, 1307, 1309, 1310, 2801, 2802}
+# Graphics, Align Left, Center and Right and the five dot resolutions show the picture's alignment and resolution
+# (plan lines B16 and B17).
+CHECK = {1209, 1301, 1307, 1309, 1310, 2801, 2802, 2503, 2504, 2505, 2507, 2508, 2509, 2510, 2511}
 RADIO = {1303, 1304, 1305, 2701, 2702, 2703, 2704, 2705, 2706, 2901, 2902, 2903, 2904, 2905}
 
 # Keys the menu text names that the accelerator table does not bind and that are shown and bound all the same: Del
@@ -36,6 +38,10 @@ MENU_KEYS = {1206, 1903}
 # BrailleCraft's own items, added at the end of a menu after a separator: Global, MCP Server (the control channel
 # for an AI agent, crates/bc-desktop/src/control.rs).
 EXTRA_ITEMS = {"&Global": [("sep",), ("item", 3220, "&MCP Server...", None)]}
+
+# BrailleCraft's own items placed after an item of the program's: Global, PowerPoint Importer (plan line D8) after
+# the other importers.
+INSERT_AFTER = {3117: [("item", 3118, "PowerPoin&t Importer...", None)]}
 
 LINE = re.compile(r"^( +)(.*?)(?:\t(.*?))?(?:  \[id (\d+)\])?$")
 
@@ -90,6 +96,7 @@ def main():
             if key is None and n in MENU_KEYS and _menu_keys:
                 key = _menu_keys.replace("Alt-", "Alt+").replace("Ctrl-", "Ctrl+").replace("Shift-", "Shift+")
             parent.append(("item", n, RELABEL.get(n, label), key))
+            parent.extend(INSERT_AFTER.get(n, []))
 
     for label, entries in top:
         entries.extend(EXTRA_ITEMS.get(label, []))

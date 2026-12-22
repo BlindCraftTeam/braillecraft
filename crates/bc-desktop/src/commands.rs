@@ -953,6 +953,7 @@ pub fn run(id: i32, checked: bool) {
         id if (crate::macros::FIRST_ID + 1..=crate::macros::LAST_ID).contains(&id) => crate::macros::run(id),
         3116 => crate::pdf_options::dialog(),
         3117 => formatted_braille_importer(),
+        3118 => crate::slide_options::dialog(),
 
         3202 => crate::help::show(bc_core::help_map::HOME, crate::help::Tab::Contents),
         3204 => crate::help::translate(),
@@ -1851,6 +1852,7 @@ fn word_options(template: &str) -> bc_core::word::Options {
     o.auto_tag_cbc = flag(&i, 19, o.auto_tag_cbc);
     o.add_spaces = flag(&i, 20, o.add_spaces);
     o.remove_dash_spaces = flag(&i, 21, o.remove_dash_spaces);
+    o.slide_notes = crate::slide_options::speaker_notes();
     o.han_auto =
         settings_store::get("Word", "HanScriptAuto").map_or(o.han_auto, |v| v.trim().eq_ignore_ascii_case("yes"));
     o.han_language = settings_store::get("Word", "HanScriptLanguage")

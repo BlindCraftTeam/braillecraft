@@ -1855,6 +1855,11 @@
 "text": "global pdf importer this page is still to be written"
 },
 {
+"page": "menus/global/powerpoint-importer.htm",
+"title": "Global, PowerPoint Importer",
+"text": "global powerpoint importer this dialog holds the settings for opening presentations pptx they apply to every presentation opened or inserted after you choose ok include speaker notes each slide when checked of come in s own content as a block quote not which is setting until change it are left out see what comes from"
+},
+{
 "page": "menus/global/printer-setup.htm",
 "title": "Global, Printer Setup",
 "text": "global printer setup this page is still to be written"
@@ -2212,7 +2217,7 @@
 {
 "page": "powerpoint.htm",
 "title": "PowerPoint presentations",
-"text": "powerpoint presentations braillecraft opens pptx from 2007 and later the programs that save in its format as print documents opening a presentation choose file open pick import dialog shows kind slides come order hidden too on each slide title of becomes level 1 heading every other s 2 bulleted numbered text lists with levels gives them paragraphs tables picture chart or object comes alt one marked decorative no is left out smartart graphic list bold italic underline become emphasis codes links follow global options hyperlink setting read reading screen reader follows to change it use pane selection before dates footers numbers footer area are page number can so find by printed handout does this when breaks word importer treat hard otherwise edit insert takes into document same way"
+"text": "powerpoint presentations braillecraft opens pptx from 2007 and later the programs that save in its format as print documents opening a presentation choose file open pick import dialog shows kind slides come order hidden too on each slide title of becomes level 1 heading every other s 2 bulleted numbered text lists with levels gives them paragraphs tables picture chart or object comes alt one marked decorative no is left out smartart graphic list bold italic underline become emphasis codes links follow global options hyperlink setting read reading screen reader follows to change it use pane selection before dates footers numbers footer area are speaker notes unless importer set include then after content block quote page number can so find by printed handout does this when breaks word treat hard otherwise edit insert takes into document same way"
 },
 {
 "page": "rtf.htm",

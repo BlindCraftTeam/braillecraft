@@ -213,6 +213,7 @@ pub const COMMAND_PAGES: &[(i32, &str)] = &[
     (3115, "menus/global/word-importer.htm"),
     (3116, "menus/global/pdf-importer.htm"),
     (3117, "menus/global/formatted-braille-importer.htm"),
+    (3118, "menus/global/powerpoint-importer.htm"),
     (3200, "menus/help/index.htm"),
     (3201, "menus/help/index.htm"),
     (3202, "menus/help/help-topics.htm"),
@@ -266,6 +267,7 @@ pub const DIALOG_PAGES: &[(i32, &str)] = &[
     (1070, "menus/global/file-locations.htm"),
     (1071, "menus/global/printer-setup.htm"),
     (2606, "menus/document/ebraille-metadata.htm"),
+    (3118, "menus/global/powerpoint-importer.htm"),
     // Embosser Setup, the sheet (10000) and its tabs: F1 on a tab opens that tab's page, as the setup's page callback
     // sets one page per tab (FUN_007ea8d0: general, settings, advanced, else the whole setup's page). INFERENCE: the
     // TranSend SE tab (10003), which that callback does not name, takes the whole setup's page, its "else".
