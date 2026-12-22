@@ -3541,12 +3541,13 @@ async function readImport(bytes, choice) {
     if (imported.errors) await message(imported.errors);
     return { braille: forcedKind(imported, false), running: imported.running, template };
   }
-  // A Markdown file becomes HTML and goes through the HTML recipe; an HTML or SGML file goes through it as it is;
-  // an EPUB book's content documents go through it joined in reading order; OpenDocument, Excel and DAISY files go
-  // through their recipes, and the other spreadsheets (Excel 97-2003, OpenDocument, CSV and TSV) through the Excel
-  // recipe's steps. All with the Word importer's hyperlink and unknown-character settings.
+  // A Markdown file becomes HTML and goes through the HTML recipe; an HTML or SGML file goes through it as it is; an
+  // EPUB book's content documents go through it joined in reading order and a PowerPoint presentation's slides as HTML;
+  // OpenDocument, Excel and DAISY files go through their recipes, and the other spreadsheets (Excel 97-2003,
+  // OpenDocument, CSV and TSV) through the Excel recipe's steps. All with the Word importer's hyperlink and
+  // unknown-character settings.
   const xmlKinds = ["OpenDocument", "Xlsx", "Xls", "Ods", "Csv", "Tsv", "Daisy"];
-  if (["Markdown", "Sgml", "Epub", "Ebraille", ...xmlKinds].includes(choice.kind)) {
+  if (["Markdown", "Sgml", "Epub", "Pptx", "Ebraille", ...xmlKinds].includes(choice.kind)) {
     let imported;
     try {
       await importFiles();
@@ -3558,7 +3559,7 @@ async function readImport(bytes, choice) {
       } else if (xmlKinds.includes(choice.kind)) {
         imported = core.import_xml(bytes, choice.kind, JSON.stringify(options), unknownCharacters());
       } else {
-        const run = { Sgml: core.import_html, Epub: core.import_epub }[choice.kind] ?? core.import_markdown;
+        const run = { Sgml: core.import_html, Epub: core.import_epub, Pptx: core.import_pptx }[choice.kind] ?? core.import_markdown;
         imported = run(bytes, JSON.stringify(options), unknownCharacters());
       }
     } catch (err) {
@@ -3740,6 +3741,7 @@ const OPEN_TYPES = [
   ["Markdown Files", [".md", ".markdown"]],
   ["Rich Text Format", [".rtf"]],
   ["EPUB Books", [".epub"]],
+  ["PowerPoint Presentations", [".pptx"]],
   ["eBraille Files", [".ebrl"]],
 ];
 

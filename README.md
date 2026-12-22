@@ -123,7 +123,7 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   character table pairs with a small letter (Ā, Cyrillic А) get the capital sign as A to Z do. Every character the built-in character
   table names translates (accented letters, £, €, œ, dashes, curly quotes and thousands more); File, Open (its file types
   listed: BrailleCraft files, formatted braille, PDF, Word, WordPerfect, HTML, DAISY, LaTeX, Excel, OpenDocument spreadsheets,
-  CSV and TSV, OpenDocument, Pages, Hangul, PEF, Markdown, RTF, EPUB, eBraille and All Files, which is chosen; the web build lists them where the browser's file picker can)
+  CSV and TSV, OpenDocument, Pages, Hangul, PEF, Markdown, RTF, EPUB, PowerPoint, eBraille and All Files, which is chosen; the web build lists them where the browser's file picker can)
   finds a
   file's kind from its name and content (formatted text, formatted braille, coded text, coded braille, PDF, PEF, a
   document file) and, for any file that is not a document file, asks in the import dialog for its template, its
@@ -190,7 +190,11 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   spreadsheets (.ods) and comma- or tab-separated text (.csv, .tsv, .tab) are read by the craft-libs readers into the
   same sheets and go through the same steps: an .xls cell's number in its number format, an .ods cell's text as the
   spreadsheet shows it (a cell under a merge left out), a .csv file's separator (comma, semicolon or tab) found from
-  its text. DAISY books
+  its text. PowerPoint presentations (.pptx) are read by craft-pptx and go through the HTML import as EPUB books do:
+  the slides in order (hidden ones too), each slide's number a print page number, titles as headings (a title
+  slide's at level 1), bulleted and numbered text as nested lists by the bullet the paragraph, its placeholder, layout
+  or master gives it, tables, alt text for pictures and charts (decorative ones left out), SmartArt as a list, links
+  and emphasis; footer, date and slide number placeholders are left out. DAISY books
   (DTBook XML) are imported with the DAISY style map (tables/import/daisy-styles.xml), MathML as the math codes and
   the DAISY rule scripts (lists, levels, tables, page numbers). All four do so on the desktop, on the web and in the
   MCP server's `import_file`. Pages 2009 documents (.pages, as a zip or a folder bundle: on the web through File, Open Pages Folder) come in

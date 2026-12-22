@@ -1270,6 +1270,10 @@
 		<param name="Local" value="languages/por.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="PowerPoint presentations">
+		<param name="Local" value="powerpoint.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Print (File)">
 		<param name="Local" value="menus/file/print.htm">
 		</OBJECT>
@@ -1420,6 +1424,10 @@
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Skip Line (Layout, Line Codes)">
 		<param name="Local" value="menus/layout/skip-line.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Slides (PowerPoint)">
+		<param name="Local" value="powerpoint.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Slovak">

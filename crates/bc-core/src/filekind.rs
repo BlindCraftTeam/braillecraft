@@ -60,6 +60,9 @@ pub enum FileKind {
     Csv,
     /// Tab-separated values (BrailleCraft's own addition, plan line D8): by the extension .tsv or .tab; as `Csv`.
     Tsv,
+    /// A PowerPoint presentation (BrailleCraft's own addition, plan line D8): a zip package with ppt/presentation.xml;
+    /// imported through the HTML chain.
+    Pptx,
     /// Music files (.lim, .mid): not supported by BrailleCraft.
     Music,
     /// Not a supported file (18).
@@ -101,6 +104,7 @@ impl FileKind {
             (FileKind::Ods, "OpenDocument spreadsheet"),
             (FileKind::Csv, "Comma-separated values (CSV)"),
             (FileKind::Tsv, "Tab-separated values (TSV)"),
+            (FileKind::Pptx, "PowerPoint 2007-2019, 365"),
             (FileKind::Unsupported, "Unsupported file format"),
         ]
     }
@@ -240,6 +244,8 @@ pub fn detect(name: &str, bytes: &[u8]) -> FileKind {
         let has = |s: &[u8]| bytes.windows(s.len()).any(|w| w == s);
         return if has(b"word/") {
             FileKind::Docx
+        } else if crate::slides::is_pptx(bytes) {
+            FileKind::Pptx
         } else if has(b"xl/worksheets/sheet1.xml") {
             // An Excel workbook by the part of its first sheet, as the import recipe reads it (spec B23 0d).
             FileKind::Xlsx
@@ -623,6 +629,15 @@ mod tests {
         assert_eq!(detect("a.csv", b"x,y\n1,2\n"), FileKind::Csv);
         assert_eq!(detect("a.TSV", b"x\ty\n"), FileKind::Tsv);
         assert_eq!(detect("a.tab", b"x\ty\n"), FileKind::Tsv);
+    }
+
+    /// A PowerPoint presentation by its presentation part (plan line D8), whatever its name.
+    #[test]
+    fn a_presentation_is_pptx() {
+        let deck = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/samples/sample.pptx")).unwrap();
+        assert_eq!(detect("deck.pptx", &deck), FileKind::Pptx);
+        assert_eq!(detect("deck", &deck), FileKind::Pptx);
+        assert_eq!(refusal(FileKind::Pptx), None);
     }
 
     #[test]

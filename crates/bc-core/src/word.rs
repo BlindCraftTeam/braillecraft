@@ -67,6 +67,8 @@ pub struct Options {
     /// The style names of the document the import goes into (its template's styles): the Word recipe's math steps
     /// run by whether it has the styles math and math-NLE.
     pub styles: Vec<String>,
+    /// A PowerPoint presentation's speaker notes come in after each slide (BrailleCraft's own, plan line D8).
+    pub slide_notes: bool,
 }
 
 impl Default for Options {
@@ -100,6 +102,7 @@ impl Default for Options {
             han_language: 0,
             forward_table: String::new(),
             styles: Vec::new(),
+            slide_notes: false,
         }
     }
 }

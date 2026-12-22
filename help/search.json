@@ -602,7 +602,7 @@
 {
 "page": "epub.htm",
 "title": "EPUB books",
-"text": "epub books braillecraft opens as print documents ready to translate into braille is the format most e are sold and lent in versions 2 3 read a book protected with drm copy protection cannot be opened says so has come from publisher or library without opening choose file open pick import dialog shows its kind reading order chapter by each starts on new page within text way an html headings become heading styles h1 h6 paragraphs lists list items emphasis becomes codes tables table picture replaced alternative link another place keeps only web site address global options hyperlink setting notes other extra parts marks outside main after edit insert takes document same numbers many mark where of printed edition begins turns those when set treat breaks otherwise they left out for imported files roman numerals kept s details title authors language subjects rights ebraille metadata identifier such isbn source show written saved"
+"text": "epub books braillecraft opens as print documents ready to translate into braille is the format most e are sold and lent in versions 2 3 read a book protected with drm copy protection cannot be opened says so has come from publisher or library without opening choose file open pick import dialog shows its kind reading order chapter by each starts on new page within text way an html headings become heading styles h1 h6 paragraphs lists list items emphasis becomes codes tables table picture replaced alternative link another place keeps only web site address global options hyperlink setting notes other extra parts marks outside main after edit insert takes document same numbers many mark where of printed edition begins turns those when breaks word importer treat hard otherwise they left out for imported files roman numerals kept s details title authors language subjects rights ebraille metadata identifier such isbn source show written saved"
 },
 {
 "page": "languages/afr-x00.htm",
@@ -2203,6 +2203,11 @@
 "page": "menus/view/translated-line.htm",
 "title": "View, Translated Line",
 "text": "view translated line this page is still to be written"
+},
+{
+"page": "powerpoint.htm",
+"title": "PowerPoint presentations",
+"text": "powerpoint presentations braillecraft opens pptx from 2007 and later the programs that save in its format as print documents opening a presentation choose file open pick import dialog shows kind slides come order hidden too on each slide title of becomes level 1 heading every other s 2 bulleted numbered text lists with levels gives them paragraphs tables picture chart or object comes alt one marked decorative no is left out smartart graphic list bold italic underline become emphasis codes links follow global options hyperlink setting read reading screen reader follows to change it use pane selection before dates footers numbers footer area are page number can so find by printed handout does this when breaks word importer treat hard otherwise edit insert takes into document same way"
 },
 {
 "page": "rtf.htm",

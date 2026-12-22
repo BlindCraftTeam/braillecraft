@@ -151,6 +151,15 @@ pub fn import_epub(bytes: &[u8], options: &str, unknown: u8) -> Result<Imported,
     Ok(imported_of(got, false, false))
 }
 
+/// A PowerPoint presentation through the HTML recipe (its slides written as HTML first, plan line D8), with the
+/// settings import_markdown takes (their slide_notes bringing in the speaker notes).
+#[wasm_bindgen]
+pub fn import_pptx(bytes: &[u8], options: &str, unknown: u8) -> Result<Imported, JsError> {
+    let opt: bc_core::word::Options = serde_json::from_str(options).map_err(error)?;
+    let got = bc_core::import_chain::run(bytes, &bc_core::import_chain::Recipe::Pptx(opt, unknown), &Fetched);
+    Ok(imported_of(got, false, false))
+}
+
 /// An eBraille package read back as a braille document's text (plan lines D6 and A19): the Word importer's settings
 /// as JSON of bc_core::word::Options, whose style names are the template's; the package's metadata comes with the
 /// result.

@@ -31,6 +31,10 @@
 			<param name="Local" value="markdown.htm">
 			</OBJECT>
 		<LI> <OBJECT type="text/sitemap">
+			<param name="Name" value="PowerPoint presentations">
+			<param name="Local" value="powerpoint.htm">
+			</OBJECT>
+		<LI> <OBJECT type="text/sitemap">
 			<param name="Name" value="RTF files">
 			<param name="Local" value="rtf.htm">
 			</OBJECT>
