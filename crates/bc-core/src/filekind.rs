@@ -87,7 +87,8 @@ impl FileKind {
             (FileKind::FormattedText, "Formatted text"),
             (FileKind::FormattedBraille, "Formatted braille"),
             (FileKind::Sgml, "SGML/ICADD/HTML"),
-            (FileKind::Daisy, "XML-Daisy/Niso"),
+            // BrailleCraft names NIMAS too (plan line D8): a NIMAS file is DTBook XML and is imported as one.
+            (FileKind::Daisy, "XML-Daisy/Niso/NIMAS"),
             (FileKind::Tex, "TeX or LaTeX"),
             (FileKind::Docx, "OpenXML / Word 2007-2019, 365"),
             (FileKind::Xlsx, "Excel 2007-2019, 365"),
@@ -629,6 +630,13 @@ mod tests {
         assert_eq!(detect("a.csv", b"x,y\n1,2\n"), FileKind::Csv);
         assert_eq!(detect("a.TSV", b"x\ty\n"), FileKind::Tsv);
         assert_eq!(detect("a.tab", b"x\ty\n"), FileKind::Tsv);
+    }
+
+    /// A NIMAS file is DTBook XML (plan line D8): a DAISY file, its document type declaration first.
+    #[test]
+    fn a_nimas_file_is_daisy() {
+        let nimas = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/samples/nimas.xml")).unwrap();
+        assert_eq!(detect("9780000000002NIMAS.xml", &nimas), FileKind::Daisy);
     }
 
     /// A PowerPoint presentation by its presentation part (plan line D8), whatever its name.

@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE dtbook PUBLIC "-//NISO//DTD dtbook 2005-3//EN" "http://www.daisy.org/z3986/2005/dtbook-2005-3.dtd">
+<dtbook xmlns="http://www.daisy.org/z3986/2005/dtbook/" version="2005-3" xml:lang="en-US">
+<head>
+<meta name="dtb:uid" content="9780000000002NIMAS"/>
+<meta name="dc:Title" content="Earth Science for Everyone"/>
+<meta name="dc:Creator" content="A. Sample"/>
+<meta name="dc:Publisher" content="BrailleCraft Test Press"/>
+<meta name="dc:Date" content="2026-12-21"/>
+<meta name="dc:Format" content="NIMAS 1.0"/>
+<meta name="dc:Language" content="en-US"/>
+</head>
+<book showin="blp">
+<frontmatter>
+<doctitle>Earth Science for Everyone</doctitle>
+<docauthor>A. Sample</docauthor>
+<level1 class="titlepage">
+<pagenum id="p-i" page="front">i</pagenum>
+<p>Earth Science for Everyone</p>
+<p>BrailleCraft Test Press</p>
+</level1>
+</frontmatter>
+<bodymatter>
+<level1 id="ch1">
+<pagenum id="p-1" page="normal">1</pagenum>
+<h1>Chapter 1: Rocks and Minerals</h1>
+<p>Rocks are made of <em>minerals</em>.<noteref idref="n1">1</noteref> Some are <strong>very</strong> hard.</p>
+<level2>
+<h2>Kinds of Rock</h2>
+<list type="ol" enum="1">
+<li>Igneous</li>
+<li>Sedimentary</li>
+<li>Metamorphic</li>
+</list>
+<imggroup id="ig1">
+<img id="img1" src="images/granite.jpg" alt="A piece of granite"/>
+<caption imgref="img1">Figure 1.1 Granite</caption>
+<prodnote render="optional" imgref="img1">The granite is speckled with pink, white and black grains.</prodnote>
+</imggroup>
+<sidebar render="optional">
+<hd>Did You Know?</hd>
+<p>Diamond is the hardest natural mineral.</p>
+</sidebar>
+<pagenum id="p-2" page="normal">2</pagenum>
+<table>
+<caption>Table 1.1 Hardness</caption>
+<thead><tr><th>Mineral</th><th>Hardness</th></tr></thead>
+<tbody><tr><td>Talc</td><td>1</td></tr><tr><td>Quartz</td><td>7</td></tr></tbody>
+</table>
+<dl>
+<dt>Mineral</dt>
+<dd>A solid that forms in nature.</dd>
+</dl>
+<linegroup>
+<line>Stone on stone,</line>
+<line>the hills have grown.</line>
+</linegroup>
+</level2>
+</level1>
+</bodymatter>
+<rearmatter>
+<level1>
+<h1>Notes</h1>
+<note id="n1"><p>1. Minerals are listed in the glossary.</p></note>
+</level1>
+</rearmatter>
+</book>
+</dtbook>

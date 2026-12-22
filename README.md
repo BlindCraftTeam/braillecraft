@@ -122,7 +122,7 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   that way, line ends joined or not. Accented capitals (É, Ñ) and the other capitals the
   character table pairs with a small letter (Ā, Cyrillic А) get the capital sign as A to Z do. Every character the built-in character
   table names translates (accented letters, £, €, œ, dashes, curly quotes and thousands more); File, Open (its file types
-  listed: BrailleCraft files, formatted braille, PDF, Word, WordPerfect, HTML, DAISY, LaTeX, Excel, OpenDocument spreadsheets,
+  listed: BrailleCraft files, formatted braille, PDF, Word, WordPerfect, HTML, DAISY and NIMAS, LaTeX, Excel, OpenDocument spreadsheets,
   CSV and TSV, OpenDocument, Pages, Hangul, PEF, Markdown, RTF, EPUB, PowerPoint, eBraille and All Files, which is chosen; the web build lists them where the browser's file picker can)
   finds a
   file's kind from its name and content (formatted text, formatted braille, coded text, coded braille, PDF, PEF, a
@@ -195,7 +195,8 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   slide's at level 1), bulleted and numbered text as nested lists by the bullet the paragraph, its placeholder, layout
   or master gives it, tables, alt text for pictures and charts (decorative ones left out), SmartArt as a list, links
   and emphasis; footer, date and slide number placeholders are left out. DAISY books
-  (DTBook XML) are imported with the DAISY style map (tables/import/daisy-styles.xml), MathML as the math codes and
+  (DTBook XML, NIMAS textbook files among them, named in the Import dialog's kind and the file types) are imported
+  with the DAISY style map (tables/import/daisy-styles.xml), MathML as the math codes and
   the DAISY rule scripts (lists, levels, tables, page numbers). All four do so on the desktop, on the web and in the
   MCP server's `import_file`. Pages 2009 documents (.pages, as a zip or a folder bundle: on the web through File, Open Pages Folder) come in
   as plain paragraphs (the import reads each paragraph's text only: no headings, emphasis or tables), through the Word import's

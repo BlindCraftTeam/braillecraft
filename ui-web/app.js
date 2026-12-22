@@ -3729,7 +3729,7 @@ const OPEN_TYPES = [
   ["Word Documents", [".doc", ".docx"]],
   ["WordPerfect Files", [".wp", ".wpd", ".wp5", ".wp6"]],
   ["HTML Files", [".htm", ".html"]],
-  ["DAISY Files", [".xml"]],
+  ["DAISY and NIMAS Files", [".xml"]],
   ["LaTeX Files", [".tex"]],
   ["Excel Workbooks", [".xlsx", ".xls"]],
   ["OpenDocument Spreadsheets", [".ods"]],

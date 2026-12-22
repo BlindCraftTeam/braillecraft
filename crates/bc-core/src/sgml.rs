@@ -762,4 +762,29 @@ mod tests {
         assert!(text.contains("Math:[tcs][fs]1[fs]2[fe][tce]"), "{text}");
         assert!(steps.contains(&"dai-codes.rules".to_string()), "{steps:?}");
     }
+
+    /// A NIMAS file (plan line D8, spec B24): DTBook with its document type declaration (not fetched), front, body
+    /// and rear matter, print page numbers (front matter's roman), an image group with its alt text, caption and
+    /// description, a sidebar, a table, notes, a definition list and a line group, through the DAISY recipe.
+    #[test]
+    fn import_chain_nimas() {
+        let (text, steps) = imported("nimas.xml", &Recipe::Daisy(Options::default(), 0));
+        for part in [
+            "[es~tp.title.]Earth Science for Everyone[ee~tp.title.][es~docauthor]A. Sample[ee~docauthor]",
+            "[es~pagenum]i[ee~pagenum]",
+            "[es~pagenum]1[ee~pagenum][es~h1.]Chapter 1: Rocks and Minerals[ee~h1.]",
+            "[fts~i]minerals[fte~i].[es~noteref] *1[ee~noteref]Some are [fts~b]very[fte~b] hard.",
+            "[es~li.]Igneous[ee~li.][es~li.]Sedimentary[ee~li.][es~li.]Metamorphic[ee~li.]",
+            "[es~note.]*A piece of granite[ee~note.][es~caption.]Figure 1.1 Granite[ee~caption.][es~prodnote]The granite",
+            "[es~sidebar][es~hd.]Did You Know?[ee~hd.]",
+            "[es~caption.]Table 1.1 Hardness[ee~caption.]",
+            "[es~td1]Quartz:[ee~td1][es~td]7.[ee~tdl]",
+            "[es~dt]Mineral[ee~dt][es~dd]A solid that forms in nature.[ee~dd]",
+            "[es~br]Stone on stone,[ee~br] [es~br]the hills have grown.[ee~br]",
+            "[es~note.]*[es~para.]1. Minerals are listed in the glossary.[ee~para.][ee~note.]",
+        ] {
+            assert!(text.contains(part), "{part}\n{text}");
+        }
+        assert!(steps.contains(&"dai-tables.rules".to_string()), "{steps:?}");
+    }
 }

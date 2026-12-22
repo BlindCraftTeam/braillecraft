@@ -1205,7 +1205,7 @@ fn pick_file(insert: bool) -> Option<std::path::PathBuf> {
     const WORD: &str = "Word Documents (*.doc; *.docx)|*.doc;*.docx";
     const WORDPERFECT: &str = "WordPerfect Files (*.wp; *.wpd; *.wp5; *.wp6)|*.wp;*.wpd;*.wp5;*.wp6";
     const HTML: &str = "HTML Files (*.htm; *.html)|*.htm;*.html";
-    const DAISY: &str = "DAISY Files (*.xml)|*.xml";
+    const DAISY: &str = "DAISY and NIMAS Files (*.xml)|*.xml";
     const LATEX: &str = "LaTeX Files (*.tex)|*.tex";
     const EXCEL: &str = "Excel Workbooks (*.xlsx; *.xls)|*.xlsx;*.xls";
     const SPREADSHEET: &str = "OpenDocument Spreadsheets (*.ods)|*.ods";

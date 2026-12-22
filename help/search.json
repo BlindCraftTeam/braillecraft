@@ -1,5 +1,10 @@
 [
 {
+"page": "daisy.htm",
+"title": "DAISY and NIMAS books",
+"text": "daisy and nimas books braillecraft opens xml dtbook as print documents files the textbook publishers supply for students who read braille are too open same way opening a book choose file pick s import dialog shows its kind niso set also holds package opf pdf of pictures title page headings paragraphs lists tables sidebars notes definition poetry come in with styles style map bold italic become emphasis codes mathematics written mathml becomes math picture comes alt text followed by caption any description publisher wrote it numbers marks indicators edit insert takes or into document"
+},
+{
 "page": "ebraille.htm",
 "title": "eBraille files",
 "text": "ebraille files ebrl is the standard for digital braille books itself with headings lists tables and page numbers marked so that a display or reading app can show it at any line length braillecraft saves documents as opens opening an file choose open pick import dialog shows its kind document exactly in each part of structure becomes matching style chosen template heading paragraph list level codes levels table print become changes saved by again styles was s details title authors language system rest metadata shown saving keeps them edit insert takes into same way save type then fill when give best use"

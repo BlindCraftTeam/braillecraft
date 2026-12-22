@@ -330,6 +330,10 @@
 		<param name="Local" value="languages/ces.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="DAISY books">
+		<param name="Local" value="daisy.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Danish">
 		<param name="Local" value="languages/dan.htm">
 		</OBJECT>
@@ -1168,6 +1172,10 @@
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Nguni (Xhosa or Zulu)">
 		<param name="Local" value="languages/qng.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="NIMAS files">
+		<param name="Local" value="daisy.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Nippon Gemini (small spacing)">

@@ -23,6 +23,10 @@
 			<param name="Local" value="ebraille.htm">
 			</OBJECT>
 		<LI> <OBJECT type="text/sitemap">
+			<param name="Name" value="DAISY and NIMAS books">
+			<param name="Local" value="daisy.htm">
+			</OBJECT>
+		<LI> <OBJECT type="text/sitemap">
 			<param name="Name" value="EPUB books">
 			<param name="Local" value="epub.htm">
 			</OBJECT>

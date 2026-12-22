@@ -92,9 +92,9 @@ pub enum Recipe {
     /// Comma- or tab-separated text (BrailleCraft's own addition, plan line D8), tab-separated when the flag is set:
     /// read by `sheets::read_csv` into the stylesheet's tree (one sheet), then the steps as for `Excel`.
     Csv(crate::word::Options, u8, bool),
-    /// A DAISY (DTBook) file (spec B24): the character-set step, the MathML step and the stylesheet's rules
-    /// (`xml_import::daisy`), the control characters, the tag processor with the DAISY style map and its scrub
-    /// rules, then the DAISY scripts and the HTML recipe's steps.
+    /// A DAISY (DTBook) file (spec B24), NIMAS files among them (plan line D8): the character-set step, the MathML
+    /// step and the stylesheet's rules (`xml_import::daisy`), the control characters, the tag processor with the
+    /// DAISY style map and its scrub rules, then the DAISY scripts and the HTML recipe's steps.
     Daisy(crate::word::Options, u8),
     /// A Pages 2009 document (spec B25): the stylesheet's rules over index.xml (`xml_import::pages`), the control
     /// characters, the tag processor with the Word style map (named as for `Docx`), then the Word recipe's scripts
