@@ -1,11 +1,12 @@
 //! Help, Check for Updates (3210, spec B11-B12 section B12): the latest release of BrailleCraft on GitHub
 //! (BlindCraftTeam/braillecraft, the releases API) against the running version; when it is newer, the offer to
 //! install it: one request, then a message for up to date, newer or no connection (2218), and the install:
-//! - Windows: the .msi is downloaded to the temporary folder, its size and SHA-256 checked, and it is started after
-//!   every open document's save question, BrailleCraft ending; a copy installed just for the user is updated just
-//!   for the user.
-//! - macOS: the .dmg is downloaded and checked, mounted, and its BrailleCraft.app copied over the running one, which
-//!   is started again.
+//! - Windows: the setup.exe is downloaded to the temporary folder, its size and SHA-256 checked, and it is started
+//!   after every open document's save question, BrailleCraft ending; a copy installed just for the user is updated
+//!   just for the user, one installed for everyone for everyone. A copy unpacked from the .zip (no uninstaller beside
+//!   it) is offered the release page.
+//! - macOS: the .dmg is downloaded and checked (the universal one, else the one for this Mac's processor), mounted,
+//!   and its BrailleCraft.app copied over the running one, which is started again.
 //! - Linux: running as a Flatpak, the host's flatpak installs the new bundle; as an AppImage, the new AppImage
 //!   replaces it in place and is started; installed from a package,
 //!   the .deb or .rpm is installed by the system's package tool through pkexec (the system's password prompt), and
@@ -107,7 +108,8 @@ pub fn newer(tag: &str, running: &str) -> bool {
 /// How BrailleCraft was installed, which decides the installer it takes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
-    Msi,
+    /// Windows: the NSIS setup.exe (plan line B53; the .msi before it).
+    Setup,
     Dmg,
     AppImage,
     Deb,
@@ -119,8 +121,14 @@ pub enum Kind {
 pub fn pick<'a>(assets: &'a [Asset], kind: Kind, arch: &str) -> Option<&'a Asset> {
     let arm = arch == "aarch64";
     let end = match kind {
-        Kind::Msi => format!("-{}.msi", if arm { "arm64" } else { "x64" }),
-        Kind::Dmg => format!("-{}.dmg", if arm { "arm64" } else { "x86_64" }),
+        Kind::Setup => format!("-{}-setup.exe", if arm { "arm64" } else { "x64" }),
+        // The universal disk image (plan line B53), else the one for this processor (0.1 and 0.2).
+        Kind::Dmg => {
+            if let Some(a) = assets.iter().find(|a| a.name.ends_with("-universal.dmg")) {
+                return Some(a);
+            }
+            format!("-{}.dmg", if arm { "arm64" } else { "x86_64" })
+        }
         Kind::AppImage => format!("-{arch}.AppImage"),
         Kind::Deb => format!("_{}.deb", if arm { "arm64" } else { "amd64" }),
         Kind::Rpm => format!(".{arch}.rpm"),
@@ -303,7 +311,7 @@ fn answered(answer: Result<Option<Release>, String>, manual: bool) {
         return;
     }
     let sums = release.assets.iter().find(|a| a.name.eq_ignore_ascii_case("SHA256SUMS.txt") || a.name.eq_ignore_ascii_case("SHA256SUMS")).map(|a| a.url.clone());
-    install(kind.unwrap_or(Kind::Msi), asset.clone(), sums, &release.page);
+    install(kind.unwrap_or(Kind::Setup), asset.clone(), sums, &release.page);
 }
 
 fn open_page(url: &str) {
@@ -312,13 +320,13 @@ fn open_page(url: &str) {
     }
 }
 
-/// How the running program was installed: the .msi on Windows, the .dmg on macOS (a BrailleCraft.app bundle), on
+/// How the running program was installed: the setup.exe on Windows (its uninstaller beside the program), the .dmg on macOS (a BrailleCraft.app bundle), on
 /// Linux an AppImage (the APPIMAGE variable its runtime sets) or the package that owns the program file. None when
 /// it runs from elsewhere (a build folder), where only the release page is offered.
 fn installed_kind() -> Option<Kind> {
     let exe = std::env::current_exe().ok()?;
     if cfg!(windows) {
-        Some(Kind::Msi)
+        exe.parent().is_some_and(|d| d.join("Uninstall.exe").is_file()).then_some(Kind::Setup)
     } else if cfg!(target_os = "macos") {
         app_bundle(&exe).map(|_| Kind::Dmg)
     } else if std::env::var_os("FLATPAK_ID").is_some() {
@@ -413,17 +421,11 @@ fn install(kind: Kind, asset: Asset, sums: Option<String>, page: &str) {
     }
 }
 
-/// msiexec's arguments for the new .msi. A copy installed just for the user (under %LOCALAPPDATA%\Programs, as the
-/// installer's per-user choice and the BlindCraft launcher put it) is updated just for the user too: installed for
-/// everyone it would ask for administrator rights and sit beside the old copy, which Windows upgrades only within
-/// the same install scope.
-fn msi_args(file: &Path, per_user: bool) -> Vec<std::ffi::OsString> {
-    let mut args: Vec<std::ffi::OsString> = vec!["/i".into(), file.into()];
-    if per_user {
-        args.push("ALLUSERS=2".into());
-        args.push("MSIINSTALLPERUSER=1".into());
-    }
-    args
+/// The new setup.exe's arguments: the scope of the running copy, so a copy installed just for the user (under
+/// %LOCALAPPDATA%\Programs) is updated just for the user and one installed for everyone for everyone, the
+/// installer's pages shown.
+fn setup_args(per_user: bool) -> Vec<std::ffi::OsString> {
+    vec![if per_user { "/CurrentUser" } else { "/AllUsers" }.into()]
 }
 
 /// Whether the running program was installed just for the user: its file is under %LOCALAPPDATA%.
@@ -442,11 +444,11 @@ fn restart(program: &Path) {
 
 fn run_installer(kind: Kind, file: &Path) -> Result<(), String> {
     match kind {
-        Kind::Msi => {
+        Kind::Setup => {
             if !crate::commands::ready_to_end() {
                 return Ok(());
             }
-            std::process::Command::new("msiexec").args(msi_args(file, per_user_install())).spawn().map_err(|e| e.to_string())?;
+            std::process::Command::new(file).args(setup_args(per_user_install())).spawn().map_err(|e| e.to_string())?;
             crate::commands::end_program();
             Ok(())
         }
@@ -570,17 +572,23 @@ mod tests {
         assert_eq!(r.name, "BrailleCraft 0.1.0");
         assert_eq!(r.page, "https://github.com/BlindCraftTeam/braillecraft/releases/tag/v0.1.0");
         assert_eq!(r.assets.len(), 7);
-        let msi = pick(&r.assets, Kind::Msi, "x86_64").unwrap();
-        assert_eq!(msi.name, "BrailleCraft-0.1.0-x64.msi");
-        assert_eq!(msi.size, 31404088);
-        assert_eq!(expected_sha256(msi, || None).as_deref(), Some("3b528cfee789f6b8c09a8e2b00868ab807c9de11e456314f804d90f19b1f06c7"));
-        assert_eq!(pick(&r.assets, Kind::Dmg, "aarch64").unwrap().name, "BrailleCraft-0.1.0-arm64.dmg");
+        // 0.1.0 had a .msi and no setup.exe: no installer for Windows, so the release page.
+        assert_eq!(pick(&r.assets, Kind::Setup, "x86_64"), None);
+        let dmg = pick(&r.assets, Kind::Dmg, "aarch64").unwrap();
+        assert_eq!(dmg.name, "BrailleCraft-0.1.0-arm64.dmg");
+        assert!(expected_sha256(dmg, || None).is_some());
         assert_eq!(pick(&r.assets, Kind::Dmg, "x86_64"), None);
         assert_eq!(pick(&r.assets, Kind::AppImage, "x86_64").unwrap().name, "BrailleCraft-0.1.0-x86_64.AppImage");
         assert_eq!(pick(&r.assets, Kind::Deb, "x86_64").unwrap().name, "braillecraft_0.1.0_amd64.deb");
         assert_eq!(pick(&r.assets, Kind::Rpm, "x86_64").unwrap().name, "braillecraft-0.1.0-1.x86_64.rpm");
         let flatpak = [Asset { name: "BrailleCraft-0.1.1-x86_64.flatpak".into(), url: String::new(), size: 1, digest: None }];
         assert_eq!(pick(&flatpak, Kind::Flatpak, "x86_64").unwrap().name, "BrailleCraft-0.1.1-x86_64.flatpak");
+        // From B53: the setup.exe on Windows, the universal disk image on either Mac.
+        let named = |n: &str| Asset { name: n.into(), url: String::new(), size: 1, digest: None };
+        let b53 = [named("BrailleCraft-0.3.0-x64-setup.exe"), named("BrailleCraft-0.3.0-x64.zip"), named("BrailleCraft-0.3.0-universal.dmg")];
+        assert_eq!(pick(&b53, Kind::Setup, "x86_64").unwrap().name, "BrailleCraft-0.3.0-x64-setup.exe");
+        assert_eq!(pick(&b53, Kind::Dmg, "x86_64").unwrap().name, "BrailleCraft-0.3.0-universal.dmg");
+        assert_eq!(pick(&b53, Kind::Dmg, "aarch64").unwrap().name, "BrailleCraft-0.3.0-universal.dmg");
         assert!(parse("{\"message\": \"Not Found\"}").is_err());
     }
 
@@ -606,9 +614,8 @@ mod tests {
     }
 
     #[test]
-    fn update_check_keeps_a_per_user_install_per_user() {
-        let f = Path::new("new.msi");
-        assert_eq!(msi_args(f, false), ["/i", "new.msi"]);
-        assert_eq!(msi_args(f, true), ["/i", "new.msi", "ALLUSERS=2", "MSIINSTALLPERUSER=1"]);
+    fn update_check_keeps_the_install_scope() {
+        assert_eq!(setup_args(false), ["/AllUsers"]);
+        assert_eq!(setup_args(true), ["/CurrentUser"]);
     }
 }

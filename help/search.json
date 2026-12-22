@@ -1947,7 +1947,7 @@
 {
 "page": "menus/help/check-for-updates.htm",
 "title": "Help, Check for Updates",
-"text": "help check for updates looks up the newest braillecraft release on github and compares it with version you have first time asks whether to each starts as well at start or do not when a message says so gives your there is newer offers install downloads installer system runs now skips does offer that again but this command still cannot be reached internet connection how update installs depends windows save changed document then closes macos new replaces one running linux follows was installed flatpak appimage deb rpm package password if has no from build folder page opens in browser instead global notification settings forgets answers question asked web exists open itself its site"
+"text": "help check for updates looks up the newest braillecraft release on github and compares it with version you have first time asks whether to each starts as well at start or do not when a message says so gives your there is newer offers install downloads installer system runs now skips does offer that again but this command still cannot be reached internet connection how update installs depends windows save changed document then closes macos new replaces one running linux follows was installed flatpak appimage deb rpm package password if has no from build folder zip page opens in browser instead global notification settings forgets answers question asked web exists open itself its site"
 },
 {
 "page": "menus/help/favorite-topics.htm",

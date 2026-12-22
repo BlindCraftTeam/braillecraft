@@ -511,7 +511,8 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   written, the others are still being written. Translate Help opens the help on the web, which offers it in other
   languages through an online translation service.
 - **Check for Updates.** Help, Check for Updates asks GitHub for the latest BrailleCraft release and, when it is
-  newer, offers to install it: the Windows installer, the macOS disk image (the new application replaces the
+  newer, offers to install it: the Windows setup.exe (for everyone or just for you, as the running copy was
+  installed; a copy run from the .zip gets the release page), the macOS disk image (the new application replaces the
   running one), or on Linux the AppImage in place, or the .deb or .rpm through the system's package tool with its
   password prompt. Each download's size and SHA-256 are checked first. The check can also run at start-up (asked
   the first time), and a version turned down is not offered again at start-up. The web build shows the newer
@@ -577,7 +578,7 @@ to main runs the Build workflow. Open the repository on GitHub, then **Actions**
 
 | Artifact | What it holds |
 |---|---|
-| `braillecraft-windows-installer` | The Windows installer (.msi): the program, the braille fonts for every program, the JAWS scripts, the NVDA add-on, a desktop shortcut, and the .dxp and .dxb file types with Open, Print and Emboss. |
+| `braillecraft-windows-installer` | The Windows installer (setup.exe), which asks whether to install for everyone (with an administrator) or just for you (no administrator needed): the program, the braille fonts for every program, the JAWS scripts, the NVDA add-on, Start menu and desktop shortcuts, and the .dxp and .dxb file types with Open, Print and Emboss; an earlier BrailleCraft installed by the .msi of 0.1 or 0.2 is removed first. Beside it a .zip of the same program to run without installing (it loads its braille fonts itself). |
 | `braillecraft-macos-installer` | A disk image (.dmg) with BrailleCraft.app, for Apple Silicon Macs, beside `BrailleCraft.voprefs` and the VoiceOver key notes. Drag the application to Applications. |
 | `braillecraft-linux-packages` | A .deb (Debian, Ubuntu), an .rpm (Fedora and others) and an AppImage that runs without installing; each carries the Orca script in its `orca` folder. |
 | `braillecraft-desktop-<system>` | The program as a plain folder, for trying it without an installer. |
@@ -626,7 +627,7 @@ wasm-bindgen --target web --no-typescript --out-dir site/pkg target/wasm32-unkno
 ```
 
 then copy `ui-web`, the fonts, the tables, the templates, the embosser models and `help` into `site` as the workflow's web
-step does. The installers are made by the scripts in `packaging` (WiX 5 on Windows, `build-app.sh` on macOS,
+step does. The installers are made by the scripts in `packaging` (NSIS 3 on Windows, `build-app.sh` on macOS,
 `build-packages.sh` and `build-appimage.sh` on Linux).
 
 ## Layout

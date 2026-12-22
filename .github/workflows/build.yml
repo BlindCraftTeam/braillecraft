@@ -368,25 +368,73 @@ jobs:
           check 'Hello from the agent.'
           check 'image/png'
 
-      # The Windows installer of the native program (packaging/windows, WiX Toolset 5), laid out as
-      # re/spec/26-installer.md describes.
+      # The Windows installer of the native program (packaging/windows/braillecraft.nsi, NSIS 3; plan line B53), laid out
+      # as re/spec/26-installer.md describes, and the portable .zip of the same program folder.
       - name: Windows installer
         if: runner.os == 'Windows'
         shell: bash
         run: |
-          dotnet tool install --global wix --version 5.0.2
-          wix extension add -g WixToolset.UI.wixext/5.0.2 WixToolset.Util.wixext/5.0.2
+          makensis="/c/Program Files (x86)/NSIS/makensis.exe"
+          [ -x "$makensis" ] || choco install nsis -y --no-progress > /dev/null
           version=$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)
-          python packaging/windows/fonts_fragment.py dist/BrailleCraft/fonts > fonts.wxs
+          python packaging/windows/nsis_lists.py dist/BrailleCraft > files.nsh
           mkdir -p installers
-          wix build packaging/windows/braillecraft.wxs fonts.wxs -arch x64 -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext -d Version=$version -bindpath "dist=$(cygpath -w "$PWD/dist/BrailleCraft")" -bindpath "icons=$(cygpath -w "$PWD/packaging/icons")" -bindpath "licence=$(cygpath -w "$PWD/packaging/windows")" -o installers/BrailleCraft-$version-x64.msi
+          "$makensis" -V2 -DVERSION=$version "-DSRC=$(cygpath -w "$PWD")" "-DFILES=$(cygpath -w "$PWD/files.nsh")" "-DOUTFILE=$(cygpath -w "$PWD/installers/BrailleCraft-$version-x64-setup.exe")" packaging/windows/braillecraft.nsi
+          (cd dist && 7z a -tzip -bd -mx=9 "../installers/BrailleCraft-$version-x64.zip" BrailleCraft > /dev/null)
+          ls -l installers
+
+      # The installer installed and removed with no questions, for the user only (as BlindCraft Launcher's updates run
+      # it) and over the .msi of 0.2.0, which it removes first; then for everyone. Each time the program, the braille
+      # fonts, the document types, the Start menu entry and Settings, Apps are checked, and that uninstalling takes
+      # them away.
+      - name: Windows installer check
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = (Get-ChildItem installers\*-setup.exe).FullName
+          function Arp { @(Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*','HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -eq 'BrailleCraft' }) }
+          function Fonts($hive, $folder) { $r = Get-ItemProperty "$hive`:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts" -ErrorAction SilentlyContinue; @($r.PSObject.Properties | Where-Object { $_.Name -like 'BrailleCraft*' }).Count, @(Get-ChildItem "$folder\BrailleCraft-*" -ErrorAction SilentlyContinue).Count }
+          function Check($what, $ok) { if (-not $ok) { throw "installer check failed: $what" } ; "ok: $what" }
+          function Run($file, $arguments) { $p = Start-Process $file -ArgumentList $arguments -Wait -PassThru; if ($p.ExitCode -ne 0) { throw "$file $arguments ended with $($p.ExitCode)" } }
+          function Uninstall($dir) { Run "$dir\Uninstall.exe" "/S _?=$dir"; Remove-Item "$dir" -Recurse -Force }
+          # The .msi of 0.2.0, for this user, then setup.exe over it.
+          Invoke-WebRequest https://github.com/BlindCraftTeam/braillecraft/releases/download/v0.2.0/BrailleCraft-0.2.0-x64.msi -OutFile old.msi
+          $p = Start-Process msiexec -ArgumentList '/i old.msi ALLUSERS=2 MSIINSTALLPERUSER=1 /qn' -Wait -PassThru
+          Check "the 0.2.0 .msi installed (exit $($p.ExitCode))" ($p.ExitCode -eq 0 -and @(Arp).Count -eq 1)
+          Run $setup '/S /CurrentUser'
+          $dir = "$env:LOCALAPPDATA\Programs\BrailleCraft"
+          Check 'the .msi removed, one BrailleCraft in Settings, Apps' (@(Arp).Count -eq 1 -and @(Arp)[0].PSChildName -eq 'BrailleCraft')
+          Check 'the program for the user' (Test-Path "$dir\braillecraft-desktop.exe")
+          Check 'the JAWS scripts and the NVDA add-on' ((Test-Path "$dir\jaws") -and (Test-Path "$dir\nvda"))
+          $f = Fonts 'HKCU' "$env:LOCALAPPDATA\Microsoft\Windows\Fonts"
+          Check "the fonts for the user ($f)" ($f[0] -eq 30 -and $f[1] -eq 30)
+          Check 'the .dxp document type' ((Get-ItemProperty 'HKCU:\Software\Classes\.dxp').'(default)' -eq 'BrailleCraft.dxp')
+          Check 'the Start menu entry' (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\BrailleCraft\BrailleCraft.lnk")
+          Uninstall $dir
+          $f = Fonts 'HKCU' "$env:LOCALAPPDATA\Microsoft\Windows\Fonts"
+          Check "uninstalled for the user ($f)" (@(Arp).Count -eq 0 -and $f[0] -eq 0 -and $f[1] -eq 0 -and -not (Test-Path 'HKCU:\Software\Classes\.dxp'))
+          # For everyone, then an update with no scope given, which keeps it for everyone.
+          Run $setup '/S /AllUsers'
+          $dir = "$env:ProgramFiles\BrailleCraft"
+          Check 'the program for everyone' (Test-Path "$dir\braillecraft-desktop.exe")
+          $f = Fonts 'HKLM' "$env:WINDIR\Fonts"
+          Check "the fonts for everyone ($f)" ($f[0] -eq 30 -and $f[1] -eq 30)
+          Check 'the .dxp document type for everyone' ((Get-ItemProperty 'HKLM:\Software\Classes\.dxp').'(default)' -eq 'BrailleCraft.dxp')
+          Run $setup '/S'
+          Check 'an update keeps the scope' ((Test-Path "$dir\Uninstall.exe") -and -not (Test-Path "$env:LOCALAPPDATA\Programs\BrailleCraft") -and @(Arp).Count -eq 1)
+          Uninstall $dir
+          $f = Fonts 'HKLM' "$env:WINDIR\Fonts"
+          Check "uninstalled for everyone ($f)" (@(Arp).Count -eq 0 -and $f[0] -eq 0 -and $f[1] -eq 0 -and -not (Test-Path 'HKLM:\Software\Classes\.dxp'))
 
       - uses: actions/upload-artifact@v7
         if: runner.os == 'Windows'
         with:
           name: braillecraft-windows-installer
           if-no-files-found: error
-          path: installers/*.msi
+          path: |
+            installers/*-setup.exe
+            installers/*.zip
 
       # The Linux packages of the native program (packaging/linux): .deb and .rpm with the same layout, an
       # AppImage made with appimagetool 1.9.1 (checked against its published checksum), and a Flatpak bundle on the
@@ -518,7 +566,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir release
-          cp artifacts/braillecraft-windows-installer/*.msi artifacts/braillecraft-linux-packages/* artifacts/braillecraft-macos-installer/*.dmg release/
+          cp artifacts/braillecraft-windows-installer/* artifacts/braillecraft-linux-packages/* artifacts/braillecraft-macos-installer/*.dmg release/
           (cd artifacts/braillecraft-web && zip -qr ../../release/BrailleCraft-web-${GITHUB_REF_NAME#v}.zip .)
           (cd release && sha256sum * > SHA256SUMS.txt)
           pre=""; case "$GITHUB_REF_NAME" in *-*) pre="--prerelease" ;; esac
