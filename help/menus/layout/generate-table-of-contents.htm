@@ -8,7 +8,41 @@
 <body>
 <main>
 <h1>Layout, Generate Table of Contents</h1>
-<p>This page is still to be written.</p>
+<p><strong>Layout, Generate Table of Contents</strong> makes a table of contents from the headings of a braille
+document, with their page numbers. It works on braille documents only: the item is greyed in a print document, so
+translate a print document first.</p>
+
+<h2>Marking the headings</h2>
+<p>The entries come from text between the codes [rps] and [rpe] with a level number, for example [rps1] and [rpe1].
+The heading styles h1, h2 and h3 (or h1., h2. and h3.) can hold these codes. When the h1 style lacks them, BrailleCraft
+asks whether to add them. Yes adds level 1, 2 and 3 codes to the three styles.</p>
+
+<h2>The Table of Contents dialog</h2>
+<ul>
+<li><strong>Style to Use</strong>: the contents styles BrailleCraft ships, then Custom. For a shipped style, the settings below are shown but greyed, and only Include Levels One Through and the headings are taken from the dialog. Custom lets you set everything.</li>
+<li><strong>Include Levels One Through</strong>: the deepest heading level listed, from 1 to 99.</li>
+<li><strong>Suspend Reference Numbering for Contents Pages</strong>: stops print page numbers from showing on the contents pages.</li>
+<li><strong>Remove Internal Line Breaks within Entries</strong>: line breaks inside a heading become spaces in its entry.</li>
+<li><strong>Center Top Level</strong> and <strong>Number Top Level</strong>: whether level 1 entries are centred, and whether they have a page number.</li>
+<li><strong>Single Level</strong>: for a table with one level, <strong>Left Margin (Single Level)</strong> (1 to 8), <strong>Runover Indent (Single Level)</strong> (0 to 8) and <strong>Right Margin (Single Level)</strong> (0 to 10).</li>
+<li><strong>Multi-Level</strong>: <strong>Left Margin for Level One</strong> (1 to 8), <strong>Left Margin Increment</strong> for each further level (0 to 8), <strong>Runover Indent</strong> (0 to 8), <strong>Always Use Maximum Runover</strong>, and <strong>Right Margin</strong> (0 to 10).</li>
+<li><strong>Centered Heading</strong>, <strong>Left Column Heading</strong> and <strong>Right Column Heading</strong>: the table's title and column headings, up to 100 characters each.</li>
+<li><strong>Character for Guide Dots</strong>: Dot 3, Dot 5, Dot 6 or Dots 3-6, the dots that lead to the page number.</li>
+<li><strong>Place Numbers</strong>: Right-Aligned, or In Last 2 Cells to In Last 7 Cells.</li>
+<li><strong>Use</strong>: Braille Page Numbers or Print Page Numbers.</li>
+<li><strong>End Codes</strong>: codes put after a newly made table, up to 100 characters.</li>
+</ul>
+<p>A number outside its range is refused with a message naming the limit. OK keeps the settings with the document.</p>
+
+<h2>The table</h2>
+<p>BrailleCraft lays out the document, collects the marked headings with their page numbers, and puts the table in at
+the caret. The table goes between the codes [es~TOC:marker.] and [ee~TOC:marker.]. When you generate the table again,
+the new one replaces the old one, wherever the caret is. The page numbers allow for the pages the table itself
+takes.</p>
+<p>If the caret is inside a style and there is no table yet, BrailleCraft says the table will go above the style; No
+cancels. If print page numbers were asked for and the document has none recorded, BrailleCraft says the table will not
+include them.</p>
+<p>See also: <a href="new-reference-page.htm">Layout, Page Codes, New Reference Page</a>, <a href="apply-style.htm">Layout, Apply Style</a>.</p>
 </main>
 </body>
 </html>

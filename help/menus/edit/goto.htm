@@ -8,7 +8,22 @@
 <body>
 <main>
 <h1>Edit, Goto</h1>
-<p>This page is still to be written.</p>
+<p><strong>Edit, Goto</strong> (Ctrl+G) moves the caret to a page, line and column of the laid-out document. It works in
+the formatted view only, and is greyed in the coded view.</p>
+<p>The <strong>Edit: Goto</strong> dialog opens with the caret's own page, line and column filled in, as the status
+line shows them.</p>
+<ul>
+<li><strong>Page Number</strong>: the page to go to.</li>
+<li><strong>Line Number</strong>: the line on that page. It cannot be more than the document's lines per page.</li>
+<li><strong>Column Number</strong>: the cell on that line. It cannot be more than the document's cells per
+line.</li>
+<li><strong>Use reference page number</strong>: go to a print page instead. The Page Number is then taken as a print
+page number marked in the document, and the line and column are greyed.</li>
+</ul>
+<p>OK checks the numbers first. A number that is not valid, below 1, or too great gets a message, and the dialog
+stays open.</p>
+<p>Some places have no text, for example past the end of a short line. BrailleCraft then asks whether to go to the
+closest place that has. If no print page has the number you asked for, it says it was unable to go there.</p>
 </main>
 </body>
 </html>

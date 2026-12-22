@@ -1189,7 +1189,7 @@ export const MENUS = [
    },
    {
     "id": 3206,
-    "label": "&New in BrailleCraft 0.1",
+    "label": "&New in BrailleCraft 0.2",
     "shortcut": "",
     "kind": "normal"
    },

@@ -8,7 +8,20 @@
 <body>
 <main>
 <h1>Layout, Footer</h1>
-<p>This page is still to be written.</p>
+<p><strong>Layout, Footer</strong> sets a running footer: a line of text at the bottom of each page. It opens the
+dialog <strong>Layout: Footer...</strong></p>
+<ul>
+<li><strong>Footer text</strong>: the text of the footer.</li>
+<li><strong>Footer Placement</strong>: <strong>All Pages</strong>, <strong>Odd Pages</strong>, <strong>Even Pages</strong>, or <strong>No Footer</strong>. No Footer greys out the text field.</li>
+</ul>
+<p>The text must be 1 to 80 characters long; BrailleCraft says so when it is empty or too long. Six-key entry
+works in the text field.</p>
+<p>OK puts in [svrfp] with the placement (3 all pages, 1 odd pages, 2 even pages), then [rfs], the text and [rfe]. For
+No Footer it puts in [rfd], which stops the footer.</p>
+<p>When the document is laid out, the footer is centred on the last line of each page it is placed on. It is one line
+long; words that do not fit are left out. It starts on the current page if the text has not yet reached that page's
+last line, otherwise on the next page. [rfd] removes the footer the same way.</p>
+<p>See also: <a href="header.htm">Layout, Header</a>, <a href="../document/page-numbering.htm">Document, Page Numbering</a>.</p>
 </main>
 </body>
 </html>

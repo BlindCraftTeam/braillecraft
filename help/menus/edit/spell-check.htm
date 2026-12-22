@@ -8,7 +8,30 @@
 <body>
 <main>
 <h1>Edit, Spell Check</h1>
-<p>This page is still to be written.</p>
+<p><strong>Edit, Spell Check</strong> (Shift+F11) checks the spelling of a print document, one unknown word at a time.
+It is greyed in a braille document.</p>
+<p>It checks the selected text, or from the caret to the end of the document. Codes are skipped. Each unknown word
+is selected in the document, and the <strong>Spell Check</strong> dialog shows it.</p>
+<ul>
+<li><strong>Checking</strong>: "highlighted text" or "to end of document".</li>
+<li><strong>Unknown word</strong>: the word not found in the word list.</li>
+<li><strong>Ignore once</strong>: leave this word and go on. This is chosen for each new word.</li>
+<li><strong>Ignore all</strong>: accept this word everywhere until BrailleCraft closes.</li>
+<li><strong>Add to dictionary</strong>: accept this word from now on. It is kept in your own dictionary.</li>
+<li><strong>Replace</strong>: put the text of Replace with in place of the word.</li>
+<li><strong>Replace with</strong>: the new text. It is used only when Replace is chosen.</li>
+<li><strong>Suggested replacements</strong>: words close to the unknown one. Choosing one puts it in Replace with;
+a double click also acts as OK.</li>
+</ul>
+<p>OK carries out the choice and goes to the next unknown word. Cancel stops the check. At the end BrailleCraft
+says it reached the end of the selection or of the document.</p>
+<p>All the replacements of one check are one <a href="undo.htm">Edit, Undo</a> step. Afterwards the caret and
+selection go back to where they were.</p>
+<h2>The dictionaries</h2>
+<p>The word list is English. Your own dictionary is the file <code>user.words</code> in the BrailleCraft settings
+folder, written as soon as you add a word. It is plain text, one word per line. A word written with a minus sign
+before it is always reported as misspelled. The web version keeps your dictionary in the browser.</p>
+<p>Related: <a href="find-misspelling.htm">Edit, Find Misspelling</a>.</p>
 </main>
 </body>
 </html>

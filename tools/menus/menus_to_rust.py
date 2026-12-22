@@ -16,7 +16,7 @@ import sys
 # items, which have no counterpart in BrailleCraft.
 LEAVE_OUT_MENUS = {"&Macro"}
 LEAVE_OUT_IDS = {3208, 3209, 3212}
-RELABEL = {3206: "&New in BrailleCraft 0.1", 3211: "&About BrailleCraft...", 2905: "French (11.3 Compatible)"}
+RELABEL = {3206: "&New in BrailleCraft 0.2", 3211: "&About BrailleCraft...", 2905: "French (11.3 Compatible)"}
 
 # Items shown with a check mark. Highlight: "while it is active a check mark (tick mark) appears next to it on the
 # Edit menu" (manual, Edit: Highlight). View: "a tick mark (check mark) will appear to the left of some items on this

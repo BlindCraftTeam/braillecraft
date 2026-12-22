@@ -8,7 +8,33 @@
 <body>
 <main>
 <h1>Global, PDF Importer</h1>
-<p>This page is still to be written.</p>
+<p>Choose <strong>Global, PDF Importer</strong> to set how PDF files are read. BrailleCraft reads PDFs with its own
+reader. The settings apply to PDF files opened after you choose OK, and are kept for later runs. The dialog has
+five tabs.</p>
+<h2>Settings the import uses</h2>
+<ul>
+<li><strong>Use PDF/A Markup When Possible</strong> (General): a tagged PDF is read through its structure. Checked at
+first.</li>
+<li><strong>Header Height</strong> (Headers) and <strong>Footer Height</strong> (Footers): a band this high at the
+top or bottom of each page is left out. The height is read in inches, from 0 to 10. At first both are 0.</li>
+<li><strong>Scraping Setup</strong>: the layout analysis values, which decide which characters, words and lines
+belong together. <strong>Character Margin</strong> is 0 to 4, at first 2. <strong>Word Margin</strong> is 0 to 1,
+at first 0.1. <strong>Line Margin</strong> is 0 to 1, at first 0.5. <strong>Boxes Flow</strong> (0 to 1, at first 0.5) is
+used only while <strong>Advanced Layout Analysis</strong> is checked. <strong>Detect Vertical</strong> and
+<strong>All Texts</strong> are not checked at first.</li>
+</ul>
+<p>A number outside its range is refused with a message when you choose OK.</p>
+<h2>Settings kept but not used yet</h2>
+<p>The other controls are kept with the settings, but they do not change the import yet:</p>
+<ul>
+<li>on General: <strong>Show This Dialog for Each Import</strong>, <strong>Detect Ledger Format When
+Scraping</strong>, <strong>Fix Leader Dots</strong>, <strong>Custom Python Script</strong>, and the pdfminer.six
+and PyPDF choice;</li>
+<li>on Headers and Footers: the height units, the "may be shorter" boxes and the matching text;</li>
+<li>everything on the Fonts tab;</li>
+<li><strong>Line Overlap</strong> on Scraping Setup.</li>
+</ul>
+<p>See also <a href="python-options.htm">Python Options</a>.</p>
 </main>
 </body>
 </html>

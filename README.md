@@ -476,8 +476,9 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   path, and Python's logging to a file; they take effect at the next start. BrailleCraft reads PDFs with its own
   reader, so they have no effect on an import. The web build has the dialog too, and its PDF Importer dialog, whose
   settings its PDF import takes.
-- **PDF import settings.** Global, PDF Importer: whether the dialog shows for each import, PDF/A markup, ledger
-  tables, leader dots, a custom script, header and footer heights, font hints and the layout analysis values.
+- **PDF import settings.** Global, PDF Importer keeps whether the dialog shows for each import, PDF/A markup,
+  ledger tables, leader dots, a custom script, header and footer heights, font hints and the layout analysis values;
+  the import uses PDF/A markup, the header and footer heights (in inches) and the layout analysis values.
 - **Command line.** `braillecraft-desktop file.dxp` opens a file (a file that is not a document file through the
   import dialog, as File, Open does). Options before a file act on the files after them: `/print`,
   `/braille[:setup]`, `/simulate`, `/brf:<file>`, `/prf:<file>`, `/lbf:<file>`, `/ebrl=<file>`; `/dumpstyles:<file>`

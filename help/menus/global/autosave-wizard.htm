@@ -8,7 +8,18 @@
 <body>
 <main>
 <h1>Global, Autosave Wizard</h1>
-<p>This page is still to be written.</p>
+<p>The BrailleCraft Autosave Recovery Wizard appears when BrailleCraft starts and the last run ended without Exit,
+leaving autosaved documents. <strong>Autosaved documents</strong> lists them by file name, or as an untitled
+document's name.</p>
+<ul>
+<li><strong>Open</strong>: opens every document listed, each marked as changed. A document that was saved keeps its
+file, so Save writes there. An imported document asks for a name when saved. An untitled one keeps its name.</li>
+<li><strong>Finish</strong>: removes the autosaved copies without opening them. You are asked twice, because this
+cannot be undone.</li>
+<li><strong>Exit</strong> (or Escape): ends BrailleCraft. The wizard appears again at the next start.</li>
+</ul>
+<p>Answering No to a question takes you back to the wizard. Autosave itself is set in
+<a href="file-locations.htm">Global, File Locations</a>.</p>
 </main>
 </body>
 </html>

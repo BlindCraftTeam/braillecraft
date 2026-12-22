@@ -8,7 +8,39 @@
 <body>
 <main>
 <h1>File, Emboss</h1>
-<p>This page is still to be written.</p>
+<p><strong>File, Emboss</strong> (Ctrl+E) sends the active document to an embosser. It uses the embosser setup
+chosen for the document in <a href="../document/embosser-setup.htm">Document, Embosser Setup</a>.</p>
+
+<h2>Checks before the dialog</h2>
+<ul>
+<li>With no embosser chosen, a message asks you to choose one in Document, Embosser Setup.</li>
+<li>If the document's paper size is not defined for that embosser, a message says so and nothing is embossed.</li>
+<li>If the document's lines and cells do not fit that paper, BrailleCraft asks whether to emboss anyway.</li>
+</ul>
+
+<h2>The dialog</h2>
+<ul>
+<li><strong>Copies</strong>: how many copies to emboss; at least 1.</li>
+<li><strong>Page range</strong>: <strong>All</strong>, <strong>Current page</strong>, <strong>Selection</strong>,
+<strong>Braille page number(s)</strong> or <strong>Page sequence number(s)</strong>. These work as in
+<a href="print.htm">File, Print</a>.</li>
+<li><strong>Brailler Device</strong> and <strong>Form</strong>: the embosser setup and the paper size used. They
+are shown only.</li>
+</ul>
+<p>For a TranSend SE embosser whose setup names an ink printer, the dialog adds <strong>Printer Device</strong> and
+<strong>Pass Selection</strong>: <strong>Write Ink Print and Braille</strong>, <strong>Write Ink Print Only (Skip
+Braille)</strong> or <strong>Write Braille Only (Skip Ink Print)</strong>.</p>
+
+<h2>While it embosses</h2>
+<p>If the setup writes to a file with no file name set, BrailleCraft asks for one (an Embossed Braille File,
+.ebf).</p>
+<p>For most embossers a progress window shows the page being sent. Its Cancel button stops the job at the next
+page.</p>
+<p>An embosser that needs the paper turned by hand for interpoint embosses the fronts first. Then it asks you to put
+the stack back in for the second side.</p>
+<p>Embosser setups are made in <a href="../global/embosser-setup.htm">Global, Embosser Setup</a>.</p>
+<p>In the web build, a serial or USB embosser is reached through the browser where it supports that. Other outputs
+are saved as an .ebf file.</p>
 </main>
 </body>
 </html>

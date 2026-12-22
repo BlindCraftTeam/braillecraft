@@ -8,7 +8,26 @@
 <body>
 <main>
 <h1>Global, File Locations</h1>
-<p>This page is still to be written.</p>
+<p>Choose <strong>Global, File Locations</strong> to set the folders BrailleCraft's file dialogs start in, and how
+autosave works. <code>[MYDOCS]</code> in a folder stands for your Documents folder.</p>
+<ul>
+<li><strong>File open location</strong>: the folder File, Open and Edit, Insert File start in, when it exists. Blank:
+the system chooses.</li>
+<li><strong>File save location</strong>: the folder the save dialog starts in. Blank: the document's own
+folder, when it has one.</li>
+<li><strong>Enable autosave</strong>: checked at first. The two settings below can be changed only while it is
+checked.</li>
+<li><strong>Autosaved file location</strong>: where autosaved copies go. At first it is a folder named BrailleCraft
+Autosaves in your Documents folder.</li>
+<li><strong>Autosave every (mm:ss)</strong>: the time between autosaves, as minutes alone (5) or minutes and
+seconds (1:30). It starts at 5 minutes. While autosave is on, OK is available only when this is more than no
+time.</li>
+</ul>
+<h2>How autosave works</h2>
+<p>At the time set, BrailleCraft writes a copy of every changed document to the autosave folder. It also does this
+after Save and after a document is closed. Exit removes the copies. If BrailleCraft ends any other way, the
+<a href="autosave-wizard.htm">Autosave Recovery Wizard</a> offers them at the next start. Only the first copy of
+BrailleCraft started autosaves.</p>
 </main>
 </body>
 </html>

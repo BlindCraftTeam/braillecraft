@@ -8,7 +8,36 @@
 <body>
 <main>
 <h1>Edit, Find</h1>
-<p>This page is still to be written.</p>
+<p><strong>Edit, Find</strong> (Ctrl+F) looks for text, a code or a style in the document you are in. It opens the
+<strong>Edit: Find</strong> dialog.</p>
+<ul>
+<li><strong>Text to find</strong>: what to look for, up to 100 characters. Type a code in square brackets, for
+example <code>[pg]</code>. In the formatted view the field shows your last search without its codes. Six-key entry
+works in this field as it does in the document.</li>
+<li><strong>Case sensitive</strong>: find only text with the same capitals. It is available in print documents
+only.</li>
+<li><strong>Backward search</strong>: search from the caret towards the start of the document.</li>
+<li><strong>Find whole words only</strong>: skip places where the text is part of a longer word.</li>
+</ul>
+<h2>Advanced options</h2>
+<ul>
+<li><strong>Find literal</strong>: find the text as typed. This is the usual choice.</li>
+<li><strong>Find stylename</strong>: type a style's name to find where that style begins. The caret goes just after
+the style's start code. Case sensitive and whole words do not apply.</li>
+<li><strong>Allow wildcard (*) at end of codes</strong>: a <code>*</code> just before a code's closing bracket
+matches the rest of any code name. For example, <code>[es~*]</code> finds the start of any style.</li>
+</ul>
+<h2>The search</h2>
+<p>The search starts at the caret. With text selected, it looks inside the selection first. If the text is not
+there, BrailleCraft asks whether to search the rest of the document.</p>
+<p>At the end of the document it asks whether to go on from the beginning. A backward search asks the same at the
+beginning. When the text is found, the caret moves to its start and nothing is selected. Otherwise BrailleCraft says
+the text was not found.</p>
+<p>A marked hyphen code (<code>[-]</code>) in the document does not stop a match unless your search text has one.
+An empty search, or codes without both brackets, get a message and the dialog stays open.</p>
+<p>Each document remembers its last Find. <a href="find-again.htm">Edit, Find Again</a> repeats it, and the dialog
+opens with it next time.</p>
+<p>Related: <a href="replace.htm">Edit, Replace</a>, <a href="../view/codes.htm">View, Codes</a>.</p>
 </main>
 </body>
 </html>

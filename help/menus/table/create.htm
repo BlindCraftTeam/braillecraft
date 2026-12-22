@@ -8,7 +8,27 @@
 <body>
 <main>
 <h1>Table, Create</h1>
-<p>This page is still to be written.</p>
+<p><strong>Table, Create</strong> puts a new table at the cursor. It opens the Table Properties dialog, and OK
+inserts the table.</p>
+<ul>
+<li><strong>Table type</strong>: <strong>Unrelated Columns</strong>, <strong>Matrix</strong>, or one of the table
+layouts: <strong>Table: [Automatic]</strong>, <strong>Table: Columnar</strong>, <strong>Table: Stairstep</strong>,
+<strong>Table: Listed</strong>, <strong>Table: Linear</strong> or <strong>Table: Two-Page</strong>.</li>
+<li><strong>X/Y (Row/Column) Swap</strong>: <strong>Do Not Swap</strong>, <strong>Force Swap</strong> or
+<strong>Swap if More Compact</strong>.</li>
+<li><strong>Total Rows</strong> and <strong>Total Columns</strong>: the size of the table.</li>
+<li><strong>Header rows</strong> and <strong>Header columns</strong>: how many rows and columns are headings. They are
+greyed for Unrelated Columns and Matrix.</li>
+</ul>
+<p>A new table starts as Table: [Automatic], with 3 rows, 4 columns, one header row, one header column, and Do Not
+Swap.</p>
+<p>The table goes in as codes: a table start code holding these settings, the empty rows and cells, and a table end
+code. The cursor goes to the first cell, ready for typing. The codes show in <a href="../view/codes.htm">View,
+Codes</a>.</p>
+<p>If the cursor is already in a table, this command changes that table instead; see
+<a href="table-properties.htm">Table Properties</a>. If the selection crosses the start or end of a table, a message
+says so and no table is made.</p>
+<p>In the web build, Create is greyed when the cursor is in a table.</p>
 </main>
 </body>
 </html>

@@ -8,7 +8,51 @@
 <body>
 <main>
 <h1>File, Save as</h1>
-<p>This page is still to be written.</p>
+<p><strong>File, Save As</strong> (F3) saves the active document under the name and file type you choose. The
+dialog is titled "Save as:".</p>
+<p>It starts in the save folder set in <a href="../global/file-locations.htm">Global, File Locations</a>, when one
+is set; else in the document's own folder. The name offered is the document's name, with the first type's
+extension. The first type is chosen each time.</p>
+
+<h2>Types for a print document</h2>
+<ul>
+<li><strong>Print document (*.dxp)</strong>: BrailleCraft's own format, with all codes, styles and settings.</li>
+<li><strong>Print document, older format (*.dxp)</strong>: the same, in the older version of the format.</li>
+<li><strong>Formatted text (*.prf)</strong>: the text laid out in lines and pages.</li>
+<li><strong>Coded text (*.txt)</strong>: the text with its codes written out.</li>
+<li><strong>EPUB 3 (*.epub)</strong>: an EPUB book.</li>
+<li><strong>HTML (*.htm)</strong> and <strong>HTML with MathJax (*.htm)</strong>: a web page.</li>
+<li><strong>LaTeX (*.tex)</strong>, <strong>Markdown (*.md)</strong> and <strong>Word Document
+(*.docx)</strong>.</li>
+</ul>
+
+<h2>Types for a braille document</h2>
+<ul>
+<li><strong>Braille document (*.dxb)</strong> and <strong>Braille document, older format (*.dxb)</strong>:
+BrailleCraft's own format.</li>
+<li><strong>Formatted braille (*.brf)</strong>: the braille laid out in lines and pages.</li>
+<li><strong>Coded braille (*.bru)</strong>: the braille with its codes written out.</li>
+<li><strong>Refreshable braille (*.lbf)</strong>.</li>
+<li><strong>eBraille (*.ebrl)</strong>: see <a href="../../ebraille.htm">eBraille files</a>.</li>
+<li><strong>Portable Embosser Format (*.pef)</strong>: the laid-out pages, with the page size of the document's
+embosser layout.</li>
+<li><strong>Markdown (*.md)</strong>: each page as Unicode braille in a code block.</li>
+</ul>
+
+<h2>How the file is written</h2>
+<p>For formatted text and formatted braille, an <strong>Encoding</strong> box appears. For text it lists code pages.
+For braille it lists the braille encodings, with 12.4 Compatible (CAPS) and Unicode Braille Patterns.</p>
+<p>If you type a name ending in another type's extension, that type is used. Otherwise the chosen type's extension is
+added.</p>
+<p>Saving as a .dxp or .dxb document file in the current format makes that file the document's own; File, Save then
+writes there. Every other type, the older format included, writes a copy. The document keeps its own file and
+name.</p>
+<p>EPUB 3 and eBraille first show a notice about quality, until you turn it off. Then
+<a href="../document/ebraille-metadata.htm">Document, eBraille Metadata</a> opens. Cancel in either stops the
+save.</p>
+<p>See also <a href="../../epub.htm">EPUB</a> and <a href="../../markdown.htm">Markdown</a>.</p>
+<p>In the web build, the name and type are chosen in BrailleCraft's own dialog, and the file is saved through the
+browser's download.</p>
 </main>
 </body>
 </html>

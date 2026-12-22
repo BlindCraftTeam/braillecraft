@@ -8,7 +8,16 @@
 <body>
 <main>
 <h1>Layout, Character Codes, Termination Sign</h1>
-<p>This page is still to be written.</p>
+<p><strong>Layout, Character Codes, Termination Sign</strong> puts in the termination sign as text. What it
+puts in depends on the document:</p>
+<ul>
+<li>In a braille document: ,' (dots 6 and 3).</li>
+<li>In a print document: &amp;@, which the translation can turn into the braille termination sign.</li>
+</ul>
+<p>With the English/American (Pre-UEB) tables, &amp;@ in a print document becomes ,' in braille. The English/Unified
+(UEB) tables do not treat &amp;@ as a sign: they braille the ampersand and the at sign.</p>
+<p>With nothing selected, the sign goes in at the caret and the caret moves past it. With text selected, BrailleCraft first asks whether to replace the selection with the sign. Yes replaces it; No leaves the document as it is.</p>
+<p>See also: <a href="character-codes.htm">Layout, Character Codes</a>, <a href="letter-sign.htm">Layout, Character Codes, Letter Sign</a>.</p>
 </main>
 </body>
 </html>

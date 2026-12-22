@@ -8,7 +8,27 @@
 <body>
 <main>
 <h1>Layout, Picture</h1>
-<p>This page is still to be written.</p>
+<p>The <strong>Layout, Picture</strong> submenu adds tactile pictures to a document and changes how a picture is
+embossed. A picture is held in the document as one [gd~...] code with its rows of dots.</p>
+
+<h2>Add</h2>
+<p><strong>Layout, Picture, Add</strong> opens a file dialog for a braille graphics file (.brg, .sig or .vim; All
+Files shows any file). Files ending in .jpg, .gif or .png are refused, as are .bpx files, which BrailleCraft cannot read. With
+text selected, BrailleCraft first asks whether to replace it.</p>
+<p>BrailleCraft then asks you to describe the picture for readers who cannot see it; the file name is filled in to start
+with. Each picture in the file goes in at the caret with that description. Screen readers and the status line give the
+description for the picture.</p>
+
+<h2>Alignment and dot resolution</h2>
+<p>The other items change the picture the caret is on. When the caret is not on a picture, they are greyed. The
+checked item shows the picture's current setting.</p>
+<ul>
+<li><strong>Align Left</strong>, <strong>Align Center</strong> and <strong>Align Right</strong>: where the picture sits across the page.</li>
+<li><strong>2.5 mm</strong>, <strong>2.0 mm</strong> and <strong>1.6 mm dot resolution</strong>: the distance between dots. The picture keeps its rows and columns of dots, so its size on paper changes. Only the resolutions that the embosser of the default embosser setup can emboss are available.</li>
+<li><strong>1.3 mm</strong> and <strong>1.0 mm dot resolution</strong>: always greyed.</li>
+</ul>
+<p>In the web build, Add uses the browser's own file dialog.</p>
+<p>See also: <a href="../global/embosser-setup.htm">Global, Embosser Setup</a>.</p>
 </main>
 </body>
 </html>

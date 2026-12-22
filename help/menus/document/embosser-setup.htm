@@ -8,7 +8,28 @@
 <body>
 <main>
 <h1>Document, Embosser Setup</h1>
-<p>This page is still to be written.</p>
+<p>Choose <strong>Document, Embosser Setup</strong> (Ctrl+F11) to pick the embosser this document is embossed
+on and to set its braille page layout. The choice is kept with the document. A document must be open.</p>
+<ul>
+<li><strong>Brailler Device</strong>: the embosser setups made in <a href="../global/embosser-setup.htm">Global,
+Embosser Setup</a>, and (No Target Embosser). Choosing a setup fits the fields below to that embosser.</li>
+<li><strong>Form</strong>: the paper size, from the forms the chosen embosser has. With (No Target Embosser) the
+document keeps its own form and the box cannot be changed.</li>
+<li><strong>Characters per line</strong> and <strong>Lines per page</strong>: the size of the braille page.</li>
+<li><strong>Top margin in lines</strong> and <strong>Binding margin in characters</strong>: blank space at the top
+of the page and at the binding edge. They need an embosser chosen.</li>
+<li><strong>Emboss in Interpoint</strong>: emboss both sides of the sheet. It can be checked only when the embosser
+can emboss interpoint and interpoint is turned on in its setup.</li>
+<li><strong>Emboss Banner Page</strong>: kept with the layout. BrailleCraft does not add a banner page when it
+embosses.</li>
+<li><strong>Interline Print</strong>: ink print between the braille lines. It can be checked only for an embosser
+that supports it.</li>
+</ul>
+<p>When you choose OK, BrailleCraft checks the values against the embosser and the paper. If it had to change any,
+it shows what it changed and leaves the dialog open. If the characters per line or lines per page are not the ones
+the document had, it says the document will be reformatted; Cancel there takes you back to the dialog.</p>
+<p>A braille document is laid out again on its new page size. To add, change or remove embosser setups, use
+<a href="../global/embosser-setup.htm">Global, Embosser Setup</a>.</p>
 </main>
 </body>
 </html>

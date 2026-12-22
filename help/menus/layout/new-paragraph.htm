@@ -8,7 +8,17 @@
 <body>
 <main>
 <h1>Layout, Line Codes, New Paragraph</h1>
-<p>This page is still to be written.</p>
+<p><strong>Layout, Line Codes, New Paragraph</strong> (Ctrl+M) starts a new paragraph at the caret.</p>
+<ul>
+<li>Inside a paragraph style, it ends the style and starts it again, so the new paragraph has the same style.</li>
+<li>Elsewhere, it puts in the paragraph code [p].</li>
+</ul>
+<p>When the document is laid out, [p] starts a new line. In a braille document the paragraph's first line starts at the
+third cell. In a print document a blank line goes before it.</p>
+<p>With text selected, it does this at the end of the selection. It then does it a second time, at the start or the
+end, depending on which way the selection was made. In the web build, with text selected, it first asks whether to replace the
+selection, and goes on only after Yes.</p>
+<p>See also: <a href="new-line.htm">Layout, Line Codes, New Line</a>, <a href="apply-style.htm">Layout, Apply Style</a>.</p>
 </main>
 </body>
 </html>

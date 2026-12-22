@@ -8,7 +8,41 @@
 <body>
 <main>
 <h1>Edit, Replace</h1>
-<p>This page is still to be written.</p>
+<p><strong>Edit, Replace</strong> (F6) finds text, a code or a style and replaces it. It opens the
+<strong>Edit: Replace</strong> dialog.</p>
+<ul>
+<li><strong>Text to find</strong>: what to look for, up to 100 characters. Type codes in square brackets.</li>
+<li><strong>Replace with</strong>: what to put in its place, up to 100 characters. Leave it empty to delete what is
+found. In a braille document it is put in lower case.</li>
+<li><strong>Case sensitive</strong>, <strong>Backward search</strong> and <strong>Find whole words only</strong>:
+as in <a href="find.htm">Edit, Find</a>. Case sensitive is available in print documents only.</li>
+</ul>
+<h2>Advanced options</h2>
+<ul>
+<li><strong>Replace literal</strong>: replace the text as typed.</li>
+<li><strong>Replace stylename</strong>: type a style's name in Text to find and another in Replace with. Each place
+that style is used becomes the other style: its start and end codes change. With Replace with empty, both codes are
+removed and the text stays.</li>
+<li><strong>Allow wildcard (*) at end of codes</strong>: a <code>*</code> just before a code's closing bracket
+matches the rest of any code name. In Replace with, each such <code>*</code> keeps what the matching one found.
+Without one there, that part is removed.</li>
+</ul>
+<p>For a style name the document does not have, BrailleCraft asks before going on. Yes goes on, No returns to the
+dialog, and Cancel stops. A new style name may hold only letters, digits, the period, the hyphen and the
+underscore.</p>
+<h2>Confirming each replacement</h2>
+<p>The search starts as Find's does. Each match is selected, and the <strong>Confirm Replacement</strong> box asks
+<strong>Replace?</strong></p>
+<ul>
+<li><strong>Yes</strong>: replace this one and go to the next.</li>
+<li><strong>No</strong>: leave this one and go to the next.</li>
+<li><strong>All</strong>: replace this one and every later one, as one Undo step.</li>
+<li><strong>Stop</strong>: end here, with the caret at this match.</li>
+</ul>
+<p>Afterwards, unless you chose Stop, the caret and selection go back to where they were. A message tells how many replacements were made.
+Check <strong>Do not show this message again</strong> to stop it; <a href="../global/notification-settings.htm">Global,
+Notification Settings</a> brings it back.</p>
+<p>Each document remembers its last Replace, and the dialog opens with it next time.</p>
 </main>
 </body>
 </html>

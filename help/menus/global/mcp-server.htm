@@ -8,7 +8,18 @@
 <body>
 <main>
 <h1>Global, MCP Server</h1>
-<p>This page is still to be written.</p>
+<p>Choose <strong>Global, MCP Server</strong> to let an AI agent work on the documents open in BrailleCraft. The
+agent connects with <code>braillecraft-cli mcp --connect PORT</code>. The server listens on this computer only and
+takes only requests that carry a key BrailleCraft writes beside its settings.</p>
+<ul>
+<li><strong>Run the MCP server now</strong>: starts or stops the server when you choose OK.</li>
+<li><strong>Port</strong>: a number from 1 to 65535. At first 7991.</li>
+<li><strong>Start the server when BrailleCraft starts</strong>.</li>
+</ul>
+<p>The last line of the dialog says whether the server is running, and the command to connect an agent. When the
+server starts, a message gives the same command. The port and the start setting are kept for later runs.</p>
+<p>The web build cannot run the server; its MCP Server item says so. See
+<a href="../../mcp.htm">Using an AI agent with BrailleCraft</a> for the tools an agent gets.</p>
 </main>
 </body>
 </html>

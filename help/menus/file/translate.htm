@@ -8,7 +8,19 @@
 <body>
 <main>
 <h1>File, Translate</h1>
-<p>This page is still to be written.</p>
+<p><strong>File, Translate</strong> (Ctrl+T) translates the active document into a new document. The
+original is left as it is.</p>
+<ul>
+<li>A print document is translated into braille, which opens as a new braille document.</li>
+<li>A braille document is back-translated into print, which opens as a new print document.</li>
+</ul>
+<p>The translation uses the document's translation tables, set in
+<a href="../document/translation-tables.htm">Document, Translation Tables</a>. The codes in the document carry over,
+and the new document is laid out in lines and pages from them. It also takes the original's tables, styles, template
+and page numbering.</p>
+<p>The new document is not saved yet. When the original has a file name, the new one is named after it, ending in
+.brf for braille or .txt for print.</p>
+<p>An empty document is not translated; a message says so.</p>
 </main>
 </body>
 </html>

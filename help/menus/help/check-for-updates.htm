@@ -8,7 +8,30 @@
 <body>
 <main>
 <h1>Help, Check for Updates</h1>
-<p>This page is still to be written.</p>
+<p><strong>Help, Check for Updates</strong> looks up the newest BrailleCraft release on GitHub and compares it
+with the version you have.</p>
+<p>The first time, it asks whether to check each time BrailleCraft starts as well: <strong>Check at
+Start-up</strong> or <strong>Do Not Check</strong>.</p>
+<ul>
+<li>When you have the newest version, a message says so and gives your version.</li>
+<li>When there is a newer version, BrailleCraft offers to install it. <strong>Install</strong> downloads the
+installer for your system and runs it. <strong>Not Now</strong> skips it; the start-up check does not offer that
+version again, but this command still does.</li>
+<li>When GitHub cannot be reached, a message asks you to check your internet connection.</li>
+</ul>
+<p>How the update installs depends on your system:</p>
+<ul>
+<li>Windows: BrailleCraft asks to save each changed document, then closes and the installer starts.</li>
+<li>macOS: the new BrailleCraft replaces the one running, and starts.</li>
+<li>Linux: the update follows how BrailleCraft was installed: Flatpak, AppImage, or a .deb or .rpm package. A
+package asks for your system password.</li>
+</ul>
+<p>If the release has no installer for your system, or BrailleCraft runs from a build folder, the release page opens
+in your browser instead.</p>
+<p><a href="../global/notification-settings.htm">Global, Notification Settings</a> forgets your answers, so the
+start-up question is asked again.</p>
+<p>In the web build, the command says when a newer version exists and offers to open the release page. The web build
+itself updates when its site does.</p>
 </main>
 </body>
 </html>

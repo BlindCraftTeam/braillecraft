@@ -8,7 +8,16 @@
 <body>
 <main>
 <h1>Layout, Set Page Number</h1>
-<p>This page is still to be written.</p>
+<p><strong>Layout, Set Page Number</strong> sets the braille page number without starting a new page. It opens
+the dialog <strong>Layout: Set Page Number...</strong></p>
+<ul>
+<li><strong>Page number for next page</strong>: the number, from 1 to 2147483647. It is filled in with 1.</li>
+<li><strong>Page Numbering Style</strong>: <strong>Arabic</strong> (1, 2, 3) or <strong>Roman</strong> (i, ii, iii).</li>
+</ul>
+<p>OK puts in two codes at the caret: [pnta] for Arabic or [pntr] for Roman, then [pv] with the number, for example
+[pnta][pv5]. When the document is laid out, the first page whose text comes after the codes takes that number. The
+pages after it count on from there.</p>
+<p>See also: <a href="../document/page-numbering.htm">Document, Page Numbering</a>, <a href="page-codes.htm">Layout, Page Codes</a>.</p>
 </main>
 </body>
 </html>

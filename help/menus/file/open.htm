@@ -8,7 +8,55 @@
 <body>
 <main>
 <h1>File, Open</h1>
-<p>This page is still to be written.</p>
+<p><strong>File, Open</strong> (Ctrl+O) opens a file as a new document. It opens BrailleCraft's own documents
+and brings in many other kinds of file.</p>
+
+<h2>Choosing the file</h2>
+<p>The Open dialog lists these file types. All Files is chosen when it opens.</p>
+<ul>
+<li>BrailleCraft documents (.dxp, .dxb), formatted braille (.brf), PEF (.pef) and eBraille (.ebrl).</li>
+<li>PDF, Word (.doc, .docx), WordPerfect, OpenDocument text (.odt), Pages, Hangul (.hwp) and RTF.</li>
+<li>HTML, DAISY and NIMAS (.xml), LaTeX (.tex), Markdown and EPUB.</li>
+<li>Excel (.xlsx, .xls), OpenDocument spreadsheets (.ods), CSV and TSV, and PowerPoint (.pptx).</li>
+</ul>
+<p>The type you choose only filters the list. BrailleCraft finds a file's kind from its name and its content.</p>
+<p>The dialog starts in the open folder set in <a href="../global/file-locations.htm">Global, File Locations</a>,
+when one is set.</p>
+
+<h2>What happens next</h2>
+<p>A BrailleCraft document (.dxp for print, .dxb for braille) opens as it was saved, with its own tables, styles and
+settings. A PEF file opens at once as a braille document.</p>
+<p>Any other file goes through the Import File dialog first:</p>
+<ul>
+<li><strong>Template</strong>: the template the new document takes. The buttons are those of
+<a href="new.htm">File, New</a>: <strong>Set template as default</strong>, <strong>Hide Template</strong>,
+<strong>Show Template Always</strong>, <strong>Select Region...</strong> and <strong>Show Hidden
+Templates</strong>.</li>
+<li><strong>Import Filter</strong>: the kind of file. The kind BrailleCraft found is chosen; choose another if it is
+wrong.</li>
+<li><strong>Code Page (Character Set)</strong>: shown for coded and formatted text. The character set the file was
+written in. BrailleCraft remembers the last one chosen.</li>
+<li><strong>Braille Encoding</strong>: shown for coded braille, formatted braille and Orbit Reader files. The braille
+encoding the file was written in.</li>
+</ul>
+<p>OK reads the file into a new document; Cancel opens nothing.</p>
+<p>Formatted braille may be laid out again as it comes in, and a notice says so. To keep its lines and pages as they
+are, see <a href="../global/formatted-braille-importer.htm">Global, Formatted Braille Importer</a>.</p>
+
+<h2>Related pages</h2>
+<ul>
+<li>Settings for some kinds of file: <a href="../global/import-options.htm">Global, Import Options</a>,
+<a href="../global/word-importer.htm">Word Importer</a>, <a href="../global/wordperfect-importer.htm">WordPerfect
+Importer</a>, <a href="../global/pdf-importer.htm">PDF Importer</a> and
+<a href="../global/powerpoint-importer.htm">PowerPoint Importer</a>.</li>
+<li>File types: <a href="../../rtf.htm">RTF</a>, <a href="../../epub.htm">EPUB</a>,
+<a href="../../spreadsheets.htm">spreadsheets</a>, <a href="../../powerpoint.htm">PowerPoint</a>,
+<a href="../../daisy.htm">DAISY</a>, <a href="../../markdown.htm">Markdown</a> and
+<a href="../../ebraille.htm">eBraille</a>.</li>
+<li><a href="../edit/insert-file.htm">Edit, Insert File</a> brings a file into the open document instead.</li>
+</ul>
+<p>The web build uses the browser's file picker. Its File menu also has <strong>Open Pages Folder...</strong> for a
+Pages document kept as a folder.</p>
 </main>
 </body>
 </html>

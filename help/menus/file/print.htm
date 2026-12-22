@@ -8,7 +8,30 @@
 <body>
 <main>
 <h1>File, Print</h1>
-<p>This page is still to be written.</p>
+<p><strong>File, Print</strong> (Ctrl+P) prints the active document's pages on a printer.</p>
+<ul>
+<li><strong>Copies</strong>: how many copies to print. It must be at least 1.</li>
+<li><strong>Page range</strong>: which pages to print.
+<ul>
+<li><strong>All</strong>: every page.</li>
+<li><strong>Current page</strong>: the page the cursor is on.</li>
+<li><strong>Selection</strong>: the selected text, laid out as pages of its own.</li>
+<li><strong>Print page number(s)</strong>: the pages with these page numbers, typed in the box beside it. In a
+braille document it reads <strong>Braille page number(s)</strong>. It is greyed when two pages have the same
+number.</li>
+<li><strong>Page sequence number(s)</strong>: pages counted from the first, typed in the box beside it.</li>
+</ul></li>
+<li><strong>Interline Print</strong>: braille documents only. Prints each line's print above its braille. It starts
+checked when the document's embosser layout uses interline print.</li>
+</ul>
+<p>Type a page range like this: 1-7,b,9. That asks for pages 1 to 7, a blank page, and page 9. BrailleCraft warns
+you when some pages are not found, or when a page would print twice.</p>
+<p>The pages print in the document's view font. BrailleCraft uses the document's printer from
+<a href="../document/printer-setup.htm">Document, Printer Setup</a>. If that printer is not on this computer, a
+message says so and <a href="../global/printer-setup.htm">Global, Printer Setup</a> is used.</p>
+<p>A braille document prints with line numbers when <a href="../global/view-preferences.htm">Global, View
+Preferences</a> shows them.</p>
+<p>In the web build, the pages go through the browser's print dialog.</p>
 </main>
 </body>
 </html>

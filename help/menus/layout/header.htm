@@ -8,7 +8,20 @@
 <body>
 <main>
 <h1>Layout, Header</h1>
-<p>This page is still to be written.</p>
+<p><strong>Layout, Header</strong> sets a running header: a line of text at the top of each page. It opens the
+dialog <strong>Layout: Header...</strong></p>
+<ul>
+<li><strong>Header text</strong>: the text of the header.</li>
+<li><strong>Header Placement</strong>: <strong>All Pages</strong>, <strong>Odd Pages</strong>, <strong>Even Pages</strong>, or <strong>No Header</strong>. No Header greys out the text field.</li>
+</ul>
+<p>The text must be 1 to 80 characters long; BrailleCraft says so when it is empty or too long. Six-key entry
+works in the text field.</p>
+<p>OK puts in [svrhp] with the placement (3 all pages, 1 odd pages, 2 even pages), then [tls], the text and [tle]. For
+No Header it puts in [tld], which stops the header.</p>
+<p>When the document is laid out, the header is centred on the first line of each page it is placed on. A long header
+takes two lines at most. Header codes that come before any text on a page apply to that page; otherwise the header
+starts on the next page. After [tld], the current page keeps its header and later pages have none.</p>
+<p>See also: <a href="footer.htm">Layout, Footer</a>, <a href="../document/page-numbering.htm">Document, Page Numbering</a>.</p>
 </main>
 </body>
 </html>

@@ -1,5 +1,55 @@
 [
 {
+"page": "codes/cbc.htm",
+"title": "CBC codes",
+"text": "cbc codes switch to computer braille code and back set how it shows capitals emphasis spacing word breaking layout list them when its box is checked what the calls cap invert inverted caps sense normal cb continuation indicator de down halfline end ds start ee es ne nemeth ns se shape ss t1 transcriber s option symbol 1 t2 2 ue up us cbi with cbn without cs use countable spaces off don t tx resume text translation txi txn wb see also"
+},
+{
+"page": "codes/european.htm",
+"title": "European codes",
+"text": "european codes write the euro and pound signs layout code list shows them when its box is checked what calls it í sign unicode u 20ac õ british 00a3 see also"
+},
+{
+"page": "codes/greek-letters.htm",
+"title": "Greek Letters codes",
+"text": "greek letters codes letter stand for the capital and small layout code list shows them when its box is checked what calls it âa alpha âb beta âc gamma âd delta âe epsilon âf zeta âg eta âh theta âi iota âj kappa âk lambda âl mu âm nu ân xi âo omicron âp pi âq rho âs sigma ât tau âu upsilon âv phi âw chi âx psi ây omega âr final see also"
+},
+{
+"page": "codes/index.htm",
+"title": "Codes",
+"text": "codes are instructions written in a document between square brackets such as pg for new page they set how the braille is laid out and translated stay when it saved view alt f3 shows them text most put by layout menu s items or style which named of apply code list f5 lists every category with parameters takes inserts one you choose categories 21 line 10 tab 14 european 2 greek letters 49 cbc 25 math 56 miscellaneous 125 see also"
+},
+{
+"page": "codes/line.htm",
+"title": "Line codes",
+"text": "line codes end lines start paragraphs skip and set the spacing between layout code list shows them when its box is checked what calls it force new l break if text on p paragraph pm begin magazine style sk skn skipped nullify sl st to specified svprg treatment svsbl interline see also"
+},
+{
+"page": "codes/math.htm",
+"title": "Math codes",
+"text": "math codes mark the parts of mathematics such as fractions subscripts and superscripts for translation tables that write braille layout code list shows them when its box is checked what calls it be base subscript end bline baseline multipurpose indicator bs start e expression modified by directly over under super ecane cancellation ecans enclis enclosed prefix eqvn equivalent to number evb extended vertical bar fe fraction fl line fs fte verbal passage b bold i italic u underline fts next word grade 1 ii with ixrtd index root delimiter ixrte ixrts nr new indicated only g in binomial one omit numeric ons oe superscript os pe power ps rmn roman numeral sqrte square sqrts tce technical context tcs te notation ts ue us í euro sign unicode 20ac õ british pound 00a3 section 00a7 õ1 plus or minus 00b1 õ6 paragraph 00b6 ìd dash em 2014 ìe long 2015 ðb 2212 ðn infinity 221e ðp angle shape 2220 ð integral 222b ñk multiplication dot 22c5 cross 00d7 ö division 00f7 ßc triangle 25b3 see also"
+},
+{
+"page": "codes/miscellaneous.htm",
+"title": "Miscellaneous codes",
+"text": "miscellaneous codes are the outside other categories grade and language switches styles block protection margins centering settings layout code list shows them when its box is checked what calls it universal null command word grouping start end atx ascii all text caplv set capital letter indication level cz switch to computer 0 braille d direct followed by a space ee style element eng english es fl lifg foreign latin italian french or german none disable treatment span spanish ftlv emphasis g1 1 g2 2 hde center hds hi hierarchy initialization hl idle for pass through ifbrl next documents only ifprt print ind left margin on new line inm without iq informatique kbe character protect kbs ki enable break at forced kpe kpf kps lec reference page number led discontinue lnb basic lng mec continued guideword footer meg mfce major format context mfcs pi include graphics picture from file obsolete ptye poetry mode indented runover ptys q remw remove following rfd running rfe definition of rfs rm right rpe table contents rps sc skip lines conditionally sd force even odd svant value anticipation headers numbers svlma adjustment swa swahili tne transcriber s note tns vce vertical vcs vrn select translation variation vse visibility suppression vss wb no suspend breaking xcs cancel capitalized sequence ypr properties assisted hyphen hard _ marker __ multi accent contraction single quotation mark inverted exclamation question yen sign ø degree cent ù dot á lowercase with acute à grave â circumflex ä diaresis ç c cedilla é e è ê ë í i ì î ï ñ nyay ó o ò ô ö ú u û ü ÿ y see also"
+},
+{
+"page": "codes/page.htm",
+"title": "Page codes",
+"text": "page codes start new pages set how are numbered define running headers and footers mark print breaks layout code list shows them when its box is checked what the calls it cp conditional folds number of fold lines for letter format lea break pg force pnta arabic numbering pntr roman pv without change svgan values generated numbers svgrn svles parameters treatment reference svpfd first displayed svpnp placement svrfp footer svrfs sideroom svrhp header svrhs svrlb value reserved at bottom tld discontinue tle end definition tls top assure eject see also"
+},
+{
+"page": "codes/tab.htm",
+"title": "Tab codes",
+"text": "tab codes set and clear stops move to them flush right text leaders layout code list shows when its box is checked what the calls it go stop by number next ctb fr ÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿ ÿðÿÿÿÿÿÿÿÿÿwÿ ÿÿÿ with leader lpr restore line position last saved lps save run runover point stb svdac decimal alignment character svmts minimum spacing taa on same or tas space see also"
+},
+{
+"page": "customizing.htm",
+"title": "Customizing BrailleCraft",
+"text": "customizing braillecraft can be fitted to the way you work in these places templates of your own document create template saves a s settings styles and if choose its text as that file new then lists see keys global shortcut preferences sets codes enter ctrl alt 0 3 f7 put how page up down move macros python install appear on macro menu change open words for spell check add dictionary edit keeps word use so it is not marked again are kept user folder embosser models named myembossers txt beside program embossers same form adds or replaces names looks fonts view default views set what each kind shows"
+},
+{
 "page": "daisy.htm",
 "title": "DAISY and NIMAS books",
 "text": "daisy and nimas books braillecraft opens xml dtbook as print documents files the textbook publishers supply for students who read braille are too open same way opening a book choose file pick s import dialog shows its kind niso set also holds package opf pdf of pictures title page headings paragraphs lists tables sidebars notes definition poetry come in with styles style map bold italic become emphasis codes mathematics written mathml becomes math picture comes alt text followed by caption any description publisher wrote it numbers marks indicators edit insert takes or into document"
@@ -1567,227 +1617,227 @@
 {
 "page": "menus/document/add-style.htm",
 "title": "Document, Add Style",
-"text": "document add style this page is still to be written"
+"text": "document add style choose to a this must be open the new is saved with name up 31 characters letters digits period hyphen and underscore it cannot stay can nested within another checked at first when not added ending in marks that for basis whose codes one starts or no its are shown beginning which edited here show styles list holds only recommended use all ok opens second dialog edit code field each square brackets 1000 put text d q if already has of any capitals you asked whether replace yes puts place leaves as was see also modify delete layout apply"
 },
 {
 "page": "menus/document/create-template.htm",
 "title": "Document, Create Template",
-"text": "document create template this page is still to be written"
+"text": "document create template choose to keep this s settings and styles as a file new then lists it must be open the name starts untitled replace existing choosing here puts its in field above of that is replaced after you confirm include printer setup embosser checked at first setups go into text codes goes too available only when has set default with chosen use customized word style map used imported table contents options opens dialog layout generate does are kept so save for me or share others whether your own templates folder shared one line says will binary neither nor included can up 151 characters cannot hold web build keeps make browser see also delete"
 },
 {
 "page": "menus/document/delete-style.htm",
 "title": "Document, Delete Style",
-"text": "document delete style this page is still to be written"
+"text": "document delete style choose to remove a from this the show which styles list holds only recommended in use and or all with no listed ok is not available asks you confirm before removed always keeps at least one so last cannot be deleted see also add modify"
 },
 {
 "page": "menus/document/delete-template.htm",
 "title": "Document, Delete Template",
-"text": "document delete template this page is still to be written"
+"text": "document delete template choose to remove a you made the list holds templates in your own folder and shared one that come with braillecraft are not listed when there none says so then ok or double click it asked confirm note is others named standard format textbook cannot be removed web build lists browser see also create"
 },
 {
 "page": "menus/document/ebraille-metadata.htm",
 "title": "Document, eBraille Metadata",
-"text": "document ebraille metadata this page is still to be written"
+"text": "document ebraille metadata choose to fill in the details braillecraft writes into an or epub file title creators language braille system and more a must be open dialog also opens each time you save as 3 cancel there stops see files is kept s where it names no translation table gives them ok keeps your changes marks changed when something required titles producers one per line languages of book pick under then use add remove up down on chosen list systems used grade grade0 grade1 grade2 specialization none comp6 math music phonetic change date copyrighted today until set id type isbn doi uuid identifier tactile graphics complete transcription check those that apply recommended publishers education levels rights subjects description short source beside additional other properties name value rows defined available its update row deletes xml preview shows will written allow editing yourself if left uncheck make again from fields options buttons page attributes for item optional web build has same four pages"
 },
 {
 "page": "menus/document/embosser-setup.htm",
 "title": "Document, Embosser Setup",
-"text": "document embosser setup this page is still to be written"
+"text": "document embosser setup choose ctrl f11 to pick the this is embossed on and set its braille page layout choice kept with a must be open brailler device setups made in global no target choosing fits fields below that form paper size from forms chosen has keeps own box cannot changed characters per line lines of top margin binding blank space at edge they need an emboss interpoint both sides sheet it can checked only when turned banner braillecraft does not add embosses interline print ink between for supports you ok checks values against if had change any shows what leaves dialog or are ones says will reformatted cancel there takes back laid out again new remove use"
 },
 {
 "page": "menus/document/hyphen-table.htm",
 "title": "Document, Hyphen Table",
-"text": "document hyphen table this page is still to be written"
+"text": "document hyphen table the submenu chooses where words in this may be broken at end of a line choice is checked saved with and set by template was made from none no breaks dashes or hyphens word break dash also after inside french hyphenation rules allow added print it works as 11 3 compatible second used braille documents alike choosing lays out again does not mark changed"
 },
 {
 "page": "menus/document/index.htm",
 "title": "The Document menu",
-"text": "the document menu this page is still to be written"
+"text": "the document menu changes in front how it is embossed and printed where its page numbers go tables translated with ebraille details styles also makes templates from most settings changed here belong to that are saved change what new documents start use global or a template embosser setup ctrl f11 braille layout of this printer f12 paper margins size for printing numbering print appear translation language learning uncontracted fully contracted step course hyphen table words may be broken at end line metadata title creators other epub files add style modify delete s create"
 },
 {
 "page": "menus/document/learning-tables.htm",
 "title": "Document, Learning Tables",
-"text": "document learning tables this page is still to be written"
+"text": "document learning tables the submenu chooses how much of language s contractions uses it is available only when has uncontracted own with grade code in initial codes fully contracted courses listed between those two each ends choosing one opens a list headed choose contraction level ok puts table step chosen place print to braille also takes any out item checked course whose otherwise hold 1 else and end use without ignores them steps are on its page languages change itself translation"
 },
 {
 "page": "menus/document/modify-style.htm",
 "title": "Document, Modify Style",
-"text": "document modify style this page is still to be written"
+"text": "document modify style choose to change the codes of one this s styles or rename it when has no braillecraft says so and points you add show which list holds only recommended in use all beginning ending puts before after its text opens a dialog enter new name for with replace existing instances checked as is at first take too already characters cannot hold refused ok are asked confirm see also delete"
 },
 {
 "page": "menus/document/page-numbering.htm",
 "title": "Document, Page Numbering",
-"text": "document page numbering this is still to be written"
+"text": "document page numbering choose to set where numbers appear on this s pages a must be open the settings come from template was made or its file and are saved with each group has choices none upper left right lower for even odd braille number goes reference print first display that shows cannot share corner of same chosen in one is greyed partner ok applies marks as changed cancel leaves them they were"
 },
 {
 "page": "menus/document/printer-setup.htm",
 "title": "Document, Printer Setup",
-"text": "document printer setup this page is still to be written"
+"text": "document printer setup choose ctrl f12 to set how this prints with file print the settings are kept a must be open size paper source offers automatically select only portrait or landscape orientation left right top and bottom margins type number followed by in for inches mm cm lines page characters line formatted braillecraft cannot use is corrected you asked accept go back change it opens system s dialog its own nothing printed from there help picture of follows as them laid out again on new braille keeps printing comes embosser used documents that have none their global"
 },
 {
 "page": "menus/document/translation-tables.htm",
 "title": "Document, Translation Tables",
-"text": "document translation tables this page is still to be written"
+"text": "document translation tables the submenu chooses language this is translated in its first part a region below it are languages of that western hemisphere europe asia africa pacific and all regions which lists chosen kept for later runs alphabetical order any an open uses listed too whatever front checked choosing gives s takes grade code out initial codes marked as changed template also sets each has page with templates learning contracted uncontracted braille see"
 },
 {
 "page": "menus/edit/change-case.htm",
 "title": "Edit, Change Case",
-"text": "edit change case this page is still to be written"
+"text": "edit change case shift f3 changes the capitals of selected text with nothing it word at caret a code ends each use takes one step on all lower becomes capital start both and small letters upper inside codes is not changed afterwards undo back"
 },
 {
 "page": "menus/edit/clear.htm",
 "title": "Edit, Clear",
-"text": "edit clear this page is still to be written"
+"text": "edit clear del deletes the selected text it is not put on clipboard use undo to bring back with nothing does what delete key character at caret a code there deleted whole related cut"
 },
 {
 "page": "menus/edit/copy.htm",
 "title": "Edit, Copy",
-"text": "edit copy this page is still to be written"
+"text": "edit copy ctrl c puts a of the selected text on clipboard document does not change codes in selection are copied too written square brackets when you paste back into braillecraft it keeps its another program show as related cut"
 },
 {
 "page": "menus/edit/cut.htm",
 "title": "Edit, Cut",
-"text": "edit cut this page is still to be written"
+"text": "edit cut ctrl x removes the selected text from document and puts it on clipboard with nothing is removed codes in selection go written square brackets you or copy braillecraft keeps its when paste back another program show as cutting also turns off highlight related clear"
 },
 {
 "page": "menus/edit/find-again.htm",
 "title": "Edit, Find Again",
-"text": "edit find again this page is still to be written"
+"text": "edit find again ctrl i repeats the last made in document you are it uses same text and options with no dialog search starts one character past caret so place found time is not a backward goes on when there more braillecraft says does appear may first ask whether to go from other end of as if have used this yet opens never replace"
 },
 {
 "page": "menus/edit/find-misspelling.htm",
 "title": "Edit, Find Misspelling",
-"text": "edit find misspelling this page is still to be written"
+"text": "edit find misspelling f11 selects the next misspelled word after caret with no dialog it works in print documents only and is greyed a braille document goes to end of selected correct then press again for when there are more braillecraft says reached stays where was uses same list your own dictionary as spell check which also offers suggestions"
 },
 {
 "page": "menus/edit/find.htm",
 "title": "Edit, Find",
-"text": "edit find this page is still to be written"
+"text": "edit find ctrl f looks for text a code or style in the document you are it opens dialog to what look up 100 characters type square brackets example pg formatted view field shows your last search without its codes six key entry works this as does case sensitive only with same capitals is available print documents backward from caret towards start of whole words skip places where part longer word advanced options literal typed usual choice stylename s name that begins goes just after and do not apply allow wildcard at end before closing bracket matches rest any es finds starts selected inside selection first if there braillecraft asks whether go on beginning when found moves nothing otherwise says was marked hyphen stop match unless has one an empty both get message stays open each remembers again repeats next time related replace"
 },
 {
 "page": "menus/edit/goto.htm",
 "title": "Edit, Goto",
-"text": "edit goto this page is still to be written"
+"text": "edit goto ctrl g moves the caret to a page line and column of laid out document it works in formatted view only is greyed coded dialog opens with s own filled as status shows them number go on that cannot be more than lines per cell cells use reference print instead then taken marked are ok checks numbers first not valid below 1 or too great gets message stays open some places have no text for example past end short braillecraft asks whether closest place has if you asked says was unable there"
 },
 {
 "page": "menus/edit/highlight.htm",
 "title": "Edit, Highlight",
-"text": "edit highlight this page is still to be written"
+"text": "edit highlight ctrl h lets you select text by moving the caret without holding shift it is an on and off command menu shows a check mark while arrow keys home end page up down from place where turned to field of status line for example 1h pressing with move starts selection again choosing turns cutting cut too each document has its own setting"
 },
 {
 "page": "menus/edit/index.htm",
 "title": "The Edit menu",
-"text": "the edit menu this page is still to be written"
+"text": "the edit menu changes text of document you are in it holds undo clipboard commands find and replace spell check a command to insert another file ctrl z takes back last change redo y puts that took cut x moves selection copy c copies paste v s at caret clear del deletes or character select all selects whole highlight h as without holding shift case f3 word lower capitals upper content goto g page line column f looks for code style again i repeats f6 finds replaces f11 checks spelling by dialog misspelling next misspelled is greyed coded view work print documents only"
 },
 {
 "page": "menus/edit/insert-file.htm",
 "title": "Edit, Insert File",
-"text": "edit insert file this page is still to be written"
+"text": "edit insert file puts the content of another into document you are in at caret if text is selected s takes its place command has no shortcut key a dialog titled select to opens it lists types that open reads what happens next depends on braillecraft dxp or dxb goes with all codes pef as braille further questions any other through import does there choose template filter and code page encoding read cannot go print says so inserts nothing"
 },
 {
 "page": "menus/edit/paste.htm",
 "title": "Edit, Paste",
-"text": "edit paste this page is still to be written"
+"text": "edit paste ctrl v puts the text on clipboard into document at caret if is selected pasted takes its place you cut or copied in braillecraft keeps codes from another program comes as plain square brackets it stay and do not become web version browser may let page read then says so pastes instead related copy"
 },
 {
 "page": "menus/edit/redo.htm",
 "title": "Edit, Redo",
-"text": "edit redo this page is still to be written"
+"text": "edit redo ctrl y puts back the last change that undo took choose it again to put one before works only right after once you make a new changes can no longer be each document has its own and steps"
 },
 {
 "page": "menus/edit/replace.htm",
 "title": "Edit, Replace",
-"text": "edit replace this page is still to be written"
+"text": "edit replace f6 finds text a code or style and replaces it opens the dialog to find what look for up 100 characters type codes in square brackets with put its place leave empty delete is found braille document lower case sensitive backward search whole words only as available print documents advanced options literal typed stylename s name another each that used becomes other start end change both are removed stays allow wildcard at of just before closing bracket matches rest any such keeps matching one without there part does not have braillecraft asks going on yes goes no returns cancel stops new may hold letters digits period hyphen underscore confirming replacement starts match selected confirm box this go next all every later undo step stop here caret afterwards unless you chose selection back where they were message tells how many replacements made check do show again global notification settings brings remembers last time"
 },
 {
 "page": "menus/edit/select-all.htm",
 "title": "Edit, Select All",
-"text": "edit select all this page is still to be written"
+"text": "edit select all ctrl a selects the whole document codes and commands that work on selection then everything for example copy change case spell check"
 },
 {
 "page": "menus/edit/spell-check.htm",
 "title": "Edit, Spell Check",
-"text": "edit spell check this page is still to be written"
+"text": "edit spell check shift f11 checks the spelling of a print document one unknown word at time it is greyed in braille selected text or from caret to end codes are skipped each and dialog shows checking highlighted not found list ignore once leave this go on chosen for new all accept everywhere until braillecraft closes add dictionary now kept your own replace put with place used only when suggested replacements words close choosing puts double click also acts as ok carries out choice goes next cancel stops says reached selection undo step afterwards back where they were dictionaries english file user settings folder written soon you plain per line minus sign before always reported misspelled web version keeps browser related find misspelling"
 },
 {
 "page": "menus/edit/undo.htm",
 "title": "Edit, Undo",
-"text": "edit undo this page is still to be written"
+"text": "edit undo ctrl z takes back the last change to document you are in choose it again take before that caret goes where was each is one step even typed character braillecraft keeps up 100 steps for with a very large may keep fewer dropping oldest first some commands make many changes as all replacements of spell check and so made replace them what took can be put redo new after clears could web version characters less than second apart"
 },
 {
 "page": "menus/file/close.htm",
 "title": "File, Close",
-"text": "file close this page is still to be written"
+"text": "file close ctrl f4 closes the active document closing a s window does same if has changes that are not saved braillecraft asks whether to save them yes saves first as is cancelled stays open no without saving cancel keeps kept in dxp or dxb goes top of recent documents when it web build tab can also be closed with its button delete on"
 },
 {
 "page": "menus/file/emboss.htm",
 "title": "File, Emboss",
-"text": "file emboss this page is still to be written"
+"text": "file emboss ctrl e sends the active document to an embosser it uses setup chosen for in checks before dialog with no a message asks you choose one if s paper size is not defined that says so and nothing embossed lines cells do fit braillecraft whether anyway copies how many at least 1 page range all current selection braille number or sequence these work as print brailler device form used they are shown only transend se whose names ink printer adds pass write skip while embosses writes name set ebf most embossers progress window shows being sent its cancel button stops job next needs turned by hand interpoint fronts first then put stack back second side setups made global web build serial usb reached through browser where supports other outputs saved"
 },
 {
 "page": "menus/file/exit.htm",
 "title": "File, Exit",
-"text": "file exit this page is still to be written"
+"text": "file exit alt f4 closes every document and ends braillecraft each with unsaved changes is brought to the front asks whether save it cancel stops documents stay open then kept in files go into recent which are for next time autosave copies removed if mcp server running web build page where browser allows otherwise close its tab"
 },
 {
 "page": "menus/file/index.htm",
 "title": "The File menu",
-"text": "the file menu this page is still to be written"
+"text": "the file menu makes opens saves and closes documents it also translates them sends to a printer or an embosser new ctrl n print braille document started from template open o braillecraft bring in of another kind close f4 active save s as f3 under name type ebraille test command for developers translate t into p pages emboss e send exit alt every end recent up five you closed lately after import dialogs have select region button their lists press f1 on highlighted item its help page"
 },
 {
 "page": "menus/file/new.htm",
 "title": "File, New",
-"text": "file new this page is still to be written"
+"text": "file new ctrl n makes a empty document in window of its own dialog asks what kind to make and which template start from type print for braille is chosen when the opens settings templates alphabetical order with default takes s translation tables styles page numbering hyphenation mark as hidden cannot be hide off list show always place puts that back on select region lists only one part world see too braillecraft remembers this setting ok cancel none you your create import open has same controls"
 },
 {
 "page": "menus/file/open.htm",
 "title": "File, Open",
-"text": "file open this page is still to be written"
+"text": "file open ctrl o opens a as new document it braillecraft s own documents and brings in many other kinds of choosing the dialog lists these types all files is chosen when dxp dxb formatted braille brf pef ebraille ebrl pdf word doc docx wordperfect opendocument text odt pages hangul hwp rtf html daisy nimas xml latex tex markdown epub excel xlsx xls spreadsheets ods csv tsv powerpoint pptx type you choose only filters list finds kind from its name content starts folder set global locations one what happens next for print was saved with tables styles settings at once any goes through import first template takes buttons are those default hide show always select region hidden templates filter found another if wrong code page character shown coded written remembers last encoding orbit reader ok reads into cancel nothing may be laid out again comes notice says so to keep lines they see importer related some options edit insert instead web build uses browser picker menu also has kept"
 },
 {
 "page": "menus/file/print.htm",
 "title": "File, Print",
-"text": "file print this page is still to be written"
+"text": "file print ctrl p prints the active document s pages on a printer copies how many to it must be at least 1 page range which all every current cursor is selection selected text laid out as of its own number with these numbers typed in box beside braille reads greyed when two have same sequence counted from first interline documents only each line above starts checked embosser layout uses type like this 7 b 9 that asks for blank and braillecraft warns you some are not found or would twice view font setup if computer message says so global used preferences shows them web build go through browser dialog"
 },
 {
 "page": "menus/file/recent-documents.htm",
 "title": "File, the recent documents",
-"text": "file the recent documents this page is still to be written"
+"text": "file the recent documents last items of menu after exit are you closed most recently there up to five newest first each with a number and its name choose one open it again as would only braillecraft document files dxp dxb listed goes top list when close or save gives new old on leaves while is comes back opened from this in view was saved coded formatted font translated line six key entry cursor where any other way uses global default views kept between runs if can no longer be message says so stays until newer push off web build browser keeps copy page cannot by path"
 },
 {
 "page": "menus/file/save-as.htm",
 "title": "File, Save as",
-"text": "file save as this page is still to be written"
+"text": "file save as f3 saves the active document under name and type you choose dialog is titled it starts in folder set global locations when one else s own offered with first extension chosen each time types for a print dxp braillecraft format all codes styles settings older same version of formatted text prf laid out lines pages coded txt its written epub 3 an book html htm mathjax web page latex tex markdown md word docx braille dxb brf bru refreshable lbf ebraille ebrl see files portable embosser pef size layout unicode code block how encoding box appears lists encodings 12 4 compatible caps patterns if ending another that used otherwise added saving or current makes then writes there every other included copy keeps show notice about quality until turn off metadata opens cancel either stops also build are saved through browser download"
 },
 {
 "page": "menus/file/save-ebraille.htm",
 "title": "File, Save eBraille",
-"text": "file save ebraille this page is still to be written"
+"text": "file save ebraille is a test command for developers in released copy of braillecraft it does nothing also the web build developer writes active document to without asking anything ebrl braille epub print folder comes from setting with no set written an or use as choose 3 see files"
 },
 {
 "page": "menus/file/save.htm",
 "title": "File, Save",
-"text": "file save this page is still to be written"
+"text": "file save ctrl s saves the active document a opened from braillecraft dxp or dxb saved as one is written to that again nothing asked any other asks where it includes new and brought in another format dialog of titled web build through browser download"
 },
 {
 "page": "menus/file/select-region.htm",
 "title": "File, Select Region",
-"text": "file select region this page is still to be written"
+"text": "file select region the button in new and import dialogs opens language dialog it narrows template list to languages of one part world display templates from which western hemisphere europe asia africa pacific or all regions ok cancel leaves as was a is listed its translation tables whose are not every choice lasts only while that opened open each time lists document menu separate setting"
 },
 {
 "page": "menus/file/translate.htm",
 "title": "File, Translate",
-"text": "file translate this page is still to be written"
+"text": "file translate ctrl t translates the active document into a new original is left as it print translated braille which opens back translation uses s tables set in codes carry over and laid out lines pages from them also takes styles template page numbering not saved yet when has name one named after ending brf for or txt an empty message says so"
 },
 {
 "page": "menus/global/autosave-wizard.htm",
 "title": "Global, Autosave Wizard",
-"text": "global autosave wizard this page is still to be written"
+"text": "global autosave wizard the braillecraft recovery appears when starts and last run ended without exit leaving autosaved documents lists them by file name or as an untitled document s open opens every listed each marked changed a that was saved keeps its so save writes there imported asks for one finish removes copies opening you are asked twice because this cannot be undone escape ends again at next start answering no to question takes back itself is set in locations"
 },
 {
 "page": "menus/global/default-views.htm",
 "title": "Global, Default Views",
-"text": "global default views this page is still to be written"
+"text": "global default views choose to set how documents are shown when they made or opened the view menu changes document in front only font for translated braille line print simbraille of this applies open too show full page codes and start six key entry ok keeps settings later runs"
 },
 {
 "page": "menus/global/embosser-setup-advanced.htm",
@@ -1802,57 +1852,57 @@
 {
 "page": "menus/global/embosser-setup-general.htm",
 "title": "Embosser Setup, General tab",
-"text": "embosser setup the general tab first of names and says which it is for where its output goes press f1 on this to come back page other tabs have pages their own model choosing another fills with that s settings forms name stay as they are listed under in global a document configuration location whether kept you only or every user computer default form paper size used when does not choose one list holds has options send printer system knows chosen write port parallel serial usb file blank braillecraft asks at each job initialize baud rate parity data bits stop handshaking set shown needs them ok keeps cancel leaves was"
+"text": "embosser setup the general tab first of names and says which it is for where its output goes press f1 on this to come back page other tabs have pages their own model choosing another fills with that s settings forms name stay as they are listed under in global a document configuration location whether kept you only or every user computer default form paper size used when does not choose one list holds has options send printer system knows chosen write port serial com1 com9 parallel lpt1 lpt3 allows some models an ftdi device file blank braillecraft asks at each job initialize baud rate parity data bits stop handshaking set shown needs them ok keeps cancel leaves was"
 },
 {
 "page": "menus/global/embosser-setup.htm",
 "title": "Global, Embosser Setup",
-"text": "global embosser setup this page is still to be written"
+"text": "global embosser setup choose to add change and remove your setups the page layout new documents start with when a document is open notice first says that changes here do not affect it has box stop showing again dialog controls of three more buttons makes modify chosen in brailler device list deletes after you confirm ok becomes default for form line size margins check boxes become already made keep their own sheet its tabs are general model s name where output goes settings transend se only models have ink printer font placement interline print advanced codes sent around braille timing supported listed embossers braillecraft starts no set up opens this on windows offers finds among installed printers"
 },
 {
 "page": "menus/global/file-locations.htm",
 "title": "Global, File Locations",
-"text": "global file locations this page is still to be written"
+"text": "global file locations choose to set the folders braillecraft s dialogs start in and how autosave works mydocs a folder stands for your documents open location edit insert when it exists blank system chooses save dialog starts document own has one enable checked at first two settings below can be changed only while is autosaved where copies go named autosaves every mm ss time between as minutes alone 5 or seconds 1 30 on ok available this more than no writes copy of also does after closed exit removes if ends any other way recovery wizard offers them next started"
 },
 {
 "page": "menus/global/fonts.htm",
 "title": "Global, Fonts",
-"text": "global fonts this page is still to be written"
+"text": "global fonts choose to set the and sizes used on screen in printed output status line each size is a point from 5 180 print font for text your computer display braille simbraille editing window auto determine braillecraft chooses printing while it checked two below are greyed by file of ok applies at once keeps them later runs"
 },
 {
 "page": "menus/global/formatted-braille-importer.htm",
 "title": "Global, Formatted Braille Importer",
-"text": "global formatted braille importer this page is still to be written"
+"text": "global formatted braille importer choose to describe the files you open such as brf braillecraft uses this turn page numbers running heads and line layout back into codes settings are kept for later runs read without interpretation file s lines pages they while it is checked other controls greyed numbering even of input odd where has its at first lower right print upper header placement footer which have a head their or foot last no all maximum per cells on size 30 40 value that not number above 0 keeps one there was when box opening shows notice document may be reformatted stop showing again"
 },
 {
 "page": "menus/global/import-options.htm",
 "title": "Global, Import Options",
-"text": "global import options this page is still to be written"
+"text": "global import options choose to set how links some spacing unknown characters and han chinese script are handled when braillecraft imports a file they apply word rtf html markdown epub opendocument spreadsheet daisy files among others opened after you ok from hyperlinks urls only text both or structured the link kept as pair of hyperlink codes at first two samples show effect remove duplicates checked auto tag computer notation web addresses in marked braille add spaces around math signs comparison surrounding dashes not what happens character does know mark with asterisk ignore output unicode value this also applies coded formatted based on template selected for language comes document s translation table default pinyin mandarin cantonese yue japanese korean zhuyin is choosing it keeps see importer"
 },
 {
 "page": "menus/global/index.htm",
 "title": "The Global menu",
-"text": "the global menu this page is still to be written"
+"text": "the global menu holds settings for braillecraft as a whole rather than one document most are kept between runs web build keeps them in browser to change only front use embosser setup add and remove setups choose new documents printer that have none of their own file locations folders open save dialogs start autosave default views how opened shown internationalization braille encoding is reported screen readers fonts sizes printing status line view preferences margin bell numbers cursor locator six key keys shortcut codes some put page up down python options where macros finds modules writes its log notification show hidden notices again import wordperfect importer word pdf formatted powerpoint files other kinds brought mcp server let an ai agent work on recovery wizard not it appears when starts last run left autosaved"
 },
 {
 "page": "menus/global/internationalization.htm",
 "title": "Global, Internationalization",
-"text": "global internationalization this page is still to be written"
+"text": "global internationalization choose to set the braille encoding and how is shown reported screen readers language for menus dialogs english only choice local national used type show changing it rewrites open documents in new s characters their cells stay same use all display or prefer unicode patterns whether a font written as print always uses support ui automation editing window answers that while checked report double click either list ok settings are kept later runs"
 },
 {
 "page": "menus/global/mcp-server.htm",
 "title": "Global, MCP Server",
-"text": "global mcp server this page is still to be written"
+"text": "global mcp server choose to let an ai agent work on the documents open in braillecraft connects with cli connect port listens this computer only and takes requests that carry a key writes beside its settings run now starts or stops when you ok number from 1 65535 at first 7991 start last line of dialog says whether is running command message gives same setting are kept for later runs web build cannot item so see using tools gets"
 },
 {
 "page": "menus/global/notification-settings.htm",
 "title": "Global, Notification Settings",
-"text": "global notification settings this page is still to be written"
+"text": "global notification settings some notices and questions have a box such as do not show this message again choose to all of them ok forgets every answer the hidden messages screen reader script offer embosser prompts each one shows next time it applies cancel leaves"
 },
 {
 "page": "menus/global/pdf-importer.htm",
 "title": "Global, PDF Importer",
-"text": "global pdf importer this page is still to be written"
+"text": "global pdf importer choose to set how files are read braillecraft reads pdfs with its own reader the settings apply opened after you ok and kept for later runs dialog has five tabs import uses use a markup when possible general tagged is through structure checked at first header height headers footer footers band this high top or bottom of each page left out in inches from 0 10 both scraping setup layout analysis values which decide characters words lines belong together character margin 4 2 word 1 line 5 boxes flow used only while advanced detect vertical all texts not number outside range refused message but yet other controls they do change on show ledger format fix leader dots custom python script pdfminer six pypdf choice units may be shorter matching text everything fonts tab overlap see also options"
 },
 {
 "page": "menus/global/powerpoint-importer.htm",
@@ -1862,7 +1912,7 @@
 {
 "page": "menus/global/printer-setup.htm",
 "title": "Global, Printer Setup",
-"text": "global printer setup this page is still to be written"
+"text": "global printer setup choose to set the paper orientation and margins used by every document that has no of its own new documents also take their print page size from here when a is open notice first says changes do not affect it box stop showing again controls are those source portrait or landscape four lines characters line help buttons ok keeps settings for later runs cancel leaves them as they were"
 },
 {
 "page": "menus/global/python-options.htm",
@@ -1872,52 +1922,52 @@
 {
 "page": "menus/global/shortcut-preferences.htm",
 "title": "Global, Shortcut Preferences",
-"text": "global shortcut preferences this page is still to be written"
+"text": "global shortcut preferences choose to set the codes some keys and commands put into a document what page up down do insert for grade 0 alt layout translation at first cz flush right with leader f7 line w computer braille 3 cbc cb new enter puts in ctrl pg reference lea each field must hold something 99 characters every code properly started ended navigation same control move by one screen or top these choices are kept as soon you click them cancel does not undo"
 },
 {
 "page": "menus/global/view-preferences.htm",
 "title": "Global, View Preferences",
-"text": "global view preferences this page is still to be written"
+"text": "global view preferences choose to set how the editing window behaves margin bell position a short tone sounds when typing brings caret this many cells before end of line 0 turns off use verbose labels for non ansi characters in coded status shows character at with its unicode value show numbers formatted braille documents cursor locator draws rectangle closing on check it document opened or translated switching views shift is pushed pressed and let go own codes which hide all idle six key keys used entry dots 1 6 order starts as fdsjkl must be different each letter one ok keeps settings later runs redraws open where needed"
 },
 {
 "page": "menus/global/word-importer.htm",
 "title": "Global, Word Importer",
-"text": "global word importer this page is still to be written"
+"text": "global word importer choose to set how documents are brought in the settings apply rtf and pages opened after you ok transcribe courier cbc text a font becomes computer braille not checked at first preserve hard page breaks break new skipped lines empty paragraphs kept as blank print ignore mark from document treat or use publishers ipp no reference tags simbraille fonts comes allow embedded codes eg pg braillecraft typed read bold italics underline language switches only is ueb typeform mappings rows for script transcriber defined 1 5 each has kind value kinds unused contains highlight color drop shadow outline remembered while runs but import does them yet style map with template chosen when it see create links unknown characters han options"
 },
 {
 "page": "menus/global/wordperfect-importer.htm",
 "title": "Global, WordPerfect Importer",
-"text": "global wordperfect importer this page is still to be written"
+"text": "global wordperfect importer choose to set how documents are brought in the settings apply files opened after you ok and kept for later runs transcribe courier cbc text a font becomes computer braille not checked at first preserve hard page breaks break new compress skipped lines several blank row become one mark print document s changes paragraph style is recognized file none line before it setting until change newline tab that starts with or both indent cell per inches cm each step of this size left 0 25 turns indents off units centimeters"
 },
 {
 "page": "menus/help/about-braillecraft.htm",
 "title": "Help, About BrailleCraft",
-"text": "help about braillecraft this page is still to be written"
+"text": "help about braillecraft shows a box the program its version and build date translation engine with number of tables it has who made copyright ok closes to see what is new in this s"
 },
 {
 "page": "menus/help/check-for-updates.htm",
 "title": "Help, Check for Updates",
-"text": "help check for updates this page is still to be written"
+"text": "help check for updates looks up the newest braillecraft release on github and compares it with version you have first time asks whether to each starts as well at start or do not when a message says so gives your there is newer offers install downloads installer system runs now skips does offer that again but this command still cannot be reached internet connection how update installs depends windows save changed document then closes macos new replaces one running linux follows was installed flatpak appimage deb rpm package password if has no from build folder page opens in browser instead global notification settings forgets answers question asked web exists open itself its site"
 },
 {
 "page": "menus/help/favorite-topics.htm",
 "title": "Help, Favorite Topics",
-"text": "help favorite topics this page is still to be written"
+"text": "help favorite topics opens the window with favorites tab chosen are pages you want to come back your add adds page shown now a already on list is not added twice remove takes off display shows enter or double click does same kept between runs for rest of see in web build button and each has its own browser keeps"
 },
 {
 "page": "menus/help/help-topics.htm",
 "title": "Help, Help Topics",
-"text": "help topics this page is still to be written"
+"text": "help topics opens the window at its first page with contents tab chosen has tabs on left and right f6 moves between ctrl shift move escape closes pages in a tree of books choosing shows it index keywords type keyword to find narrow list then choose display search words word s for each that holds all favorites you keep see favorite enter entry result or buttons above hide hides show brings them back forward saw before after this one stop refresh loading load again home locate finds shown print prints font makes text larger time largest size goes smallest emboss e translates into braille embosses through file dialog when screen reader is running tip about may answer no showing web build browser own"
 },
 {
 "page": "menus/help/index.htm",
 "title": "The Help menu",
-"text": "the help menu this page is still to be written"
+"text": "the help menu opens braillecraft s and tells you about program topics window at its first page translate on web where it can be read in other languages favorite pages keep as favorites new what is this version check for updates look a newer who made f1 too highlighted item that command dialog"
 },
 {
 "page": "menus/help/translate-help.htm",
 "title": "Help, Translate Help",
-"text": "help translate this page is still to be written"
+"text": "help translate opens braillecraft s on the web in your browser that page can show another language through an online translation service if site cannot be reached a message asks you to check internet connection read inside use topics build command own new tab"
 },
 {
 "page": "menus/help/whats-new.htm",
@@ -1927,227 +1977,227 @@
 {
 "page": "menus/index.htm",
 "title": "The Menus",
-"text": "the menus this page is still to be written"
+"text": "the menus each menu has a page listing its commands and command of own on windows in web version f1 item opens file new documents opening saving files translating printing embossing edit undo clipboard find replace spell check inserting view codes fonts full six key entry open layout styles that lay out braille pages table creating tables their properties document s templates numbering translation setups global settings for every importers mcp server macro python macros help this updates program"
 },
 {
 "page": "menus/layout/apply-last-style.htm",
 "title": "Layout, Apply Last Style",
-"text": "layout apply last style this page is still to be written"
+"text": "layout apply last style shift f8 applies the paragraph that ends nearest before caret or start of selection braillecraft finds it by looking back through text for end code then as would nothing happens when there is no this a quick way to give after same see also"
 },
 {
 "page": "menus/layout/apply-style.htm",
 "title": "Layout, Apply Style",
-"text": "layout apply style this page is still to be written"
+"text": "layout apply style f8 opens the dialog you choose one of document s styles and braillecraft applies it to selection or at caret when nothing is selected a list on last applied in this double clicking same as ok show which holds only recommended use choice with all greyed while empty put start code es name an end ee paragraph whose ends period such h1 widened cover whole paragraphs other inside range are taken out was cut closed before opened again after any character goes round exactly see also join add modify"
 },
 {
 "page": "menus/layout/block-protect.htm",
 "title": "Layout, Page Codes, Block Protect",
-"text": "layout page codes block protect this is still to be written"
+"text": "layout page codes block protect puts the kps and kpe round selection when document is laid out text between them starts on a new line kept together one if would cross end of ends before it next use for short table list or verse that should not be split already at top moved with selected start code goes after same stays nothing both go in caret see also"
 },
 {
 "page": "menus/layout/cbc.htm",
 "title": "Layout, Translation Codes, CBC",
-"text": "layout translation codes cbc this page is still to be written"
+"text": "layout translation codes cbc alt 3 puts in the code that switches to computer braille by default this is cb use it before web addresses file names and program grade 2 tx g2 returns normal whether has an effect depends on tables english american pre ueb text after with unified translated as usual item set global shortcut preferences field insert for nothing selected goes at caret moves past braillecraft first asks replace selection yes replaces no leaves document see also 0"
 },
 {
 "page": "menus/layout/centering.htm",
 "title": "Layout, Line Codes, Centering",
-"text": "layout line codes centering this page is still to be written"
+"text": "layout line codes centering shift f6 puts the hds and hde round selection when document is laid out text between them a centred heading it starts on new each of its lines across width page if too few are left moves to next in print blank goes before with selected start code end after same stays nothing both go at caret see also flush right"
 },
 {
 "page": "menus/layout/character-codes.htm",
 "title": "Layout, Character Codes",
-"text": "layout character codes this page is still to be written"
+"text": "layout character codes the submenu puts in signs and characters that translation or page treats specially letter sign termination a braille document print hard space alt f2 does not break line group ctrl b round selection are text they show as brackets"
 },
 {
 "page": "menus/layout/code-list.htm",
 "title": "Layout, Code List",
-"text": "layout code list this page is still to be written"
+"text": "layout code list f5 opens the dialog where you can put in any braillecraft knows with its parameters categories all page line tab european greek letters cbc math and miscellaneous holds codes of checked it every whatever other boxes say first time are after ok stay as left them until close each a short description double clicking is same chosen brackets text added s name inside for example pg parameter 3 goes pg3 may not contain spaces help this stays open puts at caret if space says so no closes plain to see document use view alt f3"
 },
 {
 "page": "menus/layout/double-spacing.htm",
 "title": "Layout, Line Codes, Double Spacing",
-"text": "layout line codes double spacing this page is still to be written"
+"text": "layout line codes double spacing shift f2 puts in the code svsbl1 when document is laid out one blank follows every after until single svsbl0 ends it with nothing selected goes at caret and moves past text braillecraft first asks whether to replace selection yes replaces no leaves as see also"
 },
 {
 "page": "menus/layout/flush-right-w-leader.htm",
 "title": "Layout, Line Codes, Flush Right w/Leader",
-"text": "layout line codes flush right w leader this page is still to be written"
+"text": "layout line codes flush right w leader alt f7 puts in a code with guide dots by default the is fr p when document laid out word after goes to end of gap before it filled character dot 5 blank cell on each side this used for entries such as title followed its page number item set global shortcut preferences field insert nothing selected at caret and moves past text braillecraft first asks whether replace selection yes replaces no leaves see also generate table contents"
 },
 {
 "page": "menus/layout/flush-right.htm",
 "title": "Layout, Line Codes, Flush Right",
-"text": "layout line codes flush right this page is still to be written"
+"text": "layout line codes flush right shift f7 puts in the code fr when document is laid out word after placed at end of if already reaches too far to goes next with nothing selected caret and moves past it text braillecraft first asks whether replace selection yes replaces no leaves as see also w leader"
 },
 {
 "page": "menus/layout/footer.htm",
 "title": "Layout, Footer",
-"text": "layout footer this page is still to be written"
+"text": "layout footer sets a running line of text at the bottom each page it opens dialog placement all pages odd even or no greys out field must be 1 to 80 characters long braillecraft says so when is empty too six key entry works in ok puts svrfp with 3 2 then rfs and rfe for rfd which stops document laid centred on last placed one words that do not fit are left starts current if has yet reached s otherwise next removes same way see also header numbering"
 },
 {
 "page": "menus/layout/generate-table-of-contents.htm",
 "title": "Layout, Generate Table of Contents",
-"text": "layout generate table of contents this page is still to be written"
+"text": "layout generate table of contents makes a from the headings braille document with their page numbers it works on documents only item is greyed in print so translate first marking entries come text between codes rps and rpe level number for example rps1 rpe1 heading styles h1 h2 h3 or can hold these when style lacks them braillecraft asks whether to add yes adds 1 2 3 three dialog use ships then custom shipped settings below are shown but include levels one through taken lets you set everything deepest listed 99 suspend reference numbering pages stops showing remove internal line breaks within inside become spaces its entry center top centred they have single left margin 8 runover indent 0 right 10 multi increment each further always maximum centered column s title up 100 characters character guide dots dot 5 6 that lead place aligned last cells 7 end put after newly made outside range refused message naming limit ok keeps lays out collects marked puts at caret goes es toc marker ee again new replaces old wherever allow itself takes if there no yet says will go above cancels were asked has none recorded not see also apply"
 },
 {
 "page": "menus/layout/grade-0.htm",
 "title": "Layout, Translation Codes, Grade 0",
-"text": "layout translation codes grade 0 this page is still to be written"
+"text": "layout translation codes grade 0 alt puts in the code that switches to computer braille by default this is cz text after it brailled letter for with no contractions until a such as 2 tx g2 returns normal item set global shortcut preferences field insert nothing selected goes at caret and moves past braillecraft first asks whether replace selection yes replaces leaves document see also cbc"
 },
 {
 "page": "menus/layout/grade-1.htm",
 "title": "Layout, Translation Codes, Grade 1",
-"text": "layout translation codes grade 1 this page is still to be written"
+"text": "layout translation codes grade 1 alt puts in tx g1 returns to normal text and switches uncontracted braille the after is brailled without contractions until a code such as 2 back with nothing selected goes at caret moves past it braillecraft first asks whether replace selection yes replaces no leaves document see also"
 },
 {
 "page": "menus/layout/grade-2.htm",
 "title": "Layout, Translation Codes, Grade 2",
-"text": "layout translation codes grade 2 this page is still to be written"
+"text": "layout translation codes grade 2 alt puts in tx g2 returns to normal text and switches contracted braille use it end a passage that another code started such as 0 1 cbc or spanish with nothing selected the goes at caret moves past braillecraft first asks whether replace selection yes replaces no leaves document is see also"
 },
 {
 "page": "menus/layout/group.htm",
 "title": "Layout, Character Codes, Group",
-"text": "layout character codes group this page is still to be written"
+"text": "layout character codes group ctrl b puts the and round selection braillecraft s code list describes them as start end of a word grouping with text selected goes before it after same stays nothing both go in at caret between when is laid out into lines two do not count break words directly or joined to see document use view alt f3 also"
 },
 {
 "page": "menus/layout/hard-space.htm",
 "title": "Layout, Character Codes, Hard Space",
-"text": "layout character codes hard space this page is still to be written"
+"text": "layout character codes hard space alt f2 puts in a no break unicode u 00a0 it is text not code when braillecraft lays the out into lines takes one blank cell like but line never broken there words on either side stay same use between parts that must be split such as number and its unit with nothing selected goes at caret moves past first asks whether to replace selection yes replaces leaves document see also"
 },
 {
 "page": "menus/layout/header.htm",
 "title": "Layout, Header",
-"text": "layout header this page is still to be written"
+"text": "layout header sets a running line of text at the top each page it opens dialog placement all pages odd even or no greys out field must be 1 to 80 characters long braillecraft says so when is empty too six key entry works in ok puts svrhp with 3 2 then tls and tle for tld which stops document laid centred on first placed takes two lines most codes that come before any apply otherwise starts next after current keeps its later have none see also footer numbering"
 },
 {
 "page": "menus/layout/index.htm",
 "title": "The Layout menu",
-"text": "the layout menu this page is still to be written"
+"text": "the layout menu puts formatting and translation codes into document applies styles makes running headers footers a table of contents most items put code in at caret do their work when is translated laid out pages to see them use view alt f3 apply style f8 one s last shift paragraph used before level right left raise or lower join selected paragraphs lines joins grade 0 1 2 cbc foreign language text character letter sign termination hard space group line new skipped centring flush spacing margin runover offset math for mathematics technical material page print block protect vertical centering set number sets braille header footer generate from headings picture adds tactile its alignment dot resolution list f5 any"
 },
 {
 "page": "menus/layout/join-lines.htm",
 "title": "Layout, Join Lines",
-"text": "layout join lines this page is still to be written"
+"text": "layout join lines joins the selected into one paragraph it does what styles then removes line codes and style inside selection such as l p where a code is removed between two words space put in so stay apart end at very of kept this helps with text that has every which happens some imported files nothing when see also new"
 },
 {
 "page": "menus/layout/join-styles.htm",
 "title": "Layout, Join Styles",
-"text": "layout join styles this page is still to be written"
+"text": "layout join styles works on a selection that spans more than one paragraph it takes the style in force where starts or else caret is applies again over whole selected text then sits inside nothing happens when no at either end of line codes stay to remove them as well use lines see also apply"
 },
 {
 "page": "menus/layout/left-margin.htm",
 "title": "Layout, Left Margin",
-"text": "layout left margin this page is still to be written"
+"text": "layout left margin the submenu sets cell where lines start its items are 1 2 3 4 5 7 9 11 and 13 has shortcut f4 each puts in code ind with that number for example ind3 when document is laid out starts a new line if current text from there on at counted edge wrap keep same runover offset nothing selected goes caret moves past it braillecraft first asks whether to replace selection yes replaces no leaves as see also right"
 },
 {
 "page": "menus/layout/letter-sign.htm",
 "title": "Layout, Character Codes, Letter Sign",
-"text": "layout character codes letter sign this page is still to be written"
+"text": "layout character codes letter sign puts the characters in at caret they are text not a code put them right before that stands alone so reader knows it is and word with english american pre ueb tables translation turns into braille unified do ampersand plus those lone such as k gets grade 1 indicator without nothing selected goes moves past braillecraft first asks whether to replace selection yes replaces no leaves document see also termination"
 },
 {
 "page": "menus/layout/lifg-text.htm",
 "title": "Layout, Translation Codes, LIFG Text",
-"text": "layout translation codes lifg text this page is still to be written"
+"text": "layout translation codes lifg text alt 5 puts in g1 fl switches to grade 1 and marks the after it as latin italian french or german put before a word passage one of those languages an english document 2 tx g2 returns normal with american pre ueb tables accented letters such ê get foreign language braille signs not accent unified same way without code nothing selected goes at caret moves past braillecraft first asks whether replace selection yes replaces no leaves is see also spanish"
 },
 {
 "page": "menus/layout/line-codes.htm",
 "title": "Layout, Line Codes",
-"text": "layout line codes this page is still to be written"
+"text": "layout line codes the submenu puts in that control where lines start and end how they are spaced new ctrl l skip k sk1 suppress skipped alt skn centering shift f6 hds hde round selection flush right f7 fr w leader p by default tab to runover point run single spacing svsbl0 double f2 svsbl1 paragraph m a see document use view f3"
 },
 {
 "page": "menus/layout/math-codes.htm",
 "title": "Layout, Math Codes",
-"text": "layout math codes this page is still to be written"
+"text": "layout math codes the submenu puts in that mark parts of mathematics and other technical material translation tables read them when document is translated marked are then brailled code s items have no shortcut keys context tcs tce notation ts te base subscript bs be power superscript ps pe expression for direct e directly under us ue over os oe fraction fs fl fe square root sqrts sqrte indexed ixrts ixrtd ixrte grade 1 i at start each selected line with letter sign ii bold verbal passage fts b fte italic numeric equivalent eqvn omit indicator ons one roman numeral rmn cancellation ecans ecane horizontal bar extended vertical evb baseline multipurpose bline enclosed list enclis new indicated only g binomial nr an item shown a pair text goes before it end after same stays nothing both go caret between put their every inside selection its any braillecraft first asks whether to replace leaves as see use view alt f3"
 },
 {
 "page": "menus/layout/new-line.htm",
 "title": "Layout, Line Codes, New Line",
-"text": "layout line codes new this page is still to be written"
+"text": "layout line codes new ctrl l puts in the code when document is laid out text after it starts on a if still empty at that point no blank added enter key different one set global shortcut preferences as insert for by default always so two of them row leave with nothing selected goes caret and moves past braillecraft first asks whether to replace selection yes replaces leaves see also skip"
 },
 {
 "page": "menus/layout/new-page.htm",
 "title": "Layout, Page Codes, New Page",
-"text": "layout page codes new this is still to be written"
+"text": "layout page codes new ctrl enter puts in the code pg by default when document is laid out text after it starts on a two row give blank this item set global shortcut preferences field insert for with nothing selected goes at caret and moves past braillecraft first asks whether to replace selection yes replaces no leaves as see also reference"
 },
 {
 "page": "menus/layout/new-paragraph.htm",
 "title": "Layout, Line Codes, New Paragraph",
-"text": "layout line codes new paragraph this page is still to be written"
+"text": "layout line codes new paragraph ctrl m starts a at the caret inside style it ends and again so has same elsewhere puts in code p when document is laid out braille s first third cell print blank goes before with text selected does this end of selection then second time start or depending on which way was made web build asks whether to replace only after yes see also apply"
 },
 {
 "page": "menus/layout/new-reference-page.htm",
 "title": "Layout, Page Codes, New Reference Page",
-"text": "layout page codes new reference this is still to be written"
+"text": "layout page codes new reference alt enter marks where a print begins it puts in the code set global shortcut preferences as insert for lea by default type number right after word is taken when braille document laid out may begin middle of there marked line dots 3 6 ending with also shown corner that numbering sets later pages same add letters b c and so on to nothing selected goes at caret moves past text braillecraft first asks whether replace selection yes replaces no leaves see"
 },
 {
 "page": "menus/layout/page-codes.htm",
 "title": "Layout, Page Codes",
-"text": "layout page codes this is still to be written"
+"text": "layout page codes the submenu puts in that control pages new ctrl enter pg by default reference alt lea block protect kps and kpe round selection vertical centering vcs vce to see document use view f3 also set number numbering"
 },
 {
 "page": "menus/layout/picture.htm",
 "title": "Layout, Picture",
-"text": "layout picture this page is still to be written"
+"text": "layout picture the submenu adds tactile pictures to a document and changes how is embossed held in as one gd code with its rows of dots add opens file dialog for braille graphics brg sig or vim all files shows any ending jpg gif png are refused bpx which braillecraft cannot read text selected first asks whether replace it then you describe readers who see name filled start each goes at caret that description screen status line give alignment dot resolution other items change on when not they greyed checked item s current setting align left center right where sits across page 2 5 mm 0 1 6 distance between keeps columns so size paper only resolutions embosser default setup can emboss available 3 always web build uses browser own also global"
 },
 {
 "page": "menus/layout/right-margin.htm",
 "title": "Layout, Right Margin",
-"text": "layout right margin this page is still to be written"
+"text": "layout right margin the submenu sets how many cells are left empty at end of each line its items 0 1 2 4 and 6 has shortcut shift f4 puts in code rm with that number for example rm6 when document is laid out lines after before full width uses nothing selected goes caret moves past it text braillecraft first asks whether to replace selection yes replaces no leaves as see also runover offset"
 },
 {
 "page": "menus/layout/runover-offset.htm",
 "title": "Layout, Runover Offset",
-"text": "layout runover offset this page is still to be written"
+"text": "layout runover offset the submenu sets where wrapped lines start counted from left margin its items are 0 1 2 3 4 5 6 8 and 10 has shortcut ctrl r puts in ptye at any other number ptys with that for example ptys2 many cells to right of code does not a new line it applies wrap after braillecraft s list calls this poetry mode nothing selected goes caret moves past text first asks whether replace selection yes replaces no leaves document as is see also codes tab point"
 },
 {
 "page": "menus/layout/set-page-number.htm",
 "title": "Layout, Set Page Number",
-"text": "layout set page number this is still to be written"
+"text": "layout set page number sets the braille without starting a new it opens dialog for next from 1 to 2147483647 is filled in with numbering style arabic 2 3 or roman i ii iii ok puts two codes at caret pnta pntr then pv example pv5 when document laid out first whose text comes after takes that pages count on there see also"
 },
 {
 "page": "menus/layout/single-spacing.htm",
 "title": "Layout, Line Codes, Single Spacing",
-"text": "layout line codes single spacing this page is still to be written"
+"text": "layout line codes single spacing puts in the code svsbl0 when document is laid out lines after it have no blank between them use to end double with nothing selected goes at caret and moves past text braillecraft first asks whether replace selection yes replaces leaves as see also"
 },
 {
 "page": "menus/layout/skip-line.htm",
 "title": "Layout, Line Codes, Skip Line",
-"text": "layout line codes skip this page is still to be written"
+"text": "layout line codes skip ctrl k puts in the code sk1 when document is laid out current ends and one blank follows text after starts on number count of lines to more change coded view or use list with nothing selected goes at caret moves past it braillecraft first asks whether replace selection yes replaces no leaves as see also suppress skipped"
 },
 {
 "page": "menus/layout/spanish-text.htm",
 "title": "Layout, Translation Codes, Spanish Text",
-"text": "layout translation codes spanish text this page is still to be written"
+"text": "layout translation codes spanish text alt 4 puts in g1 fl span switches to grade 1 and marks the after it as put before a word or passage an english document 2 tx g2 returns normal with american pre ueb tables letters such ñ get braille signs not accent unified accented same way without code nothing selected goes at caret moves past braillecraft first asks whether replace selection yes replaces no leaves is see also lifg"
 },
 {
 "page": "menus/layout/style-level.htm",
 "title": "Layout, Style Level +",
-"text": "layout style level this page is still to be written"
+"text": "layout style level alt right and left change the of a paragraph is held in code hl with number inside at caret raises by one lowers it text selected every selection changed same step when cannot for example below 1 or above highest allowed that place braillecraft beeps table two commands move instead to next cell row previous either end see also apply menu"
 },
 {
 "page": "menus/layout/suppress-skipped-line.htm",
 "title": "Layout, Line Codes, Suppress Skipped Line",
-"text": "layout line codes suppress skipped this page is still to be written"
+"text": "layout line codes suppress skipped alt k puts in the code skn when document is laid out it takes back one blank left by skip just before use where a style or skips that you do not want at place with nothing selected goes caret and moves past text braillecraft first asks whether to replace selection yes replaces no leaves as see also"
 },
 {
 "page": "menus/layout/tab-to-runover-point.htm",
 "title": "Layout, Line Codes, Tab to Runover Point",
-"text": "layout line codes tab to runover point this page is still be written"
+"text": "layout line codes tab to runover point puts in the l run when document is laid out starts a new and places next word at cell where wrapped lines start set with offset nothing selected code goes caret moves past it text braillecraft first asks whether replace selection yes replaces no leaves as see also"
 },
 {
 "page": "menus/layout/termination-sign.htm",
 "title": "Layout, Character Codes, Termination Sign",
-"text": "layout character codes termination sign this page is still to be written"
+"text": "layout character codes termination sign puts in the as text what it depends on document a braille dots 6 and 3 print which translation can turn into with english american pre ueb tables becomes unified do not treat they ampersand at nothing selected goes caret moves past braillecraft first asks whether to replace selection yes replaces no leaves is see also letter"
 },
 {
 "page": "menus/layout/translation-codes.htm",
 "title": "Layout, Translation Codes",
-"text": "layout translation codes this page is still to be written"
+"text": "layout translation codes the submenu puts in that change how text after them is translated into braille each takes effect from where it until another code changes grade 0 alt computer cz by default 1 uncontracted tx g1 2 contracted g2 cbc 3 cb spanish 4 fl span lifg 5 with nothing selected goes at caret and moves past braillecraft first asks whether to replace selection yes replaces no leaves document as brailled depends on s tables see use view f3"
 },
 {
 "page": "menus/layout/vertical-centering.htm",
 "title": "Layout, Page Codes, Vertical Centering",
-"text": "layout page codes vertical centering this is still to be written"
+"text": "layout page codes vertical centering puts the vcs and vce round selection it centres text of a from top to bottom as on title centring is done when ends while pair still open so end before code for example with new pg that after not centred selected start goes same stays nothing both go in at caret between them see also line"
 },
 {
 "page": "menus/macro/index.htm",
@@ -2157,62 +2207,62 @@
 {
 "page": "menus/table/create.htm",
 "title": "Table, Create",
-"text": "table create this page is still to be written"
+"text": "table create puts a new at the cursor it opens properties dialog and ok inserts type unrelated columns matrix or one of layouts automatic columnar stairstep listed linear two page x y row column swap do not force if more compact total rows size header how many are headings they greyed for starts as with 3 4 goes in codes start code holding these settings empty cells end to first cell ready typing show view is already this command changes that instead see selection crosses message says so no made web build when"
 },
 {
 "page": "menus/table/index.htm",
 "title": "The Table menu",
-"text": "the table menu this page is still to be written"
+"text": "the table menu puts a into document or changes cursor is in both commands need an open create new at properties settings of same dialog desktop program they also do thing inside change that and outside make one web build greyed"
 },
 {
 "page": "menus/table/table-properties.htm",
 "title": "Table, Table Properties",
-"text": "table properties this page is still to be written"
+"text": "table properties changes the settings of cursor is in dialog opens with that s and ok writes them into start code type unrelated columns matrix or one layouts automatic columnar stairstep listed linear two page x y row column swap do not force if more compact total rows size header how many are headings they greyed for here show has text cells changed cancel leaves as it was outside every this command makes a new create does selection crosses end message says so nothing web build when"
 },
 {
 "page": "menus/view/braille-font.htm",
 "title": "View, Braille Font",
-"text": "view braille font this page is still to be written"
+"text": "view braille font ctrl f6 shows the document as six dot cells with only raised dots drawn follows encoding braillecraft uses so each character right cell when s translation table is a moon and installed shown instead size set in global fonts both share it which starts default views if window too small for one row this says keeps use related simbraille print"
 },
 {
 "page": "menus/view/codes.htm",
 "title": "View, Codes",
-"text": "view codes this page is still to be written"
+"text": "view codes alt f3 switches the document between formatted and coded menu shows a check mark while is on laid out in its pages with hidden status line caret s page column running text every code shown rows of 42 characters braille 65 print each drawn small font rounded box style start as name end keeps place when you switch it stays same screen row was global preferences can show cursor locator after edit goto full are greyed if window too for one other braillecraft says so does not which starts set default views themselves listed layout list"
 },
 {
 "page": "menus/view/full-page.htm",
 "title": "View, Full-Page",
-"text": "view full page this is still to be written"
+"text": "view full page sizes the font so that a whole fits in window every line of and cell it is an on off command with no shortcut key menu shows check mark while size one set global fonts works formatted only greyed coded if too small for even row braillecraft says setting stays as was whether document starts default views print braille documents apart"
 },
 {
 "page": "menus/view/index.htm",
 "title": "The View menu",
-"text": "the view menu this page is still to be written"
+"text": "the view menu changes how document you are in is shown and typed not what it holds each keeps its own a starts with set global default views full page sizes font so whole fits window print ctrl f5 shows braille f6 as cells simbraille f7 unraised dot places marked six key entry f2 type keys pressed together codes alt f3 switches between formatted coded translated line f8 translation of on open documents one item for to bring front only three fonts use at time marks other commands show check mark while they"
 },
 {
 "page": "menus/view/open-documents.htm",
 "title": "View, the open documents",
-"text": "view the open documents this page is still to be written"
+"text": "view the open documents end of menu lists every document after a line that divides it from commands are in same order as their tabs you has check mark choose to bring front with caret first nine numbered 1 9 press s number see for other ways move between"
 },
 {
 "page": "menus/view/print-font.htm",
 "title": "View, Print Font",
-"text": "view print font this page is still to be written"
+"text": "view print font ctrl f5 shows the document in a braille each cell as character that stands for it so you read letters and signs its size are set global fonts always starts if window is too small one row this braillecraft says keeps use related simbraille"
 },
 {
 "page": "menus/view/simbraille-font.htm",
 "title": "View, SimBraille Font",
-"text": "view simbraille font this page is still to be written"
+"text": "view simbraille font ctrl f7 shows the document as six dot braille cells does in addition each place that is not raised has a small mark so you can see where every sits cell like it follows encoding braillecraft uses and moon for table when installed its size set global fonts if window too one row this says keeps use related"
 },
 {
 "page": "menus/view/six-key-entry.htm",
 "title": "View, Six-Key Entry",
-"text": "view six key entry this page is still to be written"
+"text": "view six key entry f2 lets you type braille as on a keyboard keys stand for the dots press cell s together it is an and off command menu shows check mark while are f d 1 2 3 j k l 4 5 6 can choose other in global preferences taken by their place us layout typed when let go of first chord space pressed during types then letter nothing hold shift to usual way moment document with holding does opposite cells down print character that stands its field status line also works find dialog text whether starts set default views"
 },
 {
 "page": "menus/view/translated-line.htm",
 "title": "View, Translated Line",
-"text": "view translated line this page is still to be written"
+"text": "view translated line ctrl f8 shows a under the document with translation of caret is on it updated as you type and move menu check mark while in print braille font chosen global default views formatted translates laid out coded row which codes set preferences if window would then be too small for one braillecraft says so does not turn turning off always works"
 },
 {
 "page": "powerpoint.htm",
@@ -2230,13 +2280,23 @@
 "text": "spreadsheets braillecraft opens as print documents excel workbooks xlsx from 2007 and later 97 2003 xls opendocument ods libreoffice calc other programs comma separated values csv tab tsv or the plain text tables that most websites can export opening a spreadsheet choose file open pick import dialog shows its kind every sheet comes in order each after first starts on new page s cells come table which sets out an outline row top level entry cell along is one further global word importer options settings apply they do to value it numbers dates currency number format result of formula rather than hidden under merged left files opened finds separator itself so uses semicolons many european write same way commas field double quotes hold quotation marks line breaks characters are read utf 8 16 when with byte mark windows western arabic reads password needs cannot be imported own program remove save again edit insert takes into document"
 },
 {
+"page": "styles.htm",
+"title": "Styles",
+"text": "styles a style is named set of codes for kind text such as heading paragraph or list document gets its from template when the translated and laid out each s give braille layout sets it whose name ends with period para h1 covers whole paragraphs no acronym words within has where starts in marked by start code an end es ee view alt f3 shows them working apply f8 gives selected takes selection touches nothing go at cursor last shift applies used level right left raise lower hl2 item outline entry moves one every table these keys move to next previous cell instead join so share add modify delete change open own keep new documents save create imported files get their too headings lists tables come chosen import dialog see also templates"
+},
+{
 "page": "tabs.htm",
 "title": "Document tabs",
 "text": "document tabs every open has a tab across the top of braillecraft window as web browser shows its pages carries s name and kind for example untitled print 1 or chapter dxb braille title repeats you are in list at end view menu names documents same order numbered with one checked moving between ctrl goes to next shift previous around row choose from press number there click move keyboard left right arrows closing w cmd on macos closes file close does changes asks whether save them first linux windows each button after middle it system reordering drag along page up moves place down follows new screen readers is control so reader reads announces selected which holds editing area status line translated they were before reading keys jaws nvda voiceover orca scripts work"
 },
 {
+"page": "templates.htm",
+"title": "Templates",
+"text": "templates a template is what new document starts from its translation tables the language and braille code styles page numbering other settings file lists one you choose gives all of them opening or importing uses chosen in import dialog create saves open s if printer setup embosser text as your own kept for only shared with everyone who computer delete removes that come braillecraft each translates afrikaans basic albanian amharic arabic pre 2002 rules armenian eastern western assamese nemeth awadhi azerbaijani bashkir basque belarusian bengali bangladeshi bangla bangladesh indian india bhojpuri biblical original studies bosnian bulgarian uncontracted burmese catalan cebuano cherokee chinese taiwan mandarin tones yue cantonese chittagonian chuvash croatian cymraeg welsh uk formatting czech danish 2022 dari dhivehi maldivian dutch dzongkha ebu pharmaceutical english bana ueb textbook de american fmt literary format british no caps capitals latin script like australian unified zealand including maori legacy moon espanol con contracciones spanish reducida sin esperanto estonian ewe faroese farsi persian filipino finnish francais 2006 abrege french base integral fulah fula galician georgian german vollschrift greek classical modern greenlandic kalaallisut guarani gujarati haitian creole haryanvi hausa hebrew israeli hiligaynon hindi hmong rpa hungarian icelandic igbo iloko ilokano indonesian ingush ipa irish gaelic italiano italian japanese kana javanese kalanga kannada kazakh khakas khmer cambodian kinyarwanda kirghiz kituba kongo kikongo korean kurdish kurukh lango leb lao latvian lisu lithuanian luba kasai lulua luxembourgish macedonian madurese magahi maithili malagasy malay malayalam maltese marathi math notation 1972 mode meitei manipuri mi kmaq kmaw mongolian montenegrin navajo ndebele nepali nguni xhosa zulu niso norse norwegian nyanja chewa oriya oromo panjabi polish portuguese pushto quechua romanian rundi kurundi kirundi russian sadri sanskrit santali semitic transcription serbian shona sindhi sinhala slovak slovenian somali sotho southern northern pedi sundanese swahili general kenya swati swedish sylheti tagalog tajik tamil tatar telugu thai tibetan tigrinya tonga chitonga zambezi tsonga tswana turkish turkmen udmurt ukrainian umbundu urdu pakistani uzbek venda vietnamese west african languages yoruba see also"
+},
+{
 "page": "welcome.htm",
 "title": "Welcome to BrailleCraft",
-"text": "welcome to braillecraft this page is still be written"
+"text": "welcome to braillecraft translates print braille and back lays out in pages prints or embosses it runs on windows macos linux the same program a web browser every part of works with screen reader keyboard alone how work goes start document file new open one word pdf epub books spreadsheets presentations many other files as documents choose its language code translation tables from template for them translate ctrl t opens check then emboss save using this help f1 page dialog you are version menu item that command s topics contents index search favorites tabs f6 moves between where can what menus languages codes embossers embosser models supports"
 }
 ]
