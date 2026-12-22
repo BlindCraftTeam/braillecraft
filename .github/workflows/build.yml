@@ -587,6 +587,8 @@ jobs:
   linux-install:
     name: install ${{ matrix.name }}
     needs: build
+    # Only the Linux build's files are used: run when it has them, even if another system's build did not finish.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-22.04
     container: ${{ matrix.image }}
     timeout-minutes: 20
@@ -621,6 +623,8 @@ jobs:
   arch:
     name: arch
     needs: build
+    # Only the Linux build's files are used: run when it has them, even if another system's build did not finish.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-22.04
     container: archlinux:base-devel
     timeout-minutes: 30
