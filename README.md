@@ -427,7 +427,7 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   has no hook for caret moves, typing or the program's own keys, so the braille-cell reading of lines and characters,
   the Alt+U, I, P and W choices and the state announcements after F2, Alt+F3, Control+F8 and Control+H have no
   VoiceOver counterpart. On Linux an Orca script comes in the `orca` folder of the program (`/opt/braillecraft/orca`
-  from the .deb or .rpm): run `sh install.sh` there as the user who runs Orca, restart Orca, and the Alt keys of the
+  from the .deb or .rpm, `~/.local/share/braillecraft/orca` from `packaging/linux/install.sh`): run `sh install.sh` there as the user who runs Orca, restart Orca, and the Alt keys of the
   JAWS scripts work in BrailleCraft, braille documents are read as braille cell names, and contracted braille is off
   while a braille document's editing area has focus. The script serves Orca 45 to 50; for Orca 51 and later the same
   folder holds a BrailleCraft user extension with the same keys and behaviour, which the installer puts in place and
@@ -513,7 +513,8 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   newer, offers to install it: the Windows setup.exe (for everyone or just for you, as the running copy was
   installed; a copy run from the .zip gets the release page), the macOS disk image (the new application replaces the
   running one), or on Linux the AppImage in place, the Flatpak through flatpak, or the .deb, .rpm or Arch package
-  through the system's package tool with its password prompt. Each download's size and SHA-256 are checked first. The check can also run at start-up (asked
+  through the system's package tool with its password prompt; a copy installed from the source by
+  `packaging/linux/install.sh` is told to get the new source and run the script again. Each download's size and SHA-256 are checked first. The check can also run at start-up (asked
   the first time), and a version turned down is not offered again at start-up. The web build shows the newer
   version and its download page.
 
@@ -594,8 +595,15 @@ the GTK 3, WebKitGTK 4.1 (the help window's page), OpenGL and fontconfig develop
 installs). Tests that check translation against the full table set read the tables from the folder named by
 `BC_TABLES`.
 
-The desktop program embeds the CPython 3.12 runtime it ships with (python-build-standalone; the release and the
-checksum for each system are in `.github/workflows/build.yml`), never a Python installed on the build machine: unpack
+On Linux, `packaging/linux/install.sh` builds the program from the source folder it is in and installs it for you
+alone, with no administrator: the program in `~/.local/share/braillecraft`, the `braillecraft` and `braillecraft-cli`
+commands in `~/.local/bin`, the menu entry, the .dxp and .dxb document types and the braille fonts. It names what is
+missing before it starts. Run it again after getting a newer source to update (Help, Check for Updates says so when a
+new version is out); `packaging/linux/install.sh --uninstall` removes it, keeping your settings and the templates you
+shared with "Share with Others".
+
+The desktop program embeds the CPython 3.12 runtime it ships with (python-build-standalone; `packaging/python-runtime.sh`
+pins the release and the checksum for each system and gets it), never a Python installed on the build machine: unpack
 the `install_only_stripped` archive outside the tree and point `PYO3_CONFIG_FILE` at a file beside it such as
 
 ```
@@ -627,7 +635,7 @@ wasm-bindgen --target web --no-typescript --out-dir site/pkg target/wasm32-unkno
 ```
 
 then copy `ui-web`, the fonts, the tables, the templates, the embosser models and `help` into `site` as the workflow's web
-step does. The installers are made by the scripts in `packaging` (NSIS 3 on Windows, `build-app.sh` on macOS,
+step does. `packaging/assemble.sh` lays out the built program as one folder that runs as it is; the installers are made from it by the scripts in `packaging` (NSIS 3 on Windows, `build-app.sh` on macOS,
 `build-packages.sh`, `build-arch.sh`, `build-flatpak.sh` and `build-appimage.sh` on Linux).
 
 ## Layout

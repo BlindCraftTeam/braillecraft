@@ -50,54 +50,21 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libgl1-mesa-dev libglu1-mesa-dev libfontconfig-dev libxtst-dev
 
-      # The macros' Python (crates/bc-desktop/src/macros.rs): CPython 3.12 from python-build-standalone (PSF licence),
-      # pinned by release and checksum for each system, unpacked outside the tree; pyo3 is pointed at it alone
-      # (PYO3_CONFIG_FILE), so a Python on the runner is never used and bc-desktop does not build without it (build.rs).
-      # Windows: its folder goes on PATH, where the tests find python312.dll. macOS: the Apple Silicon and Intel runtimes
-      # joined into one universal runtime (packaging/macos/universal-python.sh), which both builds link against.
+      # The macros' Python runtime, pinned by release and checksum in packaging/python-runtime.sh; pyo3 is pointed at it
+      # alone (PYO3_CONFIG_FILE), so bc-desktop does not build without it (build.rs). Windows: its folder goes on PATH,
+      # where the tests find python312.dll. macOS: one universal runtime, which both builds link against.
       - name: Python runtime
         shell: bash
-        env:
-          PBS_TAG: "20261013"
-          PBS_PYTHON: "3.12.15"
         run: |
-          case "$RUNNER_OS" in
-            Linux) triple=x86_64-unknown-linux-gnu sum=178d3d83b6e8e99285a65d3fce9c16b87952cc5efdb4d1a0e3ff3be18ff0fc9c ;;
-            Windows) triple=x86_64-pc-windows-msvc sum=7a2aef48e5ee569e310b29b32681debbc5d888e92790d85331a47736c6b06aad ;;
-            macOS) triple=aarch64-apple-darwin sum=9866e11cf2ae9caa1e671383786f248859a52dd8bfb702fb4c0dc2c65f1d36de ;;
-          esac
-          f=cpython-$PBS_PYTHON+$PBS_TAG-$triple-install_only_stripped.tar.gz
-          mkdir -p "$HOME/cpython"
-          cd "$HOME/cpython"
-          curl -fsSL -o "$f" "https://github.com/astral-sh/python-build-standalone/releases/download/$PBS_TAG/${f/+/%2B}"
-          # sha256sum where the shell has it (Linux, Windows Git Bash), else shasum (macOS).
-          if command -v sha256sum >/dev/null; then echo "$sum  $f" | sha256sum -c -; else echo "$sum  $f" | shasum -a 256 -c -; fi
-          tar xzf "$f"
-          if [ "$RUNNER_OS" = macOS ]; then
-            x86=cpython-$PBS_PYTHON+$PBS_TAG-x86_64-apple-darwin-install_only_stripped.tar.gz
-            curl -fsSL -o "$x86" "https://github.com/astral-sh/python-build-standalone/releases/download/$PBS_TAG/${x86/+/%2B}"
-            echo "d09998f85752b646873a8a6bc7eea442a0d251b1c8d2413aa8ea06ef131c3335  $x86" | shasum -a 256 -c -
-            mv python python-arm64
-            mkdir intel && tar xzf "$x86" -C intel
-            bash "$GITHUB_WORKSPACE/packaging/macos/universal-python.sh" python-arm64 intel/python python
-            rm -rf python-arm64 intel
-          fi
-          home=$PWD/python
+          bash packaging/python-runtime.sh "$HOME/cpython"
+          cat "$HOME/cpython/pyo3.txt"
+          home=$HOME/cpython/python
           if [ "$RUNNER_OS" = Windows ]; then
             home=$(cygpath -m "$home")
-            lib="lib_name=python312
-          lib_dir=$home/libs
-          executable=$home/python.exe"
             echo "$(cygpath -w "$home")" >> "$GITHUB_PATH"
-          else
-            lib="lib_name=python3.12
-          lib_dir=$home/lib
-          executable=$home/bin/python3"
           fi
-          printf 'implementation=CPython\nversion=3.12\nshared=true\nabi3=false\n%s\npointer_width=64\nbuild_flags=\nsuppress_build_script_link_lines=false\n' "$lib" | sed 's/^ *//' > pyo3.txt
-          cat pyo3.txt
           echo "PYO3_CONFIG_FILE=$home/../pyo3.txt" >> "$GITHUB_ENV"
-          echo "BC_PYTHON=$PWD/python" >> "$GITHUB_ENV"
+          echo "BC_PYTHON=$HOME/cpython/python" >> "$GITHUB_ENV"
 
       # The oldest macOS the application runs on (LSMinimumSystemVersion in packaging/macos/Info.plist), for the Rust
       # code and for wxWidgets (CMake reads it too), on both processors.
@@ -134,9 +101,7 @@ jobs:
         shell: bash
         run: |
           cargo build --release -p bc-desktop -p bc-cli
-          mkdir -p dist/BrailleCraft
-          cp target/release/braillecraft-desktop${{ runner.os == 'Windows' && '.exe' || '' }} dist/BrailleCraft/
-          cp target/release/braillecraft-cli${{ runner.os == 'Windows' && '.exe' || '' }} dist/BrailleCraft/
+          bash packaging/assemble.sh dist/BrailleCraft "$BC_PYTHON"
           # macOS: the Intel build beside the Apple Silicon one, joined into one universal program each.
           if [ "$RUNNER_OS" = macOS ]; then
             cargo build --release --target x86_64-apple-darwin -p bc-desktop -p bc-cli
@@ -145,36 +110,6 @@ jobs:
               lipo -archs dist/BrailleCraft/$p
             done
           fi
-          cp -r ui/fonts dist/BrailleCraft/fonts
-          cp -r tables dist/BrailleCraft/tables
-          cp -r templates dist/BrailleCraft/templates
-          cp -r embossers dist/BrailleCraft/embossers
-          # The help (help/: pages, contents, index, search list), which the help viewer reads beside the program.
-          cp -r help dist/BrailleCraft/help
-          cp -r scripts/jaws dist/BrailleCraft/jaws
-          # The Word add-in (packaging/word), built from its macro source; offered for Word at start-up (Windows, macOS).
-          python3 packaging/word/make_dotm.py dist/BrailleCraft/word
-          # The NVDA add-on (scripts/nvda) packed as one .nvda-addon file, its Python compiled on the way.
-          python3 tools/nvda/make_addon.py dist/BrailleCraft/nvda
-          # The Orca script with its installer and notes (scripts/orca).
-          cp -r scripts/orca dist/BrailleCraft/orca
-          cp LICENSE-MIT LICENSE-APACHE NOTICE dist/BrailleCraft/
-          # The macros' Python runtime (python/, with its licence), less what an embedded interpreter has no use for:
-          # the headers and link libraries, the programs, the tests, IDLE, Tk and pip. Windows: its DLL beside the
-          # program as well, where the program finds it when it starts.
-          cp -R "$BC_PYTHON" dist/BrailleCraft/python
-          cd dist/BrailleCraft/python
-          for d in include libs bin share tcl Scripts python.exe pythonw.exe DLLs/tcl86t.dll DLLs/tk86t.dll DLLs/_tkinter.pyd \
-            lib/pkgconfig lib/tcl9 lib/tcl9.0 lib/tk9.0 lib/itcl4.3.8 lib/thread3.0.6 lib/libtcl9.0.so lib/libtcl9tk9.0.so \
-            {Lib,lib/python3.12}/{test,idlelib,tkinter,turtledemo,ensurepip,site-packages/pip} Lib/__pycache__; do
-            if [ -e "$d" ]; then rm -r "$d"; fi
-          done
-          for d in lib/libtcl* lib/libtk* lib/tcl* lib/tk* lib/itcl* lib/thread* lib/python3.12/site-packages/pip-* Lib/site-packages/pip-*; do
-            if [ -e "$d" ]; then rm -r "$d"; fi
-          done
-          cd ../../..
-          if [ "$RUNNER_OS" = Windows ]; then cp dist/BrailleCraft/python/python3*.dll dist/BrailleCraft/; fi
-          du -sh dist/BrailleCraft/python
 
       # The command-line program's MCP server, driven once over stdio from the program folder as installed: the
       # lifecycle, then a translation through the shipped tables.
@@ -196,6 +131,27 @@ jobs:
           name: braillecraft-desktop-${{ matrix.name }}
           if-no-files-found: error
           path: dist/BrailleCraft
+
+      # The install from source for one user (packaging/linux/install.sh) into the runner's home: built, laid out, the
+      # installed program translating a line (the script's own check), then removed again with nothing left behind.
+      - name: Install from source
+        if: runner.os == 'Linux'
+        run: |
+          bash packaging/linux/install.sh
+          program=$HOME/.local/share/braillecraft
+          test "$(readlink ~/.local/bin/braillecraft)" = "$program/braillecraft-desktop"
+          test "$(readlink ~/.local/bin/braillecraft-cli)" = "$program/braillecraft-cli"
+          grep -q "^Exec=\"$HOME/.local/bin/braillecraft\" %F" ~/.local/share/applications/braillecraft.desktop
+          test -f ~/.local/share/mime/packages/braillecraft.xml
+          test -f ~/.local/share/icons/hicolor/48x48/mimetypes/application-x-braillecraft-braille.png
+          test "$(ls ~/.local/share/fonts/braillecraft/*.ttf | wc -l)" = "$(ls ui/fonts/*.ttf | wc -l)"
+          test "$(cat "$program/source-install")" = "$PWD"
+          bash packaging/linux/install.sh --uninstall
+          for f in "$program" ~/.local/bin/braillecraft ~/.local/bin/braillecraft-cli ~/.local/share/applications/braillecraft.desktop \
+            ~/.local/share/mime/packages/braillecraft.xml ~/.local/share/fonts/braillecraft ~/.cache/braillecraft-source; do
+            if [ -e "$f" ] || [ -L "$f" ]; then echo "left behind: $f"; exit 1; fi
+          done
+          if find ~/.local/share/icons -name '*braillecraft*' | grep .; then exit 1; fi
 
       # The dialogs as this system draws them (dlg::layout_check): each pair of overlapping controls and each control
       # past its dialog's edge, per dialog; then a picture of every dialog and of every page of the embosser setup

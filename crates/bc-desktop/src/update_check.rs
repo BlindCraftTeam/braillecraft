@@ -10,7 +10,9 @@
 //! - Linux: running as a Flatpak, the host's flatpak installs the new bundle; as an AppImage, the new AppImage
 //!   replaces it in place and is started; installed from a package,
 //!   the .deb, .rpm or Arch package is installed by the system's package tool through pkexec (the system's password
-//!   prompt), and BrailleCraft is started again.
+//!   prompt), and BrailleCraft is started again. A copy built from its source by packaging/linux/install.sh (its
+//!   source-install file beside the program names the source folder) is told how to update itself: get the new
+//!   source and run the install script again; the start-up check says so once for each release.
 //!
 //! The answers kept, under Mutable (so Global, Notification Settings clears them with the others):
 //! - UpdateCheckAtStart: yes or no, whether the check also runs at start-up; asked once, at the first Check for
@@ -302,6 +304,11 @@ fn answered(answer: Result<Option<Release>, String>, manual: bool) {
     if !manual && settings_store::get_text(SECTION, DECLINED).as_deref() == Some(release.tag.as_str()) {
         return;
     }
+    if let Some(source) = source_install() {
+        message(&format!("BrailleCraft {tag} is available (you have {running}).  This copy was built from its source in {}: get the new version's source there and run packaging/linux/install.sh again.", source.display()));
+        settings_store::set_text(SECTION, DECLINED, &release.tag);
+        return;
+    }
     let kind = installed_kind();
     let Some(asset) = kind.and_then(|k| pick(&release.assets, k, std::env::consts::ARCH)) else {
         message(&format!("BrailleCraft {tag} is available (you have {running}).  No installer for this system is attached to it.  The release page will open in your browser."));
@@ -345,6 +352,15 @@ fn installed_kind() -> Option<Kind> {
     } else {
         None
     }
+}
+
+/// The source folder of a copy built and installed from its source by packaging/linux/install.sh, which writes it
+/// into the source-install file beside the program.
+fn source_install() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let text = std::fs::read_to_string(exe.parent()?.join("source-install")).ok()?;
+    let line = text.lines().next()?.trim();
+    (!line.is_empty()).then(|| PathBuf::from(line))
 }
 
 fn owns(tool: &str, args: &[&str], exe: &Path) -> bool {
