@@ -47,14 +47,15 @@ pub fn import_pdf(bytes: &[u8], styles: &[String]) -> Result<String, String> {
     let mut progress: Option<ProgressDialog> = None;
     let outcome = loop {
         match rx.recv_timeout(Duration::from_millis(100)) {
+            // The last call (every page read) takes the window to its maximum, where AutoHide hides it.
             Ok(Event::Page(n, of)) => {
                 let text = if n < of { format!("Reading page {} of {} scanned pages (text recognition)...", n + 1, of) } else { "Laying out the text...".to_string() };
                 let p = progress.get_or_insert_with(|| {
-                    ProgressDialog::builder(&app::frame(), "BrailleCraft", &text, of.max(1) as i32)
+                    ProgressDialog::builder(&app::frame(), "Reading scanned pages", &text, of.max(1) as i32)
                         .with_style(ProgressDialogStyle::AppModal | ProgressDialogStyle::CanAbort | ProgressDialogStyle::AutoHide | ProgressDialogStyle::RemainingTime)
                         .build()
                 });
-                if !p.update((n.min(of.saturating_sub(1))) as i32, Some(&text)) {
+                if !p.update(n.min(of) as i32, Some(&text)) {
                     stop.store(true, Ordering::Relaxed);
                 }
             }
@@ -69,7 +70,10 @@ pub fn import_pdf(bytes: &[u8], styles: &[String]) -> Result<String, String> {
             Err(RecvTimeoutError::Disconnected) => break Err("The PDF could not be read.".into()),
         }
     };
+    // Hidden (at its maximum) before it goes: a top-level window is destroyed only at the next idle time, and the
+    // notice's message box would otherwise show with the progress window still up behind it (seen with NVDA).
     if let Some(p) = progress {
+        p.update(p.get_range(), None);
         p.destroy();
     }
     let imported = outcome?;
