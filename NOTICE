@@ -64,6 +64,107 @@ Tinos and Cousine, and Copyright (c) 2012 Red Hat, Inc. with Reserved Font Name 
 SIL Open Font License, Version 1.1; its text is in fonts/print/LICENSE. Save As PDF draws with them where Courier
 New, Times New Roman or Arial is not installed, and in the web build.
 
+Text recognition of scanned PDF pages (crates/bc-ocr, and the web build's crates/bc-web-ocr) draws each page with
+craft-pdf of craft-libs (the same revision; MIT License or Apache License 2.0) through hayro, hayro-interpret,
+hayro-syntax, hayro-cmap, hayro-ccitt, hayro-jbig2, hayro-jpeg2000 and hayro-postscript
+(https://github.com/LaurenzV/hayro, MIT License or Apache License 2.0, with craft-libs' patches) and vello_cpu and
+vello_common (https://github.com/linebender/vello, MIT License or Apache License 2.0, with craft-libs' patches), and
+reads its words with ocrs 0.13.1 and rten 0.26.0 (https://github.com/robertknight/ocrs and
+https://github.com/robertknight/rten, Copyright Robert Knight, MIT License or Apache License 2.0), through
+vendor/pdfcraft-ocr: pdfcraft-ocr of PdfCraft (https://github.com/storytold/pdfcraft, revision
+94b18c81f3e311ffb5ad679fdc89a3665c2cab3c, Copyright (c) 2026 ArtCraft Team and the PdfCraft contributors, MIT License
+or Apache License 2.0, vendor/pdfcraft-ocr/LICENSE-MIT and LICENSE-APACHE), trimmed by the BrailleCraft contributors
+(2026; vendor/pdfcraft-ocr/CHANGES-BrailleCraft.txt). They are built with flatbuffers (Apache License 2.0), rayon,
+crossbeam, num_cpus, anyhow, euclid, guillotiere, peniko, color, fearless_simd, typeid and either (MIT License or
+Apache License 2.0), pic-scale and pxfm (Apache License 2.0, at our option of BSD-3-Clause or Apache License 2.0), phf
+(MIT License), foldhash (zlib License), and brotli, brotli-decompressor, alloc-no-stdlib and alloc-stdlib (BSD-3-Clause,
+and MIT License for brotli), below.
+
+The text recognition models (models/text-detection.onnx and models/text-recognition.onnx; the ocrs models by Robert
+Knight, trained on the HierText dataset, https://github.com/robertknight/ocrs) are licensed under the Creative Commons
+Attribution-ShareAlike 4.0 International License; its text is in models/LICENSE-CC-BY-SA-4.0.txt, and
+models/README.txt names their source. They are unchanged.
+
+The page renderer carries the Foxit fonts of PDFium (Original code copyright 2014 Foxit Software Inc.,
+http://www.foxitsoftware.com), Copyright 2014 The PDFium Authors, under PDFium's license:
+
+  Copyright 2014 The PDFium Authors. All rights reserved.
+
+  Redistribution and use in source and binary forms, with or without modification, are permitted
+  provided that the following conditions are met:
+
+  Redistributions of source code must retain the above copyright notice, this list of conditions and
+  the following disclaimer.
+
+  Redistributions in binary form must reproduce the above copyright notice, this list of conditions
+  and the following disclaimer in the documentation and/or other materials provided with the
+  distribution.
+
+  Neither the name of Google Inc. nor the names of its contributors may be used to endorse or promote
+  products derived from this software without specific prior written permission.
+
+  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR
+  IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND
+  FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR
+  CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+  DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+  DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER
+  IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT
+  OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+It carries the Adobe CMap resources (https://github.com/adobe-type-tools/cmap-resources), under this license:
+
+  Copyright 1990-2023 Adobe. All rights reserved.
+
+  Redistribution and use in source and binary forms, with or without modification, are permitted
+  provided that the following conditions are met:
+
+  Redistributions of source code must retain the above copyright notice, this list of conditions and
+  the following disclaimer.
+
+  Redistributions in binary form must reproduce the above copyright notice, this list of conditions
+  and the following disclaimer in the documentation and/or other materials provided with the
+  distribution.
+
+  Neither the name of Adobe nor the names of its contributors may be used to endorse or promote
+  products derived from this software without specific prior written permission.
+
+  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR
+  IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND
+  FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR
+  CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+  DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+  DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER
+  IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT
+  OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+and a CMYK colour profile from Compact-ICC-Profiles (https://github.com/saucecontrol/Compact-ICC-Profiles, CC0 1.0).
+brotli-decompressor, alloc-no-stdlib and alloc-stdlib (https://github.com/dropbox/rust-brotli) are under this license:
+
+  Copyright (c) 2016 Dropbox, Inc.. All rights reserved.
+
+  Redistribution and use in source and binary forms, with or without modification, are permitted
+  provided that the following conditions are met:
+
+  Redistributions of source code must retain the above copyright notice, this list of conditions and
+  the following disclaimer.
+
+  Redistributions in binary form must reproduce the above copyright notice, this list of conditions
+  and the following disclaimer in the documentation and/or other materials provided with the
+  distribution.
+
+  Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote
+  products derived from this software without specific prior written permission.
+
+  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR
+  IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND
+  FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR
+  CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+  DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+  DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER
+  IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT
+  OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
 The layout analysis of PDF import (crates/bc-core/src/pdf_import/layout.rs) is a Rust port of the
 layout analysis of pdfminer.six 20231228 (https://github.com/pdfminer/pdfminer.six), Copyright (c)
 2004-2016 Yusuke Shinyama, licensed under the MIT License:

@@ -1,0 +1,20 @@
+[package]
+name = "bc-ocr"
+description = "BrailleCraft's text recognition of scanned PDF pages: the page drawn by craft-pdf, its words read by ocrs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+# Kept apart from bc-core so the web build's core does not carry the renderer and the neural network: the desktop
+# program and the MCP server use it directly, the web build through its own module (bc-web-ocr), loaded only for a
+# PDF with scanned pages (plan line D10).
+[dependencies]
+# The page drawn (craft-pdf's rasterizer on hayro; hayro and vello patched at the workspace root as craft-libs does).
+craft-pdf = { git = "https://github.com/storytold/craft-libs", rev = "d525cf04982a102cd219b437c96f4823b831d436", default-features = false, features = ["raster"] }
+# pdfcraft's integration of the ocrs engine on rten (MIT or Apache-2.0), trimmed and vendored
+# (vendor/pdfcraft-ocr/CHANGES-BrailleCraft.txt).
+pdfcraft-ocr = { path = "../../vendor/pdfcraft-ocr" }
+serde = { version = "1", features = ["derive"] }

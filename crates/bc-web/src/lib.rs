@@ -844,14 +844,40 @@ pub fn editor_load(running: &str) -> String {
     })
 }
 
-/// A PDF imported as running text with codes (bc_core::pdf_import, the PDF front end); `styles` are the
-/// style names of the document it goes into, one per line; `options` the importer's options as JSON of
-/// bc_core::pdf_import::PdfOptions (Global, PDF Importer), empty for the defaults.
+/// A PDF imported (bc_core::pdf_import, the PDF front end) as JSON: `running`, the running text with codes, and
+/// `notice`, what to tell the user about its scanned pages (or null). `styles` are the style names of the document it
+/// goes into, one per line; `options` the importer's options as JSON of bc_core::pdf_import::PdfOptions (Global, PDF
+/// Importer), empty for the defaults. `words` are the scanned pages' words the text recognition module read, as JSON
+/// {"<page>": [[text, [x0, y0, x1, y1]], ...] or "<why it could not be read>"}, empty when there are none.
 #[wasm_bindgen]
-pub fn import_pdf(bytes: &[u8], styles: &str, options: &str) -> Result<String, JsError> {
+pub fn import_pdf(bytes: &[u8], styles: &str, options: &str, words: &str) -> Result<String, JsError> {
     let styles: Vec<String> = styles.lines().map(str::to_string).collect();
-    let options: bc_core::pdf_import::PdfOptions = if options.trim().is_empty() { Default::default() } else { serde_json::from_str(options).map_err(error)? };
-    bc_core::pdf_import::import(bytes, &options, &styles).map_err(error)
+    let options = pdf_options(options)?;
+    let mut read: std::collections::HashMap<String, serde_json::Value> = if words.trim().is_empty() { Default::default() } else { serde_json::from_str(words).map_err(error)? };
+    let mut reader = |page: usize| -> Result<Vec<bc_core::pdf_import::ocr::Word>, String> {
+        match read.remove(&page.to_string()) {
+            Some(serde_json::Value::String(why)) => Err(why),
+            Some(v) => serde_json::from_value(v).map_err(|e| e.to_string()),
+            None => Err("its module could not be loaded.".into()),
+        }
+    };
+    let got = bc_core::pdf_import::import_with(bytes, &options, &styles, Some(&mut reader), &mut |_, _| true).map_err(error)?;
+    Ok(serde_json::json!({"running": got.text, "notice": got.ocr.notice()}).to_string())
+}
+
+fn pdf_options(options: &str) -> Result<bc_core::pdf_import::PdfOptions, JsError> {
+    if options.trim().is_empty() {
+        Ok(Default::default())
+    } else {
+        serde_json::from_str(options).map_err(error)
+    }
+}
+
+/// The scanned pages of a PDF (0-based), as JSON: the pages the page reads with the text recognition module (fetched
+/// only when there are some) before `import_pdf`.
+#[wasm_bindgen]
+pub fn pdf_scanned_pages(bytes: &[u8], options: &str) -> Result<String, JsError> {
+    Ok(serde_json::to_string(&bc_core::pdf_import::scanned_page_list(bytes, &pdf_options(options)?)).map_err(error)?)
 }
 
 /// The editor takes text with no codes (a text or braille file, a new document).

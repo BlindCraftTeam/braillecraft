@@ -21,7 +21,7 @@ install -d "$appdir/usr/bin" "$appdir/usr/share/braillecraft" "$appdir/usr/share
   "$appdir/usr/share/icons/hicolor/256x256/apps"
 install -m 755 "$dist/braillecraft-desktop" "$appdir/usr/bin/braillecraft-desktop"
 install -m 755 "$dist/braillecraft-cli" "$appdir/usr/bin/braillecraft-cli"
-for d in fonts tables templates embossers help orca python; do
+for d in fonts tables templates embossers help orca models python; do
   cp -r "$dist/$d" "$appdir/usr/share/braillecraft/$d"
 done
 # The licences and notices (MIT or Apache-2.0, NOTICE).

@@ -1,0 +1,18 @@
+pdfcraft-ocr 0.23.1 from PdfCraft (https://github.com/storytold/pdfcraft, crates/ocr at revision
+94b18c81f3e311ffb5ad679fdc89a3665c2cab3c; MIT OR Apache-2.0, LICENSE-MIT and LICENSE-APACHE beside this file), vendored
+for BrailleCraft's text recognition of scanned PDF pages (plan line D10). Trimmed to the ocrs engine:
+
+- src/ocrs.rs: as upstream, less the Recognizer wrapper (OcrsRecognizer), the model search (Models::find,
+  Models::search_dirs with PDFCRAFT_MODELS and the source tree's assets, Models::dirs_beside_exe) and Ocr::find:
+  BrailleCraft names its models folder itself. Its tests are kept.
+- src/tiles.rs and src/pitch.rs: unchanged.
+- src/merge.rs: only iou and ROVER_MAX_COMPARISONS, which ocrs.rs uses; the ROVER merge of two engines is left out.
+- src/lib.rs: the crate's caps (MAX_SIDE, MAX_PIXELS), OcrError (less the tesseract variants, and "reinstall
+  BrailleCraft" in NoModels), WordDirection, Word and Line, as upstream. Left out: OcrImage, RecognizeOptions, the
+  Recognizer trait, PlacedWord and the PDF text layers, the tesseract, addons, addon_manifest, languages, confidence
+  and preprocess modules, and the pdfcraft-fonts dependency.
+- Cargo.toml: the versions as exact as upstream's workspace gives them (ocrs =0.13.1, rten =0.26.0,
+  rten-imageproc =0.26.0), with sha2, thiserror and, for the tests, tempfile; no workspace lints.
+
+The models it loads (text-detection.onnx, text-recognition.onnx, CC BY-SA 4.0) are not here: packaging/ocr-models.sh
+gets them, and packaging/models holds their attribution and licence.

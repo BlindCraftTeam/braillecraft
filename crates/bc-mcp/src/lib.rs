@@ -11,6 +11,7 @@
 pub mod backend;
 pub mod fonts;
 pub mod headless;
+pub mod ocr;
 pub mod server;
 pub mod tools;
 

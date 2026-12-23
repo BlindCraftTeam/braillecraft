@@ -8,11 +8,14 @@
 //! each element's text is the text drawn inside its marked content, and the element's tag gives the codes around it.
 //! Any other PDF, and a tagged one whose tree gives no text, is "scraped": the characters of each page are laid out
 //! into lines and boxes (layout.rs, pdfminer's analysis), each box becomes a paragraph, and ledger tables are found
-//! (table.rs). PDF text comes from the vendored pdf-extract.
+//! (table.rs). PDF text comes from the vendored pdf-extract. A page with no text that draws a picture (a scanned
+//! page) is read by text recognition (ocr.rs, plan line D10) when the caller gives an OCR engine, and its words go
+//! through the same scrape path.
 //!
 //! The result is running text with codes marked 0x1C ... 0x1F (doctext::OPEN and CLOSE), as a document holds it.
 
 pub mod layout;
+pub mod ocr;
 pub mod table;
 
 use std::collections::{HashMap, HashSet};
@@ -498,23 +501,107 @@ fn after_script(text: &str) -> String {
 
 /// Imports a PDF: running text with codes marked 0x1C ... 0x1F. `styles` are the names of the styles of the
 /// document the text goes into (they decide between the long and short heading and paragraph style names).
+/// Scanned pages are left without text; [`import_with`] reads them.
 pub fn import(bytes: &[u8], opts: &PdfOptions, styles: &[String]) -> Result<String, String> {
+    import_with(bytes, opts, styles, None, &mut |_, _| true).map(|i| i.text)
+}
+
+/// What [`import_with`] gives: the running text, and how its scanned pages were read.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Imported {
+    pub text: String,
+    pub ocr: ocr::Report,
+}
+
+/// Imports a PDF as [`import`] does, reading its scanned pages with `reader` (bc-ocr's, asked only for scanned
+/// pages). A PDF read through its structure tree is not recognised. `progress` is told
+/// (pages read, scanned pages) before each scanned page and once at the end; when it answers false the pages not yet
+/// read are left without text.
+pub fn import_with(
+    bytes: &[u8],
+    opts: &PdfOptions,
+    styles: &[String],
+    reader: Option<ocr::Reader>,
+    progress: &mut dyn FnMut(usize, usize) -> bool,
+) -> Result<Imported, String> {
     let styles: HashSet<String> = styles.iter().cloned().collect();
     // The PDF reader stops with a panic on some damaged files; that is reported as an error, not a crash.
-    let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Result<String, String> {
+    let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Result<Imported, String> {
         let doc = Document::load_mem(bytes).map_err(|e| format!("This file could not be read as a PDF: {e}"))?;
-        let collected = read_pages(&doc)?;
+        let mut collected = read_pages(&doc)?;
         let tagged = if opts.allow_tagged { convert_tagged(&doc, &collected.spans, &styles) } else { None };
-        let text = match tagged {
-            Some(t) => t,
-            None => scrape(collected.pages, opts, &styles),
+        let (text, report) = match tagged {
+            Some(t) => (t, ocr::Report::default()),
+            None => {
+                let report = read_scanned(&doc, &mut collected.pages, reader, progress);
+                (scrape(collected.pages, opts, &styles), report)
+            }
         };
-        Ok(after_script(&text))
+        Ok(Imported { text: after_script(&text), ocr: report })
     }));
     match run {
         Ok(r) => r,
         Err(_) => Err("This PDF could not be read: the file is damaged or uses something the PDF reader does not handle.".into()),
     }
+}
+
+/// The 0-based pages with no text of their own that draw a picture: the pages text recognition reads.
+fn scanned_pages(doc: &Document, pages: &[Page]) -> Vec<usize> {
+    pages.iter().enumerate().filter(|(_, p)| p.chars.is_empty() && ocr::draws_picture(doc, p.object)).map(|(i, _)| i).collect()
+}
+
+/// The scanned pages of a PDF (0-based), the pages [`import_with`] asks its reader for: the web build reads them
+/// with its text recognition module, fetched only when there are some.
+pub fn scanned_page_list(bytes: &[u8], opts: &PdfOptions) -> Vec<usize> {
+    std::panic::catch_unwind(|| {
+        let Ok(doc) = Document::load_mem(bytes) else { return Vec::new() };
+        let Ok(collected) = read_pages(&doc) else { return Vec::new() };
+        if opts.allow_tagged && convert_tagged(&doc, &collected.spans, &HashSet::new()).is_some() {
+            return Vec::new();
+        }
+        scanned_pages(&doc, &collected.pages)
+    })
+    .unwrap_or_default()
+}
+
+/// Reads the scanned pages: each one's recognised words become its characters.
+fn read_scanned(doc: &Document, pages: &mut [Page], reader: Option<ocr::Reader>, progress: &mut dyn FnMut(usize, usize) -> bool) -> ocr::Report {
+    let scanned = scanned_pages(doc, pages);
+    let mut report = ocr::Report::default();
+    let numbers = |v: &[usize]| v.iter().map(|i| i + 1).collect::<Vec<_>>();
+    let (Some(reader), false) = (reader, scanned.is_empty()) else {
+        if !scanned.is_empty() {
+            report.failed = Some(("text recognition is not available here.".into(), numbers(&scanned)));
+        }
+        return report;
+    };
+    let mut failed = Vec::new();
+    let mut why = None;
+    let total = scanned.len();
+    for (n, &i) in scanned.iter().enumerate() {
+        if !progress(n, total) {
+            report.stopped = numbers(&scanned[n..]);
+            break;
+        }
+        match reader(i) {
+            Ok(words) if words.is_empty() => report.empty.push(i + 1),
+            Ok(words) => {
+                pages[i].chars = ocr::chars_of(words);
+                report.read.push(i + 1);
+            }
+            Err(e) => {
+                failed.push(i + 1);
+                why.get_or_insert(e);
+            }
+        }
+    }
+    if report.stopped.is_empty() {
+        progress(total, total);
+    }
+    if let Some(why) = why {
+        report.failed = Some((why, failed));
+    }
+    report
 }
 
 #[cfg(test)]
@@ -538,6 +625,112 @@ mod tests {
     fn steps_after_the_script() {
         assert_eq!(after_script("\u{feff}cafe\u{301} a\u{200d}b \u{d4d}\u{200d}"), "café ab \u{d4d}\u{200d}");
         assert_eq!(after_script("x\u{10fffd}y"), "x*y");
+    }
+
+    /// The scanned sample (one page, a 200-dot picture of a heading and two paragraphs, no text) read with the
+    /// models packaging/ocr-models.sh puts in target/ocr-models.
+    #[test]
+    fn a_scanned_page_is_read_by_text_recognition() {
+        let models = crate::paths::resource_dir("models", "target/ocr-models", bc_ocr::DETECTION_MODEL).expect("run packaging/ocr-models.sh target/ocr-models");
+        let bytes = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/samples/scanned.pdf")).unwrap();
+        assert_eq!(scanned_page_list(&bytes, &PdfOptions::default()), [0]);
+        assert_eq!(import(&bytes, &PdfOptions::default(), &[]).unwrap(), "", "without an engine the page has no text");
+        let calls = std::cell::Cell::new(0);
+        let mut reader = bc_ocr::reader(&bytes, || {
+            calls.set(calls.get() + 1);
+            bc_ocr::load_dir(&models).map(std::sync::Arc::new)
+        });
+        let mut told = Vec::new();
+        let got = import_with(&bytes, &PdfOptions::default(), &[], Some(&mut reader), &mut |n, of| {
+            told.push((n, of));
+            true
+        })
+        .unwrap();
+        assert_eq!(calls.get(), 1);
+        assert_eq!(told, [(0, 1), (1, 1)]);
+        assert_eq!(got.ocr, ocr::Report { read: vec![1], ..Default::default() });
+        // Recognition misreads a word now and then ("a" as "d"), and its arithmetic may differ by processor, so the
+        // words are checked as a whole: nine in ten of them found, the heading first and the numbers last.
+        let mut plain = String::new();
+        let mut in_code = false;
+        for c in got.text.chars() {
+            match c {
+                OPEN => in_code = true,
+                CLOSE => {
+                    in_code = false;
+                    plain.push(' ');
+                }
+                c if !in_code => plain.push(c),
+                _ => {}
+            }
+        }
+        let norm = |s: &str| s.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase();
+        let read: Vec<String> = plain.split_whitespace().map(norm).filter(|w| !w.is_empty()).collect();
+        let expected = "Reading Scanned Pages This page was printed and scanned so the file holds a picture of the page and no \
+                        text BrailleCraft reads the words in the picture and turns them into text The second paragraph \
+                        has a few more words in it with numbers such as 1993 and 42 to check that digits are read";
+        let mut left = read.clone();
+        let mut found = 0;
+        let all: Vec<String> = expected.split_whitespace().map(norm).collect();
+        for w in &all {
+            if let Some(i) = left.iter().position(|r| r == w) {
+                left.remove(i);
+                found += 1;
+            }
+        }
+        assert!(found * 10 >= all.len() * 9, "{found} of {} words in {plain:?}", all.len());
+        let at = |w: &str| read.iter().position(|r| r == w);
+        assert_eq!(at("reading"), Some(0), "{plain:?}");
+        assert!(at("1993") > at("braillecraft") && at("42") > at("1993"), "{plain:?}");
+        // The heading and the two paragraphs: three boxes, each a paragraph.
+        assert_eq!(got.text.matches(&code("es~para.")).count(), 3, "{:?}", got.text);
+    }
+
+    /// A one-page PDF drawing `content` with Helvetica as /F1.
+    fn one_page(content: &str) -> Vec<u8> {
+        let objs = [
+            "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>".to_string(),
+            format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()),
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
+        ];
+        let mut out = b"%PDF-1.4\n".to_vec();
+        let mut at = Vec::new();
+        for (i, o) in objs.iter().enumerate() {
+            at.push(out.len());
+            out.extend_from_slice(format!("{} 0 obj\n{o}\nendobj\n", i + 1).as_bytes());
+        }
+        let xref = out.len();
+        out.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f \n", objs.len() + 1).as_bytes());
+        for a in at {
+            out.extend_from_slice(format!("{a:010} 00000 n \n").as_bytes());
+        }
+        out.extend_from_slice(format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n", objs.len() + 1).as_bytes());
+        out
+    }
+
+    /// A PDF whose page has text, and one whose page is blank, never ask for the engine.
+    #[test]
+    fn pages_with_text_or_nothing_are_not_recognised() {
+        let mut reader = |_: usize| -> Result<Vec<ocr::Word>, String> { panic!("the reader was asked") };
+        for (content, text) in [("BT /F1 12 Tf 72 700 Td (Some text) Tj ET", "Some text"), ("", "")] {
+            let bytes = one_page(content);
+            assert!(scanned_page_list(&bytes, &PdfOptions::default()).is_empty());
+            let got = import_with(&bytes, &PdfOptions::default(), &[], Some(&mut reader), &mut |_, _| true).unwrap();
+            assert_eq!(got.ocr, ocr::Report::default());
+            assert!(got.text.contains(text), "{:?}", got.text);
+        }
+    }
+
+    /// Without the models, the scanned page is named in the notice and the import goes on.
+    #[test]
+    fn missing_models_are_said_in_the_notice() {
+        let bytes = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/samples/scanned.pdf")).unwrap();
+        let mut reader = bc_ocr::reader(&bytes, || Err("no models".into()));
+        let got = import_with(&bytes, &PdfOptions::default(), &[], Some(&mut reader), &mut |_, _| true).unwrap();
+        assert_eq!(got.ocr.failed, Some(("no models".to_string(), vec![1])));
+        assert_eq!(got.ocr.notice().unwrap(), "Page 1 had no text, and text recognition could not read it: no models");
     }
 
     #[test]

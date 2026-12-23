@@ -83,7 +83,11 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   Opens and saves .dxp (print) and .dxb (braille) documents, and opens text and braille
   files (.txt, .brf, .brl), PEF (.pef) files and PDF files. A PDF becomes a print document: a tagged PDF through
   its structure (headings, paragraphs, lists, tables as styles and codes), any other PDF from its page layout
-  (paragraphs, line breaks, and ledger tables of dates, text and amounts).
+  (paragraphs, line breaks, and ledger tables of dates, text and amounts). A scanned page (no text, a picture of the
+  page) is read by text recognition (OCR, a BrailleCraft addition: the ocrs engine, which reads the Latin alphabet
+  without accents) and its words laid out the same way; a notice says which pages were read so. The desktop program
+  shows a progress window with Cancel while it reads them; the web build reads them in the background, fetching its
+  text recognition module and models (about 15 MB) the first time a PDF has scanned pages.
 - **Recent files.** The File menu lists, after Exit, the last five document files closed (File, Close or Exit),
   newest first, as "1 name" to "5 name"; Save As to a new document file name puts the old name there. Choosing one
   opens it as File, Open does, in the view and at the place it was saved in; a file opened leaves the list. A
@@ -623,6 +627,7 @@ suppress_build_script_link_lines=false
 desktop program does not build without it. The installers carry the runtime as `python` beside the program.
 
 ```
+packaging/ocr-models.sh target/ocr-models   # the text recognition models, for a program run from the build tree and the tests
 cargo build --release -p bc-desktop     # the desktop program: target/release/braillecraft-desktop
 cargo test --workspace
 ```
@@ -632,6 +637,9 @@ The web build:
 ```
 cargo build --profile web -p bc-web --target wasm32-unknown-unknown
 wasm-bindgen --target web --no-typescript --out-dir site/pkg target/wasm32-unknown-unknown/web/bc_web.wasm
+RUSTFLAGS="-C target-feature=+simd128" CARGO_TARGET_DIR=target/ocr-simd cargo build --profile web -p bc-web-ocr --target wasm32-unknown-unknown
+wasm-bindgen --target web --no-typescript --out-dir site/pkg-ocr target/ocr-simd/wasm32-unknown-unknown/web/bc_web_ocr.wasm
+packaging/ocr-models.sh site/models
 ```
 
 then copy `ui-web`, the fonts, the tables, the templates, the embosser models and `help` into `site` as the workflow's web
@@ -645,6 +653,8 @@ step does. `packaging/assemble.sh` lays out the built program as one folder that
 | `crates/bc-core` | The core library: documents, the translation engine and its table compiler, page layout, file formats, printing and embossing data. No user interface. |
 | `crates/bc-desktop` | The desktop program (wxWidgets through wxDragon): main window, menus, dialogs, translated line, status line. Builds `braillecraft-desktop`. |
 | `crates/bc-web` | The core for the browser (WebAssembly). |
+| `crates/bc-ocr` | Text recognition of scanned PDF pages: the page drawn by craft-pdf, its words read by the ocrs engine. |
+| `crates/bc-web-ocr` | bc-ocr as the web build's own module, loaded into a worker only for a PDF with scanned pages. |
 | `ui-web` | The web interface: menus and dialogs generated from the desktop program's tables. |
 | `ui-native` | The desktop dialogs as XRC resources. |
 | `tables` | The translation tables in BrailleCraft's own source format, with `index.tsv` and `languages.tsv`. |
@@ -660,6 +670,8 @@ step does. `packaging/assemble.sh` lays out the built program as one folder that
 | `tools` | The generators for menus, dialogs, fonts, icons, templates, language lists and the web tables. |
 | `vendor/wxdragon-sys` | wxDragon's wxWidgets binding with what BrailleCraft needs added: printing, the drawn editing window with its text for screen readers on each system (UI Automation, the macOS accessibility interface, ATK), the Cursor Locator, About box texts a screen reader reaches by Tab, and F1 and the help page for systems without a browser engine. The list is in `CHANGES-BrailleCraft.txt`. |
 | `vendor/pdf-extract` | The PDF text reader, with marked content, font descent and figures reported for PDF import. The list is in `CHANGES-BrailleCraft.txt`. |
+| `vendor/pdfcraft-ocr` | PdfCraft's integration of the ocrs engine, trimmed to what BrailleCraft uses. The list is in `CHANGES-BrailleCraft.txt`. |
+| `packaging/models` | The text recognition models' attribution and licence (CC BY-SA 4.0); `packaging/ocr-models.sh` gets the models. |
 | `.github/workflows/build.yml` | Builds, tests and packages everything on every push to main. |
 
 ## Notes

@@ -1702,7 +1702,7 @@ fn read_import(bytes: &[u8], choice: &ImportChoice) -> Option<ReadImport> {
         // it goes into.
         FileKind::Pdf => {
             let styles: Vec<String> = app::with(|a| a.doc().map(|d| d.styles.iter().map(|s| s.name.clone()).collect())).unwrap_or_default();
-            match bc_core::pdf_import::import(bytes, &crate::pdf_options::PdfSettings::load().options(), &styles) {
+            match crate::ocr::import_pdf(bytes, &styles) {
                 Ok(running) => Some((Shown::from_running(&running), Some(false), None)),
                 Err(e) => {
                     message(&e);
@@ -2588,7 +2588,7 @@ fn open_pdf(path: &Path) -> Option<u64> {
         }
     };
     let styles: Vec<String> = translation::template_style_list(&translation::default_template()).into_iter().map(|s| s.name).collect();
-    let running = match bc_core::pdf_import::import(&bytes, &crate::pdf_options::PdfSettings::load().options(), &styles) {
+    let running = match crate::ocr::import_pdf(&bytes, &styles) {
         Ok(t) => t,
         Err(e) => {
             message(&e);

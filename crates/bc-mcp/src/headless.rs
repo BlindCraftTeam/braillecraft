@@ -150,6 +150,15 @@ pub struct Doc {
 const GLOBAL_PRINT_PAGE: (u32, u32) = (dxfile::PRINT_PAGE_DEFAULT.0 as u32, dxfile::PRINT_PAGE_DEFAULT.1 as u32);
 
 /// An in-process session.
+/// An answer with the import's notice, if there is one, as its notes.
+fn with_notice(answer: Result<Value, String>, notice: Option<String>) -> Result<Value, String> {
+    let mut answer = answer?;
+    if let Some(n) = notice {
+        answer["notes"] = json!([n]);
+    }
+    Ok(answer)
+}
+
 pub struct Headless {
     dirs: DataDirs,
     tables: Rc<TableSet>,
@@ -293,8 +302,15 @@ impl Headless {
 
     /// Reads a file into a document of the kind its name and content say (or `kind`). `params` may also name a
     /// PowerPoint presentation's `speaker_notes` (true brings them in; the Global, PowerPoint Importer setting of the
-    /// desktop program, which a headless session does not have).
-    fn read_file(&self, path: &Path, params: &Value) -> Result<(bool, Shown, Option<DxDocument>), String> {
+    /// desktop program, which a headless session does not have). A notice to pass on comes back beside the text (a
+    /// PDF's pages read by text recognition).
+    fn read_file(&self, path: &Path, params: &Value) -> Result<(bool, Shown, Option<DxDocument>, Option<String>), String> {
+        let notice = std::cell::RefCell::new(None);
+        let (braille, shown, file) = self.read_file_kind(path, params, &notice)?;
+        Ok((braille, shown, file, notice.into_inner()))
+    }
+
+    fn read_file_kind(&self, path: &Path, params: &Value, notice: &std::cell::RefCell<Option<String>>) -> Result<(bool, Shown, Option<DxDocument>), String> {
         let (kind, code_page, template) = (params.get("kind").and_then(Value::as_str), params.get("code_page").and_then(Value::as_str), params.get("template").and_then(Value::as_str));
         self.roots.check_read(path)?;
         let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -338,8 +354,10 @@ impl Headless {
                 Ok((true, Shown::marked(&text), None))
             }
             FileKind::Pdf => {
-                let running = bc_core::pdf_import::import(&bytes, &Default::default(), &styles)?;
-                Ok((false, Shown::from_running(&running), None))
+                let mut reader = bc_ocr::reader(&bytes, crate::ocr::engine);
+                let got = bc_core::pdf_import::import_with(&bytes, &Default::default(), &styles, Some(&mut reader), &mut |_, _| true)?;
+                *notice.borrow_mut() = got.ocr.notice();
+                Ok((false, Shown::from_running(&got.text), None))
             }
             FileKind::Docx => chain(Recipe::Docx(word, map, unknown), false),
             FileKind::Word => chain(Recipe::Doc(word, map, unknown), false),
@@ -371,7 +389,7 @@ impl Headless {
 
     fn open_file(&mut self, params: &Value) -> Result<Value, String> {
         let path = PathBuf::from(params.get("path").and_then(Value::as_str).ok_or("missing `path`")?);
-        let (braille, shown, file) = self.read_file(&path, params)?;
+        let (braille, shown, file, notice) = self.read_file(&path, params)?;
         let template = params.get("template").and_then(Value::as_str).unwrap_or(templates::BUILT_IN_DEFAULT).to_string();
         let text = self.template_text(&template)?;
         let mut doc = Doc::empty(braille);
@@ -407,17 +425,17 @@ impl Headless {
         self.doc = doc;
         self.undo.clear();
         self.redo.clear();
-        self.inspect()
+        with_notice(self.inspect(), notice)
     }
 
     fn insert_file(&mut self, params: &Value) -> Result<Value, String> {
         let path = PathBuf::from(params.get("path").and_then(Value::as_str).ok_or("missing `path`")?);
-        let (braille, shown, _) = self.read_file(&path, params)?;
+        let (braille, shown, _, notice) = self.read_file(&path, params)?;
         if braille != self.doc.braille {
             return Err(if braille { "Braille files cannot be inserted into a print document.".into() } else { "Print files cannot be inserted into a braille document.".into() });
         }
         self.insert_shown(&shown);
-        self.inspect()
+        with_notice(self.inspect(), notice)
     }
 
     fn insert_shown(&mut self, put: &Shown) {

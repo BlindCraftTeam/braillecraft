@@ -177,3 +177,17 @@ fn a_presentation_opens_with_or_without_its_speaker_notes() {
         assert_eq!(text.contains("Remind everyone about the lifts."), expected, "{text}");
     }
 }
+
+/// A scanned PDF opened by an agent: its page read by text recognition (the models packaging/ocr-models.sh puts in
+/// target/ocr-models), and the answer's notes say so (plan line D10).
+#[test]
+fn a_scanned_pdf_is_read_and_the_notes_say_so() {
+    let pdf = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../bc-core/tests/samples/scanned.pdf");
+    let mut s = server();
+    let (err, text) = tool(&mut s, "open_document", json!({"path": pdf.to_string_lossy()}));
+    assert!(!err, "{text}");
+    assert!(text.contains("Page 1 had no text, so it was read by text recognition (OCR)."), "{text}");
+    let (err, text) = tool(&mut s, "get_text", json!({}));
+    assert!(!err, "{text}");
+    assert!(text.contains("Reading Scanned Pages"), "{text}");
+}

@@ -1,0 +1,17 @@
+[package]
+name = "bc-web-ocr"
+description = "BrailleCraft in the browser: text recognition of scanned PDF pages, a module the page loads only for a PDF that has them"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+bc-ocr = { path = "../bc-ocr" }
+wasm-bindgen = "=0.2.129"
+serde_json = "1"

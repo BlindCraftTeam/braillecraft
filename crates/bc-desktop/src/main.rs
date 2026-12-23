@@ -26,6 +26,7 @@ mod keyinject;
 mod macros;
 mod menu;
 mod menu_table;
+mod ocr;
 mod page_sample;
 mod pdf_options;
 mod slide_options;

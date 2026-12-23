@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scanned PDF pages (text recognition) - BrailleCraft Help</title>
+</head>
+<body>
+<main>
+<h1>Scanned PDF pages (text recognition)</h1>
+<p>A page that was printed and scanned is only a picture: the PDF holds no text for it. When BrailleCraft opens or
+inserts a PDF, it reads the words in the picture of each such page with text recognition (OCR), and lays them out
+into paragraphs and line breaks the same way as the text of any other page.</p>
+
+<h2>What you will notice</h2>
+<ul>
+<li>After the import, a message names the pages that were read by text recognition. Check their text: recognition
+can misread words, and a missed letter can split a line.</li>
+<li>Text recognition reads the Latin alphabet without accents: English, and other languages written without accented
+letters. Accented letters and other scripts are read as the nearest plain letters, or missed.</li>
+<li>Pages that have text of their own are never recognised, and a page with no text and no picture is left blank.
+A tagged PDF is read through its structure, without text recognition.</li>
+<li>If text recognition cannot run, the message says which pages are left without text, and why.</li>
+</ul>
+
+<h2>On the desktop</h2>
+<p>Each scanned page takes a second or more. While BrailleCraft reads them, a progress window says which page it is
+reading; choose <strong>Cancel</strong> to stop. The pages already read keep their text, and the message names the
+pages left without text.</p>
+
+<h2>In the web build</h2>
+<p>The web build reads scanned pages in the background, so the page stays usable; the status line says which page it
+is reading. The first time a PDF has scanned pages, it downloads its text recognition (about 15 MB), which it keeps
+until you close the page. Reading a page takes longer than on the desktop, about ten seconds. Text recognition needs a
+browser with WebAssembly SIMD (current Chrome, Edge, Firefox and Safari).</p>
+
+<h2>From an AI agent</h2>
+<p>The MCP server's import tools read scanned pages too, and give the message in their answer's
+<code>notes</code> (see <a href="mcp.htm">MCP</a>).</p>
+
+<p>The text recognition is the ocrs engine, with models by Robert Knight licensed under CC BY-SA 4.0; they are in the
+<code>models</code> folder beside the program, with their licence.</p>
+</main>
+</body>
+</html>

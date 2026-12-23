@@ -3509,6 +3509,67 @@ function styleNamesOf(templateSource) {
   }
 }
 
+// Text recognition of a PDF's scanned pages (plan line D10): a worker (ocr-worker.js) with its own module (pkg-ocr,
+// bc-web-ocr) and the two model files (models/), started the first time a PDF has scanned pages and kept for the
+// session, so the core every visitor downloads does not carry them and the page stays live while pages are read. The
+// status line says which page is being read; the words go to the core's import as JSON by page, and a page that could
+// not be read carries the reason, which the import's notice says.
+let ocrWorker = null;
+let ocrAsked = 0;
+const ocrWaiting = new Map();
+function askOcr(message, transfer = []) {
+  if (!ocrWorker) {
+    ocrWorker = new Worker("ocr-worker.js", { type: "module" });
+    ocrWorker.onmessage = (event) => {
+      const done = ocrWaiting.get(event.data.id);
+      ocrWaiting.delete(event.data.id);
+      if (event.data.ok) done?.resolve(event.data);
+      else done?.reject(new Error(event.data.error));
+    };
+    ocrWorker.onerror = (event) => {
+      for (const done of ocrWaiting.values()) done.reject(new Error(event.message || "the text recognition worker stopped"));
+      ocrWaiting.clear();
+      ocrWorker = null;
+    };
+  }
+  const id = ++ocrAsked;
+  return new Promise((resolve, reject) => {
+    ocrWaiting.set(id, { resolve, reject });
+    ocrWorker.postMessage({ id, ...message }, transfer);
+  });
+}
+
+async function readScannedPages(bytes, pages) {
+  if (!pages.length) {
+    return "";
+  }
+  const words = {};
+  const say = (text) => {
+    statusLine.textContent = text;
+    announce(text);
+  };
+  try {
+    say("Loading text recognition for the scanned pages...");
+    await askOcr({ kind: "load" });
+  } catch (err) {
+    for (const p of pages) {
+      words[p] = `its module could not be loaded (${String(err.message ?? err)}).`;
+    }
+    statusLine.textContent = "";
+    return JSON.stringify(words);
+  }
+  for (const [n, p] of pages.entries()) {
+    say(`Reading page ${n + 1} of ${pages.length} scanned pages (text recognition)...`);
+    try {
+      words[p] = JSON.parse((await askOcr({ kind: "read", bytes: bytes.slice(), page: p })).words);
+    } catch (err) {
+      words[p] = String(err.message ?? err);
+    }
+  }
+  statusLine.textContent = "";
+  return JSON.stringify(words);
+}
+
 // A file as the import dialog's choice says to read it: { braille, running } (text with codes) or { braille, plain },
 // with the template chosen; null after saying why it cannot be read. A PDF becomes print with codes, its styles named
 // as the template names them; coded and formatted text, coded and formatted braille and Orbit braille go through the
@@ -3517,7 +3578,13 @@ async function readImport(bytes, choice) {
   const template = choice.template;
   if (choice.kind === "Pdf") {
     try {
-      return { braille: false, running: core.import_pdf(bytes, (await styleNames()).join("\n"), JSON.stringify(pdfOptionsOf(pdfSettings()))), template };
+      const options = JSON.stringify(pdfOptionsOf(pdfSettings()));
+      const words = await readScannedPages(bytes, JSON.parse(core.pdf_scanned_pages(bytes, options)));
+      const got = JSON.parse(core.import_pdf(bytes, (await styleNames()).join("\n"), options, words));
+      if (got.notice) {
+        await messageBox(got.notice);
+      }
+      return { braille: false, running: got.running, template };
     } catch (err) {
       statusLine.textContent = String(err.message ?? err);
       return null;

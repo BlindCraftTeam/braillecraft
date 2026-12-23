@@ -1,9 +1,10 @@
 #!/bin/bash
 # Lays out the native desktop program as one folder that runs as it is (the installers' and packages' input): the
 # programs from target/release, beside them the braille fonts, the translation tables, the document templates, the
-# embosser models, the help, the JAWS scripts, the Word add-in, the NVDA add-on, the Orca script, the licences and the
-# macros' Python runtime (less what an embedded interpreter has no use for). Run from the repository root after
-# `cargo build --release -p bc-desktop -p bc-cli`. Used by the Build workflow and by linux/install.sh.
+# embosser models, the help, the JAWS scripts, the Word add-in, the NVDA add-on, the Orca script, the text recognition
+# models, the licences and the macros' Python runtime (less what an embedded interpreter has no use for). Run from the
+# repository root after `cargo build --release -p bc-desktop -p bc-cli`. Used by the Build workflow and by
+# linux/install.sh.
 #
 # Usage: packaging/assemble.sh <output folder> <python runtime folder>
 set -euo pipefail
@@ -27,6 +28,12 @@ python3 packaging/word/make_dotm.py "$out/word"
 python3 tools/nvda/make_addon.py "$out/nvda"
 # The Orca script with its installer and notes (scripts/orca).
 cp -r scripts/orca "$out/orca"
+# The text recognition models the PDF import reads scanned pages with (plan line D10), fetched and checked by
+# ocr-models.sh into target/ocr-models, with their attribution and licence.
+bash packaging/ocr-models.sh target/ocr-models
+mkdir -p "$out/models"
+cp target/ocr-models/text-detection.onnx target/ocr-models/text-recognition.onnx packaging/models/README.txt \
+  packaging/models/LICENSE-CC-BY-SA-4.0.txt "$out/models/"
 cp LICENSE-MIT LICENSE-APACHE NOTICE "$out/"
 
 # The macros' Python runtime (python/, with its licence), less the headers and link libraries, the programs, the

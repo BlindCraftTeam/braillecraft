@@ -1254,6 +1254,10 @@
 		<param name="Local" value="menus/global/notification-settings.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="OCR (scanned PDF pages)">
+		<param name="Local" value="scanned-pdf.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="ONCE Impacto">
 		<param name="Local" value="embossers/thiel_impacto_600.htm">
 		</OBJECT>
@@ -1434,6 +1438,10 @@
 		<param name="Local" value="menus/file/save-ebraille.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Scanned PDF pages">
+		<param name="Local" value="scanned-pdf.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Select All (Edit)">
 		<param name="Local" value="menus/edit/select-all.htm">
 		</OBJECT>
@@ -1612,6 +1620,10 @@
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Termination Sign (Layout, Character Codes)">
 		<param name="Local" value="menus/layout/termination-sign.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Text recognition (scanned PDF pages)">
+		<param name="Local" value="scanned-pdf.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Thai">

@@ -1,0 +1,80 @@
+//! The PDF import with text recognition (bc_core::pdf_import::ocr, plan line D10): the ocrs models from the program's
+//! models folder, loaded the first time a scanned page needs them and kept. The import runs on its own thread; while
+//! it reads scanned pages, a progress window says which page and offers Cancel.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{channel, RecvTimeoutError};
+use std::sync::{Arc, OnceLock};
+use std::time::Duration;
+
+use bc_core::pdf_import::{self, Imported};
+use wxdragon::prelude::*;
+
+use crate::app;
+
+/// The engine, loaded once.
+fn engine() -> Result<Arc<bc_ocr::Ocr>, String> {
+    static ENGINE: OnceLock<Result<Arc<bc_ocr::Ocr>, String>> = OnceLock::new();
+    ENGINE
+        .get_or_init(|| match crate::resource_dir("models", "../../target/ocr-models", bc_ocr::DETECTION_MODEL) {
+            Some(dir) => bc_ocr::load_dir(&dir).map(Arc::new),
+            None => Err("its model files are not installed with BrailleCraft (reinstall BrailleCraft).".into()),
+        })
+        .clone()
+}
+
+/// Imports a PDF with the Global PDF Options and `styles`, reading scanned pages, and says the notice (which pages
+/// were read by text recognition) when there is one.
+pub fn import_pdf(bytes: &[u8], styles: &[String]) -> Result<String, String> {
+    let opts = crate::pdf_options::PdfSettings::load().options();
+    let (bytes, styles) = (bytes.to_vec(), styles.to_vec());
+    enum Event {
+        Page(usize, usize),
+        Done(Result<Imported, String>),
+    }
+    let (tx, rx) = channel::<Event>();
+    let stop = Arc::new(AtomicBool::new(false));
+    let halt = stop.clone();
+    std::thread::spawn(move || {
+        let tell = tx.clone();
+        let mut reader = bc_ocr::reader(&bytes, engine);
+        let r = pdf_import::import_with(&bytes, &opts, &styles, Some(&mut reader), &mut |n, of| {
+            let _ = tell.send(Event::Page(n, of));
+            !halt.load(Ordering::Relaxed)
+        });
+        let _ = tx.send(Event::Done(r));
+    });
+    let mut progress: Option<ProgressDialog> = None;
+    let outcome = loop {
+        match rx.recv_timeout(Duration::from_millis(100)) {
+            Ok(Event::Page(n, of)) => {
+                let text = if n < of { format!("Reading page {} of {} scanned pages (text recognition)...", n + 1, of) } else { "Laying out the text...".to_string() };
+                let p = progress.get_or_insert_with(|| {
+                    ProgressDialog::builder(&app::frame(), "BrailleCraft", &text, of.max(1) as i32)
+                        .with_style(ProgressDialogStyle::AppModal | ProgressDialogStyle::CanAbort | ProgressDialogStyle::AutoHide | ProgressDialogStyle::RemainingTime)
+                        .build()
+                });
+                if !p.update((n.min(of.saturating_sub(1))) as i32, Some(&text)) {
+                    stop.store(true, Ordering::Relaxed);
+                }
+            }
+            Ok(Event::Done(r)) => break r,
+            Err(RecvTimeoutError::Timeout) => {
+                if let Some(p) = &progress {
+                    if !p.update(p.get_value(), None) {
+                        stop.store(true, Ordering::Relaxed);
+                    }
+                }
+            }
+            Err(RecvTimeoutError::Disconnected) => break Err("The PDF could not be read.".into()),
+        }
+    };
+    if let Some(p) = progress {
+        p.destroy();
+    }
+    let imported = outcome?;
+    if let Some(notice) = imported.ocr.notice() {
+        crate::commands::message(&notice);
+    }
+    Ok(imported.text)
+}

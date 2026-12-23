@@ -28,7 +28,7 @@ install -d "$files/bin" "$files/lib" "$files/share/braillecraft" "$files/share/a
 install -m 755 "$dist/braillecraft-desktop" "$files/bin/braillecraft-desktop"
 install -m 755 "$dist/braillecraft-cli" "$files/bin/braillecraft-cli"
 ln -s braillecraft-desktop "$files/bin/braillecraft"
-for d in fonts tables templates embossers help orca python; do
+for d in fonts tables templates embossers help orca models python; do
   cp -r "$dist/$d" "$files/share/braillecraft/$d"
 done
 for f in LICENSE-MIT LICENSE-APACHE NOTICE; do
