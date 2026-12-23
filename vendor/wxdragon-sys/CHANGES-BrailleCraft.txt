@@ -138,3 +138,8 @@ cpp/include/wxdragon.h):
   engine is present (Windows without the WebView2 runtime); it sets the system option filesys.no-mimetypesmanager so
   .htm pages are read as HTML where the system's type list says otherwise.
 The help window's page is otherwise wxWebView, through wxDragon's own webview feature (bc-desktop turns it on).
+
+Also added, in cpp/include/dialogs/wxd_dialogs.h and cpp/src/progressdialog.cpp:
+- wxd_ProgressDialog_DeleteNow: deletes a progress dialog at once instead of at idle time (Destroy), so a dialog made
+  before the main loop runs (with its own temporary event loop) is not deleted later under another loop, which
+  wxGenericProgressDialog's destructor asserts against.

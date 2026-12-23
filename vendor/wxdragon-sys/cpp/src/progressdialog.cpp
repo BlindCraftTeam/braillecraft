@@ -18,6 +18,16 @@ wxd_ProgressDialog_Create(wxd_Window_t* parent, const char* title, const char* m
     return reinterpret_cast<wxd_ProgressDialog_t*>(dialog);
 }
 
+// Added for BrailleCraft: a wxGenericProgressDialog made while no event loop runs (a document opened from the command
+// line before the main loop starts) runs a temporary loop of its own, and its destructor asserts that this loop is the
+// active one, which it no longer is when the deletion Destroy() queues happens later, after a message box's loop has
+// run. Deleting it at once keeps the two together.
+void
+wxd_ProgressDialog_DeleteNow(wxd_ProgressDialog_t* self)
+{
+    delete reinterpret_cast<wxProgressDialog*>(self);
+}
+
 bool
 wxd_ProgressDialog_Update(wxd_ProgressDialog_t* self, int value, const char* newmsg, bool* skip)
 {

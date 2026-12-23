@@ -249,6 +249,11 @@ wxd_ProgressDialog_Create(wxd_Window_t* parent, const char* title, const char* m
 WXD_EXPORTED bool
 wxd_ProgressDialog_Update(wxd_ProgressDialog_t* self, int value, const char* newmsg, bool* skip);
 
+// Added for BrailleCraft: deletes the dialog at once (as a wxProgressDialog on the stack goes at the end of its scope),
+// while its own event loop is still the active one; Destroy() would defer it to idle time.
+WXD_EXPORTED void
+wxd_ProgressDialog_DeleteNow(wxd_ProgressDialog_t* self);
+
 WXD_EXPORTED bool
 wxd_ProgressDialog_Pulse(wxd_ProgressDialog_t* self, const char* newmsg, bool* skip);
 

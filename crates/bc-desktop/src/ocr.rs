@@ -70,11 +70,13 @@ pub fn import_pdf(bytes: &[u8], styles: &[String]) -> Result<String, String> {
             Err(RecvTimeoutError::Disconnected) => break Err("The PDF could not be read.".into()),
         }
     };
-    // Hidden (at its maximum) before it goes: a top-level window is destroyed only at the next idle time, and the
-    // notice's message box would otherwise show with the progress window still up behind it (seen with NVDA).
+    // Hidden (at its maximum) and deleted at once, before the notice's message box: Destroy() would delete it only at
+    // idle time, with the progress window still up behind the notice, and, for a PDF opened from the command line
+    // before the main loop runs, under another event loop than its own, which wxWidgets asserts against (both seen
+    // with NVDA). Deleting it sends wxEVT_DESTROY, which empties wxDragon's handle, so its Drop does nothing more.
     if let Some(p) = progress {
         p.update(p.get_range(), None);
-        p.destroy();
+        unsafe { wxdragon_sys::wxd_ProgressDialog_DeleteNow(p.handle_ptr() as *mut wxdragon_sys::wxd_ProgressDialog_t) };
     }
     let imported = outcome?;
     if let Some(notice) = imported.ocr.notice() {
