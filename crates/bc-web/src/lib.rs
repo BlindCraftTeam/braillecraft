@@ -2435,6 +2435,56 @@ pub fn page_lines(text: &str, cells: u32, lines: u32, braille: bool, pages: Vec<
     serde_json::Value::Array(out).to_string()
 }
 
+/// Save As PDF (`kind` "pdf") and Save As Word of a braille document ("docx"), plan line D9: the document's pages
+/// as File, Print draws them (bc_core::pdf_export, docx_braille), laid out `cells` by `lines`. `options` is JSON:
+/// "title", "view" (the view font: 0 print, 1 braille, 2 SimBraille), "face" (the printing face), "size" (points; 0
+/// for the size found for the page), "line_numbers", "number_face" and "number_size" (the window font),
+/// "interline" (for each page, each line's print or null; empty for none), "setup" (the printer setup as Printer
+/// Setup keeps it). `fonts` holds the font files the page fetched one after another, `lengths` their sizes: the
+/// braille fonts of the display encoding and the Liberation families (a browser page cannot read the computer's
+/// fonts).
+#[wasm_bindgen]
+#[allow(clippy::too_many_arguments)]
+pub fn page_file(text: &str, cells: u32, lines: u32, braille: bool, kind: &str, options: &str, fonts: &[u8], lengths: Vec<u32>) -> Result<Vec<u8>, JsError> {
+    use craft_font_catalog::{Catalog, FontEnv, Limits, Os, Source};
+    let o: serde_json::Value = serde_json::from_str(options).map_err(error)?;
+    let text_of = |k: &str| o.get(k).and_then(serde_json::Value::as_str).unwrap_or("").to_string();
+    let number = |k: &str| o.get(k).and_then(serde_json::Value::as_i64).unwrap_or(0);
+    let catalog = Catalog::new(FontEnv { os: Os::None, ..FontEnv::default() }).with_font_service(false);
+    let mut at = 0usize;
+    for n in lengths {
+        let end = (at + n as usize).min(fonts.len());
+        catalog.add_bytes(fonts[at..end].to_vec(), Source::Bundled, &Limits::default()).map_err(error)?;
+        at = end;
+    }
+    let shown = shown_of(text);
+    let pages = laid_out(text, cells, lines, braille);
+    let view = number("view").clamp(0, 2) as u8;
+    let interline: Vec<Vec<Option<String>>> = o
+        .get("interline")
+        .and_then(serde_json::Value::as_array)
+        .map(|pages| pages.iter().map(|p| p.as_array().map(|l| l.iter().map(|v| v.as_str().map(str::to_string)).collect()).unwrap_or_default()).collect())
+        .unwrap_or_default();
+    let setup = printer_setup_of(&text_of("setup"));
+    let job = bc_core::page_draw::Job {
+        title: text_of("title"),
+        pages: pages.iter().map(|p| Some(std::rc::Rc::new(p.clone()))).collect(),
+        interline,
+        page_font: bc_core::print_geometry::PageFont::of(view, "", false),
+        face: text_of("face"),
+        size: Some(number("size") as i32).filter(|&s| s > 0),
+        lines: lines.max(1) as usize,
+        chars: cells.max(1) as usize,
+        line_numbers: o.get("line_numbers").and_then(serde_json::Value::as_bool).unwrap_or(false),
+        number_face: text_of("number_face"),
+        number_size: number("number_size").max(1) as i32,
+        margins: setup.margins_stored.then_some(setup.margins),
+        attributes: bc_core::format::text_attributes(&shown),
+    };
+    let made = if kind == "docx" { bc_core::docx_braille::docx(&job, &setup, &catalog) } else { bc_core::pdf_export::pdf(&job, &setup, &catalog) };
+    made.map(|(bytes, _)| bytes).map_err(|e| JsError::new(&e))
+}
+
 /// Reads a .dxp or .dxb file.
 #[wasm_bindgen]
 pub fn read_document(bytes: &[u8]) -> Result<Document, JsError> {

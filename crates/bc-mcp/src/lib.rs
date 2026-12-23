@@ -9,6 +9,7 @@
 //! running program, screenshot, key and click.
 
 pub mod backend;
+pub mod fonts;
 pub mod headless;
 pub mod server;
 pub mod tools;

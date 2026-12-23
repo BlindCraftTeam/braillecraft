@@ -4031,6 +4031,9 @@ const SAVE_TYPES = {
     ["eBraille (*.ebrl)", "ebrl", "ebraille"],
     ["Portable Embosser Format (*.pef)", "pef", "pef"],
     ["Markdown (*.md)", "md", "markdown"],
+    ["PDF (*.pdf)", "pdf", "pdf"],
+    ["PDF with interline print (*.pdf)", "pdf", "pdf-interline"],
+    ["Word Document (*.docx)", "docx", "docx-braille"],
   ],
   print: [
     ["Print document (*.dxp)", "dxp", "document"],
@@ -4043,6 +4046,7 @@ const SAVE_TYPES = {
     ["HTML with MathJax (*.htm)", "htm", "mathjax"],
     ["Markdown (*.md)", "md", "markdown"],
     ["Word Document (*.docx)", "docx", "docx"],
+    ["PDF (*.pdf)", "pdf", "pdf"],
   ],
 };
 
@@ -4330,6 +4334,11 @@ async function saveAs(title = "Save as:") {
           await fetchBytes("tables/rule-scripts/coded-wrap.rules"),
         );
         break;
+      case "pdf":
+      case "pdf-interline":
+      case "docx-braille":
+        bytes = await pageFile(name, type[2]);
+        break;
       case "markdown":
         // Print: the HTML export turned into Markdown. Braille: the pages as Unicode braille in fenced blocks.
         if (braille) {
@@ -4357,11 +4366,75 @@ async function saveAs(title = "Save as:") {
           (await languages()) ?? new core.LanguageList(""),
         );
     }
-    // The document itself keeps its own file and name.
+    // The document itself keeps its own file and name. A PDF or Word file's faces are the fetched ones, which may
+    // all be embedded: the Print font is always drawn with its Liberation stand-in here, as the help says, so the
+    // desktop's message naming a replaced face would come every time and is not shown.
     if (bytes) download(name, bytes);
   } catch (err) {
     await message(String(err.message ?? err));
   }
+}
+
+// Save As PDF and Save As Word of a braille document (plan line D9): the pages as File, Print draws them, in its
+// faces and point size, drawn by the core (page_file) with font files fetched from fonts/ beside the page: the
+// braille fonts of the shown encoding and the Liberation family that stands in for the Print font (Liberation Mono
+// for Courier New and any face it has no stand-in for, Liberation Serif for Times New Roman, Liberation Sans for
+// Arial), with Liberation Serif for the interline print. A page cannot read the computer's own fonts.
+const PRINT_STAND_INS = { "courier new": "LiberationMono", "times new roman": "LiberationSerif", arial: "LiberationSans" };
+async function pageFile(name, kind) {
+  const braille = doc.kind === "braille";
+  const font = doc.view.font;
+  const view = font === "print" ? 0 : font === "braille" ? 1 : 2;
+  const e = encodingNow();
+  const f = settings.fonts;
+  const face = view === 0 ? f.print_face : brailleFamily(view === 1 ? "Braille" : "SimBraille");
+  const [windowFamily, windowSize] = faceOf(font);
+  const interline = kind === "pdf-interline" && braille;
+  const files = [];
+  if (braille) files.push(`fonts/BrailleCraft-Braille-${e.font_id}.ttf`, `fonts/BrailleCraft-SimBraille-${e.font_id}.ttf`);
+  const family = PRINT_STAND_INS[String(f.print_face).toLowerCase()] ?? "LiberationMono";
+  if (view === 0) for (const style of ["Regular", "Bold", "Italic", "BoldItalic"]) files.push(`fonts/print/${family}-${style}.ttf`);
+  if (interline) files.push("fonts/print/LiberationSerif-Regular.ttf");
+  const fonts = await Promise.all(files.map(fetchBytes));
+  const all = new Uint8Array(fonts.reduce((n, b) => n + b.length, 0));
+  let at = 0;
+  for (const b of fonts) {
+    all.set(b, at);
+    at += b.length;
+  }
+  // The interline print of each laid-out line: its back-translation, as File, Print draws it.
+  const lines = [];
+  if (interline) {
+    const back = await documentEngine(true);
+    const pages = JSON.parse(core.page_lines(editorText(), doc.cells, doc.lines, braille, Int32Array.from([])));
+    for (const page of pages) {
+      const out = [];
+      for (const line of page ?? []) {
+        let ink = null;
+        if (back?.e && line.trim()) {
+          try {
+            ink = core.running_text(await translateText(back.e, toNA(core.plain_text(line.trimEnd())), back.file, true, true));
+          } catch {
+            ink = null;
+          }
+        }
+        out.push(ink);
+      }
+      lines.push(out);
+    }
+  }
+  const options = {
+    title: name.replace(/\.[^.]*$/, ""),
+    view,
+    face,
+    size: f.print_auto ? 0 : view === 0 ? f.print_output_size : f.braille_output_size,
+    line_numbers: braille && settings.lineNumbers,
+    number_face: windowFamily.split(",")[0].replace(/"/g, "").trim(),
+    number_size: windowSize,
+    interline: lines,
+    setup: printerSetupOf(false),
+  };
+  return core.page_file(editorText(), doc.cells, doc.lines, braille, kind === "docx-braille" ? "docx" : "pdf", JSON.stringify(options), all, Uint32Array.from(fonts.map((b) => b.length)));
 }
 
 // eBraille and EPUB 3 (spec 23). The package metadata of the open document (Document, eBraille Metadata), with

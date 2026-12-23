@@ -21,6 +21,9 @@ use serde_json::{json, Value};
 use crate::backend::Backend;
 use crate::NEEDS_APP;
 
+/// What makes a file of the document's laid-out pages: bc_core::pdf_export::pdf or bc_core::docx_braille::docx.
+type PagesExport = fn(&bc_core::page_draw::Job, &bc_core::printer_setup::PrinterSetup, &craft_font_catalog::Catalog) -> Result<(Vec<u8>, Vec<String>), String>;
+
 /// North American ASCII braille: the character at index p shows the cell with dots p (dot 1 = 1 ... dot 6 = 32).
 pub const NABCC: &str = " a1b'k2l@cif/msp\"e3h9o6r^djg>ntq,*5<-u8v.%[$+x!&;:4\\0z7(_?w]#y)=";
 
@@ -508,6 +511,7 @@ impl Headless {
         let lines = params.get("lines").and_then(Value::as_u64).map(|l| l as u32);
         let braille = self.doc.braille;
         let running = self.doc.shown.to_running();
+        let mut notes: Vec<String> = Vec::new();
         let bytes: Vec<u8> = match kind.as_str() {
             "dxp" | "dxb" | "document" => dxfile::write(&self.dx_document(1)),
             "older" => dxfile::write(&self.dx_document(0)),
@@ -596,10 +600,51 @@ impl Headless {
                     name: &name,
                 })
             }
-            other => return Err(format!("unknown export type {other}; types: dxp, dxb, older, brf, pef, prf, txt, bru, lbf, htm, mathjax, tex, md, epub, ebrl")),
+            "docx" | "word" if !braille => {
+                let names = bc_core::html_export::SCRIPTS;
+                let mut scripts = [self.script(names[0])?, self.script(names[1])?, self.script(names[2])?, self.script(names[3])?];
+                let mut wrap = self.script("coded-wrap.rules")?;
+                bc_core::docx_export::docx(&bc_core::html_export::docx_html(&dxfile::body_bytes(&running), &mut scripts, &mut wrap)?)
+            }
+            "pdf" | "docx" | "word" => {
+                let make = if kind == "pdf" { bc_core::pdf_export::pdf } else { bc_core::docx_braille::docx };
+                let (out, said) = self.pages_file(cells, lines, make)?;
+                notes = said;
+                out
+            }
+            other => return Err(format!("unknown export type {other}; types: dxp, dxb, older, brf, pef, prf, txt, bru, lbf, htm, mathjax, tex, md, epub, ebrl, docx, pdf")),
         };
         std::fs::write(&path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
-        Ok(json!({"path": path.display().to_string(), "type": kind, "bytes": bytes.len()}))
+        let mut answer = json!({"path": path.display().to_string(), "type": kind, "bytes": bytes.len()});
+        if !notes.is_empty() {
+            answer["notes"] = json!(notes);
+        }
+        Ok(answer)
+    }
+
+    /// A PDF (or a braille document's Word file) of the document's pages as the desktop's Save As writes them
+    /// (plan line D9), with the faces it would print in: Courier New for a print document, the North American
+    /// braille font for a braille one (this server keeps no Global, Fonts), the size found for the page, Global,
+    /// Printer Setup's default paper and margins; and what is to be said about the faces.
+    fn pages_file(&self, cells: Option<u32>, lines: Option<u32>, make: PagesExport) -> Result<(Vec<u8>, Vec<String>), String> {
+        let braille = self.doc.braille;
+        let (c, l) = (cells.unwrap_or(self.doc.cells).max(1) as usize, lines.unwrap_or(self.doc.lines).max(1) as usize);
+        let job = bc_core::page_draw::Job {
+            title: self.doc.name.rsplit_once('.').map_or(self.doc.name.as_str(), |(s, _)| s).to_string(),
+            pages: self.pages(cells, lines).into_iter().map(|p| Some(std::rc::Rc::new(p))).collect(),
+            interline: Vec::new(),
+            page_font: if braille { bc_core::print_geometry::PageFont::Braille } else { bc_core::print_geometry::PageFont::Print },
+            face: if braille { "BrailleCraft North American" } else { "Courier New" }.to_string(),
+            size: None,
+            lines: l,
+            chars: c,
+            line_numbers: false,
+            number_face: String::new(),
+            number_size: 10,
+            margins: None,
+            attributes: format::text_attributes(&self.doc.shown),
+        };
+        make(&job, &bc_core::printer_setup::PrinterSetup::default(), crate::fonts::catalog())
     }
 
     fn inspect(&self) -> Result<Value, String> {

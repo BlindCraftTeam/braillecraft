@@ -1,0 +1,610 @@
+//! Save As PDF (plan line D9, spec D09-pdf-export.md): the document's pages as File, Print draws them
+//! (page_draw), on PDF pages of the printer setup's paper, with every face embedded as a subset.
+//!
+//! The canvas works in twentieths of a point (1440 to the inch). Faces come from a craft-font-catalog catalog: the
+//! installed fonts and the program's own on the desktop, the fetched ones in the web build. A face that is missing,
+//! or whose licence forbids embedding, gives way to its metric-compatible family, then to the catalog's monospace
+//! family (the printer's font asks for the Modern family); a character a face lacks is drawn in a fallback face that
+//! has it; a missing bold or italic is drawn from the regular face, emboldened or slanted. Metrics are those Windows
+//! GDI gives a TrueType face, so line steps match the reference's printing.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use craft_font_catalog::{metric_family_candidates, subset_embedding, Catalog, FaceData, Generic, SubsetEmbedding};
+use craft_pdf::write::backend as krilla;
+use krilla::geom::{PathBuilder, Point, Transform};
+use krilla::page::PageSettings;
+use krilla::paint::{Fill, Stroke};
+use krilla::text::{Font, GlyphId, KrillaGlyph};
+use skrifa::raw::TableProvider;
+use skrifa::MetadataProvider;
+
+use crate::page_draw::{draw_page, fit, Canvas, Job};
+use crate::print_geometry::{margin_area, Device, Metrics};
+use crate::printer_setup::PrinterSetup;
+
+/// Canvas units to the point and to the inch.
+const PER_POINT: f32 = 20.0;
+const PER_INCH: i32 = 1440;
+/// The width of a picture's dot outline: one screen pixel (1/96 inch), as the printer's pen of width 1.
+const DOT_LINE: f32 = 72.0 / 96.0;
+/// The faces tried for a character the face lacks, after the catalog's generic families (BrailleCraft's choice of
+/// faces that cover many scripts on each system).
+const FALLBACK_FAMILIES: &[&str] = &[
+    "DejaVu Sans",
+    "Noto Sans",
+    "Noto Sans Symbols",
+    "Noto Sans Symbols 2",
+    "Noto Sans CJK JP",
+    "Arial Unicode MS",
+    "Segoe UI",
+    "Segoe UI Symbol",
+    "MS Gothic",
+    "SimSun",
+    "Malgun Gothic",
+    "Nirmala UI",
+    "Arial",
+    "Times New Roman",
+    "Apple Symbols",
+    "Hiragino Sans",
+    "PingFang SC",
+];
+
+/// The PDF of `job`'s pages on the paper of `setup`, with the document's name as its title; also what Save As says
+/// about the faces (one sentence each: a face replaced because it is not installed or may not be embedded).
+pub fn pdf(job: &Job, setup: &PrinterSetup, catalog: &Catalog) -> Result<(Vec<u8>, Vec<String>), String> {
+    craft_pdf::write::guard(|| write(job, setup, catalog)).map_err(|e| e.0)
+}
+
+impl From<craft_pdf::write::WriteError> for PdfError {
+    fn from(e: craft_pdf::write::WriteError) -> Self {
+        PdfError(e.to_string())
+    }
+}
+
+struct PdfError(String);
+
+fn write(job: &Job, setup: &PrinterSetup, catalog: &Catalog) -> Result<(Vec<u8>, Vec<String>), PdfError> {
+    let metadata = craft_pdf::write::Metadata {
+        creator: "BrailleCraft".to_string(),
+        producer: format!("BrailleCraft {}", env!("CARGO_PKG_VERSION")),
+        title: Some(job.title.clone()).filter(|t| !t.is_empty()),
+        ..Default::default()
+    };
+    let mut writer = craft_pdf::write::Writer::new(krilla::SerializeSettings::default(), metadata);
+    let sheet = Sheet::of(job, setup);
+    let (w, h, l, t) = (sheet.width, sheet.height, sheet.area[0], sheet.area[1]);
+    let fonts = Fonts::new(catalog);
+    let found = {
+        let mut measure = PdfCanvas { fonts: &fonts, surface: None, font: None };
+        fit(&mut measure, job, sheet.area[2] - l, sheet.area[3] - t)
+    };
+    let settings = PageSettings::from_wh(w as f32 / PER_POINT, h as f32 / PER_POINT).ok_or_else(|| PdfError("The page size is not valid.".to_string()))?;
+    let pages = job.pages.len().max(1);
+    for n in 1..=pages {
+        let mut page = writer.document_mut().start_page_with(settings.clone());
+        let mut surface = page.surface();
+        {
+            let mut canvas = PdfCanvas { fonts: &fonts, surface: Some(&mut surface), font: None };
+            draw_page(&mut canvas, job, &found, l, t, n);
+        }
+        surface.finish();
+        page.finish();
+    }
+    let notes = fonts.notes.borrow().clone();
+    Ok((writer.finish()?, notes))
+}
+
+/// The paper of a printer setup in canvas units (tenths of a millimetre to twentieths of a point, turned for
+/// landscape), all of it printable, and the margin area on it (left, top, right, bottom) as margin_area works it out
+/// for the job's margins.
+pub struct Sheet {
+    pub width: i32,
+    pub height: i32,
+    pub area: [i32; 4],
+}
+
+impl Sheet {
+    pub fn of(job: &Job, setup: &PrinterSetup) -> Sheet {
+        let (pw, ph) = if setup.landscape { (setup.paper.1, setup.paper.0) } else { setup.paper };
+        let units = |tenths_mm: i32| (i64::from(tenths_mm) * i64::from(PER_INCH) / 254) as i32;
+        let (w, h) = (units(pw).max(1), units(ph).max(1));
+        let device = Device { paper: (w, h), offset: (0, 0), printable: (w, h), ppi: (PER_INCH, PER_INCH) };
+        let [l, t, r, b] = margin_area(&device, job.margins);
+        Sheet { width: w, height: h, area: [l, t, r.max(l + 1), b.max(t + 1)] }
+    }
+}
+
+/// The page font as Save As PDF finds it for a job: the face's family name and file, the point size, and the line
+/// step in twentieths of a point; with what Save As says about the face. None when no face can be found.
+pub struct PageFace {
+    pub family: String,
+    pub data: Vec<u8>,
+    pub points: i32,
+    pub step: i32,
+    pub notes: Vec<String>,
+}
+
+/// The page face of `job` on the paper of `setup` (Save As Word of a braille document lays its lines out with it).
+pub fn page_face(job: &Job, setup: &PrinterSetup, catalog: &Catalog) -> Option<PageFace> {
+    let sheet = Sheet::of(job, setup);
+    let fonts = Fonts::new(catalog);
+    let mut measure = PdfCanvas { fonts: &fonts, surface: None, font: None };
+    let found = fit(&mut measure, job, sheet.area[2] - sheet.area[0], sheet.area[3] - sheet.area[1]);
+    let face = fonts.face(&job.face, false, false)?;
+    let family = face.data.skrifa().and_then(|f| family_name(&f)).unwrap_or_else(|| job.face.clone());
+    Some(PageFace { family, data: face.data.bytes().to_vec(), points: found.size, step: found.step, notes: face.notes.clone() })
+}
+
+/// A face's family name (name ID 1) as the font gives it.
+fn family_name(font: &skrifa::FontRef<'_>) -> Option<String> {
+    font.localized_strings(skrifa::string::StringId::FAMILY_NAME).english_or_first().map(|s| s.to_string())
+}
+
+/// A face ready to measure and draw: its data, Krilla's copy for embedding, its metrics in font units as Windows
+/// GDI gives them, and what has to be made up for the style asked for.
+struct Face {
+    data: FaceData,
+    shaper: harfrust::ShaperData,
+    font: Font,
+    upem: f32,
+    ascent: i32,
+    descent: i32,
+    leading: i32,
+    underline_position: i32,
+    underline_thickness: i32,
+    synthetic_bold: bool,
+    synthetic_italic: bool,
+    /// What Save As says when this face is drawn with: the face asked for was replaced by it.
+    notes: Vec<String>,
+}
+
+impl Face {
+    fn load(data: FaceData, bold: bool, italic: bool, weight: f32, is_italic: bool) -> Option<Face> {
+        let font = craft_pdf::write::font(data.bytes(), data.index(), None).ok()?;
+        let (upem, ascent, descent, leading, underline_position, underline_thickness) = {
+            let f = data.skrifa()?;
+            let upem = f.head().ok()?.units_per_em().max(1);
+            let hhea = f.hhea().ok()?;
+            let (h_ascent, h_descent, gap) = (i32::from(hhea.ascender().to_i16()), -i32::from(hhea.descender().to_i16()), i32::from(hhea.line_gap().to_i16()));
+            // GDI's tmAscent and tmDescent are the OS/2 table's Windows metrics; tmExternalLeading is the hhea line
+            // gap less what those add over the hhea ascender and descender, not below 0.
+            let (ascent, descent) = match f.os2() {
+                Ok(os2) => (i32::from(os2.us_win_ascent()), i32::from(os2.us_win_descent())),
+                Err(_) => (h_ascent, h_descent),
+            };
+            let leading = (gap - ((ascent + descent) - (h_ascent + h_descent))).max(0);
+            let (position, thickness) = match f.post() {
+                Ok(post) => (i32::from(post.underline_position().to_i16()), i32::from(post.underline_thickness().to_i16())),
+                Err(_) => (-i32::from(upem) / 10, i32::from(upem) / 20),
+            };
+            (f32::from(upem), ascent, descent, leading, position, thickness.max(1))
+        };
+        let shaper = harfrust::ShaperData::new(&data.harfrust()?);
+        Some(Face {
+            data,
+            shaper,
+            font,
+            upem,
+            ascent,
+            descent,
+            leading,
+            underline_position,
+            underline_thickness,
+            synthetic_bold: bold && weight < 600.0,
+            synthetic_italic: italic && !is_italic,
+            notes: Vec::new(),
+        })
+    }
+
+    fn covers(&self, c: char) -> bool {
+        self.data.skrifa().is_some_and(|f| f.charmap().map(c).is_some())
+    }
+
+    /// The glyphs of `text` shaped in this face, with each glyph's byte range in `text` and its advance and
+    /// offsets in font units.
+    fn shape(&self, text: &str) -> Vec<(u32, std::ops::Range<usize>, i32, i32, i32)> {
+        let Some(font) = self.data.harfrust() else { return Vec::new() };
+        let shaper = self.shaper.shaper(&font).build();
+        let mut buffer = harfrust::UnicodeBuffer::new();
+        buffer.push_str(text);
+        buffer.guess_segment_properties();
+        let out = shaper.shape(buffer, harfrust::ShapeOptions::new());
+        let infos = out.glyph_infos();
+        let positions = out.glyph_positions();
+        // A glyph's text runs from its cluster to the next larger cluster (the text's end for the last).
+        let mut starts: Vec<usize> = infos.iter().map(|i| i.cluster as usize).collect();
+        starts.sort_unstable();
+        starts.dedup();
+        infos
+            .iter()
+            .zip(positions)
+            .map(|(info, pos)| {
+                let start = info.cluster as usize;
+                let end = starts.iter().copied().find(|&s| s > start).unwrap_or(text.len());
+                (info.glyph_id, start..end, pos.x_advance, pos.x_offset, pos.y_offset)
+            })
+            .collect()
+    }
+}
+
+/// The faces of one export, found once each: by face name and style (bold, italic), and the fallback faces.
+struct Fonts<'a> {
+    catalog: &'a Catalog,
+    faces: RefCell<HashMap<(String, bool, bool), Option<Rc<Face>>>>,
+    fallbacks: RefCell<Option<Vec<Rc<Face>>>>,
+    notes: RefCell<Vec<String>>,
+}
+
+impl<'a> Fonts<'a> {
+    fn new(catalog: &'a Catalog) -> Self {
+        Fonts { catalog, faces: RefCell::new(HashMap::new()), fallbacks: RefCell::new(None), notes: RefCell::new(Vec::new()) }
+    }
+
+    fn note(&self, text: String) {
+        let mut notes = self.notes.borrow_mut();
+        if !notes.contains(&text) {
+            notes.push(text);
+        }
+    }
+
+    /// The face for `name` in a style: the named family, its metric-compatible families, then the monospace family.
+    fn face(&self, name: &str, bold: bool, italic: bool) -> Option<Rc<Face>> {
+        let key = (name.to_string(), bold, italic);
+        if let Some(found) = self.faces.borrow().get(&key) {
+            return found.clone();
+        }
+        let style = match (bold, italic) {
+            (false, false) => "Regular",
+            (true, false) => "Bold",
+            (false, true) => "Italic",
+            (true, true) => "Bold Italic",
+        };
+        let mut names: Vec<String> = vec![name.to_string()];
+        names.extend(metric_family_candidates(name).iter().map(|s| s.to_string()));
+        names.extend(self.catalog.generic_family(Generic::Monospace));
+        let mut found = None;
+        let mut refused: Vec<String> = Vec::new();
+        for (k, family) in names.iter().enumerate() {
+            let Some((info, _)) = self.catalog.resolve(family, style) else { continue };
+            let Ok(data) = self.catalog.face_data(&info) else { continue };
+            if matches!(subset_embedding(data.bytes(), data.index()), SubsetEmbedding::Restricted | SubsetEmbedding::BitmapOnly) {
+                refused.push(info.family.clone());
+                continue;
+            }
+            let Some(mut face) = Face::load(data, bold, italic, info.weight, info.italic) else { continue };
+            for family in &refused {
+                face.notes.push(format!("The font {family} may not be embedded in a PDF file; {} was used.", info.family));
+            }
+            if k > 0 && refused.is_empty() {
+                face.notes.push(format!("The font {name} is not available; {} was used.", info.family));
+            }
+            found = Some(Rc::new(face));
+            break;
+        }
+        self.faces.borrow_mut().insert(key, found.clone());
+        found
+    }
+
+    /// The faces tried, in order, for a character the face lacks.
+    fn fallbacks(&self) -> Vec<Rc<Face>> {
+        if let Some(list) = self.fallbacks.borrow().as_ref() {
+            return list.clone();
+        }
+        let mut names: Vec<String> = [Generic::Monospace, Generic::SansSerif, Generic::Serif].into_iter().filter_map(|g| self.catalog.generic_family(g)).collect();
+        names.extend(FALLBACK_FAMILIES.iter().map(|s| s.to_string()));
+        let mut list: Vec<Rc<Face>> = Vec::new();
+        let mut seen: Vec<(Option<std::path::PathBuf>, u32)> = Vec::new();
+        for family in names {
+            let Some((info, _)) = self.catalog.resolve(&family, "Regular") else { continue };
+            let id = (info.path.clone(), info.index);
+            if seen.contains(&id) {
+                continue;
+            }
+            seen.push(id);
+            let Ok(data) = self.catalog.face_data(&info) else { continue };
+            if matches!(subset_embedding(data.bytes(), data.index()), SubsetEmbedding::Restricted | SubsetEmbedding::BitmapOnly) {
+                continue;
+            }
+            if let Some(face) = Face::load(data, false, false, info.weight, info.italic) {
+                list.push(Rc::new(face));
+            }
+        }
+        *self.fallbacks.borrow_mut() = Some(list.clone());
+        list
+    }
+}
+
+/// A face at a size with the underline bit: what page_draw's canvas hands back as a font.
+#[derive(Clone)]
+struct PdfFont {
+    face: Rc<Face>,
+    /// The size in canvas units (twentieths of a point).
+    size: f32,
+    underline: bool,
+    bold: bool,
+    italic: bool,
+}
+
+impl PdfFont {
+    fn scale(&self, font_units: i32) -> i32 {
+        (font_units as f32 * self.size / self.face.upem).round() as i32
+    }
+}
+
+struct PdfCanvas<'a, 's, 'p> {
+    fonts: &'a Fonts<'a>,
+    surface: Option<&'s mut krilla::surface::Surface<'p>>,
+    font: Option<PdfFont>,
+}
+
+/// A run of text in one face: the face (the font's own, or a fallback with the same size and style) and the text.
+struct Piece<'t> {
+    face: Rc<Face>,
+    text: &'t str,
+}
+
+impl PdfCanvas<'_, '_, '_> {
+    /// `text` cut into runs of one face: the font's face where it has the character, else the first fallback face
+    /// that has it (a combining mark stays with the character before it).
+    fn pieces<'t>(&self, font: &PdfFont, text: &'t str) -> Vec<Piece<'t>> {
+        let mut out: Vec<Piece<'t>> = Vec::new();
+        let mut fallbacks: Option<Vec<Rc<Face>>> = None;
+        let mut start = 0;
+        let mut current: Option<Rc<Face>> = None;
+        for (i, c) in text.char_indices() {
+            let face = if font.face.covers(c) || c.is_whitespace() || c.is_control() || is_mark(c) {
+                current.clone().filter(|_| is_mark(c)).unwrap_or_else(|| font.face.clone())
+            } else {
+                let list = fallbacks.get_or_insert_with(|| self.fonts.fallbacks());
+                list.iter().find(|f| f.covers(c)).cloned().unwrap_or_else(|| font.face.clone())
+            };
+            if current.as_ref().is_some_and(|f| !Rc::ptr_eq(f, &face)) {
+                if let Some(f) = current.take() {
+                    out.push(Piece { face: f, text: &text[start..i] });
+                }
+                start = i;
+            }
+            current = Some(face);
+        }
+        if let Some(f) = current {
+            out.push(Piece { face: f, text: &text[start..] });
+        }
+        out
+    }
+
+    /// Save As's notes about the faces a piece of text is drawn or measured in.
+    fn used(&self, pieces: &[Piece<'_>]) {
+        for piece in pieces {
+            for note in &piece.face.notes {
+                self.fonts.note(note.clone());
+            }
+        }
+    }
+
+    fn width_of(&self, font: &PdfFont, text: &str) -> i32 {
+        let pieces = self.pieces(font, text);
+        self.used(&pieces);
+        pieces
+            .iter()
+            .map(|p| {
+                let units: i32 = p.face.shape(p.text).iter().map(|g| g.2).sum();
+                (units as f32 * font.size / p.face.upem).round() as i32
+            })
+            .sum()
+    }
+}
+
+/// A combining mark, drawn in the face of the character it sits on.
+fn is_mark(c: char) -> bool {
+    matches!(c, '\u{0300}'..='\u{036F}' | '\u{1AB0}'..='\u{1AFF}' | '\u{1DC0}'..='\u{1DFF}' | '\u{20D0}'..='\u{20FF}' | '\u{FE20}'..='\u{FE2F}')
+}
+
+impl Canvas for PdfCanvas<'_, '_, '_> {
+    type Font = PdfFont;
+
+    fn font(&mut self, face: &str, points: i32, attr: u8) -> Option<PdfFont> {
+        let (bold, italic) = (attr & 1 != 0, attr & 2 != 0);
+        let found = self.fonts.face(face, bold, italic)?;
+        Some(PdfFont { face: found, size: points.max(1) as f32 * PER_POINT, underline: attr & 4 != 0, bold, italic })
+    }
+
+    fn set_font(&mut self, font: &PdfFont) {
+        self.font = Some(font.clone());
+    }
+
+    fn full_extent(&mut self, text: &str) -> (i32, Metrics) {
+        let Some(font) = self.font.clone() else { return (0, Metrics::default()) };
+        let width = self.width_of(&font, text);
+        (width, Metrics { ascent: font.scale(font.face.ascent), descent: font.scale(font.face.descent), leading: font.scale(font.face.leading) })
+    }
+
+    fn text_width(&mut self, text: &str) -> i32 {
+        match self.font.clone() {
+            Some(font) => self.width_of(&font, text),
+            None => 0,
+        }
+    }
+
+    fn draw_text(&mut self, text: &str, x: i32, top: i32) {
+        let Some(font) = self.font.clone() else { return };
+        let pieces = self.pieces(&font, text);
+        self.used(&pieces);
+        let Some(surface) = self.surface.as_deref_mut() else { return };
+        let base = top + font.scale(font.face.ascent);
+        let mut pen = x as f32;
+        let size_pt = font.size / PER_POINT;
+        for piece in &pieces {
+            let face = &piece.face;
+            let shaped = face.shape(piece.text);
+            let glyphs: Vec<KrillaGlyph> = shaped
+                .iter()
+                .map(|(id, range, advance, dx, dy)| {
+                    KrillaGlyph::new(GlyphId::new(*id), *advance as f32 / face.upem, *dx as f32 / face.upem, *dy as f32 / face.upem, 0.0, range.clone(), None)
+                })
+                .collect();
+            let width: f32 = shaped.iter().map(|g| g.2 as f32 * font.size / face.upem).sum();
+            let origin = Point::from_xy(pen / PER_POINT, base as f32 / PER_POINT);
+            // A style the face does not have: slanted by a fifth of the height (as fonts' synthetic italics are), and
+            // emboldened by outlining the glyphs with a thirtieth of the size.
+            let slant = font.italic && face.synthetic_italic;
+            let embolden = font.bold && face.synthetic_bold;
+            if slant {
+                // x' = x - 0.2 (y - baseline), the page's y running down.
+                surface.push_transform(&Transform::from_row(1.0, 0.0, -0.2, 1.0, 0.2 * origin.y, 0.0));
+            }
+            if embolden {
+                surface.set_stroke(Some(Stroke { width: size_pt / 30.0, ..Default::default() }));
+            }
+            surface.set_fill(Some(Fill::default()));
+            surface.draw_glyphs(origin, &glyphs, face.font.clone(), piece.text, size_pt, false);
+            if embolden {
+                surface.set_stroke(None);
+            }
+            if slant {
+                surface.pop();
+            }
+            pen += width;
+        }
+        if font.underline {
+            let face = &font.face;
+            let y = (base - font.scale(face.underline_position)) as f32 / PER_POINT;
+            let thickness = (font.scale(face.underline_thickness) as f32 / PER_POINT).max(0.25);
+            let mut pb = PathBuilder::new();
+            pb.move_to(x as f32 / PER_POINT, y);
+            pb.line_to(pen / PER_POINT, y);
+            if let Some(path) = pb.finish() {
+                surface.set_fill(None);
+                surface.set_stroke(Some(Stroke { width: thickness, ..Default::default() }));
+                surface.draw_path(&path);
+                surface.set_stroke(None);
+                surface.set_fill(Some(Fill::default()));
+            }
+        }
+    }
+
+    fn draw_ellipse(&mut self, x: i32, y: i32, width: i32, height: i32) {
+        let Some(surface) = self.surface.as_deref_mut() else { return };
+        // The ellipse as four cubic curves (the usual 0.5523 of the radius for the control points).
+        let (rx, ry) = (width.max(1) as f32 / PER_POINT / 2.0, height.max(1) as f32 / PER_POINT / 2.0);
+        let (cx, cy) = (x as f32 / PER_POINT + rx, y as f32 / PER_POINT + ry);
+        let (kx, ky) = (rx * 0.552_284_8, ry * 0.552_284_8);
+        let mut pb = PathBuilder::new();
+        pb.move_to(cx + rx, cy);
+        pb.cubic_to(cx + rx, cy + ky, cx + kx, cy + ry, cx, cy + ry);
+        pb.cubic_to(cx - kx, cy + ry, cx - rx, cy + ky, cx - rx, cy);
+        pb.cubic_to(cx - rx, cy - ky, cx - kx, cy - ry, cx, cy - ry);
+        pb.cubic_to(cx + kx, cy - ry, cx + rx, cy - ky, cx + rx, cy);
+        pb.close();
+        if let Some(path) = pb.finish() {
+            surface.set_fill(None);
+            surface.set_stroke(Some(Stroke { width: DOT_LINE, ..Default::default() }));
+            surface.draw_path(&path);
+            surface.set_stroke(None);
+            surface.set_fill(Some(Fill::default()));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::doctext::Shown;
+    use crate::format::{format, Layout};
+    use crate::print_geometry::PageFont;
+
+    /// A catalog of exactly the program's fonts: the braille fonts and the Liberation families (ui/fonts).
+    fn shipped_fonts() -> Catalog {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ui/fonts");
+        let mut files: Vec<std::path::PathBuf> = Vec::new();
+        for d in [dir.clone(), dir.join("print")] {
+            for e in std::fs::read_dir(&d).unwrap_or_else(|e| panic!("{}: {e}", d.display())).flatten() {
+                if e.path().extension().is_some_and(|x| x == "ttf") {
+                    files.push(e.path());
+                }
+            }
+        }
+        Catalog::of_files(files)
+    }
+
+    fn job(text: &str, layout: &Layout, page_font: PageFont, face: &str) -> Job {
+        let shown = Shown::plain(text);
+        let pages = format(&shown, layout, None);
+        Job {
+            title: "Test".to_string(),
+            pages: pages.into_iter().map(|p| Some(Rc::new(p))).collect(),
+            interline: Vec::new(),
+            page_font,
+            face: face.to_string(),
+            size: None,
+            lines: 25,
+            chars: 40,
+            line_numbers: false,
+            number_face: face.to_string(),
+            number_size: 10,
+            margins: None,
+            attributes: crate::format::text_attributes(&shown),
+        }
+    }
+
+    #[test]
+    fn print_document_becomes_a_pdf_with_its_text_and_embedded_face() {
+        let catalog = shipped_fonts();
+        let j = job("Hello world, a print page.", &Layout::print(40, 25), PageFont::Print, "Courier New");
+        let (bytes, notes) = pdf(&j, &PrinterSetup::default(), &catalog).unwrap_or_else(|e| panic!("{e}"));
+        assert!(bytes.starts_with(b"%PDF-"));
+        // Courier New is not among the shipped fonts: its metric-compatible family stands in, and Save As says so.
+        assert!(notes.iter().any(|n| n.contains("Courier New") && n.contains("Liberation Mono")), "{notes:?}");
+        let text = pdf_extract::extract_text_from_mem(&bytes).unwrap_or_else(|e| panic!("{e}"));
+        assert!(text.contains("Hello world, a print page."), "{text}");
+        let raw = String::from_utf8_lossy(&bytes);
+        assert!(raw.contains("/FontFile2"), "the face is embedded");
+        // Letter paper: 612 by 792 points.
+        assert!(raw.contains("/MediaBox[0 0 612 792]"), "letter paper");
+    }
+
+    #[test]
+    fn braille_page_is_drawn_in_the_braille_font_with_its_cells_as_text() {
+        let catalog = shipped_fonts();
+        let j = job(",hello _w", &Layout::braille(40, 25), PageFont::Braille, "BrailleCraft North American");
+        let (bytes, notes) = pdf(&j, &PrinterSetup::default(), &catalog).unwrap_or_else(|e| panic!("{e}"));
+        assert!(notes.is_empty(), "{notes:?}");
+        let text = pdf_extract::extract_text_from_mem(&bytes).unwrap_or_else(|e| panic!("{e}"));
+        assert!(text.contains(",hello _w"), "{text}");
+        assert!(String::from_utf8_lossy(&bytes).contains("BrailleCraft"), "the braille face by name");
+    }
+
+    #[test]
+    fn interline_print_and_line_numbers_are_on_the_braille_page() {
+        let catalog = shipped_fonts();
+        let mut j = job(",hello _w", &Layout::braille(40, 25), PageFont::Braille, "BrailleCraft North American");
+        j.interline = vec![vec![Some("Hello world".to_string())]];
+        j.line_numbers = true;
+        j.number_face = "BrailleCraft North American".to_string();
+        let (bytes, notes) = pdf(&j, &PrinterSetup::default(), &catalog).unwrap_or_else(|e| panic!("{e}"));
+        // Times New Roman is not among the shipped fonts: Liberation Serif draws the interline print.
+        assert_eq!(notes, ["The font Times New Roman is not available; Liberation Serif was used."]);
+        let text = pdf_extract::extract_text_from_mem(&bytes).unwrap_or_else(|e| panic!("{e}"));
+        assert!(text.contains("Hello world") && text.contains(",hello _w"), "{text}");
+        // The line numbers down both sides: 1 to 25, twice.
+        assert!(text.contains("25"), "{text}");
+        assert!(String::from_utf8_lossy(&bytes).contains("LiberationSerif"));
+    }
+
+    #[test]
+    fn auto_size_fills_the_page_as_printing_finds_it() {
+        // 40 cells and 25 lines in Liberation Mono (600 of 1000 units wide) on letter paper with one-inch margins:
+        // 6.5 inches across, so the largest size whose "a" fits 40 times is 19 points (0.6 x 19 x 40 = 456 <= 468).
+        let catalog = shipped_fonts();
+        let j = job("x", &Layout::print(40, 25), PageFont::Print, "Liberation Mono");
+        let fonts = Fonts::new(&catalog);
+        let mut c = PdfCanvas { fonts: &fonts, surface: None, font: None };
+        let w = 1440 * 85 / 10 - 2 * 1440;
+        let h = 1440 * 11 - 2 * 1440;
+        let found = fit(&mut c, &j, w, h);
+        assert_eq!(found.size, 19);
+        assert_eq!(found.char_w, 228, "0.6 em at 19 points, in twentieths of a point");
+    }
+}

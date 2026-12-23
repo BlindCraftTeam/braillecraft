@@ -27,6 +27,9 @@ pub enum Mode {
     Brf(PathBuf),
     /// /lbf:<file>: saved as refreshable braille.
     Lbf(PathBuf),
+    /// /pdf:<file>: saved as PDF, the pages as File, Print draws them (BrailleCraft's own option, plan line D9; the
+    /// document as it is, a braille document with no interline print).
+    Pdf(PathBuf),
     /// /ebrl=<file>: saved as eBraille (a print document is translated first) with the document's metadata, no
     /// quality notice and no metadata dialog.
     Ebrl(PathBuf),
@@ -126,7 +129,7 @@ pub fn is_help(first: &str) -> bool {
 /// The usage text shown for is_help, with the program's name as it was given.
 pub fn usage(program: &str) -> String {
     format!(
-        "Usage: {program} [/print | /braille[:embosser-name] | /simulate | /brf:<filename> | /prf:<filename>] [/pagesize:<rows>x<cols>] [/copies:nn] [/prompt:prompt|continue|stop] [/template:<name>] [/wordstylemap:<name>] [<files>]"
+        "Usage: {program} [/print | /braille[:embosser-name] | /simulate | /brf:<filename> | /prf:<filename> | /pdf:<filename>] [/pagesize:<rows>x<cols>] [/copies:nn] [/prompt:prompt|continue|stop] [/template:<name>] [/wordstylemap:<name>] [<files>]"
     )
 }
 
@@ -237,12 +240,13 @@ pub fn parse(args: &[String], expand: impl Fn(&str) -> Vec<PathBuf>) -> CommandL
             _ => {}
         }
         match name.as_str() {
-            "prf" | "brf" | "lbf" | "ebrl" | "dumpstyles" | "dumptemplate" => match path() {
+            "prf" | "brf" | "lbf" | "pdf" | "ebrl" | "dumpstyles" | "dumptemplate" => match path() {
                 Some(p) => {
                     mode = match name.as_str() {
                         "prf" => Mode::Prf(p),
                         "brf" => Mode::Brf(p),
                         "ebrl" => Mode::Ebrl(p),
+                        "pdf" => Mode::Pdf(p),
                         "dumpstyles" => Mode::DumpStyles(p),
                         "dumptemplate" => Mode::DumpStylesXml(p),
                         _ => Mode::Lbf(p),
@@ -479,7 +483,7 @@ mod tests {
     fn usage_text_has_the_program_name() {
         assert_eq!(
             usage("braillecraft"),
-            "Usage: braillecraft [/print | /braille[:embosser-name] | /simulate | /brf:<filename> | /prf:<filename>] [/pagesize:<rows>x<cols>] [/copies:nn] [/prompt:prompt|continue|stop] [/template:<name>] [/wordstylemap:<name>] [<files>]"
+            "Usage: braillecraft [/print | /braille[:embosser-name] | /simulate | /brf:<filename> | /prf:<filename> | /pdf:<filename>] [/pagesize:<rows>x<cols>] [/copies:nn] [/prompt:prompt|continue|stop] [/template:<name>] [/wordstylemap:<name>] [<files>]"
         );
     }
 
@@ -498,6 +502,7 @@ mod tests {
         assert_eq!(cl.actions[0].mode, Mode::Ebrl(PathBuf::from("out.ebrl")));
         assert!(cl.is_batch());
         assert_eq!(parse(&args(&["/ebrl:o.ebrl", "x.dxb"]), found).actions[0].mode, Mode::Ebrl(PathBuf::from("o.ebrl")));
+        assert_eq!(parse(&args(&["/pdf:o.pdf", "x.dxb"]), found).actions[0].mode, Mode::Pdf(PathBuf::from("o.pdf")));
         assert_eq!(parse(&args(&["/ebrl", "x.dxb"]), found).log, vec!["Ignoring command line parameter: /ebrl".to_string()]);
     }
 

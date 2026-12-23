@@ -6,7 +6,7 @@ exclude = ["vendor"]
 [workspace.package]
 version = "0.2.0"
 edition = "2021"
-rust-version = "1.80"
+rust-version = "1.95"
 authors = ["BlindCraft Team <info@blindcraft.dev>"]
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/BlindCraftTeam/braillecraft"
@@ -16,3 +16,6 @@ repository = "https://github.com/BlindCraftTeam/braillecraft"
 wxdragon-sys = { path = "vendor/wxdragon-sys" }
 # pdf-extract 0.12.1 with marked content, font descent and figures reported (vendor/pdf-extract/CHANGES-BrailleCraft.txt).
 pdf-extract = { path = "vendor/pdf-extract" }
+# Krilla 0.8.2 as craft-pdf's writer needs it, with craft-libs' patches (its vendor/krilla/README.craft.md): Cargo
+# ignores a dependency's own patches, so the workspace names it, at the craft-libs revision bc-core pins.
+krilla = { git = "https://github.com/storytold/craft-libs", rev = "d525cf04982a102cd219b437c96f4823b831d436", version = "=0.8.2" }

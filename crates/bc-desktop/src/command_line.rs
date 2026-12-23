@@ -240,6 +240,9 @@ fn carry_out(key: u64, mode: &Mode, cl: &CommandLine, copies: u32) -> bool {
         Mode::Lbf(path) => {
             commands::write_refreshable_for(key, path);
         }
+        Mode::Pdf(path) => {
+            commands::write_pdf_for(key, path);
+        }
         // eBraille with the document's metadata: no quality notice and no metadata dialog.
         Mode::Ebrl(path) => {
             crate::ebraille::write_package(key, path);

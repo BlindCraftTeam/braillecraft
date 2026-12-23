@@ -17,6 +17,7 @@ mod documents;
 mod ebraille;
 mod embosser;
 mod encodings;
+mod fonts;
 mod help;
 mod ftdi;
 #[cfg(windows)]

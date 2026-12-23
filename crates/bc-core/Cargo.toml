@@ -39,6 +39,15 @@ craft-ods = { git = "https://github.com/storytold/craft-libs", rev = "d525cf0498
 craft-xls = { git = "https://github.com/storytold/craft-libs", rev = "d525cf04982a102cd219b437c96f4823b831d436" }
 # PowerPoint import (plan line D8): the reader DeckCraft is built on, from craft-libs (the same revision).
 craft-pptx = { git = "https://github.com/storytold/craft-libs", rev = "d525cf04982a102cd219b437c96f4823b831d436" }
+# PDF export (plan line D9): craft-pdf's writer (Krilla, patched at the workspace root) and craft-font-catalog for the
+# faces File, Print uses: lookup by family and style, metric-compatible families, embedding permission, fallback faces
+# and shaping (the same revision). The desktop program turns on the catalog's installed-font discovery ("system").
+craft-pdf = { git = "https://github.com/storytold/craft-libs", rev = "d525cf04982a102cd219b437c96f4823b831d436", default-features = false, features = ["write"] }
+craft-font-catalog = { git = "https://github.com/storytold/craft-libs", rev = "d525cf04982a102cd219b437c96f4823b831d436", default-features = false }
+# The face tables the catalog's faces are read with (metrics, character map) and their shaper: the versions the
+# catalog itself uses.
+skrifa = { version = "=0.47.0", default-features = false, features = ["std"] }
+harfrust = "=0.13.3"
 
 [dev-dependencies]
 serde_json = "1"

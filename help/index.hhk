@@ -1306,6 +1306,10 @@
 		<param name="Local" value="menus/edit/paste.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="PDF files (Save As)">
+		<param name="Local" value="pdf.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="PDF Importer (Global)">
 		<param name="Local" value="menus/global/pdf-importer.htm">
 		</OBJECT>
@@ -1864,6 +1868,10 @@
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="What&#x27;s New in BrailleCraft">
 		<param name="Local" value="menus/help/whats-new.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Word documents of braille pages">
+		<param name="Local" value="pdf.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Word Importer (Global)">

@@ -52,6 +52,18 @@ The PowerPoint import reads the presentation with craft-pptx of craft-libs (the 
 and craft-opc of the same repository; MIT License or Apache License 2.0), which is built with kurbo, euclid, polycool,
 arrayvec and chrono (MIT License or Apache License 2.0).
 
+Save As PDF writes the file with craft-pdf of craft-libs (the same revision; MIT License or Apache License 2.0)
+through Krilla 0.8.2 (https://github.com/LaurenzV/krilla, MIT License or Apache License 2.0, with craft-libs'
+patches), and finds, measures and shapes its fonts with craft-font-catalog of craft-libs (MIT License or Apache
+License 2.0), skrifa and read-fonts (MIT License or Apache License 2.0), harfrust (MIT License) and fontique (MIT
+License or Apache License 2.0).
+
+The Liberation fonts 2.1.5 (Liberation Mono, Liberation Sans and Liberation Serif, in the fonts/print folder;
+https://github.com/liberationfonts/liberation-fonts), Copyright (c) 2010 Google Corporation with Reserved Font Arimo,
+Tinos and Cousine, and Copyright (c) 2012 Red Hat, Inc. with Reserved Font Name Liberation, are licensed under the
+SIL Open Font License, Version 1.1; its text is in fonts/print/LICENSE. Save As PDF draws with them where Courier
+New, Times New Roman or Arial is not installed, and in the web build.
+
 The layout analysis of PDF import (crates/bc-core/src/pdf_import/layout.rs) is a Rust port of the
 layout analysis of pdfminer.six 20231228 (https://github.com/pdfminer/pdfminer.six), Copyright (c)
 2004-2016 Yusuke Shinyama, licensed under the MIT License:

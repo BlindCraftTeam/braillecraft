@@ -2006,7 +2006,8 @@ enum SaveType {
     Html,
     /// HTML with MathJax (.htm, spec 21): the text export table and the MathJax script between a fixed head and foot.
     HtmlMathJax,
-    /// Word (.docx, spec B29): the HTML recipe with the line wrapping script, packed as WordprocessingML.
+    /// Word (.docx, spec B29): the HTML recipe with the line wrapping script, packed as WordprocessingML; for a
+    /// braille document its laid-out pages in the braille font (bc_core::docx_braille, plan line D9).
     Word,
     /// Markdown (.md, BrailleCraft's own addition): a print document through the HTML export turned into Markdown; a
     /// braille document's laid-out pages as Unicode braille in fenced code blocks.
@@ -2015,6 +2016,9 @@ enum SaveType {
     EBraille,
     /// Portable Embosser Format (.pef, bc_core::pef): the version 1 scope asks for it.
     Pef,
+    /// PDF (.pdf, plan line D9): the pages as File, Print draws them (bc_core::pdf_export); for a braille document
+    /// with the interline print too when `true`.
+    Pdf(bool),
 }
 
 /// The Save As file types, in the order of spec 04d-B for each kind of document, as far as
@@ -2030,6 +2034,9 @@ fn save_types(braille: bool) -> &'static [(&'static str, &'static str, SaveType)
             ("eBraille (*.ebrl)", "ebrl", SaveType::EBraille),
             ("Portable Embosser Format (*.pef)", "pef", SaveType::Pef),
             ("Markdown (*.md)", "md", SaveType::Markdown),
+            ("PDF (*.pdf)", "pdf", SaveType::Pdf(false)),
+            ("PDF with interline print (*.pdf)", "pdf", SaveType::Pdf(true)),
+            ("Word Document (*.docx)", "docx", SaveType::Word),
         ]
     } else {
         &[
@@ -2043,6 +2050,7 @@ fn save_types(braille: bool) -> &'static [(&'static str, &'static str, SaveType)
             ("HTML with MathJax (*.htm)", "htm", SaveType::HtmlMathJax),
             ("Markdown (*.md)", "md", SaveType::Markdown),
             ("Word Document (*.docx)", "docx", SaveType::Word),
+            ("PDF (*.pdf)", "pdf", SaveType::Pdf(false)),
         ]
     }
 }
@@ -2134,11 +2142,13 @@ fn save(key: Option<u64>, as_new: bool) -> bool {
         SaveType::Latex => write_text_export(key, &chosen, translation::latex),
         SaveType::Html => write_text_export(key, &chosen, translation::html),
         SaveType::HtmlMathJax => write_text_export(key, &chosen, translation::mathjax),
+        SaveType::Word if braille => write_pages(key, &chosen, false, bc_core::docx_braille::docx),
         SaveType::Word => write_text_export(key, &chosen, translation::word),
         SaveType::Markdown if braille => write_markdown_braille(key, &chosen),
         SaveType::Markdown => write_text_export(key, &chosen, translation::markdown),
         SaveType::EBraille => crate::ebraille::save_as(key, &chosen),
         SaveType::Pef => write_pef(key, &chosen),
+        SaveType::Pdf(interline) => write_pages(key, &chosen, interline, bc_core::pdf_export::pdf),
         SaveType::OlderDocument => write_document(key, &chosen, 0),
         SaveType::Document => {
             // A new document file name: the new name leaves the recent documents and the old document file goes in.
@@ -2368,6 +2378,69 @@ pub(crate) fn write_text_export(key: u64, path: &Path, make: TextExport) -> bool
         return false;
     }
     true
+}
+
+/// What makes a file of a document's laid-out pages: bc_core::pdf_export::pdf or bc_core::docx_braille::docx.
+pub(crate) type PagesExport = fn(&bc_core::page_draw::Job, &crate::print::PrinterSetup, &craft_font_catalog::Catalog) -> Result<(Vec<u8>, Vec<String>), String>;
+
+/// Save As PDF and Save As Word of a braille document (plan line D9): every page as File, Print would draw it
+/// (print_job) through `make`, on the paper of the document's printer setup (Global, Printer Setup's when it has
+/// none), the interline print with it for a braille document when `interline`. A face replaced in the file (not
+/// installed, or its licence forbids embedding) is named in a message afterwards. The document keeps its own file
+/// and name.
+pub(crate) fn write_pages(key: u64, path: &Path, interline: bool, make: PagesExport) -> bool {
+    let (bytes, notes) = match pages_file(key, interline, make) {
+        Some(Ok(out)) => out,
+        Some(Err(e)) => {
+            message(&format!("{}: {e}", path.display()));
+            return false;
+        }
+        None => return false,
+    };
+    if let Err(e) = std::fs::write(path, bytes) {
+        message(&format!("{}: {e}", path.display()));
+        return false;
+    }
+    if !notes.is_empty() {
+        message(&notes.join("  "));
+    }
+    true
+}
+
+/// The command line's /pdf:<file>: Save As PDF with no interline print, what it has to say written to the error
+/// output instead of a message.
+pub fn write_pdf_for(key: u64, path: &Path) {
+    match pages_file(key, false, bc_core::pdf_export::pdf) {
+        Some(Ok((bytes, notes))) => {
+            if let Err(e) = std::fs::write(path, bytes) {
+                eprintln!("BrailleCraft: {}: {e}", path.display());
+            }
+            for note in notes {
+                eprintln!("BrailleCraft: {note}");
+            }
+        }
+        Some(Err(e)) => eprintln!("BrailleCraft: {}: {e}", path.display()),
+        None => {}
+    }
+}
+
+/// The file `make` writes of the document with this key, titled with its name less the extension, and the notes
+/// about its faces; None when there is no such document.
+pub(crate) fn pages_file(key: u64, interline: bool, make: PagesExport) -> Option<Result<(Vec<u8>, Vec<String>), String>> {
+    let (i, braille) = app::with(|a| a.index_of(key).map(|i| (i, a.docs[i].kind == DocKind::Braille)))?;
+    let pages = app::with(|a| {
+        let shown = a.docs[i].shown();
+        a.laid_out(i, &shown)
+    });
+    let chosen: Vec<Option<usize>> = (0..pages.len()).map(Some).collect();
+    let (mut job, _, _) = print_job(i, key, &pages, &chosen, braille && interline);
+    if let Some((stem, _)) = job.title.rsplit_once('.') {
+        job.title = stem.to_string();
+    }
+    // The paper is the setup's own: a file needs no printer, so the document's setup counts whether or not this
+    // computer has its printer.
+    let setup = app::with(|a| a.docs[i].printer.clone().unwrap_or_else(|| a.settings.printer.clone()));
+    Some(make(&job, &setup, crate::fonts::catalog()))
 }
 
 /// Save As coded braille (.bru) for a braille document or coded text (.txt) for a print document: the body as the
@@ -2816,8 +2889,27 @@ pub fn print_with(skip: Option<u32>) {
             (copies, chosen, interline)
         }
     };
-    let job = app::with(|a| {
+    let (job, setup, fallback) = print_job(i, key, &pages, &chosen, interline);
+    if fallback {
+        message("This document's printer settings are not valid for this computer.  This may mean that the document was created on a computer with a different printer.  Using global settings instead.");
+    }
+    let outcome = crate::print::run(key, &setup, job, copies);
+    #[cfg(debug_assertions)]
+    eprintln!("print: {outcome:?}");
+    match outcome {
+        crate::print::Outcome::Failed => message("Printing failed."),
+        crate::print::Outcome::NoPrinter => message("Unable to retrieve printer information from the system."),
+        _ => {}
+    }
+}
+
+/// File, Print's job for document `i` (key `key`): the `chosen` pages of `pages` (None for a page left out), with
+/// the interline print when `interline`; with the printer setup it prints with, and whether that is the global one
+/// because the document's printer is not valid here (message 2696). Save As PDF draws the same job.
+fn print_job(i: usize, key: u64, pages: &[bc_core::format::Page], chosen: &[Option<usize>], interline: bool) -> (crate::print::Job, crate::print::PrinterSetup, bool) {
+    app::with(|a| {
         let doc = &a.docs[i];
+        let braille = doc.kind == DocKind::Braille;
         let f = &a.settings.fonts;
         // The page text prints in the document's view font (observed, spec A16.1), in its printing face: the Print
         // font's face, BrailleCraft's own braille or SimBraille font for the display encoding (the fonts the program
@@ -2883,19 +2975,7 @@ pub fn print_with(skip: Option<u32>) {
             attributes: bc_core::format::text_attributes(&doc.shown()),
         };
         (job, setup, fallback)
-    });
-    let (job, setup, fallback) = job;
-    if fallback {
-        message("This document's printer settings are not valid for this computer.  This may mean that the document was created on a computer with a different printer.  Using global settings instead.");
-    }
-    let outcome = crate::print::run(key, &setup, job, copies);
-    #[cfg(debug_assertions)]
-    eprintln!("print: {outcome:?}");
-    match outcome {
-        crate::print::Outcome::Failed => message("Printing failed."),
-        crate::print::Outcome::NoPrinter => message("Unable to retrieve printer information from the system."),
-        _ => {}
-    }
+    })
 }
 
 /// File, Emboss (dialog 1039, spec 25 2a): the document's laid-out pages in the chosen range, `copies` times,

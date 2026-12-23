@@ -22,11 +22,8 @@ use wxdragon::dc::GenericDC;
 use wxdragon::prelude::*;
 use wxdragon_sys as ffi;
 
-use bc_core::format::Page;
-use bc_core::print_geometry::{
-    auto_size, baseline, interline_baseline, interline_extra, line_step, margin_area, Device, Metrics, PageFont,
-    INTERLINE_FACE, INTERLINE_POINTS,
-};
+use bc_core::page_draw::{Canvas, Fit};
+use bc_core::print_geometry::{margin_area, Device, Metrics};
 
 /// What Printer Setup keeps, shared with the web build (bc_core::printer_setup).
 pub use bc_core::printer_setup::{parse_margin, PrinterSetup, PAPERS};
@@ -171,44 +168,8 @@ pub use bc_core::range::{parse_range, Range};
 
 // ------------------------------------------------------------------ the print job
 
-/// One print job: the pages to print and how to draw them.
-pub struct Job {
-    pub title: String,
-    pub pages: Vec<Option<Rc<Page>>>,
-    /// For each page and line, the line's print for interline print (braille documents only).
-    pub interline: Vec<Vec<Option<String>>>,
-    /// The page font (bc_core::print_geometry::PageFont) and the face it prints in.
-    pub page_font: PageFont,
-    pub face: String,
-    /// The point size to print at; None to find the largest that fits the page.
-    pub size: Option<i32>,
-    pub lines: usize,
-    pub chars: usize,
-    pub line_numbers: bool,
-    /// The font the line numbers print in: the document window's face at its screen point size.
-    pub number_face: String,
-    pub number_size: i32,
-    /// The margins in thousandths of an inch; None for a setup that never stored them.
-    pub margins: Option<[i32; 4]>,
-    /// The font attribute of each document position (bc_core::format::text_attributes): bit 1 bold, 2 italic, 4
-    /// underline; a line is drawn in runs of one attribute, each in that font style, with the Print font only
-    /// (spec 24 3c, A16.1).
-    pub attributes: Vec<u8>,
-}
-
-/// The page geometry and fonts found for a job on its first page.
-struct Fit {
-    size: i32,
-    /// The width of "a" in the page font.
-    char_w: i32,
-    metrics: Metrics,
-    /// The interline extra space (0 without interline print) and the line step.
-    extra: i32,
-    step: i32,
-    number_w: i32,
-    number_ascent: i32,
-    interline_ascent: i32,
-}
+/// One print job (bc_core::page_draw): the pages to print and how to draw them.
+pub use bc_core::page_draw::Job;
 
 struct Proxy {
     job: Rc<Job>,
@@ -269,7 +230,7 @@ struct Geometry {
 }
 
 /// Draws page `n` (from 1) of the job. Drawing is in screen-sized units scaled to the printer (as wxWidgets maps a
-/// page), so point sizes print at their size.
+/// page), so point sizes print at their size; the page itself is drawn by bc_core::page_draw, as Save As PDF draws it.
 fn draw_page<D: DeviceContext>(job: &Job, fit_found: &mut Option<Fit>, dc: &D, g: &Geometry, n: usize) {
     let (ppx, ppy) = g.ppi_printer;
     let (psx, psy) = (g.ppi_screen.0.max(1) as f64, g.ppi_screen.1.max(1) as f64);
@@ -285,137 +246,49 @@ fn draw_page<D: DeviceContext>(job: &Job, fit_found: &mut Option<Fit>, dc: &D, g
     let [l, t, r, b] = margin_area(&device, job.margins);
     let (left, top) = (lx(l), ly(t));
     let (right, bottom) = (lx(r).max(left + 1), ly(b).max(top + 1));
+    let mut canvas = DcCanvas { dc };
     if fit_found.is_none() {
-        *fit_found = Some(fit(dc, job, right - left, bottom - top));
+        *fit_found = Some(bc_core::page_draw::fit(&mut canvas, job, right - left, bottom - top));
     }
     let Some(f) = fit_found.as_ref() else { return };
-    let Some(Some(page)) = job.pages.get(n - 1) else { return };
-    // The text font in each attribute style met (bold, italic, underline: the Print font only), built once.
-    let mut text_fonts: HashMap<u8, Option<Font>> = HashMap::new();
-    let number_font = crate::app::font(&job.number_face, job.number_size);
-    let interline_font = crate::app::font(INTERLINE_FACE, INTERLINE_POINTS);
-    // Line numbers: one column at the left edge, the text moved right by the width of "25" and a half, and one
-    // column after the text block (spec 24, 3d).
-    let text_x = if job.line_numbers { left + f.number_w + f.number_w / 2 } else { left };
-    let right_numbers = text_x + job.chars as i32 * f.char_w + f.number_w / 2;
-    for (i, line) in page.lines.iter().enumerate().take(job.lines) {
-        // Text is placed by its baseline (spec A16.5): the page font's ascent below the line's top, with the
-        // interline extra space and a tenth of it above it.
-        let base = baseline(top, f.metrics, f.extra, f.step, i as i32);
-        if job.line_numbers {
-            if let Some(font) = &number_font {
-                dc.set_font(font);
-            }
-            let number = (i + 1).to_string();
-            dc.draw_text(&number, left, base - f.number_ascent);
-            dc.draw_text(&number, right_numbers, base - f.number_ascent);
-        }
-        if !line.text.trim().is_empty() {
-            // The line in runs of one font attribute, each drawn in its style where the one before ended (spec 24 3c).
-            let text: Vec<char> = line.text.trim_end().chars().collect();
-            let attr_of = |k: usize| {
-                let attr = line.sources.get(k).and_then(|s| job.attributes.get(s).copied()).unwrap_or(0);
-                job.page_font.run_attribute(attr)
-            };
-            let (mut x, mut k) = (text_x, 0);
-            while k < text.len() {
-                let attr = attr_of(k);
-                let mut e = k + 1;
-                while e < text.len() && attr_of(e) == attr {
-                    e += 1;
-                }
-                let run: String = text[k..e].iter().collect();
-                if let Some(font) = text_fonts.entry(attr).or_insert_with(|| crate::app::styled_font(&job.face, f.size, attr)) {
-                    dc.set_font(font);
-                }
-                dc.draw_text(&run, x, base - f.metrics.ascent);
-                x += dc.get_text_extent(&run).0;
-                k = e;
-            }
-        }
-        // A picture, drawn once from its first line (spec 39 section 6: printing draws the dots as the screen does).
-        if let Some((place, picture)) = &line.graphic {
-            if i == 0 || page.lines[i - 1].graphic.as_ref().map_or(true, |(q, _)| q != place) {
-                let y0 = base - f.metrics.ascent;
-                match picture.as_ref() {
-                    bc_core::picture::Picture::Dots(p) => {
-                        let d = bc_core::picture::dot_layout(p, f.step, job.chars as i32 * f.char_w);
-                        dc.set_brush(Colour::new(0, 0, 0, 0), BrushStyle::Transparent);
-                        dc.set_pen(Colour::new(0, 0, 0, 255), 1, PenStyle::Solid);
-                        for &(l, t, r, b) in &d.boxes {
-                            dc.draw_ellipse(text_x + d.x + l, y0 + t, r - l, b - t);
-                        }
-                    }
-                    // Letter graphics: each row's bottom two lines below the last (INFERENCE, as the window draws them).
-                    bc_core::picture::Picture::Letters(rows) => {
-                        if let Some(font) = text_fonts.entry(0).or_insert_with(|| crate::app::styled_font(&job.face, f.size, 0)) {
-                            dc.set_font(font);
-                        }
-                        for (k, row) in rows.iter().enumerate() {
-                            dc.draw_text(row, text_x, y0 + (2 * k as i32 + 1) * f.step);
-                        }
-                    }
-                }
-            }
-        }
-        // The interline print above its braille, in the extra space, from the line's first cell.
-        if let Some(Some(print)) = job.interline.get(n - 1).and_then(|l| l.get(i)) {
-            if let Some(font) = &interline_font {
-                dc.set_font(font);
-            }
-            dc.draw_text(print, text_x, interline_baseline(base, f.metrics, f.extra) - f.interline_ascent);
-        }
+    bc_core::page_draw::draw_page(&mut canvas, job, f, left, top, n);
+}
+
+/// The printer's device context as a page_draw canvas: wxWidgets fonts (crate::app::styled_font), its text
+/// extents, and dots outlined in black.
+struct DcCanvas<'a, D: DeviceContext> {
+    dc: &'a D,
+}
+
+impl<D: DeviceContext> Canvas for DcCanvas<'_, D> {
+    type Font = Font;
+
+    fn font(&mut self, face: &str, points: i32, attr: u8) -> Option<Font> {
+        crate::app::styled_font(face, points, attr)
     }
-}
 
-/// A font's ascent, descent and external leading on this device context, measured on `sample`.
-fn metrics_of<D: DeviceContext>(dc: &D, font: &Font, sample: &str) -> (i32, Metrics) {
-    dc.set_font(font);
-    let (w, h, descent, leading) = dc.get_full_text_extent(sample, None);
-    (w, Metrics { ascent: h - descent, descent, leading })
-}
+    fn set_font(&mut self, font: &Font) {
+        self.dc.set_font(font);
+    }
 
-/// The point size and line step for the job: its own size, or the size Auto-determine finds (sizes 1 to 48 while
-/// its characters per line, measured by "a", and lines per page fit the space beside the line-number columns,
-/// which are measured once in the window font; spec A16.5).
-fn fit<D: DeviceContext>(dc: &D, job: &Job, width: i32, height: i32) -> Fit {
-    let interline = job.interline.iter().flatten().any(Option::is_some);
-    let interline_font = if interline { crate::app::font(INTERLINE_FACE, INTERLINE_POINTS) } else { None };
-    let interline_metrics = interline_font.map(|f| metrics_of(dc, &f, "X").1);
-    let extra = interline_extra(interline_metrics);
-    let interline_ascent = interline_metrics.map_or(0, |m| m.ascent);
-    let (number_w, number_ascent) = if job.line_numbers {
-        crate::app::font(&job.number_face, job.number_size).map_or((0, 0), |nf| {
-            let (w, m) = metrics_of(dc, &nf, "25");
-            (w, m.ascent)
-        })
-    } else {
-        (0, 0)
-    };
-    let numbers = if job.line_numbers { number_w * 2 + number_w / 2 } else { 0 };
-    let measure = |size: i32| -> Option<Fit> {
-        let font = crate::app::font(&job.face, size)?;
-        let (a, metrics) = metrics_of(dc, &font, "a");
-        let step = line_step(metrics, extra, job.page_font);
-        Some(Fit { size, char_w: a.max(1), metrics, extra, step, number_w, number_ascent, interline_ascent })
-    };
-    let size = match job.size {
-        Some(size) => size.max(1),
-        None => {
-            let (chars, lines) = (job.chars as i32, job.lines as i32);
-            auto_size(|s| measure(s).map(|f| (f.char_w, f.step)), width, height, numbers, chars, lines)
-        }
-    };
-    measure(size).unwrap_or(Fit {
-        size,
-        char_w: 1,
-        metrics: Metrics { ascent: 1, descent: 0, leading: 0 },
-        extra,
-        step: 1,
-        number_w,
-        number_ascent,
-        interline_ascent,
-    })
+    fn full_extent(&mut self, text: &str) -> (i32, Metrics) {
+        let (w, h, descent, leading) = self.dc.get_full_text_extent(text, None);
+        (w, Metrics { ascent: h - descent, descent, leading })
+    }
+
+    fn text_width(&mut self, text: &str) -> i32 {
+        self.dc.get_text_extent(text).0
+    }
+
+    fn draw_text(&mut self, text: &str, x: i32, top: i32) {
+        self.dc.draw_text(text, x, top);
+    }
+
+    fn draw_ellipse(&mut self, x: i32, y: i32, width: i32, height: i32) {
+        self.dc.set_brush(Colour::new(0, 0, 0, 0), BrushStyle::Transparent);
+        self.dc.set_pen(Colour::new(0, 0, 0, 255), 1, PenStyle::Solid);
+        self.dc.draw_ellipse(x, y, width, height);
+    }
 }
 
 /// How a print ended.

@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PDF and Word files of the pages - BrailleCraft Help</title>
+</head>
+<body>
+<main>
+<h1>PDF and Word files of the pages</h1>
+<p>BrailleCraft saves a document's pages as a PDF file, as <strong>File, Print</strong> would print them. A braille
+document's pages can also be saved as a Word document in the braille font. Send these files to someone without
+BrailleCraft, print them elsewhere, or keep them.</p>
+
+<h2>Saving a PDF file</h2>
+<p>Choose <strong>File, Save As</strong> and the type <strong>PDF (*.pdf)</strong>. For a braille document there is
+also <strong>PDF with interline print (*.pdf)</strong>, which writes each line's print above its braille, as File,
+Print's Interline Print box does.</p>
+<p>Each page holds what File, Print puts on paper:</p>
+<ul>
+<li>the same lines, in the document's view font: the Print font of <a href="menus/global/fonts.htm">Global,
+Fonts</a> for a print view, BrailleCraft's braille or SimBraille font for the display encoding for a braille
+view;</li>
+<li>bold, italic and underline in the Print font;</li>
+<li>the point size File, Print uses: the printed size from Global, Fonts, or the largest size that fits the page when
+that is set to be found;</li>
+<li>line numbers down both sides of a braille document's pages when <a href="menus/global/view-preferences.htm">Global,
+View Preferences</a> shows line numbers;</li>
+<li>the paper, orientation and margins of the document's printer setup, else Global, Printer Setup's.</li>
+</ul>
+<p>The fonts are embedded in the file, so it looks the same on any computer. A PDF reader copies and searches the
+document's own text; on a braille page that text is the braille encoding's characters, as in a .brf file.</p>
+<p>The PDF works out font sizes from each font's exact measurements. A printer driver rounds them a little, so on a
+page where a size only just fits, File, Print can choose a size one point smaller than the PDF does. The lines and
+their text are always the same.</p>
+
+<h2>Fonts that are missing or may not be embedded</h2>
+<p>If the Print font is not installed, BrailleCraft uses a font with the same measurements: Liberation Mono for
+Courier New, Liberation Serif for Times New Roman, Liberation Sans for Arial. These come with BrailleCraft. A font
+whose licence does not allow embedding is replaced the same way. After saving, a message names each font that was
+replaced. A character the font lacks is drawn in another installed font that has it.</p>
+<p>The web build cannot use the fonts installed on your computer. It always draws the Print font with the Liberation
+font of the same measurements, and Liberation Mono for any other face, so it shows no message about fonts.</p>
+
+<h2>Word documents of braille pages</h2>
+<p>For a braille document, choose <strong>File, Save As</strong> and the type <strong>Word Document
+(*.docx)</strong>. Each page line is one paragraph, in the braille or SimBraille font at the size File, Print would
+use, with the lines spaced exactly as on the printed page. Each page starts on a new page, on the paper and margins
+of the printer setup. The braille font is embedded in the file, so Word shows the cells on a computer without
+BrailleCraft. For a print document, Word Document saves the text with its headings, lists and tables instead (see
+<a href="menus/file/save-as.htm">File, Save as</a>).</p>
+
+<h2>From the command line and from an AI agent</h2>
+<p>The command line's <code>/pdf:</code> option saves a PDF file without opening the program's window, for example
+<code>braillecraft /pdf:book.pdf book.dxb</code>. The MCP server's export tool writes <code>pdf</code> and
+<code>docx</code> files too (see <a href="mcp.htm">MCP</a>).</p>
+</main>
+</body>
+</html>

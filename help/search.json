@@ -1807,7 +1807,7 @@
 {
 "page": "menus/file/save-as.htm",
 "title": "File, Save as",
-"text": "file save as f3 saves the active document under name and type you choose dialog is titled it starts in folder set global locations when one else s own offered with first extension chosen each time types for a print dxp braillecraft format all codes styles settings older same version of formatted text prf laid out lines pages coded txt its written epub 3 an book html htm mathjax web page latex tex markdown md word docx braille dxb brf bru refreshable lbf ebraille ebrl see files portable embosser pef size layout unicode code block how encoding box appears lists encodings 12 4 compatible caps patterns if ending another that used otherwise added saving or current makes then writes there every other included copy keeps show notice about quality until turn off metadata opens cancel either stops also build are saved through browser download"
+"text": "file save as f3 saves the active document under name and type you choose dialog is titled it starts in folder set global locations when one else s own offered with first extension chosen each time types for a print dxp braillecraft format all codes styles settings older same version of formatted text prf laid out lines pages coded txt its written epub 3 an book html htm mathjax web page latex tex markdown md word docx pdf would them fonts embedded braille dxb brf bru refreshable lbf ebraille ebrl see files portable embosser pef size layout unicode code block interline second line above font paragraph per how encoding box appears lists encodings 12 4 compatible caps patterns if ending another that used otherwise added saving or current makes then writes there every other included copy keeps show notice about quality until turn off metadata opens cancel either stops had to be replaced after also build are saved through browser download"
 },
 {
 "page": "menus/file/save-ebraille.htm",
@@ -2263,6 +2263,11 @@
 "page": "menus/view/translated-line.htm",
 "title": "View, Translated Line",
 "text": "view translated line ctrl f8 shows a under the document with translation of caret is on it updated as you type and move menu check mark while in print braille font chosen global default views formatted translates laid out coded row which codes set preferences if window would then be too small for one braillecraft says so does not turn turning off always works"
+},
+{
+"page": "pdf.htm",
+"title": "PDF and Word files of the pages",
+"text": "pdf and word files of the pages braillecraft saves a document s as file print would them braille can also be saved in font send these to someone without elsewhere or keep saving choose save type for there is with interline which writes each line above its box does page holds what puts on paper same lines view global fonts simbraille display encoding bold italic underline point size uses printed from largest that fits when set found numbers down both sides preferences shows orientation margins printer setup else are embedded so it looks any computer reader copies searches own text characters brf works out sizes exact measurements driver rounds little where only just one smaller than their always missing may not if installed liberation mono courier new serif times roman sans arial come whose licence allow embedding replaced way after message names was character lacks drawn another has web build cannot use your draws other face no about documents docx paragraph at spaced exactly starts cells headings lists tables instead see command an ai agent option opening program window example book dxb mcp server export tool too"
 },
 {
 "page": "powerpoint.htm",
