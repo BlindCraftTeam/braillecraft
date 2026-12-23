@@ -630,8 +630,8 @@ cargo test --workspace
 The web build:
 
 ```
-cargo build --release -p bc-web --target wasm32-unknown-unknown
-wasm-bindgen --target web --no-typescript --out-dir site/pkg target/wasm32-unknown-unknown/release/bc_web.wasm
+cargo build --profile web -p bc-web --target wasm32-unknown-unknown
+wasm-bindgen --target web --no-typescript --out-dir site/pkg target/wasm32-unknown-unknown/web/bc_web.wasm
 ```
 
 then copy `ui-web`, the fonts, the tables, the templates, the embosser models and `help` into `site` as the workflow's web

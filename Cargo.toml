@@ -19,3 +19,11 @@ pdf-extract = { path = "vendor/pdf-extract" }
 # Krilla 0.8.2 as craft-pdf's writer needs it, with craft-libs' patches (its vendor/krilla/README.craft.md): Cargo
 # ignores a dependency's own patches, so the workspace names it, at the craft-libs revision bc-core pins.
 krilla = { git = "https://github.com/storytold/craft-libs", rev = "d525cf04982a102cd219b437c96f4823b831d436", version = "=0.8.2" }
+
+# The web build (plan line D9): link-time optimization and size over speed, so the core browsers download stays small.
+# cargo build --profile web -p bc-web --target wasm32-unknown-unknown
+[profile.web]
+inherits = "release"
+lto = true
+opt-level = "s"
+codegen-units = 1
