@@ -137,7 +137,7 @@ def model_section(model, plain, once):
         facts.append(("Sides", "Embosses on one side of the paper."))
     if p.get("maximumcells") or p.get("maximumlines"):
         facts.append(("Largest page", "%s cells per line, %s lines per page." % (p.get("maximumcells", "?"), p.get("maximumlines", "?"))))
-    # Write to Port lists com1 to com9 unless NoSerial, lpt1 to lpt3 unless NoParallel, and FTDI devices with
+    # Write to Port lists com1 to com9 (and paired Bluetooth devices) unless NoSerial, lpt1 to lpt3 unless NoParallel, and FTDI devices with
     # YesFTDI (emboss_setup::ports_with); every setup can also go to a printer or a file.
     ports = []
     if not p.get("noserial"):
@@ -146,7 +146,9 @@ def model_section(model, plain, once):
         ports.append("a parallel port (lpt1 to lpt3)")
     if p.get("yesftdi"):
         ports.append("its USB adapter (an FTDI device)")
-    where = ["a printer set up for it in the system"] + ports + ["a file"]
+    # Send to Network, for every model but those that print through their Windows driver (the Tiger driver).
+    network = [] if p.get("driver") == "Emb_TigerEmbosserDriver" else ["its address on the network"]
+    where = ["a printer set up for it in the system"] + ports + network + ["a file"]
     facts.append(("Connection", "Embossing goes to " + ", ".join(where[:-1]) + " or " + where[-1] + ", as Global, Embosser Setup says."))
     if p.get("windowsdrivername"):
         facts.append(("Found by itself", 'On Windows, a printer that uses the "%s" driver is offered as this model when BrailleCraft looks for embossers.' % p["windowsdrivername"]))

@@ -378,7 +378,8 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   with Cancel while the job goes out, and ends a failed job with "Printing failed." after its own message. A document
   opened with an embosser setup that is no longer kept says so and takes none.
 - **Embossing.** Embosser setups for 139 embosser models, including Index and Enabling Technologies, with page ranges and
-  copies, to a printer queue, a serial port or a file. Embossers on an FTDI USB connection (the EBrailler Cosmo) are
+  copies, to a printer queue, a serial port, a paired Bluetooth embosser, an embosser on the network (its address and
+  port, 9100 unless you change it) or a file. Embossers on an FTDI USB connection (the EBrailler Cosmo) are
   listed and embossed to through FTDI's own driver library where it is installed. TranSend SE printers get their ink
   pass, and manual interpoint embossers a second pass for the backs. Each embosser gets the job start, margins and
   line padding its driver calls for: the Index parameter string for its firmware version, the Enabling
@@ -390,7 +391,8 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   gets the handshaking the setup chooses with the model's own serial settings. The web build
   embosses through Web Serial to a serial port and through WebUSB to a USB port where the browser has them (with
   XON/XOFF handshaking done by the page; an FTDI device is set to 38400 baud, 8N1, first; the Typewriter driver's
-  messages go as bytes), with the progress window; a printer queue or parallel port, which a page cannot reach, gets a
+  messages go as bytes), with the progress window, and to a paired Bluetooth embosser through Web Serial; a printer
+  queue, parallel port or network embosser, which a page cannot reach, gets a
   downloaded file named after the document (.ebf), and Write to File the setup's file or the name asked for. Its
   TranSend SE dialog and ink pass are the desktop program's, the ink going through the browser's print dialog. Embosser Setup fits the page to the
   embosser: lines and cells within range and lowered before the margins, a table of the old and

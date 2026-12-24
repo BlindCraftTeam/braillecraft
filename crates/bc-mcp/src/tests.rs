@@ -82,6 +82,17 @@ fn commands_text_translation_and_pages() {
     let v: Value = serde_json::from_str(&text).unwrap();
     assert!(v["bytes"].as_u64().unwrap() > 10, "{text}");
     assert_eq!(crate::unbase64(v["base64"].as_str().unwrap()).unwrap().len() as u64, v["bytes"].as_u64().unwrap());
+    // A network embosser gets those bytes over TCP (plan line D11).
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("tcp://127.0.0.1:{}", listener.local_addr().unwrap().port());
+    let got = std::thread::spawn(move || {
+        let mut all = Vec::new();
+        std::io::Read::read_to_end(&mut listener.accept().unwrap().0, &mut all).unwrap();
+        all
+    });
+    let (err, text) = tool(&mut s, "emboss_bytes", json!({"cells": 40, "lines": 25, "port": url}));
+    assert!(!err, "{text}");
+    assert_eq!(got.join().unwrap(), crate::unbase64(v["base64"].as_str().unwrap()).unwrap());
     // An Interpoint 55 job goes through its own dot rendering: the escape protocol's job start (spec B30.4).
     let (err, text) = tool(&mut s, "emboss_bytes", json!({"cells": 40, "lines": 25, "embosser": "Interpoint NV Elekul 55"}));
     assert!(!err, "{text}");

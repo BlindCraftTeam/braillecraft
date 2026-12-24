@@ -86,6 +86,10 @@ impl Roots {
     fn check_read(&self, path: &Path) -> Result<(), String> {
         if Self::allows(&self.read, path) { Ok(()) } else { Err(format!("{} is outside the folders this session may read", path.display())) }
     }
+    /// A session kept to certain folders is not let out over the network either.
+    fn check_network(&self) -> Result<(), String> {
+        if self.read.is_empty() && self.write.is_empty() { Ok(()) } else { Err("this session may only use its own folders, not a network embosser".into()) }
+    }
     fn check_write(&self, path: &Path) -> Result<(), String> {
         if Self::allows(&self.write, path) { Ok(()) } else { Err(format!("{} is outside the folders this session may write", path.display())) }
     }
@@ -938,9 +942,14 @@ impl Headless {
                 let bytes = emboss_job(catalog.as_ref(), &params, &sides, cells, lines, copies)?;
                 let mut result = json!({"bytes": bytes.len(), "pages": pages.len(), "base64": crate::base64(&bytes)});
                 if let Some(port) = port {
-                    let path = Path::new(port);
-                    self.roots.check_write(path)?;
-                    std::fs::write(path, &bytes).map_err(|e| format!("{port}: {e}"))?;
+                    if let Some((host, port)) = bc_core::emboss_net::parse_url(port) {
+                        self.roots.check_network()?;
+                        bc_core::emboss_out::send(&bc_core::emboss_out::Target::Network { host, port }, "BrailleCraft", &bytes).map_err(|e| e.message())?;
+                    } else {
+                        let path = Path::new(port);
+                        self.roots.check_write(path)?;
+                        std::fs::write(path, &bytes).map_err(|e| format!("{port}: {e}"))?;
+                    }
                     result["sent_to"] = json!(port);
                 }
                 Ok(result)

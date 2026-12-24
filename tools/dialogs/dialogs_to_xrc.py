@@ -117,6 +117,39 @@ TEXTS = {
 UNSORTED = {(10003, 5), (1025, 12), (1026, 10), (1046, 9), (1047, 9)}
 
 
+# Send to Network (plan line D11), BrailleCraft's own output on the setup sheet's General page: a row under Write to
+# File's, its radio button after the other three so they are one group, its fields after theirs. What stands below
+# (the Serial group) moves down by the row, and the Output Options box and the page grow by it.
+NETWORK_ROW = 13
+
+
+def with_network(d):
+    controls = []
+    for c in d["controls"]:
+        c = dict(c)
+        if c["id"] == 12:
+            c["height"] += NETWORK_ROW
+        elif c["id"] >= 20:
+            c["y"] += NETWORK_ROW
+        controls.append(c)
+
+    def own(cid, cls, text, x, y, w, h, flags):
+        return {"id": cid, "class": cls, "text": text, "x": x, "y": y, "width": w, "height": h, "style_flags": flags}
+
+    after = {
+        15: [own(32, "Button", "Send to Network:", 10, 98, 83, 9, ["BS_AUTORADIOBUTTON", "WS_VISIBLE", "WS_CHILD"])],
+        19: [own(33, "Static", "Address:", 94, 98, 32, 9, ["WS_VISIBLE", "WS_CHILD"]),
+             own(34, "Edit", "", 126, 97, 84, 11, ["ES_AUTOHSCROLL", "WS_BORDER", "WS_TABSTOP", "WS_VISIBLE", "WS_CHILD"]),
+             own(35, "Static", "Port:", 215, 98, 20, 9, ["WS_VISIBLE", "WS_CHILD"]),
+             own(36, "Edit", "", 236, 97, 34, 11, ["ES_AUTOHSCROLL", "WS_BORDER", "WS_TABSTOP", "WS_VISIBLE", "WS_CHILD"])],
+    }
+    out = []
+    for c in controls:
+        out.append(c)
+        out.extend(after.get(c["id"], []))
+    return dict(d, height=d["height"] + NETWORK_ROW, controls=out)
+
+
 def name_of(c):
     return {1: "wxID_OK", 2: "wxID_CANCEL"}.get(c["id"], "c%d" % c["id"])
 
@@ -271,6 +304,8 @@ def main():
         rid = d["resource"]
         if rid in SKIP or "controls" not in d:
             continue
+        if rid == 10001:
+            d = with_network(d)
         controls = [dict(c, text=TEXTS[(rid, c["id"])]) if (rid, c["id"]) in TEXTS else c for c in d["controls"]]
         controls = [dict(c, style_flags=[f for f in c["style_flags"] if f not in ("CBS_SORT", "LBS_SORT")])
                     if (rid, c["id"]) in UNSORTED else c for c in controls]

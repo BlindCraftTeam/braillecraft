@@ -19,6 +19,8 @@ pub enum Output {
     Port(String),
     /// A file name; empty to ask for one each time.
     File(String),
+    /// An embosser on the network (plan line D11): its name or address and its TCP port.
+    Network { host: String, port: u16 },
 }
 
 /// One embosser setup.
@@ -275,8 +277,9 @@ impl TranSendPrinters {
 /// always empty, so it adds nothing. YesFTDI adds the FTDI devices by their descriptions (spec 25 16.2), which the
 /// caller reads from the FTDI library (ftd2xx) where it is installed; without it there are none. The port names are
 /// lower case; the list is sorted without
-/// regard to case. No model, no ports.
-pub fn ports_with(model: Option<&Model>, ftdi: &[String]) -> Vec<String> {
+/// regard to case. `bluetooth`, the Bluetooth serial ports of paired devices (emboss_out::bluetooth_ports, plan line
+/// D11), come last, for a model that takes a serial port. No model, no ports.
+pub fn ports_with(model: Option<&Model>, ftdi: &[String], bluetooth: &[String]) -> Vec<String> {
     let Some(m) = model else { return Vec::new() };
     let mut out = Vec::new();
     if !m.flag("NoSerial") {
@@ -289,12 +292,15 @@ pub fn ports_with(model: Option<&Model>, ftdi: &[String]) -> Vec<String> {
         out.extend(ftdi.iter().filter(|d| !d.is_empty()).cloned());
     }
     out.sort_by_key(|p| p.to_lowercase());
+    if !m.flag("NoSerial") {
+        out.extend(bluetooth.iter().cloned());
+    }
     out
 }
 
-/// The ports for `model` with no FTDI devices (the web build, and tests).
+/// The ports for `model` with no FTDI or Bluetooth devices (the web build, and tests).
 pub fn ports(model: Option<&Model>) -> Vec<String> {
-    ports_with(model, &[])
+    ports_with(model, &[], &[])
 }
 
 /// Whether the port name `name` is one of the FTDI devices `ftdi`: equal to a description, without regard to case
@@ -1027,10 +1033,10 @@ pub fn autoprobe_candidates(
         .collect()
 }
 
-/// The target name of a setup's output: the printer, the port or the file name.
+/// The target name of a setup's output: the printer, the port, the file name or the network address.
 pub fn target_name(s: &Setup) -> &str {
     match &s.output {
-        Output::Printer(t) | Output::Port(t) | Output::File(t) => t,
+        Output::Printer(t) | Output::Port(t) | Output::File(t) | Output::Network { host: t, .. } => t,
     }
 }
 
@@ -1206,8 +1212,12 @@ mod tests {
         // YesFTDI with NoSerial and NoParallel: the FTDI descriptions only, sorted without regard to case; a model
         // without YesFTDI never shows them.
         let ftdi = vec!["eBrailler Cosmo".to_string(), "Another FT232R".to_string()];
-        assert_eq!(ports_with(find_model(&cat, "EBrailler Cosmo"), &ftdi), vec!["Another FT232R", "eBrailler Cosmo"]);
-        assert_eq!(ports_with(find_model(&cat, "JTR Corporation ESA-2000"), &ftdi), all[..9].to_vec());
+        let bt = vec!["Basic-D (Bluetooth)".to_string()];
+        assert_eq!(ports_with(find_model(&cat, "EBrailler Cosmo"), &ftdi, &bt), vec!["Another FT232R", "eBrailler Cosmo"]);
+        // Bluetooth ports: last, and only for a model that takes a serial port.
+        let mut with_bt = all[..9].to_vec();
+        with_bt.extend(bt.clone());
+        assert_eq!(ports_with(find_model(&cat, "JTR Corporation ESA-2000"), &ftdi, &bt), with_bt);
         assert!(is_ftdi("EBRAILLER COSMO", &ftdi) && !is_ftdi("com1", &ftdi));
     }
 

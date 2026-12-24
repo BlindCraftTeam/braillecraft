@@ -3184,6 +3184,18 @@ pub fn no_setup_message() -> String {
     bc_core::emboss_setup::NO_SETUP_MESSAGE.to_string()
 }
 
+/// The TCP port typed for Send to Network (bc_core::emboss_net::parse_port): undefined when it is not one.
+#[wasm_bindgen]
+pub fn network_port(text: &str) -> Option<u16> {
+    bc_core::emboss_net::parse_port(text)
+}
+
+/// What is wrong with the address and port typed for Send to Network (bc_core::emboss_net::setup_error), or undefined.
+#[wasm_bindgen]
+pub fn network_setup_error(host: &str, port: &str) -> Option<String> {
+    bc_core::emboss_net::setup_error(host, port).map(str::to_string)
+}
+
 /// A form's description as the setup lists it.
 #[wasm_bindgen(js_name = formName)]
 pub fn form_name_of(id: &str) -> String {

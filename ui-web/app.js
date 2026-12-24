@@ -1709,7 +1709,7 @@ async function editSetup(setup, cat) {
   device.get(5).addEventListener("change", refreshDevice);
   device.get(6).addEventListener("change", refreshDevice);
   // The output controls follow the output and the port chosen and Initialize Serial Port.
-  for (const cid of [13, 14, 15, 17, 21]) {
+  for (const cid of [...OUTPUTS, 17, 21]) {
     general.get(cid)?.addEventListener("change", () => showOutput(general, advanced, hasModel(), printerOnly()));
   }
   // Legacy Mode: out of it the output becomes Send to Printer again; Write to Port and Write to File are made usable
@@ -1721,14 +1721,16 @@ async function editSetup(setup, cat) {
     s.model = model;
     s.name = general.text(7).trim();
     s.all_users = general.selected(9) === LOCATIONS[1];
-    const out = general.radio([13, 14, 15]);
+    const out = general.radio(OUTPUTS);
     s.output =
       out === 0
         ? { Printer: general.selected(16) ?? "" }
         : out === 2
           ? { File: general.text(18).trim() }
+          : out === 3
+          ? { Network: { host: general.text(34).trim(), port: core.network_port(general.text(36)) ?? 9100 } }
           : // With no port chosen (the list made again for a new model) the port stored before is kept (spec 25 16.3).
-            { Port: general.selected(17) ?? base.output.Port ?? cat.ports(model)[0] ?? "" };
+            { Port: general.selected(17) ?? base.output.Port ?? portList(cat, model)[0] ?? "" };
     s.serial_init = general.checked(21);
     s.baud = Number(general.selected(23)) || s.baud;
     s.parity = general.chosenIn(25, lists.parities) ?? s.parity;
@@ -1767,7 +1769,7 @@ async function editSetup(setup, cat) {
     return s;
   };
   // The port list is made again only when the model's ports differ, and then nothing in it is chosen (spec 25 16.1).
-  let lastPorts = JSON.stringify(cat.ports(setup.model));
+  let lastPorts = JSON.stringify(portList(cat, setup.model));
   // The model the pages show (the form list holds its forms).
   let shownModel = setup.model;
   general.get(5).addEventListener("change", () => {
@@ -1778,7 +1780,7 @@ async function editSetup(setup, cat) {
       fill(JSON.parse(cat.with_model(JSON.stringify(shown), model, european())), false);
       shownModel = model;
     }
-    const ports = cat.ports(model);
+    const ports = portList(cat, model);
     if (JSON.stringify(ports) !== lastPorts) {
       general.setItems(17, ports, -1);
       lastPorts = JSON.stringify(ports);
@@ -1793,6 +1795,11 @@ async function editSetup(setup, cat) {
     const model = general.selected(5) ?? "";
     if (model.startsWith("(")) {
       await message("Please select an embosser model.");
+      return false;
+    }
+    const wrong = general.radio(OUTPUTS) === 3 && core.network_setup_error(general.text(34), general.text(36));
+    if (wrong) {
+      await message(wrong);
       return false;
     }
     const s = readSheet(setup, model);
@@ -1812,18 +1819,34 @@ async function editSetup(setup, cat) {
   return (await closed) === "ok" ? answer : null;
 }
 
+// The General page's output buttons, as in the desktop program: Send to Printer, Write to Port, Write to File and Send
+// to Network (plan line D11, BrailleCraft's own).
+const OUTPUTS = [13, 14, 15, 32];
+
+// The port of a Bluetooth embosser: the browser's own chooser lists the paired devices with a serial service, so one
+// entry stands for them all.
+const BLUETOOTH_PORT = "Bluetooth";
+
+// The ports the Write to Port list holds for `model`: the model's own, and Bluetooth for one that takes a serial port,
+// where the browser has Web Serial.
+function portList(cat, model) {
+  const ports = [...cat.ports(model)];
+  return "serial" in navigator && ports.includes("com1") ? [...ports, BLUETOOTH_PORT] : ports;
+}
+
 // Page 10001 with or without a model, as the desktop program sets it when the sheet opens and on a change of model
 // (spec 25 15.3, spec A17.6): with none, every control below the model choice is greyed; with one, the setup name,
-// the configuration location and the form (6, 7, 10 to 13) are usable again, and Write to Port and Write to File
-// (14, 15) unless the model prints only through its printer driver.
+// the configuration location and the form (6, 7, 10 to 13) are usable again, and Write to Port, Write to File and Send
+// to Network (14, 15, 32) unless the model prints only through its printer driver.
 function showGeneral(general, hasModel, printerOnly = false) {
   if (!hasModel) {
-    for (let cid = 6; cid <= 31; cid++) general.enable(cid, false);
+    for (let cid = 6; cid <= 36; cid++) general.enable(cid, false);
     return;
   }
   for (const cid of [6, 7, 10, 11, 12, 13]) general.enable(cid, true);
   general.enable(14, !printerOnly);
   general.enable(15, !printerOnly);
+  general.enable(32, !printerOnly);
 }
 
 // The output controls for the output now chosen (spec 25 16.3), as in the desktop program: only the chosen output's
@@ -1832,12 +1855,13 @@ function showGeneral(general, hasModel, printerOnly = false) {
 function showOutput(general, advanced, hasModel, printerOnly = false) {
   // A model that prints only through its system printer driver (the driver table marks the Tiger driver alone, out
   // of Legacy Mode) is sent to a printer: the output becomes Send to Printer (spec A17.6, audit print-emboss E12).
-  if (hasModel && printerOnly && general.radio([13, 14, 15]) !== 0) general.setRadio([13, 14, 15], 0);
-  const kind = hasModel ? general.radio([13, 14, 15]) : null;
+  if (hasModel && printerOnly && general.radio(OUTPUTS) !== 0) general.setRadio(OUTPUTS, 0);
+  const kind = hasModel ? general.radio(OUTPUTS) : null;
   general.enable(16, kind === 0);
   general.enable(17, kind === 1);
   general.enable(18, kind === 2);
   general.enable(19, kind === 2);
+  for (let cid = 33; cid <= 36; cid++) general.enable(cid, kind === 3);
   const serial = kind === 1 && (general.selected(17) ?? "").startsWith("com");
   general.enable(20, serial);
   general.enable(21, serial);
@@ -1880,11 +1904,13 @@ function fillSheet(general, device, advanced, s, cat, lists, models) {
     // one (web build); no other entry is added to this list (spec 25 14.6).
     const [kind, value] = Object.entries(s.output)[0];
     general.setItems(16, kind === "Printer" && value ? [value] : [], 0);
-    general.setRadio([13, 14, 15], kind === "Printer" ? 0 : kind === "Port" ? 1 : 2);
+    general.setRadio(OUTPUTS, ["Printer", "Port", "File", "Network"].indexOf(kind));
     if (kind === "File") general.setText(18, value);
+    if (kind === "Network") general.setText(34, value.host);
+    general.setText(36, String(kind === "Network" ? value.port : 9100));
     // The model's ports (spec 25 16.1): with Write to Port the setup's port is chosen, else LPT1, either found without
     // regard to case; one not listed gives the first port.
-    const ports = cat.ports(s.model);
+    const ports = portList(cat, s.model);
     const want = (kind === "Port" ? value : "LPT1").toLowerCase();
     const at = ports.findIndex((p) => p.toLowerCase() === want);
     general.setItems(17, ports, at >= 0 ? at : ports.length ? 0 : -1);
@@ -2803,8 +2829,10 @@ function embossProgress(name) {
 // pipeline. The output is settled first: Write to File with no name asks for one ("Emboss to File", an Embossed
 // Braille File, .ebf). Then the ink pass, when there is one, through the browser's print dialog, and prompt 3781;
 // then the braille pass. A serial port goes through Web Serial and a USB port through WebUSB where the browser has
-// them (with the progress window); the browser reaches no printer queue or parallel port, so those jobs, a port it
-// cannot reach and Write to File are saved as a file, by the setup's file name or the document's name with .ebf.
+// them (with the progress window), a Bluetooth embosser too (a paired device with a serial service, in Web Serial's
+// chooser; the line's settings are not its own). The browser reaches no printer queue or parallel port and makes no
+// TCP connection (Send to Network, which says so), so those jobs, a port it cannot reach and Write to File are saved
+// as a file, by the setup's file name or the document's name with .ebf.
 async function emboss() {
   if (!core) {
     await message(CORE_MISSING);
@@ -2898,7 +2926,8 @@ async function emboss() {
     printTiger(JSON.parse(tiger), job.copies);
     return;
   }
-  const serial = kind === "Port" && /^com/i.test(target) && "serial" in navigator;
+  const bluetooth = kind === "Port" && target === BLUETOOTH_PORT;
+  const serial = kind === "Port" && (bluetooth || /^com/i.test(target)) && "serial" in navigator;
   const usb = kind === "Port" && /^usb/i.test(target) && "usb" in navigator;
   // The progress window (dialog 28000) while a job goes to a device: "Starting Document" at each pass, then
   // "Embossing Page N" before each page; Cancel stops the job at the next page.
@@ -2912,7 +2941,7 @@ async function emboss() {
         progress.status(28000, 0);
         const pieces = JSON.parse(cat.job_pieces(...args));
         try {
-          if (serial) await sendSerial(setup, pieces, progress);
+          if (serial) await sendSerial(bluetooth ? { ...setup, serial_init: false } : setup, pieces, progress);
           else await sendUsb(target, pieces, progress);
         } catch (err) {
           if (err?.name === "NotFoundError") return; // no port or device was chosen
@@ -2924,7 +2953,11 @@ async function emboss() {
         continue;
       }
       download(fileName, cat.job(...args));
-      if (kind !== "File") statusLine.textContent = `The job for ${kind === "Printer" ? target : target.toUpperCase()} was saved as ${fileName}.`;
+      if (kind === "Network") {
+        await message(
+          `A web page cannot connect to an embosser on the network, so the job for ${target.host} was saved as ${fileName}. The BrailleCraft desktop program can send to it.`,
+        );
+      } else if (kind !== "File") statusLine.textContent = `The job for ${kind === "Printer" ? target : target.toUpperCase()} was saved as ${fileName}.`;
     }
   } finally {
     progress?.close();

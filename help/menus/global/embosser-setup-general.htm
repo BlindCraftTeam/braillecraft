@@ -21,11 +21,27 @@ computer.</li>
 the model has.</li>
 <li><strong>Output Options</strong>: <strong>Send to Printer</strong> (a printer the system knows, chosen in the
 list), <strong>Write to Port</strong> (a serial port com1 to com9 or a parallel port lpt1 to lpt3, as the model allows, and
-for some models an FTDI device) or <strong>Write to File</strong> (a file name;
-when it is blank BrailleCraft asks for one at each job).</li>
+for some models an FTDI device; a Bluetooth embosser is listed too, see below), <strong>Write to File</strong> (a file name;
+when it is blank BrailleCraft asks for one at each job) or <strong>Send to Network</strong> (an embosser on your network,
+by its <strong>Address</strong> and <strong>Port</strong>, see below).</li>
 <li><strong>Serial</strong>: for a serial port, <strong>Initialize Serial Port</strong> and the baud rate, parity,
 data bits, stop bits and handshaking the embosser is set to. They are shown only for a port that needs them.</li>
 </ul>
+<h2>An embosser on the network</h2>
+<p>Choose <strong>Send to Network</strong> and type the embosser's address, such as 192.168.1.50, or its name on the
+network. The embosser's own menu or its network page says what its address is. The port is 9100 unless the embosser's
+manual says another. BrailleCraft sends the job straight to the embosser, so no printer needs to be set up for it in the
+system. While the embosser is busy or out of paper the job waits, and Cancel in the progress window stops it.</p>
+<p>A ViewPlus embosser that is not in Legacy Mode embosses through its Windows printer driver, so its setup has Send to
+Printer only: install the printer for its network address with the ViewPlus software, and choose it there.</p>
+<p>In the web version a page cannot connect to an embosser on the network: the job is saved as a file, and BrailleCraft
+says so.</p>
+<h2>A Bluetooth embosser</h2>
+<p>An embosser, or a Bluetooth serial adapter plugged into one, is listed under <strong>Write to Port</strong> with
+"(Bluetooth)" after its name once it is paired with the computer in the system's Bluetooth settings. On Linux the
+device also has to be given a serial port first, with the <code>rfcomm bind</code> command. The Serial settings do not
+apply to it. In the web version choose the port <strong>Bluetooth</strong>; the browser then asks which device when you
+emboss.</p>
 <p>OK keeps the setup; Cancel leaves it as it was.</p>
 </main>
 </body>

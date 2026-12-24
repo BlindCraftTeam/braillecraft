@@ -299,6 +299,7 @@ pub fn target(s: &Setup, model: &Model) -> Option<bc_core::emboss_out::Target> {
         Output::File(f) if f.trim().is_empty() => return None,
         Output::File(f) => Target::File(f.trim().into()),
         Output::Printer(p) => Target::Printer(p.clone()),
+        Output::Network { host, port } => Target::Network { host: host.clone(), port: *port },
         Output::Port(p) => Target::Port {
             name: p.clone(),
             serial: s.serial_init.then(|| Serial {
@@ -365,13 +366,21 @@ fn fill_sheet(general: &Dlg, device: &Dlg, advanced: &Dlg, s: &Setup, cat: &Cata
             general.select(16, 0);
         }
         match &s.output {
-            Output::Printer(_) => general.set_radio(&[13, 14, 15], 0),
-            Output::Port(_) => general.set_radio(&[13, 14, 15], 1),
+            Output::Printer(_) => general.set_radio(&OUTPUTS, 0),
+            Output::Port(_) => general.set_radio(&OUTPUTS, 1),
             Output::File(f) => {
-                general.set_radio(&[13, 14, 15], 2);
+                general.set_radio(&OUTPUTS, 2);
                 general.set_text(18, f);
             }
+            Output::Network { host, .. } => {
+                general.set_radio(&OUTPUTS, 3);
+                general.set_text(34, host);
+            }
         }
+        general.set_text(36, &match &s.output {
+            Output::Network { port, .. } => port.to_string(),
+            _ => bc_core::emboss_net::DEFAULT_PORT.to_string(),
+        });
         fill_ports(general, model, match &s.output {
             Output::Port(p) => Some(p.as_str()),
             _ => None,
@@ -434,11 +443,20 @@ fn fill_sheet(general: &Dlg, device: &Dlg, advanced: &Dlg, s: &Setup, cat: &Cata
     advanced.set_text(24, &s.control_delay.to_string());
 }
 
+/// The General page's output buttons, in the order radio() and set_radio() count them: Send to Printer, Write to Port,
+/// Write to File and Send to Network (plan line D11, BrailleCraft's own).
+const OUTPUTS: [i32; 4] = [13, 14, 15, 32];
+
+/// The ports the Write to Port list holds for `model`: the FTDI devices read last and the Bluetooth ports there now.
+fn port_list(model: Option<&Model>) -> Vec<String> {
+    bc_core::emboss_setup::ports_with(model, &crate::ftdi::devices(), &bc_core::emboss_out::bluetooth_ports())
+}
+
 /// The Write to Port list (17) for `model` when the sheet opens (spec 25 16.1 and 16.3): with Write to Port chosen the
 /// setup's `port` is chosen, else LPT1; either is found without regard to case, and one the list does not hold
 /// gives its first port.
 fn fill_ports(general: &Dlg, model: Option<&Model>, port: Option<&str>) {
-    let ports = bc_core::emboss_setup::ports_with(model, &crate::ftdi::devices());
+    let ports = port_list(model);
     let refs: Vec<&str> = ports.iter().map(String::as_str).collect();
     let want = port.unwrap_or("LPT1");
     let chosen = refs.iter().position(|p| p.eq_ignore_ascii_case(want)).or((!refs.is_empty()).then_some(0));
@@ -458,11 +476,11 @@ fn printer_only(general: &Dlg, device: &Dlg) -> bool {
 
 /// Page 10001 with or without a model, as it is set when the sheet opens and on a change of model (spec 25 15.3,
 /// spec A17.6): with none, every control below the model choice is greyed; with one, the setup name (6, 7), the
-/// configuration location and the form (10 to 13) are usable again, and Write to Port and Write to File (14, 15)
-/// unless the model prints only through its printer driver (`printer_only`).
+/// configuration location and the form (10 to 13) are usable again, and Write to Port, Write to File and Send to
+/// Network (14, 15, 32) unless the model prints only through its printer driver (`printer_only`).
 fn show_general(general: &Dlg, has_model: bool, printer_only: bool) {
     if !has_model {
-        for cid in 6..=31 {
+        for cid in 6..=36 {
             general.enable(cid, false);
         }
         return;
@@ -472,24 +490,28 @@ fn show_general(general: &Dlg, has_model: bool, printer_only: bool) {
     }
     general.enable(14, !printer_only);
     general.enable(15, !printer_only);
+    general.enable(32, !printer_only);
 }
 
 /// The output controls for the output now chosen (spec 25 16.3): only the chosen
-/// output's own field is usable (the printer list, the port list, or the file name and its note); the Serial group
+/// output's own fields are usable (the printer list, the port list, the file name and its note, or the address and port); the Serial group
 /// and Initialize Serial Port only for a port whose name begins with "com", and the serial settings below it only
 /// while it is checked; Advanced's Send one character at a time (20) only for a port or a file. With no model none
 /// of them is usable. A model that prints only through its printer driver (`printer_only`) is sent to a printer:
 /// the output becomes Send to Printer (spec A17.6).
 fn show_output(general: &Dlg, advanced: &Dlg, has_model: bool, printer_only: bool) {
-    if has_model && printer_only && general.radio(&[13, 14, 15]) != Some(0) {
-        general.set_radio(&[13, 14, 15], 0);
+    if has_model && printer_only && general.radio(&OUTPUTS) != Some(0) {
+        general.set_radio(&OUTPUTS, 0);
     }
-    let kind = general.radio(&[13, 14, 15]).filter(|_| has_model);
+    let kind = general.radio(&OUTPUTS).filter(|_| has_model);
     general.enable(16, kind == Some(0));
     general.enable(17, kind == Some(1));
     general.enable(18, kind == Some(2));
     general.enable(19, kind == Some(2));
-    let serial = kind == Some(1) && general.selected_text(17).is_some_and(|p| p.starts_with("com"));
+    for cid in 33..=36 {
+        general.enable(cid, kind == Some(3));
+    }
+    let serial = kind == Some(1) && general.selected_text(17).is_some_and(|p| bc_core::emboss_out::is_com(&p));
     general.enable(20, serial);
     general.enable(21, serial);
     for cid in 22..=31 {
@@ -642,6 +664,12 @@ fn build_sheet(setup: &Setup, cat: &Catalog) -> (Dlg, Vec<Dlg>) {
     // Configuration location is shown (audit print-emboss E10); the setup's form follows its model.
     p[0].hide(10);
     p[0].hide(11);
+    // The fields named by the button beside them, which Orca does not read as their label.
+    for (cid, name) in [(16, "Send to Printer"), (17, "Write to Port"), (18, "Write to File")] {
+        if let Some(w) = p[0].win(cid) {
+            crate::speech::set_name(w.get_handle(), name);
+        }
+    }
     fill_sheet(&p[0], &p[1], &p[3], setup, cat, true);
     fill_transend(&p[2], setup);
     (sheet, p)
@@ -724,7 +752,7 @@ pub fn edit(setup: &mut Setup, cat: &Catalog) -> bool {
             show_output(&g, &adv, has_model, printer_only(&g, &dv));
         }
     };
-    for cid in [13, 14, 15] {
+    for cid in OUTPUTS {
         general.on_radio(cid, output_changed());
     }
     if let Some(ports) = general.win(17).and_then(|w| w.as_widget::<Choice>()) {
@@ -743,7 +771,7 @@ pub fn edit(setup: &mut Setup, cat: &Catalog) -> bool {
     }
     // The ports the list was last made from: it is made again only when the model's kinds of port
     // change, and then has nothing in it chosen (spec 25 16.1).
-    let last_ports = std::rc::Rc::new(std::cell::RefCell::new(bc_core::emboss_setup::ports_with(opened, &crate::ftdi::devices())));
+    let last_ports = std::rc::Rc::new(std::cell::RefCell::new(port_list(opened)));
     let pages: Vec<Dlg> = p.iter().map(handle).collect();
     // The model the pages show (the form list holds its forms), and the setup the sheet opened with.
     let shown_model = std::rc::Rc::new(std::cell::RefCell::new(setup.model.clone()));
@@ -764,7 +792,7 @@ pub fn edit(setup: &mut Setup, cat: &Catalog) -> bool {
                     }
                     None => show_device(&pages[1], None, 0, false),
                 }
-                let ports = bc_core::emboss_setup::ports_with(model, &crate::ftdi::devices());
+                let ports = port_list(model);
                 if *last_ports.borrow() != ports {
                     let refs: Vec<&str> = ports.iter().map(String::as_str).collect();
                     pages[0].set_items(17, &refs, None);
@@ -794,6 +822,12 @@ pub fn edit(setup: &mut Setup, cat: &Catalog) -> bool {
             crate::commands::message("Please select an embosser model.");
             continue;
         }
+        if general.radio(&OUTPUTS) == Some(3) {
+            if let Some(e) = bc_core::emboss_net::setup_error(&general.text(34), &general.text(36)) {
+                crate::commands::message(e);
+                continue;
+            }
+        }
         let s = read_sheet(&p, setup, cat, &model);
         let taken = setup_names().into_iter().any(|n| n == s.shown_name() && n != setup.shown_name());
         if taken {
@@ -815,14 +849,20 @@ fn read_sheet(p: &[Dlg], base: &Setup, cat: &Catalog, model: &str) -> Setup {
     s.model = model.to_string();
     s.name = general.text(7).trim().to_string();
     s.all_users = general.selected_text(9).as_deref() == Some(bc_core::emboss_setup::LOCATIONS[1]);
-    s.output = match general.radio(&[13, 14, 15]) {
+    s.output = match general.radio(&OUTPUTS) {
         Some(0) => Output::Printer(general.selected_text(16).unwrap_or_default()),
         Some(2) => Output::File(general.text(18).trim().to_string()),
+        // A port number that cannot be read is refused on OK (emboss_net::setup_error); a change of model meanwhile
+        // takes 9100.
+        Some(3) => Output::Network {
+            host: general.text(34).trim().to_string(),
+            port: bc_core::emboss_net::parse_port(&general.text(36)).unwrap_or(bc_core::emboss_net::DEFAULT_PORT),
+        },
         // With no port chosen (the list made again for a new model), the port kept is the one stored before, as the
         // target name is stored only when a port is chosen (spec 25 16.3).
         _ => Output::Port(general.selected_text(17).unwrap_or_else(|| match &base.output {
             Output::Port(p) => p.clone(),
-            _ => bc_core::emboss_setup::ports_with(find_model(cat, model), &crate::ftdi::devices()).into_iter().next().unwrap_or_default(),
+            _ => port_list(find_model(cat, model)).into_iter().next().unwrap_or_default(),
         })),
     };
     s.serial_init = general.checked(21);

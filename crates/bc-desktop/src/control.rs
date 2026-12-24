@@ -745,7 +745,9 @@ fn dispatch(method: &str, p: &Value) -> Result<Value, String> {
             let mut result = json!({"bytes": bytes.len(), "pages": pages.len(), "base64": bc_mcp::base64(&bytes)});
             if let Some(port) = p.get("port").and_then(Value::as_str).filter(|s| !s.is_empty()) {
                 let looks_like_file = port.contains(['/', '\\']) || Path::new(port).extension().is_some();
-                let target = if looks_like_file { bc_core::emboss_out::Target::File(PathBuf::from(port)) } else { bc_core::emboss_out::Target::Port { name: port.to_string(), serial: None } };
+                let target = if let Some((host, port)) = bc_core::emboss_net::parse_url(port) {
+                    bc_core::emboss_out::Target::Network { host, port }
+                } else if looks_like_file { bc_core::emboss_out::Target::File(PathBuf::from(port)) } else { bc_core::emboss_out::Target::Port { name: port.to_string(), serial: None } };
                 let name = app::with(|a| a.docs[i].name.clone());
                 bc_core::emboss_out::send(&target, &name, &bytes).map_err(|e| e.message())?;
                 result["sent_to"] = json!(port);

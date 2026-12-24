@@ -23,6 +23,7 @@ pub mod braide;
 pub mod editor;
 pub mod dxfile;
 pub mod emboss;
+pub mod emboss_net;
 pub mod emboss_out;
 pub mod emboss_p55;
 pub mod emboss_setup;

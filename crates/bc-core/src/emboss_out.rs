@@ -1,5 +1,5 @@
 //! Where an embossing job's bytes go (re/spec/25-emboss.md section 5): a file, a port (parallel, serial or USB
-//! printer device), or a printer queue that takes the bytes as they are. The file holds exactly the bytes a port
+//! printer device), a printer queue that takes the bytes as they are, or an embosser on the network (emboss_net). The file holds exactly the bytes a port
 //! would get. How ports and printer queues are reached on Linux and
 //! macOS is BrailleCraft's own choice (spec 25 section 6).
 
@@ -7,6 +7,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 #[cfg(not(windows))]
 use std::process::{Command, Stdio};
+
+use crate::emboss_net::{Connection, Keep};
 
 /// Serial port settings of an embosser setup.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -149,6 +151,8 @@ pub enum Target {
     Port { name: String, serial: Option<Serial> },
     /// A printer queue by name; empty for the system's default printer.
     Printer(String),
+    /// An embosser on the network by its name or address, and its TCP port (emboss_net).
+    Network { host: String, port: u16 },
 }
 
 /// Why the bytes could not be sent; each has its own message.
@@ -160,6 +164,10 @@ pub enum Failure {
     Port,
     /// The embosser could not be reached through the printer queue (message 2382); the system's own text.
     Printer(String),
+    /// The network embosser could not be reached, or the connection to it was lost; the system's own text.
+    Network { host: String, port: u16, why: String },
+    /// The job was given up while it waited on the embosser; nothing is to be said.
+    Cancelled,
 }
 
 impl Failure {
@@ -171,55 +179,70 @@ impl Failure {
             Failure::Printer(detail) => format!(
                 "BrailleCraft is unable to communicate with your braille embosser. Please check that it is correctly installed. For example, you my be attempting to output to a USB port that is not valid. In the event that there is another cause of this problem, you can report that embossing failed due to an error: {detail}"
             ),
+            Failure::Network { host, port, why } => format!(
+                "Embossing failed because BrailleCraft could not send to the embosser at {host}, port {port}. Please check that the embosser is turned on and connected to the network, and that the address and port in its embosser setup are correct. The error was: {why}"
+            ),
+            Failure::Cancelled => "Embossing was cancelled.".into(),
         }
     }
 }
 
-/// Sends `bytes` (a job titled `title`) to `target`.
+/// How long `send` lets a network embosser take nothing before the job fails.
+const STALL: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// Sends `bytes` (a job titled `title`) to `target`, for a caller with no window to cancel from: a network embosser
+/// that takes nothing for STALL fails the job.
 pub fn send(target: &Target, title: &str, bytes: &[u8]) -> Result<(), Failure> {
     match target {
         Target::File(path) => std::fs::write(path, bytes).map_err(|_| Failure::File),
         Target::Port { name, serial } => {
-            let device = port_device(name).ok_or(Failure::Port)?;
-            if let Some(s) = serial.as_ref().filter(|_| name.to_ascii_lowercase().starts_with("com")) {
-                set_serial(&device, s)?;
-            }
-            let mut f = std::fs::OpenOptions::new().write(true).open(&device).map_err(|_| Failure::Port)?;
+            let mut f = open_port(name, serial.as_ref())?;
             f.write_all(bytes).and_then(|_| f.flush()).map_err(|_| Failure::Port)
         }
         Target::Printer(name) => send_to_printer(name, title, bytes),
+        Target::Network { host, port } => {
+            let mut connection = Connection::open(host, *port, &mut || true)?;
+            // In pieces, each with its own STALL, so a long job to a slow embosser goes on as long as it is taken.
+            for piece in bytes.chunks(1024) {
+                let until = std::time::Instant::now() + STALL;
+                connection.write(piece, &mut || std::time::Instant::now() < until).map_err(|e| match e {
+                    Failure::Cancelled => Failure::Network { host: host.clone(), port: *port, why: "the embosser stopped taking data".into() },
+                    e => e,
+                })?;
+            }
+            connection.finish(&mut || true)
+        }
     }
 }
 
 /// A job sent a piece at a time (a page at a time, so the progress window follows it and Cancel can stop it between
 /// pages): a file or a port is opened once and written as the pieces come; a printer queue takes a job whole, so
-/// its pieces are kept and sent at the end. Joined, the pieces go out as `send` would send them.
+/// its pieces are kept and sent at the end; a network embosser is connected to once, its waits asking the caller's
+/// `keep` whether to go on (emboss_net). Joined, the pieces go out as `send` would send them.
 pub enum Output {
     File(std::fs::File),
     Port(std::fs::File),
     Printer { name: String, title: String, bytes: Vec<u8> },
+    Network(Connection),
 }
 
 impl Output {
     /// Opens `target` for a job titled `title` (a file is made empty).
-    pub fn open(target: &Target, title: &str) -> Result<Output, Failure> {
+    pub fn open_with(target: &Target, title: &str, keep: Keep) -> Result<Output, Failure> {
         match target {
             Target::File(path) => std::fs::File::create(path).map(Output::File).map_err(|_| Failure::File),
             Target::Port { name, serial } => {
-                let device = port_device(name).ok_or(Failure::Port)?;
-                if let Some(s) = serial.as_ref().filter(|_| name.to_ascii_lowercase().starts_with("com")) {
-                    set_serial(&device, s)?;
-                }
-                std::fs::OpenOptions::new().write(true).open(&device).map(Output::Port).map_err(|_| Failure::Port)
+                open_port(name, serial.as_ref()).map(Output::Port)
             }
             Target::Printer(name) => {
                 Ok(Output::Printer { name: name.clone(), title: title.to_string(), bytes: Vec::new() })
             }
+            Target::Network { host, port } => Connection::open(host, *port, keep).map(Output::Network),
         }
     }
 
     /// Writes one piece of the job.
-    pub fn write(&mut self, piece: &[u8]) -> Result<(), Failure> {
+    pub fn write_with(&mut self, piece: &[u8], keep: Keep) -> Result<(), Failure> {
         match self {
             Output::File(f) => f.write_all(piece).map_err(|_| Failure::File),
             Output::Port(f) => f.write_all(piece).and_then(|_| f.flush()).map_err(|_| Failure::Port),
@@ -227,17 +250,111 @@ impl Output {
                 bytes.extend_from_slice(piece);
                 Ok(())
             }
+            Output::Network(c) => c.write(piece, keep),
         }
     }
 
     /// Ends the job: a file or port is flushed, a printer queue gets the whole job.
-    pub fn finish(self) -> Result<(), Failure> {
+    pub fn finish_with(self, keep: Keep) -> Result<(), Failure> {
         match self {
             Output::File(mut f) => f.flush().map_err(|_| Failure::File),
             Output::Port(mut f) => f.flush().map_err(|_| Failure::Port),
             Output::Printer { name, title, bytes } => send_to_printer(&name, &title, &bytes),
+            Output::Network(c) => c.finish(keep),
         }
     }
+}
+
+/// Opens a port for writing, a serial port with the setup's settings when it initializes it. A Bluetooth port has no
+/// line of its own to set up: only the terminal's own changes to the bytes are turned off, once it is open.
+fn open_port(name: &str, serial: Option<&Serial>) -> Result<std::fs::File, Failure> {
+    let device = port_device(name).ok_or(Failure::Port)?;
+    if let Some(s) = serial.filter(|_| is_com(name)) {
+        set_serial(&device, s)?;
+    }
+    let file = std::fs::OpenOptions::new().write(true).open(&device).map_err(|_| Failure::Port)?;
+    #[cfg(not(windows))]
+    if bluetooth_device(name).is_some() {
+        let flag = if cfg!(target_os = "macos") { "-f" } else { "-F" };
+        let raw = Command::new("stty").arg(flag).arg(&device).arg("raw").stdout(Stdio::null()).stderr(Stdio::null()).status();
+        if !raw.is_ok_and(|s| s.success()) {
+            return Err(Failure::Port);
+        }
+    }
+    Ok(file)
+}
+
+/// What the port list shows after the name of a Bluetooth serial port.
+const BLUETOOTH: &str = " (Bluetooth)";
+
+/// The device name of a Bluetooth port as the port list shows it ("rfcomm0 (Bluetooth)" gives rfcomm0).
+fn bluetooth_device(name: &str) -> Option<&str> {
+    let name = name.trim();
+    let at = name.len().checked_sub(BLUETOOTH.len())?;
+    let device = name.get(..at).filter(|d| !d.is_empty() && !d.contains(['/', '\\']))?;
+    name.get(at..)?.eq_ignore_ascii_case(BLUETOOTH).then_some(device)
+}
+
+/// Whether `name` is a serial port the setup's serial settings are for: comN, but not over Bluetooth.
+pub fn is_com(name: &str) -> bool {
+    name.trim().to_ascii_lowercase().starts_with("com") && bluetooth_device(name).is_none()
+}
+
+/// The Bluetooth serial ports the system has for paired devices (plan line D11), as the port list shows them.
+pub fn bluetooth_ports() -> Vec<String> {
+    let mut out: Vec<String> = bluetooth_devices().into_iter().map(|d| format!("{d}{BLUETOOTH}")).collect();
+    out.sort_by_key(|p| p.to_lowercase());
+    out
+}
+
+/// Linux: the rfcommN devices bound to paired devices (rfcomm bind). macOS: the outgoing serial devices that are not
+/// a USB adapter's or the system's own; macOS names a Bluetooth one after the device, and nothing else tells them
+/// apart by name.
+#[cfg(not(windows))]
+fn bluetooth_devices() -> Vec<String> {
+    let names = std::fs::read_dir("/dev").into_iter().flatten().flatten().filter_map(|e| e.file_name().into_string().ok());
+    if cfg!(target_os = "macos") {
+        names.filter_map(|n| mac_bluetooth(&n).map(str::to_string)).collect()
+    } else {
+        names.filter(|n| n.strip_prefix("rfcomm").is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()))).collect()
+    }
+}
+
+/// The name of a macOS serial device (a name in /dev) that is a paired Bluetooth device's.
+#[cfg(not(windows))]
+fn mac_bluetooth(device: &str) -> Option<&str> {
+    let name = device.strip_prefix("cu.")?;
+    let lower = name.to_ascii_lowercase();
+    let other = ["usb", "serial", "slab_", "wchusb", "pl2303", "debug-console", "wlan-debug", "bluetooth-", "modem"];
+    (!other.iter().any(|o| lower.starts_with(o))).then_some(name)
+}
+
+/// Windows: the COM ports of the Bluetooth driver (BthModem), from the registry's list of serial ports.
+#[cfg(windows)]
+fn bluetooth_devices() -> Vec<String> {
+    use windows_sys::Win32::System::Registry::{RegCloseKey, RegEnumValueW, RegOpenKeyExW, HKEY_LOCAL_MACHINE, KEY_READ};
+    let path: Vec<u16> = "HARDWARE\\DEVICEMAP\\SERIALCOMM\0".encode_utf16().collect();
+    let mut out = Vec::new();
+    unsafe {
+        let mut key = std::mem::zeroed();
+        if RegOpenKeyExW(HKEY_LOCAL_MACHINE, path.as_ptr(), 0, KEY_READ, &mut key) != 0 {
+            return out;
+        }
+        for index in 0.. {
+            let (mut name, mut data) = ([0u16; 256], [0u16; 64]);
+            let (mut name_len, mut data_len) = (name.len() as u32, std::mem::size_of_val(&data) as u32);
+            if RegEnumValueW(key, index, name.as_mut_ptr(), &mut name_len, std::ptr::null(), std::ptr::null_mut(), data.as_mut_ptr().cast(), &mut data_len) != 0 {
+                break;
+            }
+            let device = String::from_utf16_lossy(&name[..name_len as usize]);
+            let port = String::from_utf16_lossy(&data[..data_len as usize / 2]);
+            if device.to_ascii_lowercase().contains("bthmodem") {
+                out.push(port.trim_end_matches('\0').to_ascii_lowercase());
+            }
+        }
+        RegCloseKey(key);
+    }
+    out
 }
 
 /// A two-way connection to an embosser that answers, such as an FTDI device (spec 25 21.1).
@@ -280,8 +397,18 @@ pub fn typewriter_send(link: &mut dyn Link, messages: &[Vec<u8>]) -> Result<(), 
 }
 
 /// The device a port name stands for. On Windows the names are the system's own; elsewhere lptN is the Nth parallel
-/// printer device, comN the Nth serial device and usb the first USB printer device.
+/// printer device, comN the Nth serial device and usb the first USB printer device. A Bluetooth port is the system's
+/// device of its name.
 pub fn port_device(name: &str) -> Option<PathBuf> {
+    if let Some(device) = bluetooth_device(name) {
+        return Some(PathBuf::from(if cfg!(windows) {
+            format!(r"\\.\{}", device.to_ascii_uppercase())
+        } else if cfg!(target_os = "macos") {
+            format!("/dev/cu.{device}")
+        } else {
+            format!("/dev/{device}")
+        }));
+    }
     let lower = name.trim().to_ascii_lowercase();
     let number = |prefix: &str| lower.strip_prefix(prefix).and_then(|n| n.parse::<u32>().ok()).filter(|n| *n >= 1);
     if cfg!(windows) {
@@ -577,6 +704,15 @@ mod tests {
         assert_eq!(send(&Target::File(PathBuf::from("/no/such/folder/x.brl")), "t", b"a"), Err(Failure::File));
     }
 
+    #[cfg(not(windows))]
+    #[test]
+    fn mac_devices_named_after_a_paired_device_are_bluetooth() {
+        assert_eq!(mac_bluetooth("cu.Basic-D"), Some("Basic-D"));
+        for other in ["cu.usbserial-1420", "cu.usbmodem14201", "cu.Bluetooth-Incoming-Port", "cu.debug-console", "cu.wlan-debug", "tty.Basic-D", "null"] {
+            assert_eq!(mac_bluetooth(other), None, "{other}");
+        }
+    }
+
     #[cfg(target_os = "linux")]
     #[test]
     fn port_names() {
@@ -584,6 +720,9 @@ mod tests {
         assert_eq!(port_device("COM2"), Some(PathBuf::from("/dev/ttyS1")));
         assert_eq!(port_device("usb"), Some(PathBuf::from("/dev/usb/lp0")));
         assert_eq!(port_device("lpt0"), None);
+        assert_eq!(port_device("rfcomm0 (Bluetooth)"), Some(PathBuf::from("/dev/rfcomm0")));
+        assert_eq!(port_device("../etc/x (Bluetooth)"), None);
+        assert!(is_com("COM3") && !is_com("com12 (Bluetooth)") && !is_com("rfcomm0 (Bluetooth)"));
         assert_eq!(send(&Target::Port { name: "lpt9".into(), serial: None }, "t", b"a"), Err(Failure::Port));
     }
 }

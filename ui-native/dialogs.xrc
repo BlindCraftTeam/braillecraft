@@ -3851,16 +3851,16 @@
     </object>
   </object>
   <object class="wxPanel" name="dlg10001">
-    <size>280,160d</size>
+    <size>280,173d</size>
     <style>wxTAB_TRAVERSAL</style>
     <object class="wxStaticBox" name="c12">
       <label>Output Options</label>
       <pos>6,41d</pos>
-      <size>268,55d</size>
+      <size>268,68d</size>
     </object>
     <object class="wxStaticBox" name="c20">
       <label>Serial</label>
-      <pos>6,97d</pos>
+      <pos>6,110d</pos>
       <size>268,56d</size>
     </object>
     <object class="wxStaticText" name="c4">
@@ -3921,6 +3921,11 @@
       <pos>10,75d</pos>
       <size>83,9d</size>
     </object>
+    <object class="wxRadioButton" name="c32">
+      <label>Send to Network:</label>
+      <pos>10,98d</pos>
+      <size>83,9d</size>
+    </object>
     <object class="wxChoice" name="c16">
       <style>wxCB_SORT</style>
       <pos>94,50d</pos>
@@ -3941,64 +3946,82 @@
       <pos>94,86d</pos>
       <size>176,9d</size>
     </object>
+    <object class="wxStaticText" name="c33">
+      <label>Address:</label>
+      <pos>94,98d</pos>
+      <size>32,9d</size>
+    </object>
+    <object class="wxTextCtrl" name="c34">
+      <pos>126,97d</pos>
+      <size>84,11d</size>
+    </object>
+    <object class="wxStaticText" name="c35">
+      <label>Port:</label>
+      <pos>215,98d</pos>
+      <size>20,9d</size>
+    </object>
+    <object class="wxTextCtrl" name="c36">
+      <pos>236,97d</pos>
+      <size>34,11d</size>
+    </object>
     <object class="wxCheckBox" name="c21">
       <label>Initialize Serial Port</label>
-      <pos>10,107d</pos>
+      <pos>10,120d</pos>
       <size>230,9d</size>
     </object>
     <object class="wxStaticText" name="c22">
       <label>Baud rate:</label>
       <style>wxST_NO_AUTORESIZE</style>
-      <pos>10,117d</pos>
+      <pos>10,130d</pos>
       <size>72,9d</size>
     </object>
     <object class="wxChoice" name="c23">
       <style>wxCB_SORT</style>
-      <pos>82,116d</pos>
+      <pos>82,129d</pos>
       <size>42,59d</size>
     </object>
     <object class="wxStaticText" name="c24">
       <label>Parity:</label>
       <style>wxST_NO_AUTORESIZE</style>
-      <pos>140,117d</pos>
+      <pos>140,130d</pos>
       <size>57,9d</size>
     </object>
     <object class="wxChoice" name="c25">
       <style>wxCB_SORT</style>
-      <pos>197,116d</pos>
+      <pos>197,129d</pos>
       <size>72,59d</size>
     </object>
     <object class="wxStaticText" name="c26">
       <label>Data bits:</label>
       <style>wxST_NO_AUTORESIZE</style>
-      <pos>10,129d</pos>
+      <pos>10,142d</pos>
       <size>72,9d</size>
     </object>
     <object class="wxChoice" name="c27">
       <style>wxCB_SORT</style>
-      <pos>82,128d</pos>
+      <pos>82,141d</pos>
       <size>42,59d</size>
     </object>
     <object class="wxStaticText" name="c28">
       <label>Stop bits:</label>
       <style>wxST_NO_AUTORESIZE</style>
-      <pos>140,129d</pos>
+      <pos>140,142d</pos>
       <size>57,9d</size>
     </object>
     <object class="wxChoice" name="c29">
       <style>wxCB_SORT</style>
-      <pos>197,128d</pos>
+      <pos>197,141d</pos>
       <size>72,59d</size>
     </object>
     <object class="wxStaticText" name="c30">
       <label>Handshaking:</label>
       <style>wxST_NO_AUTORESIZE</style>
-      <pos>10,141d</pos>
+      <pos>10,154d</pos>
       <size>72,9d</size>
     </object>
     <object class="wxChoice" name="c31">
       <style>wxCB_SORT</style>
-      <pos>82,140d</pos>
+      <pos>82,153d</pos>
       <size>92,59d</size>
     </object>
   </object>

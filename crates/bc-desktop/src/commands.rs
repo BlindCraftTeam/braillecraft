@@ -3213,11 +3213,22 @@ pub fn emboss_with(skip: Option<u32>) {
             let messages = bc_core::emboss::typewriter_job(&options, &sides, copies, which);
             match &ftdi {
                 Some(device) => crate::ftdi::send_typewriter(device, &messages),
-                None => bc_core::emboss_out::send(&target, &name, &messages.concat()),
+                None => {
+                    let keep: bc_core::emboss_net::Keep = &mut || !progress.cancelled();
+                    bc_core::emboss_out::Output::open_with(&target, &name, keep).and_then(|mut o| {
+                        o.write_with(&messages.concat(), keep)?;
+                        o.finish_with(keep)
+                    })
+                }
             }
         } else {
             send_by_page(&progress, &target, ftdi.as_deref(), &name, bc_core::emboss::job_pieces(&options, &sides, copies, which))
         };
+        // Cancelled while the job waited on a network embosser: the job ends there, with nothing said.
+        if sent == Err(bc_core::emboss_out::Failure::Cancelled) {
+            progress.cancel();
+            break;
+        }
         if let Err(e) = sent {
             progress.close();
             message(&e.message());
@@ -3296,7 +3307,8 @@ impl EmbossProgress {
 
 /// Sends a braille pass a page at a time to `target` (or the FTDI device `ftdi`): before each page the progress
 /// window shows "Embossing Page N" and Cancel is looked at; a cancelled job shows "Cancelling..." and is ended
-/// with what was sent.
+/// with what was sent. A network embosser that is not taking data is waited for with Cancel looked at too
+/// (Failure::Cancelled).
 fn send_by_page(
     progress: &EmbossProgress,
     target: &bc_core::emboss_out::Target,
@@ -3311,10 +3323,15 @@ fn send_by_page(
     }
     let mut sink = match ftdi {
         Some(d) => Sink::Device(crate::ftdi::Device::open(d)?),
-        None => Sink::Out(Output::open(target, title)?),
+        None => Sink::Out(Output::open_with(target, title, &mut || !progress.cancelled())?),
     };
     let mut write = |bytes: &[u8]| match &mut sink {
-        Sink::Out(o) => o.write(bytes),
+        // Once cancelled between pages, the job's end is still given a few seconds to go.
+        Sink::Out(o) => {
+            let was = progress.cancelled();
+            let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            o.write_with(bytes, &mut || if was { std::time::Instant::now() < until } else { !progress.cancelled() })
+        }
         Sink::Device(d) => crate::ftdi::send_piece(d, bytes),
     };
     write(&job.start)?;
@@ -3328,7 +3345,7 @@ fn send_by_page(
     }
     write(&job.end)?;
     match sink {
-        Sink::Out(o) => o.finish(),
+        Sink::Out(o) => o.finish_with(&mut || !progress.cancelled()),
         Sink::Device(_) => Ok(()),
     }
 }
