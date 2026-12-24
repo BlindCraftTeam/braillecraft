@@ -7,6 +7,9 @@
 //! family (the printer's font asks for the Modern family); a character a face lacks is drawn in a fallback face that
 //! has it; a missing bold or italic is drawn from the regular face, emboldened or slanted. Metrics are those Windows
 //! GDI gives a TrueType face, so line steps match the reference's printing.
+//!
+//! The file is tagged (plan line D16): the document's structure (structure.rs) becomes the structure tree, each piece
+//! of a line the content of the element its cells come from, and the headings the bookmarks.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -14,16 +17,20 @@ use std::rc::Rc;
 
 use craft_font_catalog::{metric_family_candidates, subset_embedding, Catalog, FaceData, Generic, SubsetEmbedding};
 use craft_pdf::write::backend as krilla;
+use krilla::destination::XyzDestination;
 use krilla::geom::{PathBuilder, Point, Transform};
+use krilla::outline::{Outline, OutlineNode};
 use krilla::page::PageSettings;
 use krilla::paint::{Fill, Stroke};
+use krilla::tagging::{Artifact, ArtifactType, ContentTag, Identifier, ListNumbering, Node, SpanTag, TableHeaderScope, Tag, TagGroup, TagTree};
 use krilla::text::{Font, GlyphId, KrillaGlyph};
 use skrifa::raw::TableProvider;
 use skrifa::MetadataProvider;
 
-use crate::page_draw::{draw_page, fit, Canvas, Job};
+use crate::page_draw::{draw_page, fit, Canvas, Job, Part};
 use crate::print_geometry::{margin_area, Device, Metrics};
 use crate::printer_setup::PrinterSetup;
+use crate::structure::{Role, Structure};
 
 /// Canvas units to the point and to the inch.
 const PER_POINT: f32 = 20.0;
@@ -55,7 +62,9 @@ const FALLBACK_FAMILIES: &[&str] = &[
 /// The PDF of `job`'s pages on the paper of `setup`, with the document's name as its title; also what Save As says
 /// about the faces (one sentence each: a face replaced because it is not installed or may not be embedded).
 pub fn pdf(job: &Job, setup: &PrinterSetup, catalog: &Catalog) -> Result<(Vec<u8>, Vec<String>), String> {
-    craft_pdf::write::guard(|| write(job, setup, catalog)).map_err(|e| e.0)
+    // As PDF/UA-1 when the document meets the writer's checks of it, else tagged all the same without the claim.
+    let made = |claim: bool| craft_pdf::write::guard(|| write(job, setup, catalog, claim));
+    made(true).or_else(|_| made(false)).map_err(|e| e.0)
 }
 
 impl From<craft_pdf::write::WriteError> for PdfError {
@@ -66,33 +75,44 @@ impl From<craft_pdf::write::WriteError> for PdfError {
 
 struct PdfError(String);
 
-fn write(job: &Job, setup: &PrinterSetup, catalog: &Catalog) -> Result<(Vec<u8>, Vec<String>), PdfError> {
+fn write(job: &Job, setup: &PrinterSetup, catalog: &Catalog, claim: bool) -> Result<(Vec<u8>, Vec<String>), PdfError> {
     let metadata = craft_pdf::write::Metadata {
         creator: "BrailleCraft".to_string(),
         producer: format!("BrailleCraft {}", env!("CARGO_PKG_VERSION")),
         title: Some(job.title.clone()).filter(|t| !t.is_empty()),
         ..Default::default()
     };
-    let mut writer = craft_pdf::write::Writer::new(krilla::SerializeSettings::default(), metadata);
+    let mut configuration = krilla::configure::ConfigurationBuilder::new().with_version(krilla::configure::PdfVersion::Pdf17);
+    if claim {
+        configuration = configuration.with_accessibility_validator(krilla::configure::Accessibility::UA1);
+    }
+    let configuration = configuration.finish().map_err(craft_pdf::write::WriteError::Configuration)?;
+    let settings = krilla::SerializeSettings { configuration, enable_tagging: true, ..Default::default() };
+    let mut writer = craft_pdf::write::Writer::new_with_language(settings, metadata, job.language.clone());
+    let mut tags = Tags::new(&job.structure);
     let sheet = Sheet::of(job, setup);
     let (w, h, l, t) = (sheet.width, sheet.height, sheet.area[0], sheet.area[1]);
     let fonts = Fonts::new(catalog);
     let found = {
-        let mut measure = PdfCanvas { fonts: &fonts, surface: None, font: None };
+        let mut measure = PdfCanvas { fonts: &fonts, surface: None, font: None, tags: None };
         fit(&mut measure, job, sheet.area[2] - l, sheet.area[3] - t)
     };
     let settings = PageSettings::from_wh(w as f32 / PER_POINT, h as f32 / PER_POINT).ok_or_else(|| PdfError("The page size is not valid.".to_string()))?;
     let pages = job.pages.len().max(1);
     for n in 1..=pages {
+        tags.page = n - 1;
         let mut page = writer.document_mut().start_page_with(settings.clone());
         let mut surface = page.surface();
         {
-            let mut canvas = PdfCanvas { fonts: &fonts, surface: Some(&mut surface), font: None };
+            let mut canvas = PdfCanvas { fonts: &fonts, surface: Some(&mut surface), font: None, tags: Some(&mut tags) };
             draw_page(&mut canvas, job, &found, l, t, n);
         }
         surface.finish();
         page.finish();
     }
+    let document = writer.document_mut();
+    document.set_outline(tags.bookmarks(&job.title));
+    document.set_tag_tree(tags.tree(job.language.clone()));
     let notes = fonts.notes.borrow().clone();
     Ok((writer.finish()?, notes))
 }
@@ -131,7 +151,7 @@ pub struct PageFace {
 pub fn page_face(job: &Job, setup: &PrinterSetup, catalog: &Catalog) -> Option<PageFace> {
     let sheet = Sheet::of(job, setup);
     let fonts = Fonts::new(catalog);
-    let mut measure = PdfCanvas { fonts: &fonts, surface: None, font: None };
+    let mut measure = PdfCanvas { fonts: &fonts, surface: None, font: None, tags: None };
     let found = fit(&mut measure, job, sheet.area[2] - sheet.area[0], sheet.area[3] - sheet.area[1]);
     let face = fonts.face(&job.face, false, false)?;
     let family = face.data.skrifa().and_then(|f| family_name(&f)).unwrap_or_else(|| job.face.clone());
@@ -334,10 +354,153 @@ impl PdfFont {
     }
 }
 
-struct PdfCanvas<'a, 's, 'p> {
+struct PdfCanvas<'a, 's, 'p, 'j> {
     fonts: &'a Fonts<'a>,
     surface: Option<&'s mut krilla::surface::Surface<'p>>,
     font: Option<PdfFont>,
+    tags: Option<&'s mut Tags<'j>>,
+}
+
+/// What has been drawn of each element of the document, for the structure tree and the bookmarks.
+struct Tags<'j> {
+    structure: &'j Structure,
+    /// Each element's pieces on the pages, with the document place each starts at.
+    content: Vec<Vec<(usize, Identifier)>>,
+    /// The page (from 0) and the top of each element's first line, in canvas units.
+    first: Vec<Option<(usize, i32)>>,
+    /// The document places drawn so far: text drawn again (a table's headings on its next page) is not read twice.
+    drawn: Vec<bool>,
+    page: usize,
+    /// The first place on the current line, and whether a space follows the line's last word.
+    line_place: usize,
+    line_space: bool,
+    /// The text now drawn is the line's last and takes that space.
+    add_space: bool,
+}
+
+impl<'j> Tags<'j> {
+    fn new(structure: &'j Structure) -> Tags<'j> {
+        let n = structure.elements.len();
+        Tags { structure, content: vec![Vec::new(); n], first: vec![None; n], drawn: Vec::new(), page: 0, line_place: 0, line_space: false, add_space: false }
+    }
+
+    /// The element each cell of a line is read in. A cell the formatter added goes with the text before it when it is
+    /// a space, and with the text around it when it stands inside one element's; else (the indentation, a page number,
+    /// a hyphen at the line's end) it is not read.
+    fn elements(&mut self, line: &crate::format::Line, text: &[char]) -> Vec<Option<usize>> {
+        let places: Vec<Option<usize>> = (0..text.len()).map(|k| line.sources.get(k)).collect();
+        let own: Vec<Option<usize>> = places
+            .iter()
+            .map(|p| p.filter(|&p| !self.drawn.get(p).copied().unwrap_or(false)).and_then(|p| self.structure.element(p)))
+            .collect();
+        let mut after: Vec<Option<usize>> = vec![None; text.len()];
+        let mut next = None;
+        for k in (0..text.len()).rev() {
+            next = own[k].or(next);
+            after[k] = next;
+        }
+        let mut before = None;
+        let out = (0..text.len())
+            .map(|k| match (own[k], places[k]) {
+                (Some(e), _) => {
+                    before = Some(e);
+                    before
+                }
+                (None, Some(_)) if text[k] != ' ' => None,
+                _ if text[k] == ' ' => before,
+                _ => before.filter(|_| before == after[k]),
+            })
+            .collect();
+        for p in places.iter().flatten() {
+            if self.drawn.len() <= *p {
+                self.drawn.resize(p + 1, false);
+            }
+            self.drawn[*p] = true;
+        }
+        self.line_place = places.iter().flatten().next().copied().unwrap_or(self.line_place);
+        self.line_space = places.last().copied().flatten().is_some_and(|p| self.structure.ends_word(p));
+        out
+    }
+
+    fn keep(&mut self, element: usize, place: usize, top: i32, id: Identifier) {
+        self.content[element].push((place, id));
+        self.first[element].get_or_insert((self.page, top));
+    }
+
+    fn tree(&self, language: Option<String>) -> TagTree {
+        let mut tree = TagTree::new().with_lang(language);
+        for (_, node) in self.nodes(0) {
+            tree.push(node);
+        }
+        tree
+    }
+
+    /// An element's pieces and the elements in it, in the document's order, each with the place it starts at.
+    fn nodes(&self, element: usize) -> Vec<(usize, Node)> {
+        let mut out: Vec<(usize, Node)> = self.content[element].iter().map(|(p, id)| (*p, Node::from(*id))).collect();
+        for &child in &self.structure.elements[element].children {
+            let nodes = self.nodes(child);
+            if let Some(&(place, _)) = nodes.first() {
+                out.push((place, Node::Group(self.group(child, nodes.into_iter().map(|n| n.1).collect()))));
+            }
+        }
+        out.sort_by_key(|n| n.0);
+        out
+    }
+
+    fn group(&self, element: usize, nodes: Vec<Node>) -> TagGroup {
+        let e = &self.structure.elements[element];
+        match &e.role {
+            Role::Root => TagGroup::with_children(Tag::Div, nodes),
+            Role::Heading(n) => {
+                let level = std::num::NonZeroU16::new(u16::from(*n)).unwrap_or(std::num::NonZeroU16::MIN);
+                TagGroup::with_children(Tag::Hn(level, Some(self.title(element))), nodes)
+            }
+            Role::Paragraph => TagGroup::with_children(Tag::P, nodes),
+            Role::Quote => TagGroup::with_children(Tag::BlockQuote, nodes),
+            Role::List => TagGroup::with_children(Tag::L(ListNumbering::None), nodes),
+            Role::Item => TagGroup::with_children(Tag::LI, vec![Node::Group(TagGroup::with_children(Tag::LBody, nodes))]),
+            Role::Table => TagGroup::with_children(Tag::Table, nodes),
+            Role::Row => TagGroup::with_children(Tag::TR, nodes),
+            Role::HeaderCell => TagGroup::with_children(Tag::TH(TableHeaderScope::Column), nodes),
+            Role::Cell => TagGroup::with_children(Tag::TD, nodes),
+            Role::Figure(text) => TagGroup::with_children(Tag::Figure(Some(text.clone())), nodes),
+        }
+    }
+
+    fn title(&self, element: usize) -> String {
+        let words: Vec<&str> = self.structure.elements[element].title.split_whitespace().collect();
+        if words.is_empty() { "Heading".to_string() } else { words.join(" ") }
+    }
+
+    /// The headings as nested bookmarks; the document's name alone when it has none.
+    fn bookmarks(&self, name: &str) -> Outline {
+        let mut open: Vec<(u8, OutlineNode)> = Vec::new();
+        let mut outline = Outline::new();
+        let close = |open: &mut Vec<(u8, OutlineNode)>, outline: &mut Outline, level: u8| {
+            while open.last().is_some_and(|o| o.0 >= level) {
+                let Some((_, node)) = open.pop() else { break };
+                match open.last_mut() {
+                    Some((_, parent)) => parent.push_child(node),
+                    None => outline.push_child(node),
+                }
+            }
+        };
+        let mut any = false;
+        for (i, e) in self.structure.elements.iter().enumerate() {
+            let (Role::Heading(level), Some((page, top))) = (&e.role, self.first[i]) else { continue };
+            close(&mut open, &mut outline, *level);
+            let at = XyzDestination::new(page, Point::from_xy(0.0, top.max(0) as f32 / PER_POINT));
+            open.push((*level, OutlineNode::new(self.title(i), at)));
+            any = true;
+        }
+        close(&mut open, &mut outline, 0);
+        if !any {
+            let name = if name.is_empty() { "Document" } else { name };
+            outline.push_child(OutlineNode::new(name.to_string(), XyzDestination::new(0, Point::from_xy(0.0, 0.0))));
+        }
+        outline
+    }
 }
 
 /// A run of text in one face: the face (the font's own, or a fallback with the same size and style) and the text.
@@ -346,7 +509,7 @@ struct Piece<'t> {
     text: &'t str,
 }
 
-impl PdfCanvas<'_, '_, '_> {
+impl PdfCanvas<'_, '_, '_, '_> {
     /// `text` cut into runs of one face: the font's face where it has the character, else the first fallback face
     /// that has it (a combining mark stays with the character before it).
     fn pieces<'t>(&self, font: &PdfFont, text: &'t str) -> Vec<Piece<'t>> {
@@ -402,7 +565,7 @@ fn is_mark(c: char) -> bool {
     matches!(c, '\u{0300}'..='\u{036F}' | '\u{1AB0}'..='\u{1AFF}' | '\u{1DC0}'..='\u{1DFF}' | '\u{20D0}'..='\u{20FF}' | '\u{FE20}'..='\u{FE2F}')
 }
 
-impl Canvas for PdfCanvas<'_, '_, '_> {
+impl Canvas for PdfCanvas<'_, '_, '_, '_> {
     type Font = PdfFont;
 
     fn font(&mut self, face: &str, points: i32, attr: u8) -> Option<PdfFont> {
@@ -428,8 +591,44 @@ impl Canvas for PdfCanvas<'_, '_, '_> {
         }
     }
 
+    fn elements(&mut self, line: &crate::format::Line, text: &[char]) -> Vec<Option<usize>> {
+        self.tags.as_deref_mut().map(|t| t.elements(line, text)).unwrap_or_default()
+    }
+
+    fn begin(&mut self, part: Part) {
+        let (Some(surface), Some(tags)) = (self.surface.as_deref_mut(), self.tags.as_deref_mut()) else { return };
+        let artifact = |kind| ContentTag::Artifact(Artifact::with_kind(kind));
+        match part {
+            Part::Text { element: Some(e), top, last } => {
+                let id = surface.start_tagged(ContentTag::Span(SpanTag::empty()));
+                let place = tags.line_place;
+                tags.keep(e, place, top, id);
+                tags.add_space = last && tags.line_space;
+            }
+            Part::Text { element: None, .. } => _ = surface.start_tagged(artifact(ArtifactType::PaginationOther)),
+            Part::LineNumber => _ = surface.start_tagged(artifact(ArtifactType::LineNumber)),
+            Part::Picture(place) => match tags.structure.element(place) {
+                Some(e) => {
+                    let id = surface.start_tagged(ContentTag::Other);
+                    tags.keep(e, place, 0, id);
+                }
+                None => _ = surface.start_tagged(artifact(ArtifactType::Other)),
+            },
+        }
+    }
+
+    fn end(&mut self) {
+        if let (Some(surface), Some(tags)) = (self.surface.as_deref_mut(), self.tags.as_deref_mut()) {
+            surface.end_tagged();
+            tags.add_space = false;
+        }
+    }
+
     fn draw_text(&mut self, text: &str, x: i32, top: i32) {
         let Some(font) = self.font.clone() else { return };
+        // A line's last word is followed by a space, so it does not run into the next line's first when read.
+        let spaced = self.tags.as_ref().is_some_and(|t| t.add_space).then(|| format!("{text} "));
+        let text = spaced.as_deref().unwrap_or(text);
         let pieces = self.pieces(&font, text);
         self.used(&pieces);
         let Some(surface) = self.surface.as_deref_mut() else { return };
@@ -546,6 +745,8 @@ mod tests {
             number_size: 10,
             margins: None,
             attributes: crate::format::text_attributes(&shown),
+            structure: Structure::of(&shown),
+            language: Some("en".to_string()),
         }
     }
 
@@ -593,6 +794,32 @@ mod tests {
         assert!(String::from_utf8_lossy(&bytes).contains("LiberationSerif"));
     }
 
+    /// The structure tree, read back from the file: the elements in order, a word broken at a line's end joined, the
+    /// running head and page number left out, and the claim of PDF/UA-1.
+    #[test]
+    fn the_pdf_is_tagged() {
+        let catalog = shipped_fonts();
+        let shown = Shown::marked("[es~h1.]One[ee~h1.][p]Some words that fill more than a line of the page[p][es~list.][hl1]a[hl1]b[ee~list.][gd~vp:l2x1~pq~alt:Map]");
+        let mut j = job("", &Layout::print(40, 25), PageFont::Print, "Liberation Mono");
+        j.pages = format(&shown, &Layout::print(40, 25), None).into_iter().map(|p| Some(Rc::new(p))).collect();
+        j.structure = Structure::of(&shown);
+        let mut tags = Tags::new(&j.structure);
+        let page = j.pages[0].clone().unwrap();
+        let first: Vec<_> = page.lines.iter().find(|l| l.text.contains("Some")).map(|l| tags.elements(l, &l.text.chars().collect::<Vec<_>>())).unwrap();
+        assert_eq!(j.structure.elements[first.iter().flatten().next().copied().unwrap()].role, Role::Paragraph);
+        // The same line again is not read twice.
+        let again = page.lines.iter().find(|l| l.text.contains("Some")).map(|l| tags.elements(l, &l.text.chars().collect::<Vec<_>>())).unwrap();
+        assert!(again.iter().flatten().next().is_none(), "{again:?}");
+        let (bytes, _) = pdf(&j, &PrinterSetup::default(), &catalog).unwrap_or_else(|e| panic!("{e}"));
+        let raw = String::from_utf8_lossy(&bytes);
+        assert!(raw.contains("pdfuaid:part") && raw.contains("/StructTreeRoot") && raw.contains("/Lang(en)"), "claim, tree and language");
+        // Object streams are not used, so the elements stand in the file as they are.
+        for (tag, count) in [("/S/H1", 1), ("/S/P/", 1), ("/S/L/", 1), ("/S/LI", 2), ("/S/LBody", 2), ("/S/Figure", 1), ("/Alt(Map)", 1)] {
+            assert_eq!(raw.matches(tag).count(), count, "{tag}");
+        }
+        assert!(raw.contains("/Outlines"), "the heading is a bookmark");
+    }
+
     #[test]
     fn auto_size_fills_the_page_as_printing_finds_it() {
         // 40 cells and 25 lines in Liberation Mono (600 of 1000 units wide) on letter paper with one-inch margins:
@@ -600,7 +827,7 @@ mod tests {
         let catalog = shipped_fonts();
         let j = job("x", &Layout::print(40, 25), PageFont::Print, "Liberation Mono");
         let fonts = Fonts::new(&catalog);
-        let mut c = PdfCanvas { fonts: &fonts, surface: None, font: None };
+        let mut c = PdfCanvas { fonts: &fonts, surface: None, font: None, tags: None };
         let w = 1440 * 85 / 10 - 2 * 1440;
         let h = 1440 * 11 - 2 * 1440;
         let found = fit(&mut c, &j, w, h);

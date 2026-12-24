@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use crate::format::Page;
+use crate::format::{Line, Page};
 use crate::print_geometry::{auto_size, baseline, interline_baseline, interline_extra, line_step, Metrics, PageFont, INTERLINE_FACE, INTERLINE_POINTS};
 
 /// One print job: the pages to print and how to draw them.
@@ -32,6 +32,9 @@ pub struct Job {
     /// a line is drawn in runs of one attribute, each in that font style, with the Print font only (spec 24 3c,
     /// A16.1).
     pub attributes: Vec<u8>,
+    /// The document's structure and language (a tag such as "en" or "en-Brai"), which a tagged PDF holds.
+    pub structure: crate::structure::Structure,
+    pub language: Option<String>,
 }
 
 /// What a page is drawn on.
@@ -49,6 +52,25 @@ pub trait Canvas {
     fn draw_text(&mut self, text: &str, x: i32, top: i32);
     /// Draws the outline of the ellipse in a box (a picture's dot), one unit wide.
     fn draw_ellipse(&mut self, x: i32, y: i32, width: i32, height: i32);
+    /// For each cell of a line's text, the document element it is read in (None: in none); a canvas that keeps no
+    /// structure, as the printer's, gives nothing, and its lines are then not cut by element.
+    fn elements(&mut self, _line: &Line, _text: &[char]) -> Vec<Option<usize>> {
+        Vec::new()
+    }
+    /// What is drawn from here to `end`, on a canvas that keeps structure.
+    fn begin(&mut self, _part: Part) {}
+    fn end(&mut self) {}
+}
+
+/// A part of a page, for a canvas that keeps the document's structure (a tagged PDF).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part {
+    /// Text of a document element (structure::Structure); None for what is not read, such as page numbers. `top` is
+    /// the line's top, and `last` marks the line's last text.
+    Text { element: Option<usize>, top: i32, last: bool },
+    LineNumber,
+    /// The picture of the code at a document place.
+    Picture(usize),
 }
 
 /// The page geometry and fonts found for a job on its first page.
@@ -136,28 +158,44 @@ pub fn draw_page<C: Canvas>(c: &mut C, job: &Job, f: &Fit, left: i32, top: i32, 
                 c.set_font(font);
             }
             let number = (i + 1).to_string();
+            c.begin(Part::LineNumber);
             c.draw_text(&number, left, base - f.number_ascent);
             c.draw_text(&number, right_numbers, base - f.number_ascent);
+            c.end();
+        }
+        let text: Vec<char> = line.text.trim_end().chars().collect();
+        let elements = c.elements(line, &text);
+        // The interline print above its braille, in the extra space, from the line's first cell.
+        if let Some(Some(print)) = job.interline.get(n - 1).and_then(|l| l.get(i)) {
+            if let Some(font) = &interline_font {
+                c.set_font(font);
+            }
+            let top = interline_baseline(base, f.metrics, f.extra) - f.interline_ascent;
+            c.begin(Part::Text { element: elements.iter().flatten().next().copied(), top, last: true });
+            c.draw_text(print, text_x, top);
+            c.end();
         }
         if !line.text.trim().is_empty() {
             // The line in runs of one font attribute, each drawn in its style where the one before ended (spec 24 3c).
-            let text: Vec<char> = line.text.trim_end().chars().collect();
             let attr_of = |k: usize| {
                 let attr = line.sources.get(k).and_then(|s| job.attributes.get(s).copied()).unwrap_or(0);
                 job.page_font.run_attribute(attr)
             };
+            let element_of = |k: usize| elements.get(k).copied().flatten();
             let (mut x, mut k) = (text_x, 0);
             while k < text.len() {
-                let attr = attr_of(k);
+                let (attr, element) = (attr_of(k), element_of(k));
                 let mut e = k + 1;
-                while e < text.len() && attr_of(e) == attr {
+                while e < text.len() && attr_of(e) == attr && element_of(e) == element {
                     e += 1;
                 }
                 let run: String = text[k..e].iter().collect();
                 if let Some(font) = text_fonts.entry(attr).or_insert_with(|| c.font(&job.face, f.size, attr)) {
                     c.set_font(font);
                 }
+                c.begin(Part::Text { element, top: base - f.metrics.ascent, last: e == text.len() });
                 c.draw_text(&run, x, base - f.metrics.ascent);
+                c.end();
                 x += c.text_width(&run);
                 k = e;
             }
@@ -166,6 +204,7 @@ pub fn draw_page<C: Canvas>(c: &mut C, job: &Job, f: &Fit, left: i32, top: i32, 
         if let Some((place, picture)) = &line.graphic {
             if i == 0 || page.lines[i - 1].graphic.as_ref().map_or(true, |(q, _)| q != place) {
                 let y0 = base - f.metrics.ascent;
+                c.begin(Part::Picture(*place));
                 match picture.as_ref() {
                     crate::picture::Picture::Dots(p) => {
                         let d = crate::picture::dot_layout(p, f.step, job.chars as i32 * f.char_w);
@@ -183,14 +222,8 @@ pub fn draw_page<C: Canvas>(c: &mut C, job: &Job, f: &Fit, left: i32, top: i32, 
                         }
                     }
                 }
+                c.end();
             }
-        }
-        // The interline print above its braille, in the extra space, from the line's first cell.
-        if let Some(Some(print)) = job.interline.get(n - 1).and_then(|l| l.get(i)) {
-            if let Some(font) = &interline_font {
-                c.set_font(font);
-            }
-            c.draw_text(print, text_x, interline_baseline(base, f.metrics, f.extra) - f.interline_ascent);
         }
     }
 }

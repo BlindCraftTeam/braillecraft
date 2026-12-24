@@ -203,7 +203,7 @@ pub fn import_xml(bytes: &[u8], kind: &str, options: &str, unknown: u8) -> Resul
         "Tsv" => Recipe::Csv(opt, unknown, true),
         "Daisy" => Recipe::Daisy(opt, unknown),
         "Hangul" => Recipe::Hangul(opt),
-        "Tex" => Recipe::Mavis(opt),
+        "Tex" => Recipe::tex(bytes, opt, unknown),
         other => return Err(JsError::new(&format!("not an XML import kind: {other}"))),
     };
     Ok(imported_of(bc_core::import_chain::run(bytes, &recipe, &Fetched), false, false))
@@ -2480,8 +2480,8 @@ pub fn page_lines(text: &str, cells: u32, lines: u32, braille: bool, pages: Vec<
 /// "title", "view" (the view font: 0 print, 1 braille, 2 SimBraille), "face" (the printing face), "size" (points; 0
 /// for the size found for the page), "line_numbers", "number_face" and "number_size" (the window font),
 /// "interline" (for each page, each line's print or null; empty for none), "setup" (the printer setup as Printer
-/// Setup keeps it). `fonts` holds the font files the page fetched one after another, `lengths` their sizes: the
-/// braille fonts of the display encoding and the Liberation families (a browser page cannot read the computer's
+/// Setup keeps it), "language" (the translation table's eBraille language). `fonts` holds the font files the page
+/// fetched one after another, `lengths` their sizes: the braille fonts of the display encoding and the Liberation families (a browser page cannot read the computer's
 /// fonts).
 #[wasm_bindgen]
 #[allow(clippy::too_many_arguments)]
@@ -2520,6 +2520,8 @@ pub fn page_file(text: &str, cells: u32, lines: u32, braille: bool, kind: &str, 
         number_size: number("number_size").max(1) as i32,
         margins: setup.margins_stored.then_some(setup.margins),
         attributes: bc_core::format::text_attributes(&shown),
+        structure: bc_core::structure::Structure::of(&shown),
+        language: bc_core::table_list::language_tag(&text_of("language"), braille),
     };
     let made = if kind == "docx" { bc_core::docx_braille::docx(&job, &setup, &catalog) } else { bc_core::pdf_export::pdf(&job, &setup, &catalog) };
     made.map(|(bytes, _)| bytes).map_err(|e| JsError::new(&e))
@@ -2529,24 +2531,6 @@ pub fn page_file(text: &str, cells: u32, lines: u32, braille: bool, kind: &str, 
 #[wasm_bindgen]
 pub fn read_document(bytes: &[u8]) -> Result<Document, JsError> {
     dxfile::read(bytes).map(Document).map_err(error)
-}
-
-/// Braille text (North American ASCII braille, codes in square brackets) laid out in pages of `cells` by `lines`:
-/// the lines of each page with CR LF, a form feed after every page (the formatted text of a braille file).
-#[wasm_bindgen]
-pub fn layout_braille(text: &str, cells: usize, lines: usize) -> String {
-    let pages = bc_core::format::format(&shown_of(text), &bc_core::format::Layout::braille(cells, lines), None);
-    bc_core::format::formatted_text(&pages)
-}
-
-/// The bytes of an embossing job on the plain (Generic) driver: braille text laid out in pages of `cells` by
-/// `lines`, `copies` times, as Write to File gives them.
-#[wasm_bindgen]
-pub fn emboss_job(text: &str, cells: u32, lines: u32, copies: u32) -> Vec<u8> {
-    let pages = bc_core::format::format(&shown_of(text), &bc_core::format::Layout::braille(cells as usize, lines as usize), None);
-    let sides: Vec<Option<Vec<String>>> = pages.iter().map(|p| Some(bc_core::picture::side_lines(p, |t| t.to_string()))).collect();
-    let options = bc_core::emboss::Options { cells, lines, ..bc_core::emboss::Options::default() };
-    bc_core::emboss::job(&options, &sides, copies)
 }
 
 thread_local! {
@@ -2677,6 +2661,41 @@ pub fn set_page_numbering(numbers: Vec<u32>) {
     NUMBERING.with(|c| c.set(n));
 }
 
+/// The active document's styles, as its file has them and as the formatter reads them.
+struct LayoutStyles {
+    of: Vec<(String, String, String)>,
+    table: std::rc::Rc<bc_core::engine::StyleTable>,
+}
+
+thread_local! {
+    static STYLES: std::cell::RefCell<Option<LayoutStyles>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The styles the active document's pages are laid out with.
+fn layout_styles() -> Option<std::rc::Rc<bc_core::engine::StyleTable>> {
+    STYLES.with(|s| s.borrow().as_ref().map(|s| s.table.clone()))
+}
+
+#[wasm_bindgen]
+impl Document {
+    /// Makes this the document whose styles the pages are laid out with (a new layout when they are not the last ones).
+    pub fn set_layout_styles(&self) {
+        if !STYLES.with(|s| s.borrow().as_ref().is_some_and(|s| s.of == self.0.styles)) {
+            let of = self.0.styles.clone();
+            STYLES.with(|s| *s.borrow_mut() = Some(LayoutStyles { of, table: std::rc::Rc::new(style_table(&self.0)) }));
+            LAYOUT.with(|kept| *kept.borrow_mut() = None);
+        }
+    }
+}
+
+/// No document's styles: the pages of a document whose file is still being made.
+#[wasm_bindgen]
+pub fn clear_layout_styles() {
+    if STYLES.with(|s| s.borrow_mut().take()).is_some() {
+        LAYOUT.with(|kept| *kept.borrow_mut() = None);
+    }
+}
+
 /// The pages last laid out, kept with the document they came from: the status line asks for the layout at every
 /// caret move and key, and a textbook-sized document takes seconds to lay out whole, so the same document gives
 /// the same pages back, and an edited one is laid out again only from the page the edit is on (bc_core::format::
@@ -2712,11 +2731,13 @@ fn edit_span(old: &str, new: &str) -> (usize, usize, usize) {
 }
 
 /// A document's pages: a braille document in braille pages, a print document in print pages, with the active
-/// document's page numbering (as the desktop program lays them out for the view, File Print and File Emboss).
+/// document's styles and page numbering (as the desktop program lays them out for the view, File Print and File Emboss).
 /// The pages of the document last laid out are kept (KeptLayout).
 fn laid_out(text: &str, cells: u32, lines: u32, braille: bool) -> std::rc::Rc<Vec<bc_core::format::Page>> {
     let shown = shown_of(text);
     let layout = page_layout(cells, lines, braille);
+    let table = layout_styles();
+    let styles = table.as_deref();
     LAYOUT.with(|kept| {
         let mut kept = kept.borrow_mut();
         if let Some(k) = kept.as_mut() {
@@ -2738,9 +2759,9 @@ fn laid_out(text: &str, cells: u32, lines: u32, braille: bool) -> std::rc::Rc<Ve
                     let (pages, trail) = match old {
                         Some(KeptLayout { pages, trail, .. }) => {
                             let pages = std::rc::Rc::try_unwrap(pages).unwrap_or_else(|rc| (*rc).clone());
-                            bc_core::format::reformat(pages, trail, &shown, &layout, None, from, old_to, new_to)
+                            bc_core::format::reformat(pages, trail, &shown, &layout, styles, from, old_to, new_to)
                         }
-                        None => bc_core::format::format_traced(&shown, &layout, None),
+                        None => bc_core::format::format_traced(&shown, &layout, styles),
                     };
                     let pages = std::rc::Rc::new(pages);
                     *kept = Some(KeptLayout { doc: shown, layout, pages: pages.clone(), trail });
@@ -2748,7 +2769,7 @@ fn laid_out(text: &str, cells: u32, lines: u32, braille: bool) -> std::rc::Rc<Ve
                 }
             }
         }
-        let (pages, trail) = bc_core::format::format_traced(&shown, &layout, None);
+        let (pages, trail) = bc_core::format::format_traced(&shown, &layout, styles);
         let pages = std::rc::Rc::new(pages);
         *kept = Some(KeptLayout { doc: shown, layout, pages: pages.clone(), trail });
         pages
@@ -2791,7 +2812,7 @@ pub fn editor_style_level(step: i32, anchor: u32, caret: u32, cells: u32, lines:
                 None => serde_json::json!({ "beep": true }).to_string(),
             };
         }
-        let pages = bc_core::format::format(&e.shown, &page_layout(cells, lines, braille), None);
+        let pages = bc_core::format::format(&e.shown, &page_layout(cells, lines, braille), layout_styles().as_deref());
         let at = char_pos(&t, caret);
         let (page, line, _) = bc_core::format::locate(&pages, at);
         let page_start = pages.get(page.saturating_sub(1)).map_or(0, |p| p.start);
@@ -3414,17 +3435,6 @@ mod tests {
     }
 
     #[test]
-    fn layout_and_emboss_on_two_pages() {
-        // Three lines on pages of two lines: two pages, each ended by a form feed.
-        let text = "ab[l]cd[l]ef";
-        let laid = layout_braille(text, 10, 2);
-        assert_eq!(laid.matches('\x0c').count(), 2);
-        let job = emboss_job(text, 10, 2, 1);
-        assert_eq!(job.iter().filter(|&&b| b == 0x0c).count(), 2);
-        assert!(job.starts_with(b"ab\r\n"));
-    }
-
-    #[test]
     fn a_document_reads_and_saves() {
         let doc = DxDocument {
             kind: DocumentKind::Braille,
@@ -3765,5 +3775,21 @@ mod tests {
         assert_eq!(printer_page_css(&a4), "@page { size: 297mm 210mm; margin: 1in 1in 0.5in 1in; }");
         let paged = PrinterSetup::from_text(&printer_setup_page(&a4, 40, 200)).unwrap();
         assert_eq!((paged.lines, paged.chars), (40, 65));
+    }
+
+    /// Pages are laid out with the active document's styles: a heading is centred and paragraphs start their own lines.
+    #[test]
+    fn pages_take_the_documents_styles() {
+        let text = "[es~h1.]One[ee~h1.][es~para.]Two[ee~para.][es~para.]Three[ee~para.]";
+        let lines = || page_lines(text, 40, 25, false, Vec::new());
+        clear_layout_styles();
+        assert!(lines().contains("OneTwoThree"), "{}", lines());
+        let template = String::from_utf8(shipped("templates/english-ueb-basic.template")).unwrap();
+        new_document(false, text, &template).set_layout_styles();
+        let pages: Vec<Vec<String>> = serde_json::from_str(&lines()).unwrap();
+        let filled: Vec<&str> = pages[0].iter().map(|l| l.trim_end()).filter(|l| !l.is_empty()).collect();
+        assert_eq!(filled.iter().map(|l| l.trim_start()).collect::<Vec<_>>(), ["One", "Two", "Three"]);
+        assert!(filled[0].starts_with("        "), "{filled:?}");
+        clear_layout_styles();
     }
 }

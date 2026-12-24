@@ -114,7 +114,7 @@ fn on_button(d: &Dlg, name: &str, handler: impl FnMut() + 'static) {
 
 /// The eBraille language and braille system of the document's translation table entry (None for the table
 /// list's "language" and "system").
-fn table_defaults(tables: &[String; 4]) -> (Option<String>, Option<String>) {
+pub fn table_defaults(tables: &[String; 4]) -> (Option<String>, Option<String>) {
     crate::translation::with_list(|l| match l.entry_for(tables) {
         Some((i, _)) => (l.entries[i].ebraille_language().map(str::to_string), l.entries[i].ebraille_system().map(str::to_string)),
         None => (None, None),

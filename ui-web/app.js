@@ -407,13 +407,19 @@ function embosserDefaults() {
   const [layout, cells, lines] = defaultLayout();
   doc.embosser = defaultSetup();
   doc.layout = { ...layout };
-  doc.cells = cells;
-  doc.lines = lines;
+  newPage();
   // A print document's embosser page, kept apart from its print page (spec 05 section A10).
   doc.embPage = [cells, lines];
   // A braille document's own Printer Setup page (spec A16.2): the Global, Printer Setup page size to start with.
   doc.printPage = globalPrintPage();
   doc.doubleSize = 0;
+}
+
+// The page a new document is laid out on: the default embosser layout's for braille, 80 characters by 50 lines for print
+// (as in the desktop program).
+function newPage() {
+  const [, cells, lines] = defaultLayout();
+  [doc.cells, doc.lines] = doc.kind === "braille" ? [cells, lines] : [80, 50];
 }
 
 // The Global, Printer Setup page size, [lines per page, characters per line] (54 and 65 until it is changed).
@@ -666,15 +672,17 @@ function caretLine() {
 
 // The status line, as the desktop program shows it (bc_core::status): the current style, Page, Line and Column on the
 // laid-out pages (left out in coded view), the character at the caret, and Keys.
-// Gives the core the active document's page numbering, which its pages are laid out with. A new document takes
-// its template's, once its document file is made.
+// Gives the core the active document's page numbering and styles, which its pages are laid out with. A new document
+// takes its template's, once its document file is made.
 function syncNumbering() {
   syncHyphenation();
   if (doc.file) {
     core.set_page_numbering(Uint32Array.from(doc.file.page_numbers));
+    doc.file.set_layout_styles();
     return;
   }
   core.set_page_numbering(new Uint32Array(5));
+  core.clear_layout_styles();
   const d = doc;
   documentFile().then(() => {
     if (d === doc) showStatus();
@@ -3998,6 +4006,7 @@ async function openBytes(name, bytes, recovered = null, choice = null) {
   doc.dirty = false;
   if (d) {
     doc.kind = d.braille ? "braille" : "print";
+    newPage();
     // The editor takes the file's codes as codes; brackets in its text stay text.
     const text = core.editor_load(d.running);
     setEditorText(d.braille ? fromNA(text) : text);
@@ -4047,6 +4056,7 @@ async function openBytes(name, bytes, recovered = null, choice = null) {
     }
   } else {
     doc.kind = read.braille ? "braille" : "print";
+    newPage();
     if (read.running !== undefined) {
       const text = core.editor_load(read.running);
       setEditorText(read.braille ? fromNA(text) : text);
@@ -4127,6 +4137,7 @@ async function translateDocument() {
   const text = core.editor_load(out);
   doc.file = file.as_kind(toBraille, text);
   doc.kind = toBraille ? "braille" : "print";
+  newPage();
   doc.view = newView(toBraille);
   setEditorText(toBraille ? fromNA(text) : text);
   if (toBraille) core.editor_convert(editorText());
@@ -4514,6 +4525,8 @@ async function saveAs(title = "Save as:") {
 // Arial), with Liberation Serif for the interline print. A page cannot read the computer's own fonts.
 const PRINT_STAND_INS = { "courier new": "LiberationMono", "times new roman": "LiberationSerif", arial: "LiberationSans" };
 async function pageFile(name, kind) {
+  await documentFile();
+  syncNumbering();
   const braille = doc.kind === "braille";
   const font = doc.view.font;
   const view = font === "print" ? 0 : font === "braille" ? 1 : 2;
@@ -4555,6 +4568,7 @@ async function pageFile(name, kind) {
       lines.push(out);
     }
   }
+  const language = (await ebrailleDefaults())[0] ?? "";
   const options = {
     title: name.replace(/\.[^.]*$/, ""),
     view,
@@ -4565,6 +4579,7 @@ async function pageFile(name, kind) {
     number_size: windowSize,
     interline: lines,
     setup: printerSetupOf(false),
+    language,
   };
   return core.page_file(editorText(), doc.cells, doc.lines, braille, kind === "docx-braille" ? "docx" : "pdf", JSON.stringify(options), all, Uint32Array.from(fonts.map((b) => b.length)));
 }
@@ -6203,6 +6218,7 @@ async function addStyle() {
   file.add_style(name, "", codes.d.text(9), codes.d.text(11));
   doc.dirty = true;
   lastLine = null;
+  showStatus();
   showTranslatedLine();
 }
 
@@ -6264,6 +6280,7 @@ async function modifyStyle() {
           editor.setSelectionRange(Math.min(from, editorText().length), Math.min(to, editorText().length));
         }
         doc.dirty = true;
+        showStatus();
         // The list is filled again in its order, the renamed style chosen where it now stands.
         fillStyleList(d, file, 8, 10, null, name, false);
         load(d);
@@ -6278,6 +6295,7 @@ async function modifyStyle() {
   file.set_style_codes(d.selected(8), d.text(12), d.text(14));
   if (changed) doc.dirty = true;
   lastLine = null;
+  showStatus();
   showTranslatedLine();
 }
 
@@ -6300,6 +6318,7 @@ async function deleteStyle() {
   file.remove_style(d.selected(7));
   doc.dirty = true;
   lastLine = null;
+  showStatus();
   showTranslatedLine();
 }
 

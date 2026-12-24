@@ -38,7 +38,7 @@ wordcraft-geom, of WordCraft (https://github.com/storytold/wordcraft, revision 9
 licensed under the MIT License or the Apache License 2.0, at your option; they read compound files through cfb (MIT
 License) and pictures through image (MIT License or Apache License 2.0).
 
-The RTF import reads the file with wordcraft-formats of WordCraft (the same repository and revision, MIT License or
+The RTF import and the LaTeX import read the file with wordcraft-formats of WordCraft (the same repository and revision, MIT License or
 Apache License 2.0), which reads text in code pages through encoding_rs ((MIT License or Apache License 2.0) and
 BSD-3-Clause) and chardetng (MIT License or Apache License 2.0) and is built with quick-xml and zip (MIT License).
 

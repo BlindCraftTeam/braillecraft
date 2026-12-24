@@ -205,6 +205,8 @@ mod tests {
             number_size: 10,
             margins: None,
             attributes: Vec::new(),
+            structure: Default::default(),
+            language: None,
         };
         let (bytes, notes) = docx(&job, &PrinterSetup::default(), &catalog).unwrap_or_else(|e| panic!("{e}"));
         assert!(notes.is_empty(), "{notes:?}");

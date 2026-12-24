@@ -114,6 +114,17 @@ pub enum Recipe {
     /// (`mavis`), the codes script, the spacing tail and the math steps by the document's styles (no reference page
     /// script).
     Mavis(crate::word::Options),
+    /// Any other LaTeX file (`latex`, BrailleCraft's own addition, plan line D16): its text as HTML through the HTML
+    /// recipe, each formula through the preprocessor script, `mavis` and the codes script, then the math steps. The
+    /// Unknown Characters setting as for `Html`.
+    Latex(crate::word::Options, u8),
+}
+
+impl Recipe {
+    /// The recipe of a TeX file: what wrote it decides (`latex::is_notebook`).
+    pub fn tex(bytes: &[u8], opt: crate::word::Options, unknown: u8) -> Recipe {
+        if crate::latex::is_notebook(bytes) { Recipe::Mavis(opt) } else { Recipe::Latex(opt, unknown) }
+    }
 }
 
 /// The chain's result: the internal text, the steps that failed (each with its reason) and what the formatted
@@ -403,6 +414,18 @@ pub fn run_with(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut
             out.text = math_tail(text, opt, false, files, &mut out.errors, progress);
             return out;
         }
+        Recipe::Latex(opt, unknown) => {
+            let read = crate::latex::read(bytes);
+            progress("latex to html", read.html.len());
+            html_chain(std::borrow::Cow::Owned(spaced_ends(&read.html).into_bytes()), 0, opt, *unknown, files, &mut out, progress);
+            out.text = tables_to_outlines(&out.text);
+            if !read.formulas.is_empty() {
+                let text = with_formulas(&out.text, &read, files, &mut out.errors);
+                progress("formulas", text.len());
+                out.text = math_tail(text, opt, false, files, &mut out.errors, progress);
+            }
+            return out;
+        }
         Recipe::Markdown(opt, unknown) => {
             let markdown = String::from_utf8_lossy(bytes);
             let markdown = markdown.strip_prefix('\u{feff}').unwrap_or(&markdown);
@@ -541,7 +564,8 @@ pub fn run_with(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut
         | Recipe::Pages(..)
         | Recipe::WordPerfect(..)
         | Recipe::Hangul(..)
-        | Recipe::Mavis(..) => {
+        | Recipe::Mavis(..)
+        | Recipe::Latex(..) => {
             unreachable!("run above")
         }
     }
@@ -614,6 +638,108 @@ fn html_chain(
     progress("tag scanner", text.len());
     let scripts = ["word-entities.rules", "word-elements.rules", "sgml-spaces.rules", "word-emphasis.rules", "word-codes.rules", "sgml-post.rules"];
     sgml_tail(text, &scripts, None, opt, unknown, files, out, progress);
+}
+
+/// The table, row and cell styles of the HTML recipe as an outline, a level for each column, as the other recipes
+/// write a table (table-outline.rules).
+fn tables_to_outlines(text: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(text.len());
+    // The column in each table open.
+    let mut columns: Vec<usize> = Vec::new();
+    let mut rest = text;
+    while let Some(at) = rest.iter().position(|&b| b == 0x1c) {
+        let Some(len) = rest[at..].iter().position(|&b| b == 0x1f) else { break };
+        out.extend_from_slice(&rest[..at]);
+        let code = &rest[at..=at + len];
+        rest = &rest[at + len + 1..];
+        match &code[1..len] {
+            b"es~table" => {
+                columns.push(0);
+                out.extend_from_slice(b"\x1ces~outline.\x1f");
+            }
+            b"ee~table" if columns.pop().is_some() => out.extend_from_slice(b"\x1cee~outline.\x1f"),
+            b"es~tr" => columns.last_mut().into_iter().for_each(|c| *c = 0),
+            b"es~td" | b"es~th" if !columns.is_empty() => {
+                let column = columns.last_mut().map_or(1, |c| {
+                    *c += 1;
+                    *c
+                });
+                out.extend_from_slice(format!("\x1chl{column}\x1f").as_bytes());
+            }
+            b"ee~tr" | b"ee~td" | b"ee~th" | b"es~thead" | b"ee~thead" | b"es~tbody" | b"ee~tbody" if !columns.is_empty() => {}
+            _ => out.extend_from_slice(code),
+        }
+    }
+    out.extend_from_slice(rest);
+    out
+}
+
+/// A LaTeX file's text with its formulas in their places, each translated on its own, so that one with an error in
+/// it (named in the errors, and kept as far as it was read) does not end the document.
+fn with_formulas(text: &[u8], read: &crate::latex::Text, files: &dyn Files, errors: &mut Vec<String>) -> Vec<u8> {
+    let mut scripts = Vec::new();
+    for name in ["tex-pre.rules", "tex-codes.rules"] {
+        match files.rule_script(name) {
+            Ok(s) => scripts.push(s),
+            Err(e) => errors.push(format!("{name}: {e}")),
+        }
+    }
+    let [pre, codes] = &mut scripts[..] else { return text.to_vec() };
+    let find = |text: &[u8], what: &[u8]| text.windows(what.len()).position(|w| w == what);
+    let mut out = b"\x1ctcs\x1f".to_vec();
+    let mut rest = text;
+    for (n, formula) in read.formulas.iter().enumerate() {
+        let mark = read.placeholder(n);
+        let Some(at) = find(rest, mark.as_bytes()) else { continue };
+        out.extend_from_slice(&rest[..at]);
+        rest = &rest[at + mark.len()..];
+        if formula.display {
+            while out.last() == Some(&b' ') {
+                out.pop();
+            }
+            // On lines of its own: a paragraph's or cell's first line is one already.
+            if !out.ends_with(b"\x1f") {
+                out.extend_from_slice(b"\x1cl\x1f");
+            }
+        }
+        for (k, row) in formula.rows.iter().enumerate() {
+            if k > 0 {
+                out.extend_from_slice(b"\x1cl\x1f");
+            }
+            match formula_codes(row, pre, codes) {
+                Ok((t, error)) => {
+                    out.extend(t);
+                    errors.extend(error.map(|e| format!("Formula {}: {e}", n + 1)));
+                }
+                Err(e) => errors.push(e),
+            }
+        }
+        if formula.display {
+            rest = rest.trim_ascii_start();
+            if !rest.starts_with(b"\x1c") && !rest.is_empty() {
+                out.extend_from_slice(b"\x1cl\x1f");
+            }
+        }
+    }
+    out.extend_from_slice(rest);
+    out.extend_from_slice(b"\x1ctce\x1f");
+    out
+}
+
+/// One row of a formula as math codes, without the codes the translator puts round a document.
+fn formula_codes(row: &str, pre: &mut RuleScript, codes: &mut RuleScript) -> Result<(Vec<u8>, Option<String>), String> {
+    let source = format!("\\begin{{document}}\n{row}\n\\end{{document}}\n");
+    let text = pre.run(source.as_bytes()).map_err(|e| format!("tex-pre.rules: {e}"))?;
+    let (text, error) = crate::mavis::translate_reporting(&text);
+    let mut text = codes.run(&text).map_err(|e| format!("tex-codes.rules: {e}"))?;
+    // "[big]." is the missing side of a table's brackets; "[ts][te]" holds nothing.
+    for extra in [&b"\x1ctcs\x1f"[..], b"\x1ctce\x1f", b"\x1ces~para.\x1f", b"\x1cee~para.\x1f", b"\x1cbig\x1f.", b"\x1cts\x1f\x1cte\x1f"] {
+        while let Some(at) = text.windows(extra.len()).position(|w| w == extra) {
+            text.drain(at..at + extra.len());
+        }
+    }
+    let text = text.trim_ascii().to_vec();
+    Ok((text, error))
 }
 
 /// One rule script over the text; a script that cannot be read or run is reported and the text kept.
@@ -1243,6 +1369,58 @@ pub(crate) mod tests {
         let got = run(tex, &Recipe::Mavis(crate::word::Options::default()), &Shipped);
         assert!(got.errors.is_empty(), "{:?}", got.errors);
         assert!(String::from_utf8_lossy(&got.text).contains("\x1ctcs\x1f"), "{:?}", String::from_utf8_lossy(&got.text));
+    }
+
+    /// A LaTeX file of today through its own recipe: the title and authors, the file's own commands, accents, a theorem's
+    /// name, a table as an outline, each formula in its place, and one the translator alone would lose parts of.
+    #[test]
+    fn latex_files_keep_their_text_and_formulas() {
+        let tex = br#"\documentclass{article}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\pair}[2][0]{(#1, #2)}
+\newtheorem{claim}{Claim}
+\title{A \emph{short} paper}
+\author{A. Writer\thanks{Someone} \and B. Editor}
+\date{May 2026}
+\begin{document}
+\maketitle
+\section*{Caf\'e}
+Take $x\in\R$ and $\pair{y}$. % a note
+Then
+\begin{align*}
+a &= {1 \over 2} \\
+  &= \cfrac{1}{1+\cfrac{1}{x}}
+\end{align*}
+holds.
+\begin{claim}[Easy]
+It is $\text{so if $n>0$}$, with $a \equiv b \pmod{n}$ and $p \iff q$.
+\end{claim}
+\begin{tabular}{lr}
+Pen & 1.50 \\
+Book & 12
+\end{tabular}
+\begin{verbatim}
+$x$ % kept
+\end{verbatim}
+\end{document}
+"#;
+        let recipe = Recipe::tex(tex, crate::word::Options::default(), 0);
+        assert!(matches!(recipe, Recipe::Latex(..)));
+        let got = run(tex, &recipe, &Shipped);
+        assert!(got.errors.is_empty(), "{:?}", got.errors);
+        let text = crate::internal::decode(&got.text).replace('\x1c', "[").replace('\x1f', "]");
+        for part in [
+            "[es~h1.]A short paper[ee~h1.][es~para.]A. Writer, B. Editor[ee~para.][es~para.]May 2026[ee~para.][es~h1.]Caf\u{e9}[ee~h1.]",
+            "Take [ts]x\u{2208}\u{211d}[te] and [ts](0,y)[te]. Then[l][ts]a=[fs]1[fl]2[fe][te][l][ts]=[fs1]1[fl1]1+[fs]1[fl]x[fe][fe1][te][l]holds.",
+            "[fts~b]Claim (Easy).[fte~b] It is",
+            "so if [ts]n>0[te], with [ts]a\u{2261}b",
+            "mod [ts]n)[te] and [ts]p\u{27fa}q[te].",
+            "[es~outline.][hl1]Pen[hl2]1.50[hl1]Book[hl2]12[ee~outline.]",
+            "$x$ % kept",
+        ] {
+            assert!(text.contains(part), "{part}\n{text}");
+        }
+        assert!(matches!(Recipe::tex(b"\\input{tcilatex}\n\\begin{document}", crate::word::Options::default(), 0), Recipe::Mavis(..)));
     }
 
     /// Save As Word, then the file imported again: the heading, the bold word and the paragraphs come back.

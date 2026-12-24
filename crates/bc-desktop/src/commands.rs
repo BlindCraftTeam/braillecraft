@@ -1819,7 +1819,7 @@ fn read_import(bytes: &[u8], choice: &ImportChoice) -> Option<ReadImport> {
             Some(shown_of(&imported))
         }
         // A Pages 2009 document goes through its recipe with the Word importer's settings and the style map the chosen
-        // template names; a WordPerfect document with the WordPerfect Importer's settings; an HWP and a LaTeX file
+        // template names; a WordPerfect document with the WordPerfect Importer's settings; an HWP and a TeX file
         // with the Word importer's hyperlink and Import Options settings.
         FileKind::Pages | FileKind::WordPerfect | FileKind::Hangul | FileKind::Tex => {
             let files = match translation::import_files() {
@@ -1835,7 +1835,7 @@ fn read_import(bytes: &[u8], choice: &ImportChoice) -> Option<ReadImport> {
                 FileKind::Pages => Recipe::Pages(options, translation::word_map_of_template(&template), settings_store::load_unknown_characters()),
                 FileKind::WordPerfect => Recipe::WordPerfect(wordperfect_options(), options),
                 FileKind::Hangul => Recipe::Hangul(options),
-                _ => Recipe::Mavis(options),
+                _ => Recipe::tex(bytes, options, settings_store::load_unknown_characters()),
             };
             let imported = bc_core::import_chain::run(bytes, &recipe, &files);
             if !imported.errors.is_empty() {
@@ -2986,6 +2986,8 @@ fn print_job(i: usize, key: u64, pages: &[bc_core::format::Page], chosen: &[Opti
             number_size,
             margins: setup.margins_stored.then_some(setup.margins),
             attributes: bc_core::format::text_attributes(&doc.shown()),
+            structure: bc_core::structure::Structure::of(&doc.shown()),
+            language: crate::ebraille::table_defaults(&doc.tables).0.and_then(|l| bc_core::table_list::language_tag(&l, braille)),
         };
         (job, setup, fallback)
     })

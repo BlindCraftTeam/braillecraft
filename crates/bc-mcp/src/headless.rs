@@ -376,7 +376,7 @@ impl Headless {
             FileKind::Pages => chain(Recipe::Pages(word, map, unknown), false),
             FileKind::WordPerfect => chain(Recipe::WordPerfect(bc_core::wp_import::Options::default(), word), false),
             FileKind::Hangul => chain(Recipe::Hangul(word), false),
-            FileKind::Tex => chain(Recipe::Mavis(word), false),
+            FileKind::Tex => chain(Recipe::tex(&bytes, word, unknown), false),
             FileKind::Markdown => chain(Recipe::Markdown(word, unknown), false),
             FileKind::Epub => chain(Recipe::Epub(word, unknown), false),
             FileKind::Pptx => chain(Recipe::Pptx(word, unknown), false),
@@ -673,6 +673,12 @@ impl Headless {
             number_size: 10,
             margins: None,
             attributes: format::text_attributes(&self.doc.shown),
+            structure: bc_core::structure::Structure::of(&self.doc.shown),
+            language: self
+                .list
+                .entry_for(&self.doc.tables)
+                .and_then(|(i, _)| self.list.entries[i].ebraille_language())
+                .and_then(|l| bc_core::table_list::language_tag(l, braille)),
         };
         make(&job, &bc_core::printer_setup::PrinterSetup::default(), crate::fonts::catalog())
     }

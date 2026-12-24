@@ -48,6 +48,27 @@ impl TableSetEntry {
     }
 }
 
+/// The language tag (BCP 47) of an eBraille language code such as "eng-Brai": the shortest code of the language, with
+/// "-Brai" for a braille text ("en" and "en-Brai"). None for a code that is not of that form.
+pub fn language_tag(code: &str, braille: bool) -> Option<String> {
+    /// The three-letter codes of languages.tsv that have a two-letter one.
+    const SHORT: &str = "afr af amh am ara ar asm as aze az bak ba bel be ben bn bod bo bos bs bul bg cat ca ces cs chv cv \
+        cym cy dan da deu de div dv dzo dz ell el eng en epo eo est et eus eu ewe ee fao fo fas fa fin fi fra fr ful ff \
+        gle ga grn gn guj gu hau ha heb he hin hi hrv hr hun hu hye hy ibo ig ind id isl is ita it jav jv jpn ja kal kl \
+        kan kn kat ka kaz kk khm km kin rw kir ky kor ko kur ku lao lo lat la lav lv lit lt ltz lb lua lu mal ml mar mr \
+        mkd mk mlg mg mlt mt mon mn msa ms mya my nav nv nde nd nep ne nld nl nor no nya ny ori or orm om pan pa pol pl \
+        por pt pus ps que qu ron ro run rn rus ru san sa sin si slk sk slv sl sna sn snd sd som so sot st spa es sqi sq \
+        srp sr ssw ss sun su swa sw swe sv tam ta tat tt tel te tgk tg tha th tir ti tsn tn tso ts tuk tk tur tr ukr uk \
+        urd ur uzb uz ven ve vie vi xho xh yor yo zul zu";
+    let language = code.split('-').next()?.trim().to_lowercase();
+    if !(2..=3).contains(&language.len()) || !language.bytes().all(|b| b.is_ascii_lowercase()) {
+        return None;
+    }
+    let words: Vec<&str> = SHORT.split_whitespace().collect();
+    let short = words.chunks(2).find(|p| p[0] == language).map_or(language.as_str(), |p| p[1]);
+    Some(if braille { format!("{short}-Brai") } else { short.to_string() })
+}
+
 /// A learning course: the steps whose names share a course name, in list order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Course {
@@ -261,6 +282,9 @@ mod tests {
     fn a_documents_tables_find_their_entry() {
         let list = shipped();
         let ueb = ["enuncp", "enudxp", "enuncb", "gendxb"].map(String::from);
+        assert_eq!(language_tag("eng-Brai", false).as_deref(), Some("en"));
+        assert_eq!(language_tag("cmn-Brai", true).as_deref(), Some("cmn-Brai"));
+        assert_eq!(language_tag("language", false), None);
         let (i, step) = list.entry_for(&ueb).unwrap();
         assert_eq!((list.entries[i].code.as_str(), step), ("eng-xueb", None));
         let first_step = list.entries[i].steps[0].table.clone();

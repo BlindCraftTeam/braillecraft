@@ -34,6 +34,20 @@ document's own text; on a braille page that text is the braille encoding's chara
 page where a size only just fits, File, Print can choose a size one point smaller than the PDF does. The lines and
 their text are always the same.</p>
 
+<h2>Reading the PDF with a screen reader</h2>
+<p>The PDF is tagged, so a screen reader finds its headings, paragraphs, lists, tables and quotations and reads them in
+order:</p>
+<ul>
+<li>headings are bookmarks too, nested by their level;</li>
+<li>a picture reads by its description, or as "Tactile picture" when it has none;</li>
+<li>page numbers, running heads and feet, and line numbers are marked as page decoration and are passed over;</li>
+<li>the file names its title and its language, taken from the document's translation table. A braille document is
+marked as braille in that language, such as en-Brai.</li>
+</ul>
+<p>The structure comes from the document's styles: text in the heading 1 style becomes a heading 1 in the PDF, and items
+of the list styles become list items. Text with no style is read as paragraphs. The file says it follows PDF/UA-1, the
+standard for accessible PDF files, when it meets the checks made while it is written.</p>
+
 <h2>Fonts that are missing or may not be embedded</h2>
 <p>If the Print font is not installed, BrailleCraft uses a font with the same measurements: Liberation Mono for
 Courier New, Liberation Serif for Times New Roman, Liberation Sans for Arial. These come with BrailleCraft. A font

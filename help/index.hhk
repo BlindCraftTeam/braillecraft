@@ -10,6 +10,10 @@
 		<param name="Local" value="menus/help/about-braillecraft.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Accessible PDF files">
+		<param name="Local" value="pdf.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Add Style (Document)">
 		<param name="Local" value="menus/document/add-style.htm">
 		</OBJECT>
@@ -1050,6 +1054,10 @@
 		<param name="Local" value="languages/lao.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="LaTeX files">
+		<param name="Local" value="latex.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Latin Script (English-like) Uncontracted">
 		<param name="Local" value="languages/qla.htm">
 		</OBJECT>
@@ -1156,6 +1164,10 @@
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Math Notation/Nemeth (1972 math mode)">
 		<param name="Local" value="languages/qmt-xnem72m.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Mathematics (LaTeX files)">
+		<param name="Local" value="latex.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="MCP server">
@@ -1478,6 +1490,10 @@
 		<param name="Local" value="scanned-pdf.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Scientific Notebook files">
+		<param name="Local" value="latex.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Select All (Edit)">
 		<param name="Local" value="menus/edit/select-all.htm">
 		</OBJECT>
@@ -1634,6 +1650,10 @@
 		<param name="Local" value="languages/tgl.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Tagged PDF files">
+		<param name="Local" value="pdf.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Tajik">
 		<param name="Local" value="languages/tgk.htm">
 		</OBJECT>
@@ -1656,6 +1676,10 @@
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Termination Sign (Layout, Character Codes)">
 		<param name="Local" value="menus/layout/termination-sign.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="TeX files">
+		<param name="Local" value="latex.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Text recognition (scanned PDF pages)">

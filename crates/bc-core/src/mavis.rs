@@ -18,6 +18,11 @@ use std::rc::Rc;
 /// The grammar file, shipped as BrailleCraft data.
 const GRAMMAR: &str = include_str!("../../../tables/import/notebook-grammar.gmr");
 
+/// The names of the commands the grammar has, without the backslash.
+pub(crate) fn commands() -> impl Iterator<Item = &'static str> {
+    GRAMMAR.lines().filter_map(|l| l.strip_prefix('\\')?.split('<').next()).filter(|n| !n.is_empty())
+}
+
 // ------------------------------------------------------------------------------------------------ the symbol tables
 
 // The tables of internal codes the translator writes for the symbol classes (read from the original program's data

@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LaTeX files - BrailleCraft Help</title>
+</head>
+<body>
+<main>
+<h1>LaTeX files</h1>
+<p>BrailleCraft opens LaTeX files (.tex) as print documents, with their mathematics as math codes, ready to
+translate.</p>
+
+<h2>Opening a file</h2>
+<p>Choose <strong>File, Open</strong> and pick the .tex file; the Import dialog shows its kind as TeX or LaTeX.
+<strong>Edit, Insert File</strong> takes one into the open document the same way.</p>
+<ul>
+<li>The title, authors and date, the sections, paragraphs, lists, quotations, footnotes, captions and references come in
+with their styles. A table becomes an outline, a level for each column, as tables of Word documents do.</li>
+<li>Commands and environments the file defines itself (<code>\newcommand</code>, <code>\def</code>,
+<code>\DeclareMathOperator</code>, <code>\newenvironment</code>, <code>\newtheorem</code>) are used wherever the file
+uses them. A theorem starts with its name.</li>
+<li>Program listings and <code>\verb</code> text come in as computer braille.</li>
+<li>A picture comes in as its file's name, or as its description when <code>\includegraphics</code> has an
+<code>alt</code> option. A drawing made of commands (TikZ) leaves the note [Picture] in its place.</li>
+<li>A reference shows the label it names, such as eq:one.</li>
+</ul>
+
+<h2>Mathematics</h2>
+<p>Formulas in the text and on lines of their own become math codes: fractions, roots, powers and indices, sums and
+integrals with their limits, matrices, cases, accents and arrows. Each row of an aligned formula starts a new line. A
+command that BrailleCraft does not know stays in the formula by its name, such as \unknown, so you can see it and put
+it right.</p>
+
+<h2>Scientific Notebook</h2>
+<p>A file written by Scientific Notebook or Scientific WorkPlace is known by its content and read by the reader made for
+those programs.</p>
+</main>
+</body>
+</html>

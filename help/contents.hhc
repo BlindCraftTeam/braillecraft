@@ -35,6 +35,10 @@
 			<param name="Local" value="markdown.htm">
 			</OBJECT>
 		<LI> <OBJECT type="text/sitemap">
+			<param name="Name" value="LaTeX files">
+			<param name="Local" value="latex.htm">
+			</OBJECT>
+		<LI> <OBJECT type="text/sitemap">
 			<param name="Name" value="PDF and Word files of the pages">
 			<param name="Local" value="pdf.htm">
 			</OBJECT>
