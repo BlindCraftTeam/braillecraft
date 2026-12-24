@@ -143,3 +143,7 @@ Also added, in cpp/include/dialogs/wxd_dialogs.h and cpp/src/progressdialog.cpp:
 - wxd_ProgressDialog_DeleteNow: deletes a progress dialog at once instead of at idle time (Destroy), so a dialog made
   before the main loop runs (with its own temporary event loop) is not deleted later under another loop, which
   wxGenericProgressDialog's destructor asserts against.
+
+Changed in build.rs (patch_wayland_seat), in the wxWidgets source it downloads:
+- src/gtk/wayland.cpp binds wl_seat at version 5 and takes its pointer events, as wxWidgets does after 3.3.3. At version 2
+  the compositor ended the program when a mouse, keyboard or touch screen was plugged in.

@@ -108,6 +108,8 @@ fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync + 'static>> {
         }
     }
 
+    patch_wayland_seat(&wxwidgets_dir)?;
+
     // --- 1. Generate FFI Bindings ---
     println!("info: Generating FFI bindings...");
 
@@ -1369,4 +1371,28 @@ fn chk_wx_version<P: AsRef<std::path::Path>>(wxwidgets_dir: P, expected_version:
         }
     }
     Ok(false)
+}
+
+/// BrailleCraft: wxWidgets 3.3.3 binds Wayland's wl_seat at version 2 but releases its pointer with a request of
+/// version 3 (and the seat with one of version 5), so the compositor ends the program when the seat's devices change (a
+/// mouse, keyboard or touch screen plugged in). As upstream fixed it after 3.3.3: version 5, with its four new pointer
+/// events taken and passed over. A tree already patched, or one that no longer has these lines, is left as it is.
+fn patch_wayland_seat(wx: &std::path::Path) -> std::io::Result<()> {
+    let file = wx.join("src/gtk/wayland.cpp");
+    let Ok(text) = std::fs::read_to_string(&file) else { return Ok(()) };
+    let version = "constexpr uint32_t SEAT_VERSION = 2;";
+    let listener = "const wl_pointer_listener pointer_listener = {";
+    let last = "    pointer_handle_axis,\n";
+    if !text.contains(version) || !text.contains(listener) || !text.contains(last) {
+        return Ok(());
+    }
+    let events = "void pointer_handle_frame(void*, wl_pointer*) {}\n\
+        void pointer_handle_axis_source(void*, wl_pointer*, uint32_t) {}\n\
+        void pointer_handle_axis_stop(void*, wl_pointer*, uint32_t, uint32_t) {}\n\
+        void pointer_handle_axis_discrete(void*, wl_pointer*, uint32_t, int32_t) {}\n\n";
+    let text = text
+        .replace(version, "constexpr uint32_t SEAT_VERSION = 5;")
+        .replace(listener, &format!("{events}{listener}"))
+        .replace(last, &format!("{last}    pointer_handle_frame,\n    pointer_handle_axis_source,\n    pointer_handle_axis_stop,\n    pointer_handle_axis_discrete,\n"));
+    std::fs::write(&file, text)
 }
