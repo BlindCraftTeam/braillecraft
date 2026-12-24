@@ -3,7 +3,7 @@
 //! The editing area is the system's own multi-line text control, so every screen reader reads it through the
 //! system text interfaces. Global, Internationalization keeps the Support UI Automation choice. On Linux
 //! wxWidgets passes no accessible names to the accessibility interface, so the document window's controls are
-//! named here; on Windows and macOS the control's accessibility label does that.
+//! named here and each dialog field by its label (dlg.rs); on Windows and macOS the control's accessibility label does that.
 
 use std::ffi::c_void;
 

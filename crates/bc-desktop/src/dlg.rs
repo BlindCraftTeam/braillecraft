@@ -295,6 +295,7 @@ impl Dlg {
             self.fit_short_fields();
             self.plain_ok_cancel();
             self.wire_label_mnemonics();
+            self.name_fields();
         }
         self.fit_lists();
         if cfg!(target_os = "macos") {
@@ -492,6 +493,29 @@ impl Dlg {
         }
     }
 
+    /// The label that stands right before list, drop-down or text field `cid`, which Windows reads as its name.
+    fn label_before(&self, cid: i32) -> Option<i32> {
+        let controls = self.controls();
+        let i = controls.iter().position(|(c, k)| *c == cid && matches!(k, Ctl::List | Ctl::Combo | Ctl::Text))?;
+        controls[..i].last().filter(|(_, k)| matches!(k, Ctl::Static | Ctl::Box)).map(|(c, _)| *c)
+    }
+
+    /// Orca reads no label for a list or a field by itself, so each takes its label as its name (Linux; see speech.rs).
+    fn name_fields(&self) {
+        for (cid, _) in self.controls() {
+            self.name_field(*cid);
+        }
+    }
+
+    fn name_field(&self, cid: i32) {
+        let Some(label) = self.label_before(cid).and_then(|l| self.win(l)) else { return };
+        let name = label.get_label().unwrap_or_default().replace('&', "");
+        let name = name.trim().trim_end_matches(':');
+        if let Some(w) = self.win(cid).filter(|_| !name.is_empty()) {
+            crate::speech::set_name(w.get_handle(), name);
+        }
+    }
+
     /// A text field elsewhere than Windows has wider room around its text than a Windows edit box, so a short field
     /// (a number of cells or lines) would hide its own digits. Such a field grows to the right until it shows three
     /// digits, where no other control lies beside it in that room.
@@ -623,6 +647,10 @@ impl Dlg {
                 }
             } else {
                 w.set_label(value);
+            }
+            // A field named by this label takes its new text.
+            if let Some((field, _)) = self.controls().iter().find(|(c, _)| self.label_before(*c) == Some(cid)) {
+                self.name_field(*field);
             }
         }
     }
