@@ -657,7 +657,32 @@ impl Headless {
                 notes = said;
                 out
             }
-            other => return Err(format!("unknown export type {other}; types: dxp, dxb, older, brf, pef, prf, txt, bru, lbf, htm, mathjax, tex, md, epub, ebrl, docx, odt, rtf, pdf")),
+            "png" | "svg" => {
+                let files: Vec<Vec<u8>> = if kind == "png" {
+                    let (pdf, said) = self.pages_file(cells, lines, bc_core::pdf_export::pdf)?;
+                    notes = said;
+                    bc_ocr::page_image::pngs(&pdf)?
+                } else {
+                    bc_core::picture::svgs(&self.doc.shown).into_iter().map(String::into_bytes).collect()
+                };
+                if files.is_empty() {
+                    return Err(bc_core::picture::NO_TACTILE.into());
+                }
+                // Several go out under numbered names beside the one given.
+                let stem = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+                let mut written = Vec::new();
+                for (n, bytes) in files.iter().enumerate() {
+                    let to = if files.len() == 1 { path.clone() } else { path.with_file_name(format!("{}.{kind}", bc_core::picture::numbered(&stem, n + 1, files.len()))) };
+                    std::fs::write(&to, bytes).map_err(|e| format!("{}: {e}", to.display()))?;
+                    written.push(json!({"path": to.display().to_string(), "bytes": bytes.len()}));
+                }
+                let mut answer = json!({"type": kind, "files": written});
+                if !notes.is_empty() {
+                    answer["notes"] = json!(notes);
+                }
+                return Ok(answer);
+            }
+            other => return Err(format!("unknown export type {other}; types: dxp, dxb, older, brf, pef, prf, txt, bru, lbf, htm, mathjax, tex, md, epub, ebrl, docx, odt, rtf, pdf, png, svg")),
         };
         std::fs::write(&path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
         let mut answer = json!({"path": path.display().to_string(), "type": kind, "bytes": bytes.len()});

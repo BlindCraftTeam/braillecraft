@@ -1402,6 +1402,10 @@
 		<param name="Local" value="scanned-pdf.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="PNG pictures of pages">
+		<param name="Local" value="page-pictures.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Polish">
 		<param name="Local" value="languages/pol.htm">
 		</OBJECT>
@@ -1652,6 +1656,10 @@
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Suppress Skipped Line (Layout, Line Codes)">
 		<param name="Local" value="menus/layout/suppress-skipped-line.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="SVG tactile drawings">
+		<param name="Local" value="page-pictures.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Swahili General">

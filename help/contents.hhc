@@ -51,6 +51,10 @@
 			<param name="Local" value="pdf.htm">
 			</OBJECT>
 		<LI> <OBJECT type="text/sitemap">
+			<param name="Name" value="Pictures of pages and tactile drawings">
+			<param name="Local" value="page-pictures.htm">
+			</OBJECT>
+		<LI> <OBJECT type="text/sitemap">
 			<param name="Name" value="Scanned PDF pages and pictures (text recognition)">
 			<param name="Local" value="scanned-pdf.htm">
 			</OBJECT>

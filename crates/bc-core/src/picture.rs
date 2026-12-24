@@ -48,6 +48,12 @@ impl Resolution {
         [250, 200, 160][self as usize]
     }
 
+    /// How wide a dot is drawn for a tactile printer, in hundredths of a millimetre: a braille dot's 1.5 mm at 2.5 mm
+    /// apart, and as much smaller as the dots stand closer.
+    pub fn dot(self) -> u32 {
+        self.pitch() * 3 / 5
+    }
+
     /// Width in braille cells of `cols` picture columns (FUN_00db9620).
     pub fn width_cells(self, cols: usize) -> usize {
         match self {
@@ -209,6 +215,44 @@ impl GdPicture {
             format!("Picture: {}, {size}", self.alt.trim())
         }
     }
+}
+
+impl GdPicture {
+    /// The picture as an SVG drawing for a tactile printer (BrailleCraft's own addition, plan line D24): in its size on
+    /// paper, one filled circle for each raised dot, its description the drawing's title.
+    pub fn svg(&self) -> String {
+        let pitch = self.res.pitch() as usize;
+        let mm = |hundredths: usize| format!("{}.{:02}", hundredths / 100, hundredths % 100);
+        let (width, height) = (mm(self.cols * 2 * pitch), mm(self.rows * 3 * pitch));
+        let mut title = String::new();
+        crate::word::escape(if self.alt.trim().is_empty() { "Tactile picture" } else { self.alt.trim() }, &mut title);
+        let mut out = format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{width}mm\" height=\"{height}mm\" viewBox=\"0 0 {width} {height}\" role=\"img\">\n<title>{title}</title>\n<g fill=\"#000\">\n"
+        );
+        let radius = mm(self.res.dot() as usize / 2);
+        for (place, &cell) in self.data.iter().take(self.cols * self.rows).enumerate() {
+            let bits = if cell == b'{' { 0 } else { cell_dots(cell) };
+            for k in (0..6).filter(|k| bits & (1 << k) != 0) {
+                let (x, y) = (place % self.cols * 2 + k / 3, place / self.cols * 3 + k % 3);
+                out.push_str(&format!("<circle cx=\"{}\" cy=\"{}\" r=\"{radius}\"/>\n", mm(x * pitch + pitch / 2), mm(y * pitch + pitch / 2)));
+            }
+        }
+        out + "</g>\n</svg>\n"
+    }
+}
+
+/// The SVG drawings of the pictures of dots in a document, in their order.
+pub fn svgs(shown: &Shown) -> Vec<String> {
+    shown.code_names().iter().filter_map(|c| GdPicture::parse(c)).map(|p| p.svg()).collect()
+}
+
+/// What Save As says when a document has nothing to save as SVG.
+pub const NO_TACTILE: &str = "The document has no tactile pictures to save.";
+
+/// The name of file `n` (from 1) of `of` that one Save As writes: the name itself for one file, else with its number,
+/// each as long as the last ("map-01").
+pub fn numbered(stem: &str, n: usize, of: usize) -> String {
+    if of <= 1 { stem.to_string() } else { format!("{stem}-{n:0w$}", w = of.to_string().len()) }
 }
 
 /// The dots of a braille ASCII character (bit 0 dot 1 to bit 5 dot 6), lower case and the high punctuation as
@@ -903,6 +947,18 @@ mod tests {
         let mut q = GdPicture::parse("gd~vp:c3x2~ab{{c{").unwrap();
         q.alt = "A cat".into();
         assert_eq!(GdPicture::parse(q.encode().trim_matches(['\u{1c}', '\u{1f}'])).unwrap(), q);
+    }
+
+    /// Each raised dot is a circle at its place, in the picture's size on paper.
+    #[test]
+    fn an_svg_of_the_dots() {
+        // "c" is dots 1 and 4, "a" dot 1 below it.
+        let svg = GdPicture::parse("gd~in20:c1x2~ca~alt:Map <1>").unwrap().svg();
+        assert!(svg.contains("width=\"4.00mm\" height=\"12.00mm\" viewBox=\"0 0 4.00 12.00\"") && svg.contains("<title>Map &lt;1&gt;</title>"), "{svg}");
+        let circles: Vec<&str> = svg.lines().filter(|l| l.starts_with("<circle")).collect();
+        assert_eq!(circles, ["<circle cx=\"1.00\" cy=\"1.00\" r=\"0.60\"/>", "<circle cx=\"3.00\" cy=\"1.00\" r=\"0.60\"/>", "<circle cx=\"1.00\" cy=\"7.00\" r=\"0.60\"/>"]);
+        assert_eq!(svgs(&Shown::marked("One [gd~vp:l1x1~a] two [p][gd~vp:l1x1~b]")).len(), 2);
+        assert_eq!((numbered("map", 1, 1), numbered("map", 3, 12)), ("map".to_string(), "map-03".to_string()));
     }
 
     #[test]

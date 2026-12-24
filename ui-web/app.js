@@ -4184,6 +4184,9 @@ const SAVE_TYPES = {
     ["PDF (*.pdf)", "pdf", "pdf"],
     ["PDF with interline print (*.pdf)", "pdf", "pdf-interline"],
     ["Word Document (*.docx)", "docx", "docx-braille"],
+    ["Pictures of the pages (*.png)", "png", "png"],
+    ["Pictures of the pages with interline print (*.png)", "png", "png-interline"],
+    ["Tactile pictures (*.svg)", "svg", "svg"],
   ],
   print: [
     ["Print document (*.dxp)", "dxp", "document"],
@@ -4199,6 +4202,8 @@ const SAVE_TYPES = {
     ["OpenDocument Text (*.odt)", "odt", "odt"],
     ["Rich Text Format (*.rtf)", "rtf", "rtf"],
     ["PDF (*.pdf)", "pdf", "pdf"],
+    ["Pictures of the pages (*.png)", "png", "png"],
+    ["Tactile pictures (*.svg)", "svg", "svg"],
   ],
 };
 
@@ -4499,6 +4504,14 @@ async function saveAs(title = "Save as:") {
       case "docx-braille":
         bytes = await pageFile(name, type[2]);
         break;
+      case "png":
+      case "png-interline":
+        return downloadFiles(name, await pagePictures(await pageFile(name, type[2] === "png" ? "pdf" : "pdf-interline")));
+      case "svg": {
+        const drawings = core.tactile_svgs(editorText());
+        if (!drawings.length) return await message(core.no_tactile());
+        return downloadFiles(name, drawings.map((d) => new TextEncoder().encode(d)));
+      }
       case "markdown":
         // Print: the HTML export turned into Markdown. Braille: the pages as Unicode braille in fenced blocks.
         if (braille) {
@@ -4599,6 +4612,31 @@ async function pageFile(name, kind) {
     language,
   };
   return core.page_file(editorText(), doc.cells, doc.lines, braille, kind === "docx-braille" ? "docx" : "pdf", JSON.stringify(options), all, Uint32Array.from(fonts.map((b) => b.length)));
+}
+
+// Save As PNG (plan line D24): the pages of a PDF drawn as pictures by the text recognition module, in its worker.
+async function pagePictures(pdf) {
+  const out = [];
+  try {
+    const { pages } = await askOcr({ kind: "open", bytes: pdf });
+    for (let page = 0; page < pages; page += 1) {
+      sayProgress(`Drawing page ${page + 1} of ${pages}...`);
+      out.push((await askOcr({ kind: "draw", page })).png);
+    }
+  } finally {
+    statusLine.textContent = "";
+  }
+  return out;
+}
+
+// The files of one Save As: the file itself when there is one, else a zip file of them, numbered.
+function downloadFiles(name, files) {
+  if (files.length === 1) return download(name, files[0]);
+  const [, stemOf, ext] = /^(.*)\.([^.]*)$/.exec(name);
+  const bundle = new core.FileBundle();
+  for (const file of files) bundle.add(file);
+  download(`${stemOf}.zip`, bundle.zip(stemOf, ext));
+  bundle.free();
 }
 
 // eBraille and EPUB 3 (spec 23). The package metadata of the open document (Document, eBraille Metadata), with

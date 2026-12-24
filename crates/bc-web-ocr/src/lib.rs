@@ -1,4 +1,5 @@
-//! Text recognition of scanned PDF pages for the web build (plan line D10): bc-ocr as its own WebAssembly module,
+//! Text recognition of scanned PDF pages for the web build (plan line D10), and a document's pages drawn as pictures
+//! (Save As PNG, plan line D24): bc-ocr as its own WebAssembly module,
 //! so the core every visitor downloads does not carry the page renderer and the neural network. The page loads it,
 //! with the two model files, only when a PDF it opens has scanned pages (bc_web::pdf_scanned_pages), reads each such
 //! page here, and hands the words to the core's import (bc_web::import_pdf).
@@ -42,4 +43,16 @@ pub fn read_page(bytes: &[u8], index: usize) -> Result<String, JsError> {
         let words: Vec<(String, [f64; 4])> = bc_ocr::read_page(&pdf, index, ocr).map_err(error)?.into_iter().map(|w| (w.text, w.rect)).collect();
         serde_json::to_string(&words).map_err(error)
     })
+}
+
+/// How many pages a PDF has.
+#[wasm_bindgen]
+pub fn page_count(bytes: &[u8]) -> Result<usize, JsError> {
+    Ok(bc_ocr::open(bytes).map_err(error)?.pages().len())
+}
+
+/// Page `index` (0-based) of a PDF as a PNG file (Save As PNG, plan line D24).
+#[wasm_bindgen]
+pub fn page_png(bytes: &[u8], index: usize) -> Result<Vec<u8>, JsError> {
+    bc_ocr::page_image::png(&bc_ocr::open(bytes).map_err(error)?, index).map_err(error)
 }

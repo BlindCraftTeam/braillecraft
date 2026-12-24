@@ -2595,6 +2595,42 @@ pub fn picture_file(name: &str, bytes: &[u8], alt: &str) -> String {
     serde_json::json!({ "codes": codes }).to_string()
 }
 
+/// Save As SVG (plan line D24): the document's pictures of dots as drawings for a tactile printer.
+#[wasm_bindgen]
+pub fn tactile_svgs(text: &str) -> Vec<String> {
+    bc_core::picture::svgs(&shown_of(text))
+}
+
+/// What Save As says when a document has nothing to save as SVG.
+#[wasm_bindgen]
+pub fn no_tactile() -> String {
+    bc_core::picture::NO_TACTILE.to_string()
+}
+
+/// Files gathered on their way to one zip file (Save As PNG and SVG give several, plan line D24), under numbered names.
+#[wasm_bindgen]
+#[derive(Default)]
+pub struct FileBundle(Vec<Vec<u8>>);
+
+#[wasm_bindgen]
+impl FileBundle {
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> FileBundle {
+        FileBundle::default()
+    }
+
+    pub fn add(&mut self, bytes: Vec<u8>) {
+        self.0.push(bytes);
+    }
+
+    /// The zip file of the files, named by `stem`, their number and `ext`.
+    pub fn zip(&self, stem: &str, ext: &str) -> Vec<u8> {
+        let names: Vec<String> = (1..=self.0.len()).map(|n| format!("{}.{ext}", bc_core::picture::numbered(stem, n, self.0.len()))).collect();
+        let entries: Vec<(&str, &[u8])> = names.iter().map(String::as_str).zip(self.0.iter().map(Vec::as_slice)).collect();
+        bc_core::docx::stored_zip(&entries)
+    }
+}
+
 /// Whether the file is an ordinary image, which Layout, Picture, Add makes dots of (`ImageDrawing`, plan line D18).
 #[wasm_bindgen]
 pub fn is_image(bytes: &[u8]) -> bool {

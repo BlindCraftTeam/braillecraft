@@ -2065,6 +2065,12 @@ enum SaveType {
     /// PDF (.pdf, plan line D9): the pages as File, Print draws them (bc_core::pdf_export); for a braille document
     /// with the interline print too when `true`.
     Pdf(bool),
+    /// PNG (.png, plan line D24): each of those pages as a picture (bc_ocr::page_image), numbered when there are several;
+    /// with the interline print too when `true`.
+    Png(bool),
+    /// SVG (.svg, plan line D24): each picture of dots in the document as a drawing for a tactile printer
+    /// (bc_core::picture::svgs), numbered when there are several.
+    Svg,
 }
 
 /// The Save As file types, in the order of spec 04d-B for each kind of document, as far as
@@ -2083,6 +2089,9 @@ fn save_types(braille: bool) -> &'static [(&'static str, &'static str, SaveType)
             ("PDF (*.pdf)", "pdf", SaveType::Pdf(false)),
             ("PDF with interline print (*.pdf)", "pdf", SaveType::Pdf(true)),
             ("Word Document (*.docx)", "docx", SaveType::Word),
+            ("Pictures of the pages (*.png)", "png", SaveType::Png(false)),
+            ("Pictures of the pages with interline print (*.png)", "png", SaveType::Png(true)),
+            ("Tactile pictures (*.svg)", "svg", SaveType::Svg),
         ]
     } else {
         &[
@@ -2099,6 +2108,8 @@ fn save_types(braille: bool) -> &'static [(&'static str, &'static str, SaveType)
             ("OpenDocument Text (*.odt)", "odt", SaveType::Odt),
             ("Rich Text Format (*.rtf)", "rtf", SaveType::Rtf),
             ("PDF (*.pdf)", "pdf", SaveType::Pdf(false)),
+            ("Pictures of the pages (*.png)", "png", SaveType::Png(false)),
+            ("Tactile pictures (*.svg)", "svg", SaveType::Svg),
         ]
     }
 }
@@ -2199,6 +2210,8 @@ fn save(key: Option<u64>, as_new: bool) -> bool {
         SaveType::EBraille => crate::ebraille::save_as(key, &chosen),
         SaveType::Pef => write_pef(key, &chosen),
         SaveType::Pdf(interline) => write_pages(key, &chosen, interline, bc_core::pdf_export::pdf),
+        SaveType::Png(interline) => write_page_pictures(key, &chosen, interline),
+        SaveType::Svg => write_tactile(key, &chosen),
         SaveType::OlderDocument => write_document(key, &chosen, 0),
         SaveType::Document => {
             // A new document file name: the new name leaves the recent documents and the old document file goes in.
@@ -2453,6 +2466,66 @@ pub(crate) fn write_pages(key: u64, path: &Path, interline: bool, make: PagesExp
     }
     if !notes.is_empty() {
         message(&notes.join("  "));
+    }
+    true
+}
+
+/// Save As PNG (plan line D24): the pages of Save As PDF drawn as pictures.
+fn write_page_pictures(key: u64, path: &Path, interline: bool) -> bool {
+    let made = match pages_file(key, interline, bc_core::pdf_export::pdf) {
+        Some(made) => made,
+        None => return false,
+    };
+    let made = {
+        let _busy = BusyCursor::new(None);
+        made.and_then(|(pdf, notes)| Ok((bc_ocr::page_image::pngs(&pdf)?, notes)))
+    };
+    match made {
+        Ok((pages, notes)) => write_files(path, &pages, &notes),
+        Err(e) => {
+            message(&format!("{}: {e}", path.display()));
+            false
+        }
+    }
+}
+
+/// Save As SVG (plan line D24): the document's pictures of dots.
+fn write_tactile(key: u64, path: &Path) -> bool {
+    let Some(shown) = app::with(|a| a.index_of(key).map(|i| a.docs[i].shown())) else { return false };
+    let drawings = bc_core::picture::svgs(&shown);
+    if drawings.is_empty() {
+        message(bc_core::picture::NO_TACTILE);
+        return false;
+    }
+    write_files(path, &drawings, &[])
+}
+
+/// The files of one Save As: under the chosen name when there is one, else numbered (bc_core::picture::numbered), after
+/// asking about any that are there already; then their names are said, with `notes`.
+fn write_files<T: AsRef<[u8]>>(path: &Path, files: &[T], notes: &[String]) -> bool {
+    let of = files.len();
+    let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+    let ext = path.extension().unwrap_or_default().to_string_lossy();
+    let name = |n: usize| if of == 1 { path.to_path_buf() } else { path.with_file_name(format!("{}.{ext}", bc_core::picture::numbered(&stem, n, of))) };
+    let shown = |n: usize| name(n).file_name().unwrap_or_default().to_string_lossy().into_owned();
+    if of > 1 {
+        let there = (1..=of).filter(|&n| name(n).exists()).count();
+        if there > 0 && !yes_no(&format!("{there} of the {of} files, {} to {}, are already there. Replace them?", shown(1), shown(of))) {
+            return false;
+        }
+    }
+    for (n, file) in files.iter().enumerate() {
+        if let Err(e) = std::fs::write(name(n + 1), file) {
+            message(&format!("{}: {e}", name(n + 1).display()));
+            return false;
+        }
+    }
+    let mut said = notes.to_vec();
+    if of > 1 {
+        said.insert(0, format!("Saved {of} files, {} to {}.", shown(1), shown(of)));
+    }
+    if !said.is_empty() {
+        message(&said.join("  "));
     }
     true
 }
