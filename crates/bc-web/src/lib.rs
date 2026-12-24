@@ -187,8 +187,8 @@ pub fn import_html(bytes: &[u8], options: &str, unknown: u8) -> Result<Imported,
     Ok(imported_of(got, false, false))
 }
 
-/// An OpenDocument, Excel, other spreadsheet, DAISY, HWP or LaTeX file (`kind` "OpenDocument", "Xlsx", "Xls", "Xlsb", "Ods",
-/// "Csv", "Tsv", "Daisy", "Hangul" or "Tex", as `detect_file` names them) through its recipe, with the settings
+/// An OpenDocument, Excel, other spreadsheet, DAISY, BrailleBlaster, HWP or LaTeX file (`kind` "OpenDocument", "Xlsx",
+/// "Xls", "Xlsb", "Ods", "Csv", "Tsv", "Daisy", "Bbx", "Hangul" or "Tex", as `detect_file` names them) through its recipe, with the settings
 /// import_markdown takes.
 #[wasm_bindgen]
 pub fn import_xml(bytes: &[u8], kind: &str, options: &str, unknown: u8) -> Result<Imported, JsError> {
@@ -202,6 +202,7 @@ pub fn import_xml(bytes: &[u8], kind: &str, options: &str, unknown: u8) -> Resul
         "Csv" => Recipe::Csv(opt, unknown, false),
         "Tsv" => Recipe::Csv(opt, unknown, true),
         "Daisy" => Recipe::Daisy(opt, unknown),
+        "Bbx" => Recipe::Bbx(opt, unknown),
         "Hangul" => Recipe::Hangul(opt),
         "Tex" => Recipe::tex(bytes, opt, unknown),
         other => return Err(JsError::new(&format!("not an XML import kind: {other}"))),
@@ -426,6 +427,38 @@ impl Imported {
     }
 }
 
+/// The formatted braille importer's settings as import_file takes them.
+fn braide_settings(braide: &[i32]) -> bc_core::braide::Settings {
+    let at = |k: usize, d: i32| braide.get(k).copied().unwrap_or(d);
+    let mut s = bc_core::braide::Settings::default();
+    s.odd_main = at(0, s.odd_main);
+    s.even_main = at(1, s.even_main);
+    s.odd_reference = at(2, s.odd_reference);
+    s.even_reference = at(3, s.even_reference);
+    s.header = at(4, s.header);
+    s.footer = at(5, s.footer);
+    s.lines = at(6, s.lines as i32).max(1) as usize;
+    s.cells = at(7, s.cells as i32).max(1) as usize;
+    s.preserve = at(8, 0) != 0;
+    s
+}
+
+/// The braille of a BrailleBlaster file (plan line D17) with the settings import_ebraille takes; the formatted
+/// braille importer's settings (`braide`, as import_file takes them) for finished pages in it.
+#[wasm_bindgen]
+pub fn import_bbx_braille(bytes: &[u8], options: &str, braide: Vec<i32>) -> Result<Imported, JsError> {
+    let opt: bc_core::word::Options = serde_json::from_str(options).map_err(error)?;
+    let got = bc_core::import_chain::run(bytes, &bc_core::import_chain::Recipe::BbxBraille(opt, braide_settings(&braide)), &Fetched);
+    let (long_page, wide_line) = (got.warnings.long_page, got.warnings.wide_line);
+    Ok(imported_of(got, long_page, wide_line))
+}
+
+/// Whether the file is text in Unicode braille patterns, which import_file reads whatever the braille encoding.
+#[wasm_bindgen]
+pub fn is_unicode_braille(bytes: &[u8]) -> bool {
+    bc_core::filekind::unicode_braille(bytes).is_some()
+}
+
 /// A coded text, coded braille, formatted braille or Orbit file through its import chain (the files from
 /// `import_file_names` handed in first). `kind` is the kind as `detect_file` names it; `code_page` and `unknown` (0 "*", 1
 /// nothing, 2 "{U+XXXX}") are for coded text; formatted braille comes in North American braille ASCII with
@@ -442,18 +475,7 @@ pub fn import_file(bytes: &[u8], kind: &str, code_page: &str, unknown: u8, braid
         Some(FileKind::CodedBraille) => Recipe::CodedBraille,
         Some(FileKind::Orbit) => Recipe::Orbit,
         Some(FileKind::FormattedBraille) => {
-            let at = |k: usize, d: i32| braide.get(k).copied().unwrap_or(d);
-            let mut s = bc_core::braide::Settings::default();
-            s.odd_main = at(0, s.odd_main);
-            s.even_main = at(1, s.even_main);
-            s.odd_reference = at(2, s.odd_reference);
-            s.even_reference = at(3, s.even_reference);
-            s.header = at(4, s.header);
-            s.footer = at(5, s.footer);
-            s.lines = at(6, s.lines as i32).max(1) as usize;
-            s.cells = at(7, s.cells as i32).max(1) as usize;
-            s.preserve = at(8, 0) != 0;
-            Recipe::FormattedBraille(s)
+            Recipe::FormattedBraille(braide_settings(&braide))
         }
         // A kind with no import chain is refused as an unsupported file is (bc_core::filekind::UNSUPPORTED).
         _ => return Err(JsError::new(bc_core::filekind::UNSUPPORTED)),

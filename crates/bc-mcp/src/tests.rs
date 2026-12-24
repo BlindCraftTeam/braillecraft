@@ -209,6 +209,24 @@ fn a_picture_is_read_and_the_notes_say_so() {
     assert!(!err && text.contains("Reading Scanned Pages") && text.contains("1993"), "{text}");
 }
 
+/// A BrailleBlaster file opened by an agent (plan line D17): its print text as found, its braille when asked for, and
+/// what is said when there is none.
+#[test]
+fn a_brailleblaster_file_opens() {
+    let dir = std::env::temp_dir().join(format!("bc-mcp-bbx-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("a.bbx");
+    std::fs::write(&path, "<bbdoc xmlns:bb=\"b\"><SECTION><BLOCK bb:type=\"DEFAULT\">The nest</BLOCK></SECTION></bbdoc>").unwrap();
+    let mut s = server();
+    let (err, text) = tool(&mut s, "open_document", json!({"path": path.to_string_lossy()}));
+    assert!(!err && text.contains("print"), "{text}");
+    let (err, text) = tool(&mut s, "get_text", json!({}));
+    assert!(!err && text.contains("The nest"), "{text}");
+    let (err, text) = tool(&mut s, "open_document", json!({"path": path.to_string_lossy(), "kind": "BbxBraille"}));
+    assert!(err && text.contains("holds no braille"), "{text}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// An InDesign file opened by an agent (plan line D13), its kind found from its content.
 #[test]
 fn an_indesign_document_opens() {

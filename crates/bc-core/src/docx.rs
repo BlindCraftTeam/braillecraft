@@ -317,6 +317,10 @@ impl<'a> XmlReader<'a> {
     }
 }
 
+/// How deep elements may lie in each other: far past any real document, and shallow enough that what walks the tree
+/// element by element has the stack for it.
+const DEEPEST: usize = 256;
+
 /// The root element of an XML text, built from the reader's events: text at the root that is only whitespace is
 /// left out, and the last element at the root is the one given.
 pub fn read_xml(text: &str) -> Result<Element, String> {
@@ -328,6 +332,8 @@ pub fn read_xml(text: &str) -> Result<Element, String> {
                 let element = Element { name, attrs, children: Vec::new() };
                 if self_closing {
                     stack.last_mut().ok_or("element with nothing open")?.children.push(Node::Element(element));
+                } else if stack.len() > DEEPEST {
+                    return Err(format!("its elements lie more than {DEEPEST} deep in each other"));
                 } else {
                     stack.push(element);
                 }
@@ -522,5 +528,12 @@ mod tests {
         assert!(e.element("w:br").is_some());
         assert_eq!(e.text(), " a<b AB <raw>");
         assert!(read_xml("<a><b></a>").is_err());
+    }
+
+    #[test]
+    fn elements_nested_without_end_are_refused() {
+        let nested = |n: usize| read_xml(&format!("{}{}", "<a>".repeat(n), "</a>".repeat(n)));
+        assert!(nested(200).is_ok());
+        assert!(nested(200_000).is_err());
     }
 }

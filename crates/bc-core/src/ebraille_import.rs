@@ -44,6 +44,14 @@ pub fn read(bytes: &[u8], styles: &[String]) -> Result<Read, String> {
     Ok(Read { running: w.out.trim().to_string(), metadata: metadata_from_opf(&package.opf_text) })
 }
 
+/// Reads one page body on its own (the braille of a BrailleBlaster file, `bbx::braille`).
+pub(crate) fn page(body: &str, styles: &[String]) -> String {
+    let mut w = Walker { styles, ..Default::default() };
+    w.body(body);
+    w.close_style();
+    w.out.trim().to_string()
+}
+
 /// A braille cell's North American braille ASCII character (lower case, as braille documents keep their text).
 fn ascii_of(c: char) -> char {
     match c as u32 {

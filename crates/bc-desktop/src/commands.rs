@@ -1244,7 +1244,7 @@ fn file_new() {
 /// FUN_00861c00 L986936), the name SetFileName gets (L809763).
 fn pick_file(insert: bool) -> Option<std::path::PathBuf> {
     const DOCUMENTS: &str = "BrailleCraft Files (*.dxp; *.dxb)|*.dxp;*.dxb";
-    const BRF: &str = "Formatted Braille Files (*.brf)|*.brf";
+    const BRF: &str = "Formatted Braille Files (*.brf; *.brl)|*.brf;*.brl";
     const PDF: &str = "Portable Document Format (*.pdf)|*.pdf";
     const GRAPHICS: &str = "Braille Graphics Files (*.bpx; *.brg; *.sig; *.vim)|*.bpx;*.brg;*.sig;*.vim";
     const MUSIC: &str = "Music Files (*.lim; *.mid; *.mus)|*.lim;*.mid;*.mus";
@@ -1267,14 +1267,15 @@ fn pick_file(insert: bool) -> Option<std::path::PathBuf> {
     const INDESIGN: &str = "InDesign Documents (*.idml; *.indd; *.indt)|*.idml;*.indd;*.indt";
     const PICTURES: &str = "Pictures (*.png; *.jpg; *.jpeg; *.tif; *.tiff; *.gif; *.bmp)|*.png;*.jpg;*.jpeg;*.tif;*.tiff;*.gif;*.bmp";
     const EBRAILLE: &str = "eBraille Files (*.ebrl)|*.ebrl";
+    const BRAILLEBLASTER: &str = "BrailleBlaster Files (*.bbx; *.bbz)|*.bbx;*.bbz";
     const ALL: &str = "All Files (*.*)|*";
     let (title, types): (&str, &[&str]) = if insert {
         (
             "Select file to insert\u{2026}",
-            &[DOCUMENTS, BRF, GRAPHICS, MUSIC, WORD, WORDPERFECT, HTML, DAISY, LATEX, EXCEL, SPREADSHEET, SEPARATED, OPENDOCUMENT, PAGES, HANGUL, PEF, MARKDOWN, RTF, EPUB, PPTX, INDESIGN, PICTURES, EBRAILLE, ALL],
+            &[DOCUMENTS, BRF, GRAPHICS, MUSIC, WORD, WORDPERFECT, HTML, DAISY, LATEX, EXCEL, SPREADSHEET, SEPARATED, OPENDOCUMENT, PAGES, HANGUL, PEF, MARKDOWN, RTF, EPUB, PPTX, INDESIGN, PICTURES, EBRAILLE, BRAILLEBLASTER, ALL],
         )
     } else {
-        ("Open", &[DOCUMENTS, BRF, PDF, WORD, WORDPERFECT, HTML, DAISY, LATEX, EXCEL, SPREADSHEET, SEPARATED, OPENDOCUMENT, PAGES, HANGUL, PEF, MARKDOWN, RTF, EPUB, PPTX, INDESIGN, PICTURES, EBRAILLE, ALL])
+        ("Open", &[DOCUMENTS, BRF, PDF, WORD, WORDPERFECT, HTML, DAISY, LATEX, EXCEL, SPREADSHEET, SEPARATED, OPENDOCUMENT, PAGES, HANGUL, PEF, MARKDOWN, RTF, EPUB, PPTX, INDESIGN, PICTURES, EBRAILLE, BRAILLEBLASTER, ALL])
     };
     let folder = Some(settings_store::get_folder("AutoSave", "openPath", "")).filter(|f| !f.is_empty() && Path::new(f).is_dir());
     let f = app::frame();
@@ -1779,6 +1780,8 @@ fn read_import(bytes: &[u8], choice: &ImportChoice) -> Option<ReadImport> {
         | FileKind::Pptx
         | FileKind::InDesign
         | FileKind::Ebraille
+        | FileKind::Bbx
+        | FileKind::BbxBraille
         | FileKind::OpenDocument
         | FileKind::Xlsx
         | FileKind::Xls
@@ -1810,6 +1813,8 @@ fn read_import(bytes: &[u8], choice: &ImportChoice) -> Option<ReadImport> {
                 FileKind::InDesign => Recipe::Idml(options, unknown),
                 // An eBraille package is read back as a braille document with the template's style names.
                 FileKind::Ebraille => Recipe::Ebraille(options),
+                FileKind::Bbx => Recipe::Bbx(options, unknown),
+                FileKind::BbxBraille => Recipe::BbxBraille(options, settings_store::load_braide()),
                 _ => Recipe::Markdown(options, unknown),
             };
             let imported = bc_core::import_chain::run(bytes, &recipe, &files);
@@ -1914,6 +1919,10 @@ fn word_options(template: &str) -> bc_core::word::Options {
 /// them: each character that is not a control character and that the file's encoding lists becomes the North
 /// American character of the same cell; any other byte stays as it is.
 fn north_american(bytes: &[u8], from: &encodings::Encoding) -> Vec<u8> {
+    // Unicode braille patterns name their dots themselves; the importer reads them.
+    if bc_core::filekind::unicode_braille(bytes).is_some() {
+        return bytes.to_vec();
+    }
     let na = encodings::find(encodings::DEFAULT);
     bytes
         .iter()

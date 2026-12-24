@@ -3518,7 +3518,8 @@ function unknownCharacters() {
 // American character of the same cell; any other byte stays as it is.
 async function northAmerican(bytes, encodingId) {
   const enc = (await encodings()).find((e) => e.id === encodingId);
-  if (!enc || encodingId === "north-american") return bytes;
+  // Unicode braille patterns name their dots themselves; the importer reads them.
+  if (!enc || encodingId === "north-american" || core.is_unicode_braille(bytes)) return bytes;
   const cellOf = new Map();
   enc.cells.forEach((chars, p) => {
     for (const c of chars ?? "") if (!cellOf.has(c)) cellOf.set(c, p);
@@ -3675,8 +3676,8 @@ async function readImport(bytes, choice) {
   // OpenDocument, Excel and DAISY files go through their recipes, and the other spreadsheets (Excel 97-2003 and XLSB,
   // OpenDocument, CSV and TSV) through the Excel recipe's steps. All with the Word importer's hyperlink and
   // unknown-character settings.
-  const xmlKinds = ["OpenDocument", "Xlsx", "Xls", "Xlsb", "Ods", "Csv", "Tsv", "Daisy"];
-  if (["Markdown", "Sgml", "Epub", "Pptx", "InDesign", "Ebraille", ...xmlKinds].includes(choice.kind)) {
+  const xmlKinds = ["OpenDocument", "Xlsx", "Xls", "Xlsb", "Ods", "Csv", "Tsv", "Daisy", "Bbx"];
+  if (["Markdown", "Sgml", "Epub", "Pptx", "InDesign", "Ebraille", "BbxBraille", ...xmlKinds].includes(choice.kind)) {
     let imported;
     try {
       await importFiles();
@@ -3689,6 +3690,8 @@ async function readImport(bytes, choice) {
       if (choice.kind === "Ebraille") {
         // An eBraille package is read back as a braille document with the template's style names.
         imported = core.import_ebraille(bytes, JSON.stringify(wordOptions("", styleNamesOf(templateSource))));
+      } else if (choice.kind === "BbxBraille") {
+        imported = core.import_bbx_braille(bytes, JSON.stringify(wordOptions("", styleNamesOf(templateSource))), braideArray());
       } else if (xmlKinds.includes(choice.kind)) {
         imported = core.import_xml(bytes, choice.kind, JSON.stringify(options), unknownCharacters());
       } else {
@@ -3703,7 +3706,7 @@ async function readImport(bytes, choice) {
     // An EPUB book's title, authors and language, or an eBraille file's metadata, for the document's eBraille
     // metadata.
     const metadata = imported.metadata ? JSON.parse(imported.metadata) : null;
-    return { braille: forcedKind(imported, choice.kind === "Ebraille"), running: imported.running, template, metadata };
+    return { braille: forcedKind(imported, choice.kind === "Ebraille" || choice.kind === "BbxBraille"), running: imported.running, template, metadata };
   }
   // A Pages 2009 document goes through its recipe with the Word importer's settings and the style map the chosen
   // template names; a WordPerfect document with the WordPerfect Importer's settings; an HWP and a LaTeX file with the
@@ -3836,13 +3839,17 @@ function wordOptions(forwardTable = "", styles = []) {
   };
 }
 
+// The formatted braille importer's settings, as the core takes them.
+function braideArray() {
+  const s = braideSettings();
+  return new Int32Array([s.oddMain, s.evenMain, s.oddReference, s.evenReference, s.header, s.footer, s.lines, s.cells, s.preserve ? 1 : 0]);
+}
+
 // A file through the import chain of its kind, the chain's tables fetched once.
 async function importChain(bytes, choice) {
   await importFiles();
-  const s = braideSettings();
   const input = choice.kind === "FormattedBraille" ? await northAmerican(bytes, choice.encoding) : bytes;
-  const braide = [s.oddMain, s.evenMain, s.oddReference, s.evenReference, s.header, s.footer, s.lines, s.cells, s.preserve ? 1 : 0];
-  return core.import_file(input, choice.kind, choice.codePage, unknownCharacters(), new Int32Array(braide));
+  return core.import_file(input, choice.kind, choice.codePage, unknownCharacters(), braideArray());
 }
 
 // ------------------------------------------------------------------ commands
@@ -3860,7 +3867,7 @@ fileInput.addEventListener("change", async () => {
 // chooses another.
 const OPEN_TYPES = [
   ["BrailleCraft Files", [".dxp", ".dxb"]],
-  ["Formatted Braille Files", [".brf"]],
+  ["Formatted Braille Files", [".brf", ".brl"]],
   ["Portable Document Format", [".pdf"]],
   ["Word Documents", [".doc", ".docx"]],
   ["WordPerfect Files", [".wp", ".wpd", ".wp5", ".wp6"]],
@@ -3881,6 +3888,7 @@ const OPEN_TYPES = [
   ["InDesign Documents", [".idml", ".indd", ".indt"]],
   ["Pictures", [".png", ".jpg", ".jpeg", ".tif", ".tiff", ".gif", ".bmp"]],
   ["eBraille Files", [".ebrl"]],
+  ["BrailleBlaster Files", [".bbx", ".bbz"]],
 ];
 
 async function pickOpenFile() {

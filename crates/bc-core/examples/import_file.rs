@@ -1,7 +1,7 @@
 //! Imports one file through its recipe and reports the time it took, the size of the result and the process's peak
 //! memory, for the large-document measurements (plan line L1). Usage:
 //!
-//!   cargo run --release -p bc-core --example import_file -- <file> [markdown|html|docx|doc|odt|xlsx|daisy|brf|text|coded-text|coded-braille] [out] [autosave folder]
+//!   cargo run --release -p bc-core --example import_file -- <file> [markdown|html|docx|doc|odt|xlsx|daisy|bbx|brf|text|coded-text|coded-braille] [out] [autosave folder]
 //!
 //! A fourth argument names a folder in which one autosave pass is timed on the result as the desktop pass does it
 //! (the running text from the shown text, the document file bytes, bc00000.asv, the index autosave.new renamed over
@@ -94,6 +94,7 @@ fn main() {
         "ods" => Recipe::Ods(bc_core::word::Options::default(), 0),
         "csv" => Recipe::Csv(bc_core::word::Options::default(), 0, false),
         "tsv" => Recipe::Csv(bc_core::word::Options::default(), 0, true),
+        "bbx" => Recipe::Bbx(bc_core::word::Options::default(), 0),
         "daisy" => Recipe::Daisy(bc_core::word::Options::default(), 0),
         "pages" => Recipe::Pages(bc_core::word::Options::default(), "default".into(), 0),
         "wp" => Recipe::WordPerfect(bc_core::wp_import::Options::default(), bc_core::word::Options::default()),

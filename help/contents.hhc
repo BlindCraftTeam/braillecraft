@@ -51,6 +51,10 @@
 			<param name="Local" value="powerpoint.htm">
 			</OBJECT>
 		<LI> <OBJECT type="text/sitemap">
+			<param name="Name" value="BrailleBlaster files">
+			<param name="Local" value="brailleblaster.htm">
+			</OBJECT>
+		<LI> <OBJECT type="text/sitemap">
 			<param name="Name" value="InDesign documents">
 			<param name="Local" value="indesign.htm">
 			</OBJECT>

@@ -72,6 +72,12 @@ pub enum Recipe {
     /// An InDesign document, .idml or .indd (BrailleCraft's own addition, plan line D13): its stories written as HTML
     /// (`idml::read`) and run as `Html`.
     Idml(crate::word::Options, u8),
+    /// The print text of a BrailleBlaster file (BrailleCraft's own addition, plan line D17), written as DTBook
+    /// (`bbx::print`) and run as `Daisy`.
+    Bbx(crate::word::Options, u8),
+    /// The braille of a BrailleBlaster file (`bbx::braille`): with the style names of the options' template, or its
+    /// finished pages (a PEF's as they are, a BRF's as `FormattedBraille`).
+    BbxBraille(crate::word::Options, braide::Settings),
     /// A Word 6 to 2003 document (.doc, spec B20): the document read into codes (`doc_import`), then the Word
     /// recipe's steps from the character map on, without the kana script. The settings as for `Docx`.
     Doc(crate::word::Options, String, u8),
@@ -446,6 +452,39 @@ pub fn run_with(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut
             }
             return out;
         }
+        Recipe::Bbx(opt, unknown) => {
+            match crate::bbx::print(bytes) {
+                Ok(xml) => {
+                    progress("brailleblaster reader", xml.len());
+                    let mut got = run_with(xml.as_bytes(), &Recipe::Daisy(opt.clone(), *unknown), files, progress);
+                    got.text = crate::bbx::space_before_maths(&got.text);
+                    return got;
+                }
+                Err(e) => out.errors.push(e),
+            }
+            return out;
+        }
+        Recipe::BbxBraille(opt, settings) => {
+            use crate::bbx::Braille;
+            match crate::bbx::braille(bytes) {
+                Ok(Braille::Body(body)) => {
+                    out.text = crate::internal::encode_lossy(&crate::ebraille_import::page(&body, &opt.styles), b'?');
+                }
+                // Laid out already: its pages and rows as they are, as a PEF file opens.
+                Ok(Braille::Pef(xml)) => match crate::pef::read(&xml) {
+                    Ok(pages) => {
+                        let cell = |c: char| crate::emboss::NA_CELLS[(c as u32 & 0x3f) as usize].to_ascii_lowercase() as char;
+                        let page = |rows: &Vec<String>| rows.iter().map(|r| r.chars().map(cell).collect::<String>().trim_end().to_string()).collect::<Vec<_>>().join("\u{1c}<\u{1f}");
+                        let text = pages.iter().map(page).collect::<Vec<_>>().join("\u{1c}pg\u{1f}");
+                        out.text = crate::internal::encode_lossy(&text, b'?');
+                    }
+                    Err(e) => out.errors.push(e),
+                },
+                Ok(Braille::Brf(brf)) => return run_with(&brf, &Recipe::FormattedBraille(*settings), files, progress),
+                Err(e) => out.errors.push(e),
+            }
+            return out;
+        }
         Recipe::Pptx(opt, unknown) => {
             match crate::slides::read(bytes, opt.slide_notes) {
                 Ok(html) => {
@@ -504,6 +543,9 @@ pub fn run_with(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut
     };
     match recipe {
         Recipe::FormattedBraille(settings) => {
+            if let Some(ascii) = crate::filekind::unicode_braille(&text) {
+                text = ascii;
+            }
             if settings.preserve {
                 script("page-end-blanks.rules", &mut text, &mut out.errors, progress);
             }
@@ -553,6 +595,8 @@ pub fn run_with(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut
         | Recipe::Pptx(..)
         | Recipe::Idml(..)
         | Recipe::Ebraille(..)
+        | Recipe::Bbx(..)
+        | Recipe::BbxBraille(..)
         | Recipe::Doc(..)
         | Recipe::Rtf(..)
         | Recipe::OpenDocument(..)
@@ -1249,6 +1293,33 @@ pub(crate) mod tests {
         assert!(paged.len() > text.len() && !paged.contains("bc:page"), "{paged}");
         assert_eq!(text.matches("\x1ces~br\x1f").count(), html_breaks, "{text}");
         assert!(!text.contains("br/"), "{text}");
+    }
+
+    /// A BrailleBlaster file both ways (plan line D17), and Unicode braille text through the formatted braille recipe.
+    #[test]
+    fn brailleblaster_files_import() {
+        use crate::bbx::tests::{NOW, TWO};
+        let word = crate::word::Options::default;
+        let read = |bytes: &[u8], recipe: Recipe| {
+            let got = run(bytes, &recipe, &Shipped);
+            assert!(got.errors.is_empty(), "{:?}", got.errors);
+            crate::internal::decode(&got.text).replace('\x1c', "[").replace('\x1f', "]")
+        };
+        let print = read(NOW.as_bytes(), Recipe::Bbx(word(), 0));
+        for part in ["[es~pagenum]iv[ee~pagenum][es~h1.]Birds & bees[ee~h1.]", "[hl1]Exit[hl2]North[hl1]1[hl2]2", "Half [tcs][fs]1[fs]2[fe][tce]", "[es~li2.]Inner[ee~li2.]"] {
+            assert!(print.contains(part), "{part}\n{print}");
+        }
+        let settings = braide::Settings::default;
+        let opt = crate::word::Options { styles: vec!["h1.".into(), "para.".into()], ..word() };
+        let braille = read(TWO.as_bytes(), Recipe::BbxBraille(opt, settings()));
+        assert!(braille.contains(",! ne/[ee~h1.][es~para.]^1big cat4"), "{braille}");
+        let zip = |name: &str, bytes: &[u8]| crate::docx::deflated_zip(&[("bbx_location", &b"a.bbx"[..]), ("a.bbx", NOW.as_bytes()), (name, bytes)]);
+        let pef = "<pef xmlns=\"http://www.daisy.org/ns/2008/pef\"><body><volume cols=\"40\" rows=\"25\"><section><page><row>\u{2800}\u{2820}\u{2801}</row><row>\u{2803}</row></page><page><row>\u{2809}</row></page></section></volume></body></pef>";
+        assert_eq!(read(&zip("document.pef", pef.as_bytes()), Recipe::BbxBraille(word(), settings())), " ,a[<]b[pg]c");
+        let brf = read(b"  ,! cat\n,! cat sat\n", Recipe::FormattedBraille(settings()));
+        assert_eq!(read(&zip("document.brf", b"  ,! cat\n,! cat sat\n"), Recipe::BbxBraille(word(), settings())), brf);
+        let unicode = "\u{2800}\u{2800}\u{2820}\u{282e}\u{2800}\u{2809}\u{2801}\u{281e}\n\u{2820}\u{282e}\u{2800}\u{2809}\u{2801}\u{281e}\u{2800}\u{280e}\u{2801}\u{281e}\n";
+        assert_eq!(read(unicode.as_bytes(), Recipe::FormattedBraille(settings())), brf);
     }
 
     #[test]

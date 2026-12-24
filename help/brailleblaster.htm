@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BrailleBlaster files - BrailleCraft Help</title>
+</head>
+<body>
+<main>
+<h1>BrailleBlaster files</h1>
+<p>BrailleCraft opens the files BrailleBlaster saves: BrailleBlaster documents (.bbx) and BrailleBlaster archives
+(.bbz). BrailleBlaster itself is not needed.</p>
+
+<h2>Opening a file</h2>
+<p>Choose <strong>File, Open</strong> and pick the file. The Import dialog's <strong>Import Filter</strong> has two
+kinds for it:</p>
+<ul>
+<li><strong>BrailleBlaster</strong> brings in the print text as a print document, which you then translate with
+BrailleCraft;</li>
+<li><strong>BrailleBlaster, its braille</strong> brings in the braille the file holds as a braille document.</li>
+</ul>
+<p>BrailleCraft chooses the braille kind when the document has its braille saved beside its text, as BrailleBlaster 2
+saved it, and the print kind for every other file. Later versions of BrailleBlaster leave the braille out of the
+document. An archive may still hold it as finished pages: choose <strong>BrailleBlaster, its braille</strong> to open
+those. If the file holds no braille, a message says so.</p>
+
+<h2>What comes in</h2>
+<ul>
+<li>Headings: a centered heading as level 1, a cell 5 heading as level 2 and a cell 7 heading as level 3.</li>
+<li>Lists, poems, plays, exercises and contents entries as list items, at the level of the cell they start in. A
+poem's line number follows its line, and a contents entry's page number follows its title.</li>
+<li>Blocked and displayed text as block quotes. Text in any other style is a paragraph.</li>
+<li>Tables, print page numbers and line breaks.</li>
+<li>From the print text: bold, italic, underline, superscript and subscript, math, and pictures as their alternative
+text.</li>
+</ul>
+<p>Finished pages in an archive come in with their lines and pages as they are when they are a PEF file. A BRF file goes
+through the <a href="menus/global/formatted-braille-importer.htm">Formatted Braille Importer</a>, as any .brf file
+does.</p>
+
+<h2>Unicode braille text</h2>
+<p>A text file written in Unicode braille characters (&#x2801; &#x2803; &#x2809;) opens as formatted braille. The
+characters name their own dots, so the <strong>Braille Encoding</strong> choice makes no difference to such a file.
+Dots 7 and 8 are left out.</p>
+<p><strong>Edit, Insert File</strong> takes any of these files into the open document the same way.</p>
+</main>
+</body>
+</html>

@@ -1,5 +1,10 @@
 [
 {
+"page": "brailleblaster.htm",
+"title": "BrailleBlaster files",
+"text": "brailleblaster files braillecraft opens the saves documents bbx and archives bbz itself is not needed opening a file choose open pick import dialog s filter has two kinds for it brings in print text as document which you then translate with its braille holds chooses kind when saved beside 2 every other later versions of leave out an archive may still hold finished pages to those if no message says so what comes headings centered heading level 1 cell 5 7 3 lists poems plays exercises contents entries list items at they start poem line number follows entry page title blocked displayed block quotes any style paragraph tables numbers breaks from bold italic underline superscript subscript math pictures their alternative come lines are pef brf goes through formatted importer does unicode written characters name own dots encoding choice makes difference such 8 left edit insert takes these into same way"
+},
+{
 "page": "codes/cbc.htm",
 "title": "CBC codes",
 "text": "cbc codes switch to computer braille code and back set how it shows capitals emphasis spacing word breaking layout list them when its box is checked what the calls cap invert inverted caps sense normal cb continuation indicator de down halfline end ds start ee es ne nemeth ns se shape ss t1 transcriber s option symbol 1 t2 2 ue up us cbi with cbn without cs use countable spaces off don t tx resume text translation txi txn wb see also"
@@ -1802,7 +1807,7 @@
 {
 "page": "menus/file/open.htm",
 "title": "File, Open",
-"text": "file open ctrl o opens a as new document it braillecraft s own documents and brings in many other kinds of choosing the dialog lists these types all files is chosen when dxp dxb formatted braille brf pef ebraille ebrl pdf word doc docx wordperfect opendocument text odt pages hangul hwp rtf html daisy nimas xml latex tex markdown epub excel xlsx xls xlsb spreadsheets ods csv tsv powerpoint pptx indesign idml indd indt see pictures png jpg tif gif bmp read by recognition type you choose only filters list finds kind from its name content page that was scanned picture with no starts folder set global locations one what happens next for print saved tables styles settings at once any goes through import first template takes buttons are those default hide show always select region hidden templates filter found another if wrong code character shown coded written remembers last encoding orbit reader ok reads into cancel nothing may be laid out again comes notice says so to keep lines they importer related some options edit insert instead web build uses browser picker menu also has kept"
+"text": "file open ctrl o opens a as new document it braillecraft s own documents and brings in many other kinds of choosing the dialog lists these types all files is chosen when dxp dxb formatted braille brf brl pef ebraille ebrl brailleblaster bbx bbz see pdf word doc docx wordperfect opendocument text odt pages hangul hwp rtf html daisy nimas xml latex tex markdown epub excel xlsx xls xlsb spreadsheets ods csv tsv powerpoint pptx indesign idml indd indt pictures png jpg tif gif bmp read by recognition type you choose only filters list finds kind from its name content page that was scanned picture with no starts folder set global locations one what happens next for print saved tables styles settings at once any goes through import first template takes buttons are those default hide show always select region hidden templates filter found another if wrong code character shown coded written remembers last encoding orbit reader ok reads into cancel nothing may be laid out again comes notice says so to keep lines they importer related some options edit insert instead web build uses browser picker menu also has kept"
 },
 {
 "page": "menus/file/print.htm",

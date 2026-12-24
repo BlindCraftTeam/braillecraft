@@ -381,6 +381,8 @@ impl Headless {
             FileKind::Epub => chain(Recipe::Epub(word, unknown), false),
             FileKind::Pptx => chain(Recipe::Pptx(word, unknown), false),
             FileKind::InDesign => chain(Recipe::Idml(word, unknown), false),
+            FileKind::Bbx => chain(Recipe::Bbx(word, unknown), false),
+            FileKind::BbxBraille => chain(Recipe::BbxBraille(word, bc_core::braide::Settings::default()), true),
             FileKind::Ebraille => chain(Recipe::Ebraille(word), true),
             FileKind::Sgml => chain(Recipe::Html(word, unknown), false),
             FileKind::CodedText => chain(Recipe::CodedText(page, unknown), false),

@@ -5,6 +5,7 @@
 //! desktop shell and the web build both call into this crate.
 
 pub mod autosave;
+pub mod bbx;
 pub mod cmdline;
 pub mod command_table;
 pub mod cosmo;

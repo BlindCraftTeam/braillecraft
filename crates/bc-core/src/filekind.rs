@@ -71,6 +71,11 @@ pub enum FileKind {
     /// A picture file: PNG, JPEG, TIFF, GIF or BMP (BrailleCraft's own addition, plan line D14), by its first bytes;
     /// its words read by text recognition, as a scanned PDF's.
     Picture,
+    /// A BrailleBlaster file, .bbx or .bbz (BrailleCraft's own addition, plan line D17), its print text; imported
+    /// through the DAISY chain.
+    Bbx,
+    /// The braille a BrailleBlaster file holds (`bbx::braille`).
+    BbxBraille,
     /// Music files (.lim, .mid): not supported by BrailleCraft.
     Music,
     /// Not a supported file (18).
@@ -80,7 +85,7 @@ pub enum FileKind {
 impl FileKind {
     /// Whether the file is braille (imported as a braille document).
     pub fn is_braille(self) -> bool {
-        matches!(self, FileKind::CodedBraille | FileKind::FormattedBraille | FileKind::Orbit | FileKind::Pef | FileKind::Ebraille)
+        matches!(self, FileKind::CodedBraille | FileKind::FormattedBraille | FileKind::Orbit | FileKind::Pef | FileKind::Ebraille | FileKind::BbxBraille)
     }
 
     /// The kinds the import dialog lists, in its order, with their names.
@@ -117,6 +122,8 @@ impl FileKind {
             (FileKind::Pptx, "PowerPoint 2007-2019, 365"),
             (FileKind::InDesign, "InDesign (IDML, INDD)"),
             (FileKind::Picture, "Picture (PNG, JPEG, TIFF, GIF, BMP)"),
+            (FileKind::Bbx, "BrailleBlaster"),
+            (FileKind::BbxBraille, "BrailleBlaster, its braille"),
             (FileKind::Unsupported, "Unsupported file format"),
         ]
     }
@@ -254,7 +261,10 @@ pub fn detect(name: &str, bytes: &[u8]) -> FileKind {
     }
     if starts(b"PK\x03\x04") {
         let has = |s: &[u8]| bytes.windows(s.len()).any(|w| w == s);
-        return if has(b"word/") {
+        // Before the others: a .bbz may hold any file beside its document.
+        return if crate::bbx::is_bbz(bytes) {
+            bbx_kind(bytes)
+        } else if has(b"word/") {
             FileKind::Docx
         } else if crate::slides::is_pptx(bytes) {
             FileKind::Pptx
@@ -297,6 +307,13 @@ pub fn detect(name: &str, bytes: &[u8]) -> FileKind {
     if ext == "pef" || has_head(b"<pef") {
         return FileKind::Pef;
     }
+    if crate::bbx::is_bbx(bytes) {
+        return bbx_kind(bytes);
+    }
+    // Braille written in Unicode braille patterns (plan line D17), before the tests that read ASCII.
+    if unicode_braille(bytes).is_some() {
+        return FileKind::FormattedBraille;
+    }
     // HTML or SGML written in UTF-16: more than 3 "</" or "<!--" among its first UTF-16 units.
     if crate::sgml::is_utf16_markup(bytes) {
         return FileKind::Sgml;
@@ -323,6 +340,39 @@ pub fn detect(name: &str, bytes: &[u8]) -> FileKind {
     }
     let Some(s) = text_stats(head) else { return FileKind::Unsupported };
     kind_of_text(&s)
+}
+
+/// A BrailleBlaster file's kind: its braille where the document has it beside its text, else its print text.
+fn bbx_kind(bytes: &[u8]) -> FileKind {
+    if crate::bbx::holds_braille(bytes) { FileKind::BbxBraille } else { FileKind::Bbx }
+}
+
+/// A text of Unicode braille patterns (BrailleCraft's own addition, plan line D17) in North American ASCII braille;
+/// None for any other file. At least nine in ten of its characters are patterns, white space not counted: UTF-8, or
+/// UTF-16 with its mark. Dots 7 and 8 are not kept; the blank pattern is a space.
+pub fn unicode_braille(bytes: &[u8]) -> Option<Vec<u8>> {
+    let text = match bytes {
+        [0xff, 0xfe, rest @ ..] => String::from_utf16_lossy(&rest.chunks_exact(2).map(|b| u16::from_le_bytes([b[0], b[1]])).collect::<Vec<_>>()),
+        [0xfe, 0xff, rest @ ..] => String::from_utf16_lossy(&rest.chunks_exact(2).map(|b| u16::from_be_bytes([b[0], b[1]])).collect::<Vec<_>>()),
+        // The first byte of every pattern in UTF-8: a file without it is not decoded.
+        _ if !bytes.windows(2).take(4096).any(|w| w[0] == 0xe2 && (0xa0..=0xa3).contains(&w[1])) => return None,
+        _ => String::from_utf8_lossy(bytes).into_owned(),
+    };
+    let text = text.trim_start_matches('\u{feff}');
+    let is_cell = |c: char| ('\u{2800}'..='\u{28ff}').contains(&c);
+    let cells = text.chars().filter(|&c| is_cell(c)).count();
+    let others = text.chars().filter(|&c| !is_cell(c) && !c.is_whitespace()).count();
+    if cells == 0 || cells < others * 9 {
+        return None;
+    }
+    let ascii = |c: char| match c {
+        c if is_cell(c) => crate::emboss::NA_CELLS[(c as u32 & 0x3f) as usize].to_ascii_lowercase(),
+        '\u{2028}' | '\u{85}' => b'\n',
+        c if c.is_ascii() => c as u8,
+        c if c.is_whitespace() => b' ',
+        _ => b'?',
+    };
+    Some(text.chars().map(ascii).collect())
 }
 
 /// The signature of a compound file (OLE structured storage).
@@ -585,6 +635,7 @@ mod tests {
     #[test]
     fn kinds_by_extension_then_content() {
         assert_eq!(detect("a.brf", b"anything"), FileKind::FormattedBraille);
+        assert_eq!(detect("a.brl", b"anything"), FileKind::FormattedBraille);
         assert_eq!(detect("a.prf", b"anything"), FileKind::FormattedText);
         assert_eq!(detect("notes.md", b"# Title\n\nText."), FileKind::Markdown);
         assert_eq!(detect("notes.MARKDOWN", b"text"), FileKind::Markdown);
@@ -722,5 +773,25 @@ mod tests {
         let plain = crate::docx::stored_zip(&[("mimetype", b"application/epub+zip"), ("OEBPS/content.xml", b"<x/>")]);
         assert_eq!(detect("book", &plain), FileKind::Epub);
         assert_eq!(detect("book.epub", b"not a zip"), FileKind::Epub);
+    }
+
+    /// Text in Unicode braille patterns is formatted braille, in UTF-8 and in UTF-16; print text that shows a few
+    /// patterns is not.
+    #[test]
+    fn unicode_braille_text() {
+        let text = "\u{2820}\u{2801}\u{2800}\u{2803}\r\n\u{c}\u{28c1}\n";
+        assert_eq!(unicode_braille(text.as_bytes()).as_deref(), Some(&b",a b\r\n\x0ca\n"[..]));
+        let wide: Vec<u8> = [0xff, 0xfe].into_iter().chain(text.encode_utf16().flat_map(u16::to_le_bytes)).collect();
+        assert_eq!(unicode_braille(&wide), unicode_braille(text.as_bytes()));
+        assert_eq!(detect("a.txt", text.as_bytes()), FileKind::FormattedBraille);
+        assert_eq!(detect("a.txt", &wide), FileKind::FormattedBraille);
+        assert_eq!(unicode_braille("The letter a is \u{2801}.".as_bytes()), None);
+        assert_eq!(unicode_braille(b"plain"), None);
+    }
+
+    #[test]
+    fn brailleblaster_files() {
+        assert_eq!(detect("a.bbx", b"<?xml version=\"1.0\"?><bbdoc xmlns=\"http://brailleblaster.org/ns/bb\"><head></head></bbdoc>"), FileKind::Bbx);
+        assert_eq!(detect("a.xml", b"<bbdoc xmlns:utd=\"u\"><blocklist><utd:brl>a</utd:brl></blocklist></bbdoc>"), FileKind::BbxBraille);
     }
 }

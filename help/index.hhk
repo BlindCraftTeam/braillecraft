@@ -130,6 +130,10 @@
 		<param name="Local" value="menus/view/braille-font.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="BrailleBlaster files">
+		<param name="Local" value="brailleblaster.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Brailletec BTec 100">
 		<param name="Local" value="embossers/brailletec_btec_100.htm">
 		</OBJECT>
@@ -1836,6 +1840,10 @@
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Undo (Edit)">
 		<param name="Local" value="menus/edit/undo.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Unicode braille text">
+		<param name="Local" value="brailleblaster.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Unicode Debug">
