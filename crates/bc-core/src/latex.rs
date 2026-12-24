@@ -72,7 +72,9 @@ pub fn read(bytes: &[u8]) -> Text {
     // The body alone, as the HTML of a Markdown file is.
     let html = wordcraft_formats::html::export_flow(&flow, "en");
     let body = html.split_once("<body>").map_or(html.as_str(), |(_, b)| b);
-    out.html = body.rsplit_once("</body>").map_or(body, |(b, _)| b).trim_start().to_string();
+    let body = body.rsplit_once("</body>").map_or(body, |(b, _)| b).trim_start();
+    // The lines of a listing stay lines.
+    out.html = crate::epub::with_plain_inlines(body);
     out
 }
 
@@ -1482,6 +1484,12 @@ mod tests {
 
     fn formula(source: &str) -> String {
         rows(&source.chars().collect::<Vec<_>>()).join(" | ")
+    }
+
+    #[test]
+    fn listings_keep_their_lines() {
+        let html = read(b"\\begin{document}\nx\n\\begin{verbatim}\nint a;\n  b(<1);\n\\end{verbatim}\n\\end{document}").html;
+        assert!(html.contains("<code>int a;</code><br/><code>&#160;&#160;b(&lt;1);</code>"), "{html}");
     }
 
     #[test]
