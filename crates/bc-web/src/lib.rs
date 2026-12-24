@@ -188,7 +188,7 @@ pub fn import_html(bytes: &[u8], options: &str, unknown: u8) -> Result<Imported,
 }
 
 /// An OpenDocument, Excel, other spreadsheet, DAISY, BrailleBlaster, HWP or LaTeX file (`kind` "OpenDocument", "Xlsx",
-/// "Xls", "Xlsb", "Ods", "Csv", "Tsv", "Daisy", "Bbx", "Hangul" or "Tex", as `detect_file` names them) through its recipe, with the settings
+/// "Xls", "Xlsb", "Ods", "Csv", "Tsv", "Daisy", "Bbx", "MathMl", "AsciiMath", "Hangul" or "Tex", as `detect_file` names them) through its recipe, with the settings
 /// import_markdown takes.
 #[wasm_bindgen]
 pub fn import_xml(bytes: &[u8], kind: &str, options: &str, unknown: u8) -> Result<Imported, JsError> {
@@ -203,6 +203,8 @@ pub fn import_xml(bytes: &[u8], kind: &str, options: &str, unknown: u8) -> Resul
         "Tsv" => Recipe::Csv(opt, unknown, true),
         "Daisy" => Recipe::Daisy(opt, unknown),
         "Bbx" => Recipe::Bbx(opt, unknown),
+        "MathMl" => Recipe::MathMl(opt, unknown),
+        "AsciiMath" => Recipe::AsciiMath(opt, unknown),
         "Hangul" => Recipe::Hangul(opt),
         "Tex" => Recipe::tex(bytes, opt, unknown),
         other => return Err(JsError::new(&format!("not an XML import kind: {other}"))),

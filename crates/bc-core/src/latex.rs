@@ -25,7 +25,7 @@ pub struct Formula {
 }
 
 /// The text of a file as HTML, with `placeholder(n)` where formula n stands.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Text {
     pub html: String,
     pub formulas: Vec<Formula>,
@@ -33,6 +33,21 @@ pub struct Text {
 }
 
 impl Text {
+    /// An empty text whose placeholders are nowhere in `source`.
+    pub fn marked(source: &str) -> Self {
+        Text { mark: (0..).map(|n| format!("zqf{}z", "x".repeat(n))).find(|m| !source.contains(m)).unwrap_or_default(), ..Default::default() }
+    }
+
+    /// Adds a formula from its LaTeX source; its placeholder, or nothing for a formula with nothing in it.
+    pub fn put(&mut self, source: &str, display: bool) -> String {
+        let rows = rows(&source.chars().collect::<Vec<char>>());
+        if rows.is_empty() {
+            return String::new();
+        }
+        self.formulas.push(Formula { rows, display });
+        self.placeholder(self.formulas.len() - 1)
+    }
+
     pub fn placeholder(&self, n: usize) -> String {
         format!("{}{n}q", self.mark)
     }
@@ -50,8 +65,7 @@ pub fn read(bytes: &[u8]) -> Text {
     expander.run(&source.chars().collect::<Vec<char>>(), 0, &mut whole);
     // A word that is nowhere in the file marks the formulas.
     let all: String = whole.iter().collect();
-    let mark = (0..).map(|n| format!("zqf{}z", "x".repeat(n))).find(|m| !all.contains(m)).unwrap_or_default();
-    let mut out = Text { mark, ..Default::default() };
+    let mut out = Text::marked(&all);
     let text = take_formulas(&whole, &mut out);
     let mut flow = reader::parse(&text);
     plain_styles(&mut flow.blocks);
@@ -63,7 +77,7 @@ pub fn read(bytes: &[u8]) -> Text {
 }
 
 /// The file's text: UTF-8, or the encoding its inputenc line names, or Windows Western.
-fn decoded(bytes: &[u8]) -> String {
+pub(crate) fn decoded(bytes: &[u8]) -> String {
     if let Ok(s) = std::str::from_utf8(bytes) {
         return s.trim_start_matches('\u{feff}').to_string();
     }
@@ -758,6 +772,7 @@ fn character(name: &str) -> Option<&'static str> {
         "coloneqq" | "coloneq" | "defeq" => "≔",
         "eqqcolon" | "eqcolon" => "≕",
         "colon" => ":",
+        "mid" => "|",
         "ast" => "∗",
         "gets" => "←",
         "iff" => "⟺",
@@ -934,6 +949,11 @@ fn maths(c: &[char], cells: bool, depth: usize) -> String {
                 i += 1;
             }
             '}' | '$' => i += 1,
+            '\'' => {
+                // A prime, not an apostrophe: UEB writes them differently.
+                out.push('′');
+                i += 1;
+            }
             ch if ch.is_whitespace() => {
                 if !out.ends_with(' ') {
                     out.push(' ');
@@ -1110,7 +1130,7 @@ fn control(c: &[char], word: &str, after: usize, cells: bool, depth: usize, out:
             let name = ["\\,", "\\;", "\\:", "\\ ", "~"].iter().fold(source, |s, gap| s.replace(gap, " "));
             out.push_str(&format!("\\mathrm{{{}}}", maths(&name.split_whitespace().collect::<Vec<_>>().join("\\ ").chars().collect::<Vec<_>>(), false, depth + 1)));
             let i = after_space(c, e);
-            if !matches!(c.get(i), Some('_' | '^' | '(' | '[' | '{' | ',' | ')') | None) {
+            if !matches!(c.get(i), Some('_' | '^' | '(' | '[' | '{' | ',' | ')' | '=' | '+' | '-' | '<' | '>' | '/') | None) {
                 out.push_str("\\ ");
             }
             e

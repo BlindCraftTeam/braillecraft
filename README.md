@@ -129,7 +129,7 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   character table pairs with a small letter (Ā, Cyrillic А) get the capital sign as A to Z do. Every character the built-in character
   table names translates (accented letters, £, €, œ, dashes, curly quotes and thousands more); File, Open (its file types
   listed: BrailleCraft files, formatted braille, PDF, Word, WordPerfect, HTML, DAISY and NIMAS, LaTeX, Excel, OpenDocument spreadsheets,
-  CSV and TSV, OpenDocument, Pages, Hangul, PEF, Markdown, RTF, EPUB, PowerPoint, InDesign, Pictures, eBraille, BrailleBlaster and All Files, which is chosen; the web build lists them where the browser's file picker can)
+  CSV and TSV, OpenDocument, Pages, Hangul, PEF, Markdown, RTF, EPUB, PowerPoint, InDesign, Pictures, eBraille, BrailleBlaster, MathML and AsciiMath, and All Files, which is chosen; the web build lists them where the browser's file picker can)
   finds a
   file's kind from its name and content (formatted text, formatted braille, coded text, coded braille, PDF, PEF, a
   document file) and, for any file that is not a document file, asks in the import dialog for its template, its
@@ -160,8 +160,8 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   import steps, so headings become heading styles, paragraphs and lists their styles, emphasis and strong the
   emphasis codes, inline code the computer-notation style, and links their text with the URL as the Import Options
   hyperlink setting says; an empty table cell gives its cell codes and a line break its line-break code. The
-  Markdown of note apps is read as well: YAML or TOML front matter is left out, `$...$` and `$$...$$` math is kept
-  as its TeX source in computer notation, a wikilink `[[Page]]` or `[[Page|shown text]]` is its shown text, and a
+  Markdown of note apps is read as well: YAML or TOML front matter is left out, `$...$` and `$$...$$` math becomes
+  math codes as in a LaTeX file, a wikilink `[[Page]]` or `[[Page|shown text]]` is its shown text, and a
   callout `> [!note] Title` (GitHub and Obsidian) starts its quote with the title, or the kind, in bold; GitHub
   tables and footnotes are read too. EPUB books
   (.epub, EPUB 2 and 3, DRM-free; a BrailleCraft addition) are imported through the same HTML import steps: the
@@ -232,7 +232,10 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   \newcommand macros, between a preprocessing and a clean-up rule script. Any other LaTeX file (.tex, or text
   with \document or \begin near its start; a BrailleCraft addition, latex.rs) has its own commands, environments and
   theorems written out, its text read by WordCraft's LaTeX reader into the HTML recipe (tables as outlines), and each
-  formula put in the grammar's form and translated on its own into math codes. The Han script readings of the Word import (Japanese, Korean, pinyin, Cantonese and
+  formula put in the grammar's form and translated on its own into math codes. MathML files (.mml, .mathml, or any
+  file whose first element is math) and AsciiMath text (.asciimath, .amath, or chosen in the Import dialog: text with
+  formulas between backquotes, or a formula on each line), BrailleCraft additions (mathml.rs), have their formulas
+  written as LaTeX and translated the same way; AsciiMath is parsed into MathML first. The Han script readings of the Word import (Japanese, Korean, pinyin, Cantonese and
   zhuyin) ship as rule scripts; text with Chinese characters is read in the language the new document's
   print-to-braille table names (Import Options, "automatic") or the one chosen in Import Options (Mandarin,
   Cantonese, Japanese or Korean; zhuyin through the zhtwcp table). A file that holds a

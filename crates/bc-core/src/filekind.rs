@@ -76,6 +76,10 @@ pub enum FileKind {
     Bbx,
     /// The braille a BrailleBlaster file holds (`bbx::braille`).
     BbxBraille,
+    /// A MathML file (BrailleCraft's own addition, plan line D19): its first element is math.
+    MathMl,
+    /// AsciiMath text (BrailleCraft's own addition, plan line D19): by the extensions .asciimath and .amath, or chosen.
+    AsciiMath,
     /// Music files (.lim, .mid): not supported by BrailleCraft.
     Music,
     /// Not a supported file (18).
@@ -124,6 +128,8 @@ impl FileKind {
             (FileKind::Picture, "Picture (PNG, JPEG, TIFF, GIF, BMP)"),
             (FileKind::Bbx, "BrailleBlaster"),
             (FileKind::BbxBraille, "BrailleBlaster, its braille"),
+            (FileKind::MathMl, "MathML"),
+            (FileKind::AsciiMath, "AsciiMath"),
             (FileKind::Unsupported, "Unsupported file format"),
         ]
     }
@@ -309,6 +315,13 @@ pub fn detect(name: &str, bytes: &[u8]) -> FileKind {
     }
     if crate::bbx::is_bbx(bytes) {
         return bbx_kind(bytes);
+    }
+    // The formulas may lie inside another element in a file named as MathML.
+    if crate::mathml::is_mathml(bytes) || (matches!(ext.as_str(), "mml" | "mathml") && has_head(b"math")) {
+        return FileKind::MathMl;
+    }
+    if matches!(ext.as_str(), "asciimath" | "amath") {
+        return FileKind::AsciiMath;
     }
     // Braille written in Unicode braille patterns (plan line D17), before the tests that read ASCII.
     if unicode_braille(bytes).is_some() {
@@ -787,6 +800,13 @@ mod tests {
         assert_eq!(detect("a.txt", &wide), FileKind::FormattedBraille);
         assert_eq!(unicode_braille("The letter a is \u{2801}.".as_bytes()), None);
         assert_eq!(unicode_braille(b"plain"), None);
+    }
+
+    #[test]
+    fn mathml_and_asciimath_files() {
+        assert_eq!(detect("a.xml", b"<?xml version=\"1.0\"?><math xmlns=\"u\"><mi>x</mi></math>"), FileKind::MathMl);
+        assert_eq!(detect("a.mml", b"<set><math><mi>x</mi></math></set>"), FileKind::MathMl);
+        assert_eq!(detect("a.asciimath", b"x/2"), FileKind::AsciiMath);
     }
 
     #[test]

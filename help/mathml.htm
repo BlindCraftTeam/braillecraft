@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MathML and AsciiMath files - BrailleCraft Help</title>
+</head>
+<body>
+<main>
+<h1>MathML and AsciiMath files</h1>
+<p>BrailleCraft opens formulas written in MathML or AsciiMath as print documents, with their mathematics as math codes,
+ready to translate. The template you choose decides the braille: Nemeth with a template that has Nemeth, UEB math with
+the other UEB templates.</p>
+
+<h2>MathML files</h2>
+<p>Choose <strong>File, Open</strong> and pick a .mml or .mathml file, as equation editors and mathematics programs save
+them; the Import dialog shows its kind as MathML. Each formula of the file starts a paragraph, and each row of an aligned
+formula a new line. BrailleCraft reads Presentation MathML, which says how a formula is written. A file with Content
+MathML only gives a message.</p>
+
+<h2>AsciiMath files</h2>
+<p>AsciiMath is a short way to type mathematics in any text editor: <code>x^2</code>, <code>(a+b)/2</code>,
+<code>sqrt(x)</code>, <code>sum_(i=1)^n i</code>. Its names are listed at asciimath.org.</p>
+<p>A file whose name ends in .asciimath or .amath opens as AsciiMath. For any other text file, choose
+<strong>AsciiMath</strong> as the kind in the Import dialog. The file is read in one of two ways:</p>
+<ul>
+<li>With formulas between backquotes, as in <code>The area is `pi r^2` here.</code>, the file is text with formulas in it.
+An empty line starts a new paragraph, and <code>\`</code> writes a backquote.</li>
+<li>Without any backquotes, each line is a formula.</li>
+</ul>
+
+<h2>Formulas in other files</h2>
+<p>Formulas in <a href="latex.htm">LaTeX files</a>, and those between dollar signs in <a href="markdown.htm">Markdown
+files</a>, become the same math codes.</p>
+</main>
+</body>
+</html>

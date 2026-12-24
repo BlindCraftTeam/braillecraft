@@ -57,7 +57,7 @@ pub enum Recipe {
     /// importer's hyperlink settings, the optional tables script and spaces normalised three times), with the
     /// Unknown Characters setting.
     Html(crate::word::Options, u8),
-    /// A Markdown file (BrailleCraft's own addition): turned into HTML (`markdown::to_html`) and run as `Html`.
+    /// A Markdown file (BrailleCraft's own addition): turned into HTML (`markdown::read`), its math as a LaTeX file's, and run as `Html`.
     Markdown(crate::word::Options, u8),
     /// An EPUB 2 or 3 book (BrailleCraft's own addition, plan line D6): its content documents joined in reading order
     /// (`epub::read`) and run as `Html`; the book's metadata goes with the result.
@@ -73,7 +73,7 @@ pub enum Recipe {
     /// (`idml::read`) and run as `Html`.
     Idml(crate::word::Options, u8),
     /// The print text of a BrailleBlaster file (BrailleCraft's own addition, plan line D17), written as DTBook
-    /// (`bbx::print`) and run as `Daisy`.
+    /// (`bbx::print`) and run as `Daisy`, its formulas as a LaTeX file's.
     Bbx(crate::word::Options, u8),
     /// The braille of a BrailleBlaster file (`bbx::braille`): with the style names of the options' template, or its
     /// finished pages (a PEF's as they are, a BRF's as `FormattedBraille`).
@@ -124,6 +124,10 @@ pub enum Recipe {
     /// recipe, each formula through the preprocessor script, `mavis` and the codes script, then the math steps. The
     /// Unknown Characters setting as for `Html`.
     Latex(crate::word::Options, u8),
+    /// A MathML file (`mathml::read`, BrailleCraft's own addition, plan line D19): its formulas as a LaTeX file's.
+    MathMl(crate::word::Options, u8),
+    /// AsciiMath text (`mathml::read_asciimath`, BrailleCraft's own addition, plan line D19): as `MathMl`.
+    AsciiMath(crate::word::Options, u8),
 }
 
 impl Recipe {
@@ -423,22 +427,26 @@ pub fn run_with(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut
         Recipe::Latex(opt, unknown) => {
             let read = crate::latex::read(bytes);
             progress("latex to html", read.html.len());
-            html_chain(std::borrow::Cow::Owned(spaced_ends(&read.html).into_bytes()), 0, opt, *unknown, files, &mut out, progress);
-            out.text = tables_to_outlines(&out.text);
-            if !read.formulas.is_empty() {
-                let text = with_formulas(&out.text, &read, files, &mut out.errors);
-                progress("formulas", text.len());
-                out.text = math_tail(text, opt, false, files, &mut out.errors, progress);
+            formulas_chain(&read, true, opt, *unknown, files, &mut out, progress);
+            return out;
+        }
+        Recipe::MathMl(opt, unknown) => {
+            match crate::mathml::read(bytes) {
+                Ok(read) => formulas_chain(&read, false, opt, *unknown, files, &mut out, progress),
+                Err(e) => out.errors.push(e),
             }
+            return out;
+        }
+        Recipe::AsciiMath(opt, unknown) => {
+            formulas_chain(&crate::mathml::read_asciimath(bytes), false, opt, *unknown, files, &mut out, progress);
             return out;
         }
         Recipe::Markdown(opt, unknown) => {
             let markdown = String::from_utf8_lossy(bytes);
             let markdown = markdown.strip_prefix('\u{feff}').unwrap_or(&markdown);
-            let html = crate::markdown::to_html(markdown);
-            progress("markdown to html", html.len());
-            // The HTML is BrailleCraft's own UTF-8: no character-set step.
-            html_chain(std::borrow::Cow::Owned(spaced_ends(&html).into_bytes()), 0, opt, *unknown, files, &mut out, progress);
+            let read = crate::markdown::read(markdown);
+            progress("markdown to html", read.html.len());
+            formulas_chain(&read, false, opt, *unknown, files, &mut out, progress);
             return out;
         }
         Recipe::Ebraille(opt) => {
@@ -454,10 +462,10 @@ pub fn run_with(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut
         }
         Recipe::Bbx(opt, unknown) => {
             match crate::bbx::print(bytes) {
-                Ok(xml) => {
-                    progress("brailleblaster reader", xml.len());
-                    let mut got = run_with(xml.as_bytes(), &Recipe::Daisy(opt.clone(), *unknown), files, progress);
-                    got.text = crate::bbx::space_before_maths(&got.text);
+                Ok(read) => {
+                    progress("brailleblaster reader", read.html.len());
+                    let mut got = run_with(read.html.as_bytes(), &Recipe::Daisy(opt.clone(), *unknown), files, progress);
+                    formulas_step(&read, opt, files, &mut got, progress);
                     return got;
                 }
                 Err(e) => out.errors.push(e),
@@ -609,7 +617,9 @@ pub fn run_with(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut
         | Recipe::WordPerfect(..)
         | Recipe::Hangul(..)
         | Recipe::Mavis(..)
-        | Recipe::Latex(..) => {
+        | Recipe::Latex(..)
+        | Recipe::MathMl(..)
+        | Recipe::AsciiMath(..) => {
             unreachable!("run above")
         }
     }
@@ -718,6 +728,47 @@ fn tables_to_outlines(text: &[u8]) -> Vec<u8> {
     out
 }
 
+/// A text whose formulas stand apart from it (`latex::Text`): its HTML through the HTML recipe (tables as outlines when
+/// asked for), then its formulas. The HTML is BrailleCraft's own UTF-8: no character-set step.
+fn formulas_chain(
+    read: &crate::latex::Text,
+    outlines: bool,
+    opt: &crate::word::Options,
+    unknown: u8,
+    files: &dyn Files,
+    out: &mut Imported,
+    progress: &mut dyn FnMut(&str, usize),
+) {
+    html_chain(std::borrow::Cow::Owned(spaced_ends(&read.html).into_bytes()), 0, opt, unknown, files, out, progress);
+    if outlines {
+        out.text = tables_to_outlines(&out.text);
+    }
+    formulas_step(read, opt, files, out, progress);
+}
+
+/// The formulas of a text in their places, then the math scripts.
+fn formulas_step(read: &crate::latex::Text, opt: &crate::word::Options, files: &dyn Files, out: &mut Imported, progress: &mut dyn FnMut(&str, usize)) {
+    if !read.formulas.is_empty() {
+        let text = with_formulas(&out.text, read, files, &mut out.errors);
+        progress("formulas", text.len());
+        out.text = math_tail(text, opt, false, files, &mut out.errors, progress);
+        // The math scripts have used the empty maths beside words by now.
+        remove(&mut out.text, b"\x1cts\x1f\x1cte\x1f");
+    }
+}
+
+/// Takes every `what` out of the text.
+fn remove(text: &mut Vec<u8>, what: &[u8]) {
+    let mut out = Vec::with_capacity(text.len());
+    let mut rest = &text[..];
+    while let Some(at) = rest.windows(what.len()).position(|w| w == what) {
+        out.extend_from_slice(&rest[..at]);
+        rest = &rest[at + what.len()..];
+    }
+    out.extend_from_slice(rest);
+    *text = out;
+}
+
 /// A LaTeX file's text with its formulas in their places, each translated on its own, so that one with an error in
 /// it (named in the errors, and kept as far as it was read) does not end the document.
 fn with_formulas(text: &[u8], read: &crate::latex::Text, files: &dyn Files, errors: &mut Vec<String>) -> Vec<u8> {
@@ -778,11 +829,22 @@ fn formula_codes(row: &str, pre: &mut RuleScript, codes: &mut RuleScript) -> Res
     let mut text = codes.run(&text).map_err(|e| format!("tex-codes.rules: {e}"))?;
     // "[big]." is the missing side of a table's brackets; "[ts][te]" holds nothing.
     for extra in [&b"\x1ctcs\x1f"[..], b"\x1ctce\x1f", b"\x1ces~para.\x1f", b"\x1cee~para.\x1f", b"\x1cbig\x1f.", b"\x1cts\x1f\x1cte\x1f"] {
-        while let Some(at) = text.windows(extra.len()).position(|w| w == extra) {
-            text.drain(at..at + extra.len());
-        }
+        remove(&mut text, extra);
     }
-    let text = text.trim_ascii().to_vec();
+    let mut text = text.trim_ascii().to_vec();
+    // Words that start or end a formula: the math scripts open and close them by the maths before and after them.
+    const WORDS: (&[u8], &[u8]) = (b"\x1cidle~ets\x1f", b"\x1cidle~ete\x1f");
+    let maths = text.windows(4).any(|w| w == b"\x1cts\x1f");
+    if maths && text.starts_with(WORDS.0) {
+        text.splice(..0, *b"\x1cts\x1f\x1cte\x1f");
+    }
+    if maths && text.ends_with(WORDS.1) {
+        text.extend_from_slice(b"\x1cts\x1f\x1cte\x1f");
+    }
+    if !maths {
+        remove(&mut text, WORDS.0);
+        remove(&mut text, WORDS.1);
+    }
     Ok((text, error))
 }
 
@@ -1295,6 +1357,29 @@ pub(crate) mod tests {
         assert!(!text.contains("br/"), "{text}");
     }
 
+    /// MathML, AsciiMath, Markdown and LaTeX formulas come to the same codes (plan line D19), by the template's maths:
+    /// words at a formula's end are closed, and primes are primes.
+    #[test]
+    fn formulas_of_every_kind_come_to_the_same_codes() {
+        let read = |bytes: &str, recipe: &dyn Fn(crate::word::Options) -> Recipe, styles: &[&str]| {
+            let opt = crate::word::Options { styles: styles.iter().map(|s| s.to_string()).collect(), ..Default::default() };
+            let got = run(bytes.as_bytes(), &recipe(opt), &Shipped);
+            assert!(got.errors.is_empty(), "{:?}", got.errors);
+            crate::internal::decode(&got.text).replace('\x1c', "[").replace('\x1f', "]")
+        };
+        let mathml = "<math><mi>x</mi><mo>=</mo><mfrac><msup><mi>f</mi><mo>″</mo></msup><mn>2</mn></mfrac><mtext> if all</mtext></math>";
+        for (styles, maths) in [
+            (&[][..], "[ts]x=[fs]f′′[fl]2[fe][te] if all"),
+            (&["math", "math-NLE"][..], "[es~math]x=[fs]f′′[fl]2[fe][es~math-TextInMath] if all[ee~math-TextInMath][ee~math]"),
+        ] {
+            let want = format!("[tcs][es~para.]{maths}[ee~para.][tce]");
+            assert_eq!(read(mathml, &|o| Recipe::MathMl(o, 0), styles), want);
+            assert_eq!(read("x = (f'')/2 \" if all\"", &|o| Recipe::AsciiMath(o, 0), styles), want);
+            assert_eq!(read("$x=\\frac{f''}{2}\\text{ if all}$", &|o| Recipe::Markdown(o, 0), styles), want);
+            assert_eq!(read("\\begin{document}$x=\\frac{f''}{2}\\text{ if all}$\\end{document}", &|o| Recipe::Latex(o, 0), styles), want);
+        }
+    }
+
     /// A BrailleBlaster file both ways (plan line D17), and Unicode braille text through the formatted braille recipe.
     #[test]
     fn brailleblaster_files_import() {
@@ -1306,7 +1391,7 @@ pub(crate) mod tests {
             crate::internal::decode(&got.text).replace('\x1c', "[").replace('\x1f', "]")
         };
         let print = read(NOW.as_bytes(), Recipe::Bbx(word(), 0));
-        for part in ["[es~pagenum]iv[ee~pagenum][es~h1.]Birds & bees[ee~h1.]", "[hl1]Exit[hl2]North[hl1]1[hl2]2", "Half [tcs][fs]1[fs]2[fe][tce]", "[es~li2.]Inner[ee~li2.]"] {
+        for part in ["[es~pagenum]iv[ee~pagenum][es~h1.]Birds & bees[ee~h1.]", "[hl1]Exit[hl2]North[hl1]1[hl2]2", "Half [ts][fs]1[fl]2[fe][te]", "[es~li2.]Inner[ee~li2.]"] {
             assert!(print.contains(part), "{part}\n{print}");
         }
         let settings = braide::Settings::default;

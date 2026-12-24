@@ -13,6 +13,7 @@
 use std::fmt::Write as _;
 
 use crate::docx::{self, Element, Node, Part};
+use crate::latex::Text;
 
 /// What `braille` found.
 #[derive(Debug, Clone, PartialEq)]
@@ -68,27 +69,29 @@ fn load(bytes: &[u8]) -> Result<(Element, Vec<Part>), String> {
     Ok((root, parts))
 }
 
-/// The print text as DTBook.
-pub fn print(bytes: &[u8]) -> Result<String, String> {
-    let (root, _) = load(bytes)?;
+/// The print text as DTBook, its formulas apart from it.
+pub fn print(bytes: &[u8]) -> Result<Text, String> {
+    let (mut root, _) = load(bytes)?;
+    let mut text = Text::marked(&root.text());
+    take_maths(&mut root, &mut text);
     let mut w = Writer { braille: false, ..Writer::default() };
     w.children(&root, false);
     w.end_lists(0);
-    Ok(format!("<dtbook><book><bodymatter>\n{}</bodymatter></book></dtbook>", w.out))
+    text.html = format!("<dtbook><book><bodymatter>\n{}</bodymatter></book></dtbook>", w.out);
+    Ok(text)
 }
 
-/// Turns the no-break spaces `print` wrote before maths back into spaces, in the DAISY chain's result.
-pub fn space_before_maths(text: &[u8]) -> Vec<u8> {
-    let (from, to) = (crate::internal::encode_lossy("\u{a0}\u{1c}tcs\u{1f}", b'?'), b" \x1ctcs\x1f");
-    let mut out = Vec::with_capacity(text.len());
-    let mut rest = text;
-    while let Some(at) = rest.windows(from.len()).position(|w| w == from) {
-        out.extend_from_slice(&rest[..at]);
-        out.extend_from_slice(to);
-        rest = &rest[at + from.len()..];
+/// Puts a placeholder where each MathML element stands.
+fn take_maths(e: &mut Element, text: &mut Text) {
+    for c in &mut e.children {
+        if let Node::Element(k) = c {
+            if local(&k.name) == "math" {
+                *c = Node::Text(crate::mathml::latex(k).map(|source| text.put(&source, false)).unwrap_or_else(|_| k.text()));
+            } else {
+                take_maths(k, text);
+            }
+        }
     }
-    out.extend_from_slice(rest);
-    out
 }
 
 /// The braille the file holds.
@@ -347,7 +350,6 @@ impl Writer {
         let kind = attr(e, "type");
         match (name, kind) {
             ("brl", _) => {}
-            ("math", _) => run.element(e),
             ("tme", "imgref") | ("SPAN", "IMAGE") | ("BLOCK", "IMAGE_PLACEHOLDER") => {
                 let alt = clean(attr(e, "alt"));
                 run.text(&if alt.is_empty() { "[Picture]".to_string() } else { format!("[Picture: {alt}]") });
@@ -449,40 +451,8 @@ impl Run {
     fn tag(&mut self, tag: &str) {
         self.out.push_str(tag);
     }
-
-    /// A MathML element as it is, without prefixes, under the MathML namespace.
-    fn element(&mut self, e: &Element) {
-        // The DAISY chain's rules drop a space before maths: a no-break space stays, and `space_before_maths` makes it
-        // the space it was.
-        if self.out.ends_with(' ') {
-            self.out.pop();
-            self.out.push('\u{a0}');
-        }
-        let _ = write!(self.out, "<math xmlns=\"{MATHML}\">");
-        self.math(e);
-        self.out.push_str("</math>");
-    }
-
-    fn math(&mut self, e: &Element) {
-        for c in &e.children {
-            match c {
-                Node::Text(t) => crate::word::escape(t.trim(), &mut self.out),
-                Node::Element(k) if local(&k.name) != "brl" => {
-                    let _ = write!(self.out, "<{}", local(&k.name));
-                    for (n, v) in k.attrs.iter().filter(|(n, _)| !n.contains(':') && n != "xmlns") {
-                        let _ = write!(self.out, " {n}=\"{}\"", escaped(v));
-                    }
-                    self.out.push('>');
-                    self.math(k);
-                    let _ = write!(self.out, "</{}>", local(&k.name));
-                }
-                _ => {}
-            }
-        }
-    }
 }
 
-const MATHML: &str = "http://www.w3.org/1998/Math/MathML";
 
 fn escaped(t: &str) -> String {
     let mut out = String::new();
@@ -554,14 +524,16 @@ pub(crate) mod tests {
 
     #[test]
     fn the_print_text_comes_with_its_structure() {
-        let got = print(NOW.as_bytes()).unwrap();
+        let read = print(NOW.as_bytes()).unwrap();
+        assert_eq!(read.formulas[0].rows, ["\\(\\frac{1}{2}\\)"]);
+        let got = read.html.replace(&read.placeholder(0), "MATHS");
         for part in [
             "<pagenum>iv</pagenum>\n<h1>Birds &amp; bees</h1>",
             "<p>A <strong><em>big</em></strong> nest of H<sub>2</sub>O.<br />Next line</p>",
             "<list type=\"pl\">\n<li>One</li>\n<list type=\"pl\">\n<li>Inner</li>\n</list>\n<li>Two</li>\n</list>",
             "<blockquote><p>Quoted</p></blockquote>",
             "<table><tr><td>Exit</td><td>North</td></tr><tr><td>1</td><td>2</td></tr></table>",
-            "Half\u{a0}<math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mfrac><mn>1</mn><mn>2</mn></mfrac></math>",
+            "Half MATHS",
             "<li>A line 5</li>",
         ] {
             assert!(got.contains(part), "{part}\n---\n{got}");
@@ -570,7 +542,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_version_2_file_reads_both_ways() {
-        let got = print(TWO.as_bytes()).unwrap();
+        let got = print(TWO.as_bytes()).unwrap().html;
         for part in ["<pagenum>3</pagenum>\n<h1>The nest</h1>\n<p>A <strong>big</strong> cat.</p>", "<tr><td>Exit</td><td>North</td></tr><tr><td>1</td></tr>", "<li>Yes</li>"] {
             assert!(got.contains(part), "{part}\n---\n{got}");
         }

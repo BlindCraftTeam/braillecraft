@@ -62,6 +62,10 @@
 		<param name="Local" value="languages/qmt-arm.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="AsciiMath files">
+		<param name="Local" value="mathml.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Assamese">
 		<param name="Local" value="languages/asm.htm">
 		</OBJECT>
@@ -1176,6 +1180,10 @@
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Mathematics (LaTeX files)">
 		<param name="Local" value="latex.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="MathML files">
+		<param name="Local" value="mathml.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="MCP server">

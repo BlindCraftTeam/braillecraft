@@ -4,15 +4,14 @@
 
 use pulldown_cmark::{html, Event, LinkType, Options, Parser, Tag, TagEnd};
 
-/// The HTML of a Markdown text: CommonMark with tables, footnotes, strikethrough and task lists, and the dialects of
+/// The HTML of a Markdown text, its formulas apart from it: CommonMark with tables, footnotes, strikethrough and task lists, and the dialects of
 /// plan line D45. Headings become h1 to h6, paragraphs p, lists ul and ol with li, emphasis em and strong, code and
 /// pre, links a, images their alt text inside img, block quotes blockquote, rules hr, line breaks br, tables table,
 /// thead, tbody, tr, th and td, footnotes sup and div; every tag is closed, so the HTML reads as XML. D45: YAML
-/// (---) and TOML (+++) front matter is left out; $...$ and $$...$$ math is kept as its TeX source in code (shortcut:
-/// read as computer braille, until the MathML path of D19 turns it into math codes); a wikilink [[Page]] or
-/// [[Page|Shown]] is its shown text; a callout "> [!kind] Title" (GitHub alerts, Obsidian callouts) starts its
+/// (---) and TOML (+++) front matter is left out; $...$ and $$...$$ math is taken out as a LaTeX file's is
+/// (`latex::Text`); a wikilink [[Page]] or [[Page|Shown]] is its shown text; a callout "> [!kind] Title" (GitHub alerts, Obsidian callouts) starts its
 /// quote with the title, or the kind, as a bold paragraph.
-pub fn to_html(markdown: &str) -> String {
+pub fn read(markdown: &str) -> crate::latex::Text {
     let mut options = Options::empty();
     options.insert(Options::ENABLE_TABLES);
     options.insert(Options::ENABLE_FOOTNOTES);
@@ -24,8 +23,10 @@ pub fn to_html(markdown: &str) -> String {
     options.insert(Options::ENABLE_WIKILINKS);
     let source = callouts(markdown);
     let mut in_wikilink = false;
+    let mut text = crate::latex::Text::marked(&source);
     let parser = Parser::new_ext(&source, options).filter_map(|event| match event {
-        Event::InlineMath(t) | Event::DisplayMath(t) => Some(Event::Code(t)),
+        Event::InlineMath(t) => Some(Event::Text(text.put(&t, false).into())),
+        Event::DisplayMath(t) => Some(Event::Text(text.put(&t, true).into())),
         Event::Start(Tag::Link { link_type: LinkType::WikiLink { .. }, .. }) => {
             in_wikilink = true;
             None
@@ -38,7 +39,8 @@ pub fn to_html(markdown: &str) -> String {
     });
     let mut out = String::with_capacity(markdown.len() * 2);
     html::push_html(&mut out, parser);
-    out
+    text.html = out;
+    text
 }
 
 /// The text with each callout line "> [!kind]+ Title" made "> **Title**" and a quote line of its own after it
@@ -536,16 +538,18 @@ mod tests {
 
     #[test]
     fn headings_paragraphs_lists_and_links_become_closed_tags() {
-        let h = to_html("# Title\n\nSome *text* and a [link](http://example.org/).\n\n- a\n- b\n");
+        let h = read("# Title\n\nSome *text* and a [link](http://example.org/).\n\n- a\n- b\n").html;
         assert_eq!(h, "<h1>Title</h1>\n<p>Some <em>text</em> and a <a href=\"http://example.org/\">link</a>.</p>\n<ul>\n<li>a</li>\n<li>b</li>\n</ul>\n");
     }
 
     #[test]
     fn the_dialects_of_d45() {
         let md = "---\ntitle: Notes\ntags: [a]\n---\n# Head\n\nArea $\\pi r^2$ here.\n\nSee [[Other note]] and [[Page|that page]].\n\n> [!note]\n> Body text.\n\n> [!tip]- Read this\n> More.\n\n```\n> [!warning] kept\n```\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\nText[^1].\n\n[^1]: The note.\n";
-        let html = to_html(md);
+        let text = read(md);
+        assert_eq!(text.formulas[0].rows, ["\\(\\pi r^{2}\\)"]);
+        let html = text.html.replace(&text.placeholder(0), "MATHS");
         assert!(!html.contains("title: Notes"), "{html}");
-        assert!(html.contains("<code>\\pi r^2</code>"), "{html}");
+        assert!(html.contains("Area MATHS here"), "{html}");
         assert!(html.contains("See Other note and that page."), "{html}");
         assert!(!html.contains("href=\"Other") && !html.contains("href=\"Page"), "{html}");
         assert!(html.contains("<blockquote>\n<p><strong>Note</strong></p>\n<p>Body text.</p>"), "{html}");
@@ -556,7 +560,7 @@ mod tests {
 
     #[test]
     fn the_html_reads_as_xml() {
-        let h = to_html("Line one  \nline two\n\n---\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n- [ ] task\n\nA note[^1].\n\n[^1]: The note.\n");
+        let h = read("Line one  \nline two\n\n---\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n- [ ] task\n\nA note[^1].\n\n[^1]: The note.\n").html;
         let root = crate::docx::read_xml(&format!("<r>{h}</r>")).unwrap();
         assert!(root.elements("table").next().is_some());
         assert!(h.contains("<br />") && h.contains("<hr />"));

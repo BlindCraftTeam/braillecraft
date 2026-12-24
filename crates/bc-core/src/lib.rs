@@ -54,6 +54,7 @@ pub mod internal;
 pub mod lbf;
 pub mod markdown;
 pub mod latex;
+pub mod mathml;
 pub mod mavis;
 pub mod memory;
 pub mod paths;

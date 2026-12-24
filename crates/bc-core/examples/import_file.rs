@@ -100,6 +100,8 @@ fn main() {
         "wp" => Recipe::WordPerfect(bc_core::wp_import::Options::default(), bc_core::word::Options::default()),
         "hwp" => Recipe::Hangul(bc_core::word::Options::default()),
         "tex" => Recipe::Latex(bc_core::word::Options::default(), 0),
+        "mml" => Recipe::MathMl(bc_core::word::Options::default(), 0),
+        "asciimath" => Recipe::AsciiMath(bc_core::word::Options::default(), 0),
         "notebook" => Recipe::Mavis(bc_core::word::Options::default()),
         "brf" => Recipe::FormattedBraille(bc_core::braide::Settings::default()),
         "coded-braille" => Recipe::CodedBraille,

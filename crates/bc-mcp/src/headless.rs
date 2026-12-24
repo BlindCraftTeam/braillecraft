@@ -377,6 +377,8 @@ impl Headless {
             FileKind::WordPerfect => chain(Recipe::WordPerfect(bc_core::wp_import::Options::default(), word), false),
             FileKind::Hangul => chain(Recipe::Hangul(word), false),
             FileKind::Tex => chain(Recipe::tex(&bytes, word, unknown), false),
+            FileKind::MathMl => chain(Recipe::MathMl(word, unknown), false),
+            FileKind::AsciiMath => chain(Recipe::AsciiMath(word, unknown), false),
             FileKind::Markdown => chain(Recipe::Markdown(word, unknown), false),
             FileKind::Epub => chain(Recipe::Epub(word, unknown), false),
             FileKind::Pptx => chain(Recipe::Pptx(word, unknown), false),

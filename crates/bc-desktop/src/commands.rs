@@ -1273,14 +1273,15 @@ fn pick_file(insert: bool) -> Option<std::path::PathBuf> {
     const PICTURES: &str = "Pictures (*.png; *.jpg; *.jpeg; *.tif; *.tiff; *.gif; *.bmp)|*.png;*.jpg;*.jpeg;*.tif;*.tiff;*.gif;*.bmp";
     const EBRAILLE: &str = "eBraille Files (*.ebrl)|*.ebrl";
     const BRAILLEBLASTER: &str = "BrailleBlaster Files (*.bbx; *.bbz)|*.bbx;*.bbz";
+    const MATHS: &str = "MathML and AsciiMath Files (*.mml; *.mathml; *.asciimath; *.amath)|*.mml;*.mathml;*.asciimath;*.amath";
     const ALL: &str = "All Files (*.*)|*";
     let (title, types): (&str, &[&str]) = if insert {
         (
             "Select file to insert\u{2026}",
-            &[DOCUMENTS, BRF, GRAPHICS, MUSIC, WORD, WORDPERFECT, HTML, DAISY, LATEX, EXCEL, SPREADSHEET, SEPARATED, OPENDOCUMENT, PAGES, HANGUL, PEF, MARKDOWN, RTF, EPUB, PPTX, INDESIGN, PICTURES, EBRAILLE, BRAILLEBLASTER, ALL],
+            &[DOCUMENTS, BRF, GRAPHICS, MUSIC, WORD, WORDPERFECT, HTML, DAISY, LATEX, EXCEL, SPREADSHEET, SEPARATED, OPENDOCUMENT, PAGES, HANGUL, PEF, MARKDOWN, RTF, EPUB, PPTX, INDESIGN, PICTURES, EBRAILLE, BRAILLEBLASTER, MATHS, ALL],
         )
     } else {
-        ("Open", &[DOCUMENTS, BRF, PDF, WORD, WORDPERFECT, HTML, DAISY, LATEX, EXCEL, SPREADSHEET, SEPARATED, OPENDOCUMENT, PAGES, HANGUL, PEF, MARKDOWN, RTF, EPUB, PPTX, INDESIGN, PICTURES, EBRAILLE, BRAILLEBLASTER, ALL])
+        ("Open", &[DOCUMENTS, BRF, PDF, WORD, WORDPERFECT, HTML, DAISY, LATEX, EXCEL, SPREADSHEET, SEPARATED, OPENDOCUMENT, PAGES, HANGUL, PEF, MARKDOWN, RTF, EPUB, PPTX, INDESIGN, PICTURES, EBRAILLE, BRAILLEBLASTER, MATHS, ALL])
     };
     let folder = Some(settings_store::get_folder("AutoSave", "openPath", "")).filter(|f| !f.is_empty() && Path::new(f).is_dir());
     let f = app::frame();
@@ -1787,6 +1788,8 @@ fn read_import(bytes: &[u8], choice: &ImportChoice) -> Option<ReadImport> {
         | FileKind::Ebraille
         | FileKind::Bbx
         | FileKind::BbxBraille
+        | FileKind::MathMl
+        | FileKind::AsciiMath
         | FileKind::OpenDocument
         | FileKind::Xlsx
         | FileKind::Xls
@@ -1802,9 +1805,11 @@ fn read_import(bytes: &[u8], choice: &ImportChoice) -> Option<ReadImport> {
                     return None;
                 }
             };
-            let options = word_options(&translation::default_template());
+            let options = word_options(&choice.template.clone().unwrap_or_else(translation::default_template));
             let unknown = settings_store::load_unknown_characters();
             let recipe = match choice.kind {
+                FileKind::MathMl => Recipe::MathMl(options, unknown),
+                FileKind::AsciiMath => Recipe::AsciiMath(options, unknown),
                 FileKind::Sgml => Recipe::Html(options, unknown),
                 FileKind::OpenDocument => Recipe::OpenDocument(options, unknown),
                 FileKind::Xlsx => Recipe::Excel(options, unknown),
