@@ -179,17 +179,38 @@ fn set_program_name() {}
 
 /// Windows: a program started from a console (cmd, PowerShell) with arguments writes its messages there, as before
 /// it became a windowed program (/prompt:continue, /prompt:stop, the usage). Started from Explorer, or with no
-/// arguments, there is no console to write to and nothing is done. Output already redirected (2> file, a pipe) keeps
-/// its own handles.
+/// arguments, there is no console to write to and nothing is done. Attaching points the program's output at the
+/// console, so output that was redirected (2> file, a pipe, nul) is put back afterwards.
 #[cfg(windows)]
 fn attach_parent_console() {
+    use std::ffi::c_void;
     const ATTACH_PARENT_PROCESS: u32 = u32::MAX;
+    const STD_OUTPUT_HANDLE: u32 = -11i32 as u32;
+    const STD_ERROR_HANDLE: u32 = -12i32 as u32;
+    const FILE_TYPE_UNKNOWN: u32 = 0;
     #[link(name = "kernel32")]
     extern "system" {
         fn AttachConsole(process: u32) -> i32;
+        fn GetStdHandle(which: u32) -> *mut c_void;
+        fn SetStdHandle(which: u32, handle: *mut c_void) -> i32;
+        fn GetFileType(handle: *mut c_void) -> u32;
+        fn GetConsoleMode(handle: *mut c_void, mode: *mut u32) -> i32;
     }
-    if std::env::args_os().len() > 1 {
-        unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
+    if std::env::args_os().len() < 2 {
+        return;
+    }
+    unsafe {
+        let before = [STD_OUTPUT_HANDLE, STD_ERROR_HANDLE].map(|which| (which, GetStdHandle(which)));
+        if AttachConsole(ATTACH_PARENT_PROCESS) == 0 {
+            return;
+        }
+        for (which, handle) in before {
+            let mut mode = 0;
+            let usable = !handle.is_null() && GetFileType(handle) != FILE_TYPE_UNKNOWN;
+            if usable && GetConsoleMode(handle, &mut mode) == 0 {
+                SetStdHandle(which, handle);
+            }
+        }
     }
 }
 
