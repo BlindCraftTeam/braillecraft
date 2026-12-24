@@ -24,6 +24,7 @@ mod encodings;
 mod fonts;
 mod help;
 mod ftdi;
+mod image_picture;
 #[cfg(windows)]
 mod jaws_install;
 mod keyinject;

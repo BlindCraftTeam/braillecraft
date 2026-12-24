@@ -30,6 +30,53 @@ pub fn to_pdf(bytes: &[u8]) -> Result<Vec<u8>, String> {
     Ok(pdf.end())
 }
 
+/// An ordinary image in greys, 0 black to 255 white, row by row, with its width and height (Layout, Picture, Add, plan
+/// line D18): the first picture of the file, clear parts white; an SVG drawn at a longer side of `SVG_SIDE`.
+pub fn greys(bytes: &[u8]) -> Result<(Vec<u8>, usize, usize), String> {
+    let fail = |e: String| format!("This image could not be read: {e}.");
+    #[cfg(feature = "svg")]
+    if !is_known(bytes) {
+        return svg(bytes).map_err(fail);
+    }
+    let image = if bytes.starts_with(b"II") || bytes.starts_with(b"MM") {
+        let pages = tiff_pages(bytes).map_err(|e| fail(e.into()))?;
+        picture(&pages[0].of(bytes), ImageFormat::Tiff)
+    } else {
+        image::guess_format(bytes).map_err(|e| e.to_string()).and_then(|f| picture(bytes, f))
+    }
+    .map_err(fail)?;
+    let (w, h) = (image.width() as usize, image.height() as usize);
+    Ok((image.into_raw(), w, h))
+}
+
+#[cfg(feature = "svg")]
+fn is_known(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"II") || bytes.starts_with(b"MM") || image::guess_format(bytes).is_ok()
+}
+
+/// The longer side an SVG is drawn at: about ten pixels to a dot of the widest picture.
+#[cfg(feature = "svg")]
+const SVG_SIDE: f32 = 2000.0;
+
+/// An SVG drawing in greys on white. Its words are not drawn (no fonts are built in), and it reads no other file: only
+/// the images held in it are shown.
+#[cfg(feature = "svg")]
+fn svg(bytes: &[u8]) -> Result<(Vec<u8>, usize, usize), String> {
+    use resvg::{tiny_skia, usvg};
+    let mut resolvers = usvg::Resolvers::default();
+    resolvers.image_href.resolve_string = Box::new(|_, _, _| None);
+    let tree = usvg::Tree::from_data(bytes, &usvg::Options::default(), &resolvers).map_err(|e| e.to_string())?;
+    let size = tree.size();
+    let scale = SVG_SIDE / size.width().max(size.height());
+    let side = |v: f32| ((v * scale).round() as u32).max(1);
+    let mut pixels = tiny_skia::Pixmap::new(side(size.width()), side(size.height())).ok_or("its size is wrong")?;
+    pixels.fill(tiny_skia::Color::WHITE);
+    resvg::render(&tree, tiny_skia::Transform::from_scale(scale, scale), &mut pixels.as_mut());
+    // On white nothing is clear; the weights are those the image crate gives a colour's grey.
+    let grey = |p: &tiny_skia::PremultipliedColorU8| ((u32::from(p.red()) * 2126 + u32::from(p.green()) * 7152 + u32::from(p.blue()) * 722) / 10000) as u8;
+    Ok((pixels.pixels().iter().map(grey).collect(), pixels.width() as usize, pixels.height() as usize))
+}
+
 /// The picture in greys, turned as its camera says, on white.
 fn picture(bytes: &[u8], format: ImageFormat) -> Result<GrayImage, String> {
     // The reader's own limit: 512 MB for the decoded picture.
@@ -261,5 +308,29 @@ mod tests {
         for bad in [&png[..40], b"II\x2a\0", b"GIF89a", b"BM", b"hello", b""] {
             assert!(to_pdf(bad).unwrap_err().starts_with("This picture could not be read: "));
         }
+    }
+
+    #[test]
+    fn an_image_in_greys() {
+        let mut png = Vec::new();
+        let image = image::RgbaImage::from_fn(3, 2, |x, _| image::Rgba([0, 0, 0, if x == 0 { 255 } else { 0 }]));
+        image.write_to(&mut Cursor::new(&mut png), ImageFormat::Png).unwrap();
+        assert_eq!(greys(&png), Ok((vec![0, 255, 255, 0, 255, 255], 3, 2)));
+        assert!(greys(b"\x89PNG\r\n\x1a\ncut").is_err() && greys(b"II*\0").is_err());
+    }
+
+    #[cfg(feature = "svg")]
+    #[test]
+    fn an_svg_is_drawn_without_its_words_or_other_files() {
+        let dir = std::env::temp_dir().join(format!("bc-svg-{}.png", std::process::id()));
+        image::GrayImage::new(8, 8).save(&dir).unwrap();
+        let svg = |inner: &str| format!("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 20\">{inner}</svg>");
+        let (grey, w, h) = greys(svg("<rect width=\"10\" height=\"20\"/>").as_bytes()).unwrap();
+        assert_eq!((w, h, grey[0], grey[w - 1], grey[w / 4 - 10], grey[w / 4 + 10]), (2000, 1000, 0, 255, 0, 255));
+        for inner in ["<text y=\"15\">word</text>".to_string(), format!("<image href=\"{0}\" width=\"40\" height=\"20\"/>", dir.display()), format!("<image href=\"file://{0}\" width=\"40\" height=\"20\"/>", dir.display())] {
+            assert!(greys(svg(&inner).as_bytes()).unwrap().0.iter().all(|&v| v == 255), "{inner}");
+        }
+        std::fs::remove_file(&dir).unwrap();
+        assert!(greys(b"<svg").is_err());
     }
 }

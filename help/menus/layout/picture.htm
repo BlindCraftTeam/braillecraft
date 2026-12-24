@@ -12,12 +12,33 @@
 embossed. A picture is held in the document as one [gd~...] code with its rows of dots.</p>
 
 <h2>Add</h2>
-<p><strong>Layout, Picture, Add</strong> opens a file dialog for a braille graphics file (.brg, .sig or .vim; All
-Files shows any file). Files ending in .jpg, .gif or .png are refused, as are .bpx files, which BrailleCraft cannot read. With
-text selected, BrailleCraft first asks whether to replace it.</p>
+<p><strong>Layout, Picture, Add</strong> opens a file dialog for a braille graphics file (.brg, .sig or .vim) or an
+image (.png, .jpg, .svg, .gif, .bmp or .tif); All Files shows any file. An image is made into dots first, as
+<a href="#image">Pictures from images</a> says. BrailleCraft cannot read .bpx files. With text selected, BrailleCraft
+asks whether to replace it.</p>
 <p>BrailleCraft then asks you to describe the picture for readers who cannot see it; the file name is filled in to start
 with. Each picture in the file goes in at the caret with that description. Screen readers and the status line give the
 description for the picture.</p>
+
+<h2 id="image">Pictures from images</h2>
+<p>When the file is an image, the Picture from Image dialog makes it into dots. The picture is as large as the braille
+page allows, in the image's own shape, and starts with the settings that suit the image. Simple drawings with clear
+lines work best. Change any of these, and the preview follows:</p>
+<ul>
+<li><strong>Dot resolution</strong>: the distance between dots. A smaller distance shows more detail in the same space.
+The list has the resolutions that the embosser of the default embosser setup can emboss.</li>
+<li><strong>Width in cells</strong>: how much of the braille line the picture takes.</li>
+<li><strong>Raise dots darker than (percent)</strong>: which parts become dots. A lower number raises more dots, so
+use one when thin or pale lines are missing. A higher number raises fewer, so use one when shading fills the
+picture.</li>
+<li><strong>Raise the light parts instead</strong>: for light lines on a dark background.</li>
+</ul>
+<p>The line under these gives the picture's size on the braille page and how many of its dots are raised; a screen
+reader gives it with the preview. The <strong>Preview</strong> shows the picture in braille cells, a line of cells for
+each row, which you can also read with the arrow keys on a braille display.</p>
+<p>Words in an .svg drawing are left out, because print letters made of dots cannot be read by touch. Add them to the
+document as braille. In other images, words are part of the picture and come in as dots, so use an image without words
+when you can.</p>
 
 <h2>Alignment and dot resolution</h2>
 <p>The other items change the picture the caret is on. When the caret is not on a picture, they are greyed. The

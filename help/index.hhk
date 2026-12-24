@@ -866,6 +866,10 @@
 		<param name="Local" value="languages/ilo.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Images as tactile pictures">
+		<param name="Local" value="menus/layout/picture.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Import Options (Global)">
 		<param name="Local" value="menus/global/import-options.htm">
 		</OBJECT>

@@ -88,6 +88,12 @@ Picture files are decoded for text recognition with image, gif, weezl, half, qui
 Apache License 2.0), tiff, fax and color_quant (MIT License), byteorder-lite (MIT License, at our option of Unlicense or
 MIT License) and zune-jpeg (MIT License, Apache License 2.0 or zlib License).
 
+Layout, Picture, Add draws SVG images in the desktop program with resvg and usvg 0.51.0
+(https://github.com/linebender/resvg, MIT License or Apache License 2.0), which are built with svgtypes, simplecss,
+data-url, filtra, filtra_core, filtra_kernels and filtra_types (MIT License or Apache License 2.0), imagesize, pico-args
+and rgb (MIT License), and tiny-skia 0.12.0 (https://github.com/linebender/tiny-skia, Copyright (c) 2011 Google Inc.,
+Copyright (c) 2020 Yevhenii Reizner, BSD-3-Clause, the license given below for brotli-decompressor).
+
 The text recognition models (models/text-detection.onnx and models/text-recognition.onnx; the ocrs models by Robert
 Knight, trained on the HierText dataset, https://github.com/robertknight/ocrs) are licensed under the Creative Commons
 Attribution-ShareAlike 4.0 International License; its text is in models/LICENSE-CC-BY-SA-4.0.txt, and

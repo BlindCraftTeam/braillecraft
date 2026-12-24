@@ -117,4 +117,129 @@
       </object>
     </object>
   </object>
+  <object class="wxDialog" name="dlg2501">
+    <style>wxCAPTION|wxSYSTEM_MENU|wxCLOSE_BOX|wxRESIZE_BORDER|wxTAB_TRAVERSAL</style>
+    <title>Picture from Image</title>
+    <centered>1</centered>
+    <object class="wxBoxSizer">
+      <orient>wxVERTICAL</orient>
+      <object class="sizeritem">
+        <flag>wxALIGN_LEFT|wxLEFT|wxRIGHT|wxTOP</flag>
+        <border>8</border>
+        <object class="wxBoxSizer">
+          <orient>wxHORIZONTAL</orient>
+          <object class="sizeritem">
+            <flag>wxALIGN_CENTER_VERTICAL|wxRIGHT</flag>
+            <border>5</border>
+            <object class="wxStaticText" name="c6">
+              <label>Dot &amp;resolution:</label>
+            </object>
+          </object>
+          <object class="sizeritem">
+            <flag>wxALIGN_CENTER_VERTICAL</flag>
+            <object class="wxChoice" name="c7">
+            </object>
+          </object>
+        </object>
+      </object>
+      <object class="sizeritem">
+        <flag>wxALIGN_LEFT|wxLEFT|wxRIGHT|wxTOP</flag>
+        <border>8</border>
+        <object class="wxBoxSizer">
+          <orient>wxHORIZONTAL</orient>
+          <object class="sizeritem">
+            <flag>wxALIGN_CENTER_VERTICAL|wxRIGHT</flag>
+            <border>5</border>
+            <object class="wxStaticText" name="c8">
+              <label>&amp;Width in cells:</label>
+            </object>
+          </object>
+          <object class="sizeritem">
+            <flag>wxALIGN_CENTER_VERTICAL</flag>
+            <object class="wxTextCtrl" name="c9">
+              <size>60,-1</size>
+            </object>
+          </object>
+        </object>
+      </object>
+      <object class="sizeritem">
+        <flag>wxALIGN_LEFT|wxLEFT|wxRIGHT|wxTOP</flag>
+        <border>8</border>
+        <object class="wxBoxSizer">
+          <orient>wxHORIZONTAL</orient>
+          <object class="sizeritem">
+            <flag>wxALIGN_CENTER_VERTICAL|wxRIGHT</flag>
+            <border>5</border>
+            <object class="wxStaticText" name="c10">
+              <label>Raise dots &amp;darker than (percent):</label>
+            </object>
+          </object>
+          <object class="sizeritem">
+            <flag>wxALIGN_CENTER_VERTICAL</flag>
+            <object class="wxTextCtrl" name="c11">
+              <size>60,-1</size>
+            </object>
+          </object>
+        </object>
+      </object>
+      <object class="sizeritem">
+        <flag>wxALIGN_LEFT|wxLEFT|wxRIGHT|wxTOP</flag>
+        <border>8</border>
+        <object class="wxCheckBox" name="c12">
+          <label>Raise the &amp;light parts instead</label>
+        </object>
+      </object>
+      <object class="sizeritem">
+        <flag>wxEXPAND|wxLEFT|wxRIGHT|wxTOP</flag>
+        <border>8</border>
+        <object class="wxStaticText" name="c13">
+          <label></label>
+        </object>
+      </object>
+      <object class="sizeritem">
+        <flag>wxEXPAND|wxLEFT|wxRIGHT|wxTOP</flag>
+        <border>8</border>
+        <object class="wxStaticText" name="c16">
+          <label></label>
+        </object>
+      </object>
+      <object class="sizeritem">
+        <flag>wxALIGN_LEFT|wxLEFT|wxRIGHT|wxTOP</flag>
+        <border>8</border>
+        <object class="wxStaticText" name="c14">
+          <label>&amp;Preview:</label>
+        </object>
+      </object>
+      <object class="sizeritem">
+        <option>1</option>
+        <flag>wxEXPAND|wxALL</flag>
+        <border>8</border>
+        <object class="wxTextCtrl" name="c15">
+          <size>560,340</size>
+          <style>wxTE_MULTILINE|wxTE_READONLY|wxTE_DONTWRAP</style>
+        </object>
+      </object>
+      <object class="sizeritem">
+        <flag>wxALIGN_RIGHT|wxALL</flag>
+        <border>5</border>
+        <object class="wxStdDialogButtonSizer">
+          <object class="button">
+            <flag>wxALIGN_CENTER_HORIZONTAL|wxALL</flag>
+            <border>5</border>
+            <object class="wxButton" name="wxID_OK">
+              <label>&amp;OK</label>
+              <default>1</default>
+            </object>
+          </object>
+          <object class="button">
+            <flag>wxALIGN_CENTER_HORIZONTAL|wxALL</flag>
+            <border>5</border>
+            <object class="wxButton" name="wxID_CANCEL">
+              <label>&amp;Cancel</label>
+            </object>
+          </object>
+        </object>
+      </object>
+    </object>
+  </object>
 </resource>

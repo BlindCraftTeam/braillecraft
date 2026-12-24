@@ -2587,6 +2587,65 @@ pub fn picture_file(name: &str, bytes: &[u8], alt: &str) -> String {
     serde_json::json!({ "codes": codes }).to_string()
 }
 
+/// Whether the file is an ordinary image, which Layout, Picture, Add makes dots of (`ImageDrawing`, plan line D18).
+#[wasm_bindgen]
+pub fn is_image(bytes: &[u8]) -> bool {
+    bc_core::picture::is_image(bytes)
+}
+
+/// An SVG drawing that holds words: what the dialog says of them; empty for any other file.
+#[wasm_bindgen]
+pub fn image_note(bytes: &[u8]) -> String {
+    if bc_core::picture::svg_has_words(bytes) { bc_core::picture::WORDS_LEFT_OUT.to_string() } else { String::new() }
+}
+
+/// An ordinary image the browser decoded, on its way to a picture of dots (Layout, Picture, Add, plan line D18).
+#[wasm_bindgen]
+pub struct ImageDrawing {
+    grey: Vec<u8>,
+    width: usize,
+    height: usize,
+    drawing: Option<bc_core::picture::Drawing>,
+}
+
+#[wasm_bindgen]
+impl ImageDrawing {
+    /// The image's pixels as a canvas gives them (red, green, blue and alpha), drawn on white.
+    #[wasm_bindgen(constructor)]
+    pub fn new(rgba: &[u8], width: u32, height: u32) -> ImageDrawing {
+        let grey = rgba.chunks_exact(4).map(|p| ((u32::from(p[0]) * 2126 + u32::from(p[1]) * 7152 + u32::from(p[2]) * 722) / 10000) as u8).collect();
+        ImageDrawing { grey, width: width as usize, height: height as usize, drawing: None }
+    }
+
+    /// The image made into dots of resolution `res` (0 for 2.5 mm, 1 for 2.0, 2 for 1.6) within `cells` and `lines`;
+    /// answers the percent and whether to reverse, to start with, as JSON [percent, reverse].
+    pub fn draw(&mut self, res: usize, cells: usize, lines: usize) -> String {
+        let res = bc_core::picture::Resolution::ALL.get(res).copied().unwrap_or(bc_core::picture::Resolution::Vp);
+        self.drawing = bc_core::picture::Drawing::new(&self.grey, self.width, self.height, res, cells, lines);
+        serde_json::json!(self.drawing.as_ref().map_or((50, false), |d| d.suggested())).to_string()
+    }
+
+    /// The percent that suits the image, reversed or not.
+    pub fn threshold(&self, reverse: bool) -> u8 {
+        self.drawing.as_ref().map_or(50, |d| d.threshold(reverse))
+    }
+
+    /// The preview and the size line as JSON {"rows", "size", "message"}, the message when no dot is raised.
+    pub fn preview(&self, percent: u8, reverse: bool) -> String {
+        let Some(d) = &self.drawing else { return "{}".into() };
+        let message = if d.has_dots(percent, reverse) { "" } else { bc_core::picture::NO_DOTS };
+        serde_json::json!({ "rows": d.picture(percent, reverse).preview(), "size": d.summary(percent, reverse), "message": message }).to_string()
+    }
+
+    /// The picture's code, brackets included, with description `alt`.
+    pub fn code(&self, percent: u8, reverse: bool, alt: &str) -> String {
+        let Some(d) = &self.drawing else { return String::new() };
+        let mut p = d.picture(percent, reverse);
+        p.alt = alt.chars().filter(|c| *c != bc_core::doctext::OPEN && *c != bc_core::doctext::CLOSE && *c != '\n').collect();
+        p.encode()
+    }
+}
+
 /// Layout, Picture, Align (2503 to 2505) and dot resolution (2507 to 2511) on code `code` at the caret (its text
 /// between brackets): the new code text, brackets included, or empty when the command does nothing there.
 #[wasm_bindgen]
@@ -2967,6 +3026,13 @@ impl Embossers {
     pub fn picture_menu(&self, label: &str, code: &str) -> String {
         let caps = find_model(&self.0, label).map(bc_core::picture::Caps::of).unwrap_or_default();
         serde_json::json!(bc_core::picture::menu_state(Some(code).filter(|c| !c.is_empty()), caps)).to_string()
+    }
+
+    /// The dot resolutions a picture made from an image can take with model `label`, as their places in the list (0
+    /// for 2.5 mm, 1 for 2.0, 2 for 1.6): those it can emboss, or all when it has none or is not known.
+    pub fn picture_resolutions(&self, label: &str) -> Vec<u32> {
+        let caps = find_model(&self.0, label).map(bc_core::picture::Caps::of).unwrap_or_default();
+        caps.usable().into_iter().map(|r| r as u32).collect()
     }
 
     /// A model's number property (SubModel and the like); 0 when it has none.

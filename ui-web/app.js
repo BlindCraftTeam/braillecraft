@@ -867,14 +867,6 @@ async function askText(prompt, def, max) {
     setup(d) {
       d.setText(4, prompt);
       d.setText(5, def);
-      // With no title, the dialog is named by its prompt for screen readers.
-      const dialog = d.get(5)?.closest("dialog");
-      const heading = dialog?.querySelector("h2");
-      if (dialog && heading && !heading.textContent.trim()) {
-        heading.hidden = true;
-        dialog.removeAttribute("aria-labelledby");
-        dialog.setAttribute("aria-label", prompt);
-      }
     },
   });
   return result === "ok" ? [...d.text(5)].slice(0, max).join("") : null;
@@ -1074,9 +1066,11 @@ function buildControls(rid, form) {
         field.size = 6;
       }
       if (pendingLabel && !plain(pendingLabel.label).trim()) {
-        // A blank label (some are filled at run time) names nothing: the field is named by the text
-        // before it, else its group.
-        controls.set(pendingLabel.id, document.createElement("span"));
+        // A blank label names nothing: the field is named by the text before it, else its group. Some are filled at
+        // run time (setText), and then show and name the field.
+        const label = Object.assign(document.createElement("label"), { htmlFor: id, hidden: true });
+        row.append(label);
+        controls.set(pendingLabel.id, label);
         pendingLabel = null;
         const before = [...where.querySelectorAll(":scope > p.text")].at(-1)?.textContent;
         field.setAttribute("aria-label", before ?? where.querySelector("legend")?.textContent ?? plain(spec.title));
@@ -1180,6 +1174,10 @@ function dialogHelpers(controls) {
       if (!el) return;
       if ("value" in el && el.tagName !== "BUTTON") el.value = v;
       else el.textContent = v;
+      if (el.tagName === "LABEL" && el.hidden && v) {
+        el.hidden = false;
+        el.control?.removeAttribute("aria-label");
+      }
     },
     number(id) {
       const v = (get(id)?.value ?? "").trim();
@@ -4200,7 +4198,8 @@ const SAVE_TYPES = {
 
 // A small dialog of the web build's own (the desktop program uses the system's file and choice dialogs here):
 // labelled rows that `fill` adds to the form, OK and Cancel. Answers whether OK closed it.
-async function ownDialog(title, fill) {
+// `check`, when there is one, runs at OK: it answers a field and a message to keep the dialog open, or null.
+async function ownDialog(title, fill, check) {
   const { dialog, form } = newDialog(title, `own-${title.replace(/\W+/g, "-").toLowerCase()}`);
   fill(form);
   const buttons = document.createElement("div");
@@ -4215,9 +4214,13 @@ async function ownDialog(title, fill) {
   cancel.addEventListener("click", () => dialog.close("cancel"));
   buttons.append(ok, cancel);
   form.append(buttons);
-  form.addEventListener("submit", (e) => {
+  form.addEventListener("submit", async (e) => {
     e.preventDefault();
-    dialog.close("ok");
+    const wrong = check?.();
+    if (!wrong) return dialog.close("ok");
+    await message(wrong[1]);
+    wrong[0].focus();
+    wrong[0].select?.();
   });
   $("dialogs").append(dialog);
   const closed = closedPromise(dialog);
@@ -5421,22 +5424,160 @@ async function checkForUpdates() {
   if (await messageBox(text, true)) window.open(release.html_url, "_blank", "noopener");
 }
 
+// An ordinary image drawn by the browser on white, as the core's ImageDrawing; null when it cannot read the file. An
+// SVG is drawn large and without its words, as the desktop program draws it.
+async function imageDrawing(bytes) {
+  const LONG = 2000;
+  let url;
+  try {
+    let blob = new Blob([bytes]);
+    if (/^[^<]*</.test(new TextDecoder().decode(bytes.subarray(0, 200)))) {
+      const svg = new DOMParser().parseFromString(new TextDecoder().decode(bytes), "image/svg+xml");
+      const root = svg.documentElement;
+      if (root.localName === "svg") {
+        svg.querySelectorAll("text").forEach((t) => t.remove());
+        const box = (root.getAttribute("viewBox") ?? "").trim().split(/[\s,]+/).map(Number);
+        const side = (name, at) => {
+          const v = root.getAttribute(name);
+          return v && !v.includes("%") && parseFloat(v) > 0 ? parseFloat(v) : box.length === 4 && box[at] > 0 ? box[at] : 100;
+        };
+        const [w, h] = [side("width", 2), side("height", 3)];
+        if (box.length !== 4) root.setAttribute("viewBox", `0 0 ${w} ${h}`);
+        const scale = LONG / Math.max(w, h);
+        root.setAttribute("width", String(w * scale));
+        root.setAttribute("height", String(h * scale));
+        blob = new Blob([new XMLSerializer().serializeToString(svg)], { type: "image/svg+xml" });
+      }
+    }
+    url = URL.createObjectURL(blob);
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const shrink = Math.min(1, (2 * LONG) / Math.max(image.naturalWidth, image.naturalHeight));
+    const [w, h] = [image.naturalWidth, image.naturalHeight].map((v) => Math.max(1, Math.round(v * shrink)));
+    const canvas = Object.assign(document.createElement("canvas"), { width: w, height: h });
+    const at = canvas.getContext("2d");
+    at.fillStyle = "white";
+    at.fillRect(0, 0, w, h);
+    at.drawImage(image, 0, 0, w, h);
+    return new core.ImageDrawing(new Uint8Array(at.getImageData(0, 0, w, h).data.buffer), w, h);
+  } catch {
+    return null;
+  } finally {
+    if (url) URL.revokeObjectURL(url);
+  }
+}
+
+// The dialog that makes an image into a picture of dots (BrailleCraft's own, plan line D18, as the desktop program's
+// image_picture.rs): answers a function from the description to the picture's code, or null.
+async function pictureFromImage(bytes) {
+  const drawing = await imageDrawing(bytes);
+  if (!drawing) {
+    await message("This image could not be read.");
+    return null;
+  }
+  const [cells, lines] = doc.kind === "braille" ? [doc.cells, doc.lines] : doc.embPage;
+  const model = (doc.embosser ? loadSetup(doc.embosser) : null)?.model ?? "";
+  const offered = catalog ? [...catalog.picture_resolutions(model)] : [0, 1, 2];
+  let res, width, percent, reverse, size, preview;
+  let typed = false;
+  const number = (field, most) => {
+    const n = numberField(field.value.trim());
+    return n !== null && n >= 1 && n <= most ? n : null;
+  };
+  const show = () => {
+    const p = number(percent, 100);
+    if (p === null) return;
+    const seen = JSON.parse(drawing.preview(p, reverse.checked));
+    size.textContent = seen.size;
+    preview.value = seen.rows;
+    requestAnimationFrame(fit);
+  };
+  // The largest font that shows all of the picture, once the dialog is on the screen.
+  const fit = () => {
+    for (let size = 1; size > 0.25; size -= 0.05) {
+      preview.style.fontSize = `${size.toFixed(2)}rem`;
+      if (preview.scrollWidth <= preview.clientWidth && preview.scrollHeight <= preview.clientHeight) break;
+    }
+  };
+  const redraw = () => {
+    const w = number(width, cells);
+    if (w === null) return;
+    const [p, r] = JSON.parse(drawing.draw(Number(res.value), w, lines));
+    if (!typed) [percent.value, reverse.checked] = [String(p), r];
+    show();
+  };
+  const ok = await ownDialog(
+    "Picture from Image",
+    (form) => {
+      // F1 in it opens its help page, as in the desktop program.
+      form.closest("dialog").dataset.rid = "2501";
+      res = labelledRow(form, "image-res", "Dot resolution:", document.createElement("select"));
+      for (const r of offered) res.append(new Option(`${["2.5", "2.0", "1.6"][r]} mm`, String(r)));
+      const text = (id, label, value) => Object.assign(labelledRow(form, id, label, document.createElement("input")), { type: "text", inputMode: "numeric", size: 5, value });
+      width = text("image-width", "Width in cells:", String(cells));
+      percent = text("image-percent", "Raise dots darker than (percent):", "50");
+      reverse = Object.assign(labelledRow(form, "image-reverse", "Raise the light parts instead", document.createElement("input")), { type: "checkbox" });
+      size = document.createElement("p");
+      size.id = "image-size";
+      size.setAttribute("role", "status");
+      form.append(size);
+      const note = core.image_note(bytes);
+      if (note) form.append(Object.assign(document.createElement("p"), { textContent: note }));
+      preview = labelledRow(form, "image-preview", "Preview:", document.createElement("textarea"));
+      Object.assign(preview, { readOnly: true, rows: 14, cols: 60, wrap: "off", spellcheck: false });
+      preview.setAttribute("aria-describedby", "image-size");
+      preview.classList.add("dots");
+      res.addEventListener("change", redraw);
+      width.addEventListener("input", redraw);
+      percent.addEventListener("input", () => {
+        typed = true;
+        show();
+      });
+      reverse.addEventListener("change", () => {
+        if (!typed) percent.value = String(drawing.threshold(reverse.checked));
+        show();
+      });
+      redraw();
+    },
+    () => {
+      if (number(width, cells) === null) return [width, `The width must be a number from 1 to ${cells}.`];
+      const p = number(percent, 100);
+      if (p === null) return [percent, "The percent must be a number from 1 to 100."];
+      const none = JSON.parse(drawing.preview(p, reverse.checked)).message;
+      return none ? [percent, none] : null;
+    },
+  );
+  if (!ok) {
+    drawing.free();
+    return null;
+  }
+  return (alt) => {
+    const code = drawing.code(number(percent, 100), reverse.checked, alt);
+    drawing.free();
+    return code;
+  };
+}
+
 // Layout, Picture (spec 39): Add reads a picture file (.brg, .sig, .vim or any text file) into [gd~] codes at the
-// caret, each with the description asked for, which the status line gives; Align and the dot resolutions change
-// the picture at the caret. The browser's file dialog takes no title of its own.
+// caret, and makes one of an ordinary image, each with the description asked for, which the status line gives; Align
+// and the dot resolutions change the picture at the caret. The browser's file dialog takes no title of its own.
 function addPicture() {
   const input = document.createElement("input");
   input.type = "file";
-  input.accept = ".bpx,.brg,.sig,.vim,*/*";
+  input.accept = ".bpx,.brg,.sig,.vim,.svg,image/*,*/*";
   input.addEventListener("change", async () => {
     const file = input.files[0];
     if (!file || !core) return;
     const bytes = new Uint8Array(await file.arrayBuffer());
-    const read = JSON.parse(core.picture_file(file.name, bytes, ""));
+    const drawn = core.is_image(bytes) ? await pictureFromImage(bytes) : undefined;
+    if (drawn === null) return;
+    const read = drawn ? {} : JSON.parse(core.picture_file(file.name, bytes, ""));
     if (read.message) return message(read.message);
     if (editor.selectionStart !== editor.selectionEnd && !(await yesNo("Are you sure you want to delete the selected text and replace it with the picture you've just chosen?"))) return;
     const alt = await askText("Describe the picture for readers who cannot see it:", file.name.replace(/\.[^.]*$/, ""), 1000);
     if (alt === null) return;
+    if (drawn) return insertRunningCode(drawn(alt));
     for (const code of JSON.parse(core.picture_file(file.name, bytes, alt)).codes) insertRunningCode(code);
   });
   input.click();

@@ -28,6 +28,11 @@ impl Resolution {
         ["vp", "in20", "in16"][self as usize]
     }
 
+    /// The distance between dots as the menu and the dialogs give it.
+    pub fn millimetres(self) -> &'static str {
+        ["2.5", "2.0", "1.6"][self as usize]
+    }
+
     /// The menu item of the resolution: 2507, 2508, 2509.
     pub fn item(self) -> i32 {
         2507 + self as i32
@@ -189,9 +194,15 @@ impl GdPicture {
         self.data[from..to].iter().take(119).map(|&b| if b == b'{' { ' ' } else { b as char }).collect()
     }
 
+    /// The picture's rows in Unicode braille cells, for a preview that can be seen and read on a braille display.
+    pub fn preview(&self) -> String {
+        let cell = |&b: &u8| char::from_u32(0x2800 + u32::from(if b == b'{' { 0 } else { cell_dots(b) })).unwrap_or(' ');
+        self.data.chunks(self.cols.max(1)).map(|r| r.iter().map(cell).collect::<String>()).collect::<Vec<_>>().join("\n")
+    }
+
     /// What a screen reader and the status line give for the picture: its description, then its size.
     pub fn spoken(&self) -> String {
-        let size = format!("{} cells by {} lines, {} mm dots", self.width_cells(), self.height_lines(), ["2.5", "2.0", "1.6"][self.res as usize]);
+        let size = format!("{} cells by {} lines, {} mm dots", self.width_cells(), self.height_lines(), self.res.millimetres());
         if self.alt.trim().is_empty() {
             format!("Picture with no description, {size}")
         } else {
@@ -380,13 +391,159 @@ pub fn read_picture_file(bytes: &[u8]) -> Vec<GdPicture> {
     out
 }
 
-/// What Layout, Picture, Add does with a file of this extension: None reads it as a picture file; Some(message)
-/// refuses it (.jpg, .gif and .png with message 2420; .bpx, a picture of another program's format, is not
-/// read by BrailleCraft).
+/// Whether the bytes are an ordinary image, which Layout, Picture, Add makes a picture of (`Drawing`, plan line D18).
+pub fn is_image(bytes: &[u8]) -> bool {
+    crate::filekind::is_picture(bytes) || is_svg(bytes)
+}
+
+/// Whether the bytes are an SVG drawing: XML whose root element is svg.
+pub fn is_svg(bytes: &[u8]) -> bool {
+    let head = String::from_utf8_lossy(&bytes[..bytes.len().min(4096)]);
+    let mut rest = head.trim_start_matches('\u{feff}').trim_start();
+    // The XML declaration, comments and the document type before the root element.
+    loop {
+        let end = match rest {
+            r if r.starts_with("<?") => "?>",
+            r if r.starts_with("<!--") => "-->",
+            r if r.starts_with("<!") => if r.find('[') < r.find('>') && r.contains('[') { "]>" } else { ">" },
+            _ => break,
+        };
+        let Some(at) = rest.find(end) else { return false };
+        rest = rest[at + end.len()..].trim_start();
+    }
+    let name = rest.strip_prefix('<').unwrap_or("").split(|c: char| c.is_whitespace() || c == '>' || c == '/').next().unwrap_or("");
+    name.rsplit(':').next() == Some("svg")
+}
+
+/// Whether an SVG drawing holds words, which its picture leaves out.
+pub fn svg_has_words(bytes: &[u8]) -> bool {
+    is_svg(bytes) && bytes.windows(5).any(|w| w == b"<text" || w == b":text")
+}
+
+/// The most cells of one row a job sends (`GdPicture::row`).
+const MOST_COLS: usize = 119;
+
+/// An ordinary image reduced to the dots of a picture (plan line D18, re/spec/D18-pictures-from-images.md): how dark
+/// the part of the image under each dot is, 0 to 100.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Drawing {
+    res: Resolution,
+    cols: usize,
+    rows: usize,
+    dark: Vec<u8>,
+}
+
+impl Drawing {
+    /// The image of `width` by `height` pixels (`grey`, 0 black to 255 white, row by row) at the largest size that
+    /// keeps its shape within `cells` braille cells and `lines` braille lines.
+    pub fn new(grey: &[u8], width: usize, height: usize, res: Resolution, cells: usize, lines: usize) -> Option<Drawing> {
+        if width == 0 || height == 0 || grey.len() < width.checked_mul(height)? {
+            return None;
+        }
+        let most = |fits: &dyn Fn(usize) -> bool, limit: usize| (1..=limit).take_while(|&n| fits(n)).last().unwrap_or(1);
+        let most_cols = most(&|n| res.width_cells(n) <= cells, MOST_COLS);
+        let most_rows = most(&|n| res.height_lines(n) <= lines, 1000);
+        let (w, h) = (width as f64, height as f64);
+        // Dots to the pixel, the dots of a row and of a column being the same distance apart.
+        let scale = (2.0 * most_cols as f64 / w).min(3.0 * most_rows as f64 / h);
+        let cols = ((w * scale / 2.0 - 1e-6).ceil() as usize).clamp(1, most_cols);
+        let rows = ((h * scale / 3.0 - 1e-6).ceil() as usize).clamp(1, most_rows);
+        let mut dark = Vec::with_capacity(cols * rows * 6);
+        // The pixels under dot `n`: those from its left edge to the next dot's, one at least.
+        let span = |n: usize, size: usize| {
+            let from = (n as f64 / scale) as usize;
+            let to = (((n + 1) as f64 / scale) as usize).max(from + 1);
+            (from.min(size), to.min(size))
+        };
+        for y in 0..rows * 3 {
+            let (top, bottom) = span(y, height);
+            for x in 0..cols * 2 {
+                let (left, right) = span(x, width);
+                let count = (bottom - top) * (right - left);
+                let light: usize = (top..bottom).map(|r| grey[r * width + left..r * width + right].iter().map(|&v| v as usize).sum::<usize>()).sum();
+                // Past the image's edge there is nothing: white.
+                dark.push(if count == 0 { 0 } else { 100 - ((light * 100 + count * 127) / (count * 255)).min(100) as u8 });
+            }
+        }
+        Some(Drawing { res, cols, rows, dark })
+    }
+
+    /// The threshold and whether light and dark change places, to start with: Otsu's threshold, which parts the
+    /// dots into the two groups furthest apart; reversed when it would raise more than half of them.
+    pub fn suggested(&self) -> (u8, bool) {
+        let t = self.threshold(false);
+        if self.raised(t, false) * 2 > self.dark.len() { (self.threshold(true), true) } else { (t, false) }
+    }
+
+    /// Otsu's threshold, with light and dark changing places when `reverse`.
+    pub fn threshold(&self, reverse: bool) -> u8 {
+        let mut count = [0f64; 101];
+        for &d in &self.dark {
+            count[usize::from(if reverse { 100 - d } else { d })] += 1.0;
+        }
+        let all: f64 = count.iter().sum();
+        let sum: f64 = count.iter().enumerate().map(|(d, n)| d as f64 * n).sum();
+        let (mut below, mut sum_below, mut best, mut at) = (0.0, 0.0, 0.0, 50);
+        for t in 1..=100usize {
+            below += count[t - 1];
+            sum_below += (t - 1) as f64 * count[t - 1];
+            let above = all - below;
+            if below == 0.0 || above == 0.0 {
+                continue;
+            }
+            let apart = sum_below / below - (sum - sum_below) / above;
+            let between = below * above * apart * apart;
+            if between > best * (1.0 + 1e-9) {
+                (best, at) = (between, t);
+            }
+        }
+        at as u8
+    }
+
+    fn is_raised(&self, dot: usize, threshold: u8, reverse: bool) -> bool {
+        let d = self.dark[dot];
+        (if reverse { 100 - d } else { d }) >= threshold.max(1)
+    }
+
+    pub fn has_dots(&self, threshold: u8, reverse: bool) -> bool {
+        (0..self.dark.len()).any(|k| self.is_raised(k, threshold, reverse))
+    }
+
+    fn raised(&self, threshold: u8, reverse: bool) -> usize {
+        (0..self.dark.len()).filter(|&k| self.is_raised(k, threshold, reverse)).count()
+    }
+
+    /// The picture with the dots raised that are at least `threshold` percent dark (light, when `reverse`).
+    pub fn picture(&self, threshold: u8, reverse: bool) -> GdPicture {
+        let mut data = Vec::with_capacity(self.cols * self.rows);
+        for row in 0..self.rows {
+            for col in 0..self.cols {
+                let at = |k: usize| (row * 3 + k % 3) * self.cols * 2 + col * 2 + k / 3;
+                let bits = (0..6).filter(|&k| self.is_raised(at(k), threshold, reverse)).fold(0, |b, k| b | 1usize << k);
+                data.push(if bits == 0 { b'{' } else { crate::emboss::NA_CELLS[bits].to_ascii_lowercase() });
+            }
+        }
+        GdPicture { res: self.res, align: Align::Centre, cols: self.cols, rows: self.rows, data, alt: String::new() }
+    }
+
+    /// The size on the braille page and how much of the picture is raised, for the dialog.
+    pub fn summary(&self, threshold: u8, reverse: bool) -> String {
+        let (cells, lines) = (self.res.width_cells(self.cols), self.res.height_lines(self.rows));
+        let raised = self.raised(threshold, reverse);
+        if raised == 0 {
+            return format!("{cells} cells by {lines} lines, no dots raised");
+        }
+        format!("{cells} cells by {lines} lines, {}% of the dots raised", (raised * 100 / self.dark.len()).max(1))
+    }
+}
+
+/// What Layout, Picture, Add does with a file of this extension that is no ordinary image: None reads it as a picture
+/// file; Some(message) refuses it (.jpg, .gif, .png and the other images' extensions with message 2420; .bpx, a
+/// picture of another program's format, is not read by BrailleCraft).
 pub fn refusal(path: &str) -> Option<String> {
     let ext = std::path::Path::new(path).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
     match ext.as_str() {
-        "jpg" | "gif" | "png" => Some(UNSUPPORTED.to_string()),
+        "jpg" | "jpeg" | "gif" | "png" | "svg" | "bmp" | "tif" | "tiff" => Some(UNSUPPORTED.to_string()),
         "bpx" => Some(format!("BrailleCraft cannot read the file {path}.  A .bpx picture needs the program that made it; save it as a braille graphics file (.brg) instead.")),
         _ => None,
     }
@@ -396,6 +553,11 @@ pub const UNSUPPORTED: &str = "This file format is not supported.";
 pub const REPLACE_QUESTION: &str = "Are you sure you want to delete the selected text and replace it with the picture you've just chosen?";
 pub const TITLE: &str = "Select picture file...";
 pub const FILTER_NAME: &str = "Braille Graphics Files (*.bpx; *.brg; *.sig; *.vim)";
+/// The file dialog's type for ordinary images (plan line D18), and the words of the dialog that makes a picture of one.
+pub const IMAGE_FILTER_NAME: &str = "Images (*.png; *.jpg; *.jpeg; *.svg; *.gif; *.bmp; *.tif; *.tiff)";
+pub const IMAGE_FILTER: &str = "*.png;*.jpg;*.jpeg;*.svg;*.gif;*.bmp;*.tif;*.tiff";
+pub const WORDS_LEFT_OUT: &str = "The words in this drawing are left out. Add them to the document as braille.";
+pub const NO_DOTS: &str = "No dots are raised.  Change the percent, or raise the light parts instead.";
 pub const NO_PICTURES: &str = "No pictures found in file.";
 pub const DESCRIBE: &str = "Describe the picture for readers who cannot see it:";
 
@@ -445,6 +607,12 @@ impl Caps {
             in20: model.flag("Index20Graphics") || model.flag("ETMediumResGraphics"),
             in16: model.flag("Index16Graphics") || model.flag("ETHighResGraphics"),
         }
+    }
+
+    /// The resolutions to offer for a picture made from an image: those the embosser has, or all when it has none.
+    pub fn usable(self) -> Vec<Resolution> {
+        let able = [self.vp, self.in20, self.in16];
+        Resolution::ALL.into_iter().filter(|&r| able[r as usize] || !able.contains(&true)).collect()
     }
 }
 
@@ -813,5 +981,69 @@ mod tests {
         assert_eq!(cell_dots(b'='), 0x3f);
         assert_eq!(cell_dots(b'{'), 0x2a);
         assert_eq!(cell_dots(b' '), 0);
+    }
+
+    /// A white image of `w` by `h` with the pixels `ink` says black.
+    fn image(w: usize, h: usize, ink: impl Fn(usize, usize) -> bool) -> Vec<u8> {
+        (0..w * h).map(|k| if ink(k % w, k / w) { 0 } else { 255 }).collect()
+    }
+
+    #[test]
+    fn an_image_becomes_dots() {
+        // One pixel to a dot: the left column of dots, and the top row.
+        let grey = image(80, 60, |x, y| x == 0 || y == 0);
+        let d = Drawing::new(&grey, 80, 60, Resolution::In20, 26, 25).unwrap();
+        assert_eq!((d.cols, d.rows), (40, 20));
+        let (t, reverse) = d.suggested();
+        let p = d.picture(t, reverse);
+        assert!(!reverse && p.width_cells() == 26 && p.height_lines() == 12);
+        assert_eq!(&p.data[..3], b"pcc");
+        assert_eq!(&p.data[40..42], b"l{");
+        assert_eq!(d.picture(t, true).data[41], b'=');
+        // It reads back as the picture it is.
+        assert_eq!(GdPicture::parse(p.encode().trim_matches([OPEN, CLOSE])), Some(p.clone()));
+        assert!(p.preview().starts_with("\u{280f}\u{2809}\u{2809}"));
+        assert_eq!(d.summary(t, false), "26 cells by 12 lines, 2% of the dots raised");
+        assert_eq!(d.summary(100, true).split(", ").last(), Some("97% of the dots raised"));
+    }
+
+    #[test]
+    fn a_large_image_keeps_its_shape_its_thin_lines_and_the_page() {
+        // A frame and a diagonal, two pixels thin, in an image of 1500 by 1000.
+        let grey = image(1500, 1000, |x, y| x < 2 || y < 2 || x > 1497 || y > 997 || (x * 2).abs_diff(y * 3) < 4);
+        for (res, cells, lines) in [(Resolution::Vp, 40, 25), (Resolution::In20, 32, 25), (Resolution::In16, 40, 27), (Resolution::Vp, 40, 5)] {
+            let d = Drawing::new(&grey, 1500, 1000, res, cells, lines).unwrap();
+            let (t, reverse) = d.suggested();
+            let p = d.picture(t, reverse);
+            assert!(!reverse && p.width_cells() <= cells && p.height_lines() <= lines, "{res:?} {}", d.summary(t, reverse));
+            assert!(((p.cols * 2) as f64 / (p.rows * 3) as f64 - 1.5).abs() < 0.12, "{} by {}", p.cols, p.rows);
+            // The frame's top and left, and the diagonal in every row of cells, are there.
+            assert!(p.data[..p.cols].iter().all(|&b| b != b'{') && (0..p.rows).all(|r| p.data[r * p.cols] != b'{'), "{}", p.preview());
+            assert!((1..p.rows - 1).all(|r| p.data[r * p.cols + 1..(r + 1) * p.cols - 1].iter().any(|&b| b != b'{')), "{}", p.preview());
+        }
+    }
+
+    #[test]
+    fn a_dark_image_is_reversed_and_an_empty_one_has_no_dots() {
+        let light_on_dark = image(100, 60, |x, y| x.abs_diff(50) > 5 || y < 10);
+        let d = Drawing::new(&light_on_dark, 100, 60, Resolution::Vp, 30, 25).unwrap();
+        assert!(d.suggested().1);
+        let blank = Drawing::new(&[255; 100], 10, 10, Resolution::Vp, 30, 25).unwrap();
+        let (t, reverse) = blank.suggested();
+        assert!(!reverse && blank.summary(t, reverse).ends_with("no dots raised"));
+        assert_eq!(Drawing::new(&[], 0, 0, Resolution::Vp, 30, 25), None);
+        assert_eq!(Drawing::new(&[0; 5], 10, 10, Resolution::Vp, 30, 25), None);
+        // One pixel, and a page of no size.
+        assert!(Drawing::new(&[0], 1, 1, Resolution::Vp, 0, 0).is_some());
+    }
+
+    #[test]
+    fn images_by_their_content() {
+        assert!(is_svg(b"<svg xmlns=\"http://www.w3.org/2000/svg\"/>"));
+        assert!(is_svg(b"\xef\xbb\xbf<?xml version=\"1.0\"?>\n<!-- a <b> -->\n<!DOCTYPE svg PUBLIC \"-//W3C//DTD SVG 1.1//EN\" \"svg11.dtd\">\n<svg:svg>"));
+        assert!(is_svg(b"<!DOCTYPE svg [<!ENTITY a \"b\">]><svg>"));
+        assert!(!is_svg(b"<html><svg></svg></html>") && !is_svg(b"\x1b1 a svg") && !is_svg(b"<?xml"));
+        assert!(svg_has_words(b"<svg><text>a</text></svg>") && !svg_has_words(b"<svg><path/></svg>"));
+        assert!(is_image(b"\x89PNG\r\n\x1a\n") && !is_image(b"\x1b1 a"));
     }
 }

@@ -745,29 +745,34 @@ fn insert_code(id: i32) {
 }
 
 /// Layout, Picture, Add (spec 39 section 1.3): a picture file (title 3120, the braille graphics types then All
-/// Files); .jpg, .gif and .png refused with 2420, .bpx with BrailleCraft's own message; with a selection, question 1012
-/// first. Each picture of the file goes in at the caret as one [gd~] code with the description asked for (BrailleCraft's
+/// Files); .bpx refused with BrailleCraft's own message; an ordinary image made into dots first (image_picture.rs, plan
+/// line D18); with a selection, question 1012 first. Each picture of the file goes in at the caret as one [gd~] code with the description asked for (BrailleCraft's
 /// addition, so a screen reader and the status line can give it). A file with no picture shows 2682 (BrailleCraft's
 /// choice: the program this follows says nothing).
 fn add_picture() {
     let f = app::frame();
     let dialog = FileDialog::builder(&f)
         .with_message(bc_core::picture::TITLE)
-        .with_wildcard(&format!("{}|*.bpx;*.brg;*.sig;*.vim|All Files (*.*)|*", bc_core::picture::FILTER_NAME))
+        .with_wildcard(&format!("{}|*.bpx;*.brg;*.sig;*.vim|{}|{}|All Files (*.*)|*", bc_core::picture::FILTER_NAME, bc_core::picture::IMAGE_FILTER_NAME, bc_core::picture::IMAGE_FILTER))
         .with_style(FileDialogStyle::Open | FileDialogStyle::FileMustExist)
         .build();
     let path = (dialog.show_modal() == wxdragon::id::ID_OK).then(|| dialog.get_path()).flatten();
     dialog.destroy();
     let Some(path) = path else { return };
-    if let Some(m) = bc_core::picture::refusal(&path) {
-        message(&m);
-        return;
-    }
     let Ok(bytes) = std::fs::read(&path) else {
         message(&unable_to_open(Path::new(&path)));
         return;
     };
-    let pictures = bc_core::picture::read_picture_file(&bytes);
+    let pictures = if bc_core::picture::is_image(&bytes) {
+        let page = app::with(|a| a.doc().map(|d| if d.kind == DocKind::Braille { (d.cells, d.lines) } else { d.emb_page }));
+        let Some(made) = page.and_then(|p| crate::image_picture::dialog(&bytes, p)) else { return };
+        vec![made]
+    } else if let Some(m) = bc_core::picture::refusal(&path) {
+        message(&m);
+        return;
+    } else {
+        bc_core::picture::read_picture_file(&bytes)
+    };
     if pictures.is_empty() {
         message(bc_core::picture::NO_PICTURES);
         return;

@@ -160,7 +160,8 @@ impl Braide<'_> {
         k
     }
 
-    /// Reads one page into the grid; false when the file has ended with nothing more than a line.
+    /// Reads one page into the grid; false when the file has ended with nothing more than a blank line or a page
+    /// number (BrailleCraft's choice: the importer this follows ends at any last page of one line, and loses its text).
     fn read_page(&mut self) -> bool {
         self.depth = 0;
         self.width = 0;
@@ -226,7 +227,10 @@ impl Braide<'_> {
         while self.width > 0 && (0..self.depth).all(|r| self.rows[r][self.width - 1] == b' ') {
             self.width -= 1;
         }
-        !((last == 0x1A || self.eof()) && self.depth < 2)
+        let line = String::from_utf8_lossy(&self.rows[0]);
+        let line = line.trim_matches([' ', '\0']);
+        let number = line.strip_prefix('#').is_some_and(|n| !n.is_empty() && n.bytes().all(|b| DIGITS[..10].contains(&b)));
+        !((last == 0x1A || self.eof()) && self.depth < 2 && (line.is_empty() || number))
     }
 
     /// The token at a page number corner (1 upper left .. 4 upper right .. lower right), blanked out of its row; its
@@ -668,5 +672,17 @@ mod tests {
         let out = run("text\n-------#ab\nmore              #e\n\x0c", s);
         assert!(out.contains("|LEAF- #AB |L\n"), "{out}");
         assert!(out.contains("|PV5\n"), "{out}");
+    }
+
+    #[test]
+    fn a_last_page_of_one_line_is_kept() {
+        let read = |t: &str| String::from_utf8(braide(t.as_bytes(), Settings::default()).0).unwrap();
+        assert!(read(",! cat sat4").contains(",! CAT SAT4"));
+        assert!(read(",! cat\r\n,! dog\r\n\x0c,! 5d4\r\n").contains(",! 5D4"));
+        // A blank end and a page number alone make no page.
+        let whole = read(",! cat\r\n,! dog\r\n\x0c");
+        for end in ["\r\n", "   ", "\x1a", "                                      #b\r\n"] {
+            assert_eq!(read(&format!(",! cat\r\n,! dog\r\n\x0c{end}")), whole, "{end:?}");
+        }
     }
 }

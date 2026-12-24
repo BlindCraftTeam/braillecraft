@@ -266,6 +266,8 @@ pub const DIALOG_PAGES: &[(i32, &str)] = &[
     (1062, "menus/table/create.htm"),
     (1070, "menus/global/file-locations.htm"),
     (1071, "menus/global/printer-setup.htm"),
+    // BrailleCraft's own dialog for an image in Layout, Picture, Add.
+    (2501, "menus/layout/picture.htm"),
     (2606, "menus/document/ebraille-metadata.htm"),
     // BrailleCraft's own dialogs: Global, PowerPoint Importer and Global, MCP Server.
     (3118, "menus/global/powerpoint-importer.htm"),
