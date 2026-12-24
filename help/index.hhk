@@ -842,6 +842,10 @@
 		<param name="Local" value="languages/ise.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="IDML files">
+		<param name="Local" value="indesign.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Igbo">
 		<param name="Local" value="languages/ibo.htm">
 		</OBJECT>
@@ -884,6 +888,10 @@
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Index Everest-D">
 		<param name="Local" value="embossers/index_everest-d.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="InDesign documents">
+		<param name="Local" value="indesign.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Indonesian">

@@ -3572,6 +3572,15 @@ function askOcr(message, transfer = []) {
   });
 }
 
+// An InDesign file (.indd, .indt) as IDML, which the core reads (plan line D13): by a module of its own (pkg-indesign,
+// bc-web-indesign), loaded for the first such file, so the core every visitor downloads does not carry the converter.
+async function inddToIdml(bytes) {
+  statusLine.textContent = "Reading the InDesign file...";
+  const module = await import("./pkg-indesign/bc_web_indesign.js");
+  await module.default();
+  return module.indd_to_idml(bytes);
+}
+
 async function readScannedPages(bytes, pages) {
   if (!pages.length) {
     return "";
@@ -3642,24 +3651,29 @@ async function readImport(bytes, choice) {
     return { braille: forcedKind(imported, false), running: imported.running, template };
   }
   // A Markdown file becomes HTML and goes through the HTML recipe; an HTML or SGML file goes through it as it is; an
-  // EPUB book's content documents go through it joined in reading order and a PowerPoint presentation's slides as HTML;
+  // EPUB book's content documents go through it joined in reading order and a PowerPoint presentation's slides or an
+  // InDesign document's stories as HTML;
   // OpenDocument, Excel and DAISY files go through their recipes, and the other spreadsheets (Excel 97-2003,
   // OpenDocument, CSV and TSV) through the Excel recipe's steps. All with the Word importer's hyperlink and
   // unknown-character settings.
   const xmlKinds = ["OpenDocument", "Xlsx", "Xls", "Ods", "Csv", "Tsv", "Daisy"];
-  if (["Markdown", "Sgml", "Epub", "Pptx", "Ebraille", ...xmlKinds].includes(choice.kind)) {
+  if (["Markdown", "Sgml", "Epub", "Pptx", "InDesign", "Ebraille", ...xmlKinds].includes(choice.kind)) {
     let imported;
     try {
       await importFiles();
       const templateSource = await templateTextNamed(template);
       const options = wordOptions(forwardTableOf(templateSource));
+      if (choice.kind === "InDesign" && bytes[0] !== 0x50) {
+        // Not an IDML package (a zip, "PK").
+        bytes = await inddToIdml(bytes);
+      }
       if (choice.kind === "Ebraille") {
         // An eBraille package is read back as a braille document with the template's style names.
         imported = core.import_ebraille(bytes, JSON.stringify(wordOptions("", styleNamesOf(templateSource))));
       } else if (xmlKinds.includes(choice.kind)) {
         imported = core.import_xml(bytes, choice.kind, JSON.stringify(options), unknownCharacters());
       } else {
-        const run = { Sgml: core.import_html, Epub: core.import_epub, Pptx: core.import_pptx }[choice.kind] ?? core.import_markdown;
+        const run = { Sgml: core.import_html, Epub: core.import_epub, Pptx: core.import_pptx, InDesign: core.import_idml }[choice.kind] ?? core.import_markdown;
         imported = run(bytes, JSON.stringify(options), unknownCharacters());
       }
     } catch (err) {
@@ -3845,6 +3859,7 @@ const OPEN_TYPES = [
   ["Rich Text Format", [".rtf"]],
   ["EPUB Books", [".epub"]],
   ["PowerPoint Presentations", [".pptx"]],
+  ["InDesign Documents", [".idml", ".indd", ".indt"]],
   ["eBraille Files", [".ebrl"]],
 ];
 

@@ -1264,15 +1264,16 @@ fn pick_file(insert: bool) -> Option<std::path::PathBuf> {
     const RTF: &str = "Rich Text Format (*.rtf)|*.rtf";
     const EPUB: &str = "EPUB Books (*.epub)|*.epub";
     const PPTX: &str = "PowerPoint Presentations (*.pptx)|*.pptx";
+    const INDESIGN: &str = "InDesign Documents (*.idml; *.indd; *.indt)|*.idml;*.indd;*.indt";
     const EBRAILLE: &str = "eBraille Files (*.ebrl)|*.ebrl";
     const ALL: &str = "All Files (*.*)|*";
     let (title, types): (&str, &[&str]) = if insert {
         (
             "Select file to insert\u{2026}",
-            &[DOCUMENTS, BRF, GRAPHICS, MUSIC, WORD, WORDPERFECT, HTML, DAISY, LATEX, EXCEL, SPREADSHEET, SEPARATED, OPENDOCUMENT, PAGES, HANGUL, PEF, MARKDOWN, RTF, EPUB, PPTX, EBRAILLE, ALL],
+            &[DOCUMENTS, BRF, GRAPHICS, MUSIC, WORD, WORDPERFECT, HTML, DAISY, LATEX, EXCEL, SPREADSHEET, SEPARATED, OPENDOCUMENT, PAGES, HANGUL, PEF, MARKDOWN, RTF, EPUB, PPTX, INDESIGN, EBRAILLE, ALL],
         )
     } else {
-        ("Open", &[DOCUMENTS, BRF, PDF, WORD, WORDPERFECT, HTML, DAISY, LATEX, EXCEL, SPREADSHEET, SEPARATED, OPENDOCUMENT, PAGES, HANGUL, PEF, MARKDOWN, RTF, EPUB, PPTX, EBRAILLE, ALL])
+        ("Open", &[DOCUMENTS, BRF, PDF, WORD, WORDPERFECT, HTML, DAISY, LATEX, EXCEL, SPREADSHEET, SEPARATED, OPENDOCUMENT, PAGES, HANGUL, PEF, MARKDOWN, RTF, EPUB, PPTX, INDESIGN, EBRAILLE, ALL])
     };
     let folder = Some(settings_store::get_folder("AutoSave", "openPath", "")).filter(|f| !f.is_empty() && Path::new(f).is_dir());
     let f = app::frame();
@@ -1768,13 +1769,14 @@ fn read_import(bytes: &[u8], choice: &ImportChoice) -> Option<ReadImport> {
         }
         // A Markdown file becomes HTML and goes through the HTML recipe; an HTML or SGML file goes through it as it is;
         // an EPUB book's content documents go through it joined in reading order and a PowerPoint presentation's slides
-        // as HTML; OpenDocument, Excel and DAISY files go through their recipes, and the other spreadsheets (Excel
+        // or an InDesign document's stories as HTML; OpenDocument, Excel and DAISY files go through their recipes, and the other spreadsheets (Excel
         // 97-2003, OpenDocument, CSV and TSV) through the Excel recipe's steps. All with the Word importer's hyperlink
         // and unknown-character settings.
         FileKind::Markdown
         | FileKind::Sgml
         | FileKind::Epub
         | FileKind::Pptx
+        | FileKind::InDesign
         | FileKind::Ebraille
         | FileKind::OpenDocument
         | FileKind::Xlsx
@@ -1803,6 +1805,7 @@ fn read_import(bytes: &[u8], choice: &ImportChoice) -> Option<ReadImport> {
                 FileKind::Daisy => Recipe::Daisy(options, unknown),
                 FileKind::Epub => Recipe::Epub(options, unknown),
                 FileKind::Pptx => Recipe::Pptx(options, unknown),
+                FileKind::InDesign => Recipe::Idml(options, unknown),
                 // An eBraille package is read back as a braille document with the template's style names.
                 FileKind::Ebraille => Recipe::Ebraille(options),
                 _ => Recipe::Markdown(options, unknown),

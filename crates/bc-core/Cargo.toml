@@ -8,6 +8,11 @@ authors.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[features]
+default = ["indesign"]
+# .indd files read here. The web core is built without it and has the converter as a module of its own (bc-web-indesign).
+indesign = ["dep:indd"]
+
 [dependencies]
 # Multi-byte code pages for formatted text (Shift_JIS, GBK, EUC-KR, Big5, EUC-JP, ISO-2022-JP).
 encoding_rs = "=0.8.35"
@@ -39,6 +44,8 @@ craft-ods = { git = "https://github.com/storytold/craft-libs", rev = "d525cf0498
 craft-xls = { git = "https://github.com/storytold/craft-libs", rev = "d525cf04982a102cd219b437c96f4823b831d436" }
 # PowerPoint import (plan line D8): the reader DeckCraft is built on, from craft-libs (the same revision).
 craft-pptx = { git = "https://github.com/storytold/craft-libs", rev = "d525cf04982a102cd219b437c96f4823b831d436" }
+# InDesign import (plan line D13): .indd and .indt files converted to IDML (the feature "indesign").
+indd = { workspace = true, optional = true }
 # PDF export (plan line D9): craft-pdf's writer (Krilla, patched at the workspace root) and craft-font-catalog for the
 # faces File, Print uses: lookup by family and style, metric-compatible families, embedding permission, fallback faces
 # and shaping (the same revision). The desktop program turns on the catalog's installed-font discovery ("system").

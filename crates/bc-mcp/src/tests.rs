@@ -189,6 +189,26 @@ fn a_presentation_opens_with_or_without_its_speaker_notes() {
     }
 }
 
+/// An InDesign file opened by an agent (plan line D13), its kind found from its content.
+#[test]
+fn an_indesign_document_opens() {
+    use std::io::Read as _;
+    let packed = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../bc-core/tests/samples/sample.indd.gz")).unwrap();
+    let mut bytes = Vec::new();
+    flate2::read::GzDecoder::new(&packed[..]).read_to_end(&mut bytes).unwrap();
+    let dir = std::env::temp_dir().join(format!("bc-mcp-indesign-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("marks.indd");
+    std::fs::write(&path, bytes).unwrap();
+    let mut s = server();
+    let (err, text) = tool(&mut s, "open_document", json!({"path": path.to_string_lossy()}));
+    assert!(!err, "{text}");
+    let (err, text) = tool(&mut s, "get_text", json!({}));
+    println!("{text}");
+    assert!(!err && text.contains("\u{c0}\u{c1}\u{c2}\u{c3}\u{c4}\u{c5}") && !text.contains("br/"), "{text}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A scanned PDF opened by an agent: its page read by text recognition (the models packaging/ocr-models.sh puts in
 /// target/ocr-models), and the answer's notes say so (plan line D10).
 #[test]

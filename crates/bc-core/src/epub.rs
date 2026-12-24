@@ -503,7 +503,7 @@ fn page_number_element(label: &str) -> Option<String> {
 }
 
 /// A page label as the page number element: the label itself, else its last word ("Page 12", "page xiv").
-fn page_label_element(label: &str) -> Option<String> {
+pub(crate) fn page_label_element(label: &str) -> Option<String> {
     page_number_element(label).or_else(|| label.split_whitespace().last().filter(|w| *w != label.trim()).and_then(page_number_element))
 }
 

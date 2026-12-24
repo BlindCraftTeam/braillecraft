@@ -63,6 +63,9 @@ pub enum FileKind {
     /// A PowerPoint presentation (BrailleCraft's own addition, plan line D8): a zip package with ppt/presentation.xml;
     /// imported through the HTML chain.
     Pptx,
+    /// An Adobe InDesign document (BrailleCraft's own addition, plan line D13): an IDML package (a zip with
+    /// designmap.xml) or an .indd or .indt file by its signature; imported through the HTML chain.
+    InDesign,
     /// Music files (.lim, .mid): not supported by BrailleCraft.
     Music,
     /// Not a supported file (18).
@@ -106,6 +109,7 @@ impl FileKind {
             (FileKind::Csv, "Comma-separated values (CSV)"),
             (FileKind::Tsv, "Tab-separated values (TSV)"),
             (FileKind::Pptx, "PowerPoint 2007-2019, 365"),
+            (FileKind::InDesign, "InDesign (IDML, INDD)"),
             (FileKind::Unsupported, "Unsupported file format"),
         ]
     }
@@ -247,6 +251,8 @@ pub fn detect(name: &str, bytes: &[u8]) -> FileKind {
             FileKind::Docx
         } else if crate::slides::is_pptx(bytes) {
             FileKind::Pptx
+        } else if crate::idml::is_idml(bytes) {
+            FileKind::InDesign
         } else if has(b"xl/worksheets/sheet1.xml") {
             // An Excel workbook by the part of its first sheet, as the import recipe reads it (spec B23 0d).
             FileKind::Xlsx
@@ -261,6 +267,9 @@ pub fn detect(name: &str, bytes: &[u8]) -> FileKind {
         } else {
             FileKind::Unsupported
         };
+    }
+    if crate::idml::is_indd(bytes) {
+        return FileKind::InDesign;
     }
     if starts(b"%PDF") {
         return FileKind::Pdf;
@@ -646,6 +655,7 @@ mod tests {
         assert_eq!(detect("deck.pptx", &deck), FileKind::Pptx);
         assert_eq!(detect("deck", &deck), FileKind::Pptx);
         assert_eq!(refusal(FileKind::Pptx), None);
+        assert_eq!(refusal(FileKind::InDesign), None);
     }
 
     #[test]

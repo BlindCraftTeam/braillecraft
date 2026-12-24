@@ -127,7 +127,7 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   character table pairs with a small letter (Ā, Cyrillic А) get the capital sign as A to Z do. Every character the built-in character
   table names translates (accented letters, £, €, œ, dashes, curly quotes and thousands more); File, Open (its file types
   listed: BrailleCraft files, formatted braille, PDF, Word, WordPerfect, HTML, DAISY and NIMAS, LaTeX, Excel, OpenDocument spreadsheets,
-  CSV and TSV, OpenDocument, Pages, Hangul, PEF, Markdown, RTF, EPUB, PowerPoint, eBraille and All Files, which is chosen; the web build lists them where the browser's file picker can)
+  CSV and TSV, OpenDocument, Pages, Hangul, PEF, Markdown, RTF, EPUB, PowerPoint, InDesign, eBraille and All Files, which is chosen; the web build lists them where the browser's file picker can)
   finds a
   file's kind from its name and content (formatted text, formatted braille, coded text, coded braille, PDF, PEF, a
   document file) and, for any file that is not a document file, asks in the import dialog for its template, its
@@ -201,10 +201,16 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   slide's at level 1), bulleted and numbered text as nested lists by the bullet the paragraph, its placeholder, layout
   or master gives it, tables, alt text for pictures and charts (decorative ones left out), SmartArt as a list, links
   and emphasis; footer, date and slide number placeholders are left out. Global, PowerPoint Importer (a BrailleCraft
-  addition, on the desktop and the web) brings in each slide's speaker notes after it, as a block quote. DAISY books
+  addition, on the desktop and the web) brings in each slide's speaker notes after it, as a block quote. InDesign documents (.idml, and .indd and
+  .indt turned into IDML by indd-utils; a BrailleCraft addition) go through the HTML import too: each page's frames in
+  reading order (rows, then columns), a threaded story whole where it begins, headings and block quotes from the
+  paragraph styles' export tags or names, lists, emphasis where it differs from the paragraph style, tables with their
+  header rows, footnotes after their paragraph, endnotes, alt text for pictures, links, and each page's name as its
+  print page number; text that does not print (pasteboard, hidden or nonprinting layers and frames, editors' notes,
+  tracked deletions) and what parent pages carry are left out. DAISY books
   (DTBook XML, NIMAS textbook files among them, named in the Import dialog's kind and the file types) are imported
   with the DAISY style map (tables/import/daisy-styles.xml), MathML as the math codes and
-  the DAISY rule scripts (lists, levels, tables, page numbers). All four do so on the desktop, on the web and in the
+  the DAISY rule scripts (lists, levels, tables, page numbers). All of these do so on the desktop, on the web and in the
   MCP server's `import_file`. Pages 2009 documents (.pages, as a zip or a folder bundle: on the web through File, Open Pages Folder) come in
   as plain paragraphs (the import reads each paragraph's text only: no headings, emphasis or tables), through the Word import's
   style map and steps; a document saved by Pages 2013 or later is refused with a note to save it in Pages 09 format.
@@ -641,6 +647,8 @@ cargo build --profile web -p bc-web --target wasm32-unknown-unknown
 wasm-bindgen --target web --no-typescript --out-dir site/pkg target/wasm32-unknown-unknown/web/bc_web.wasm
 RUSTFLAGS="-C target-feature=+simd128" CARGO_TARGET_DIR=target/ocr-simd cargo build --profile web -p bc-web-ocr --target wasm32-unknown-unknown
 wasm-bindgen --target web --no-typescript --out-dir site/pkg-ocr target/ocr-simd/wasm32-unknown-unknown/web/bc_web_ocr.wasm
+cargo build --profile web -p bc-web-indesign --target wasm32-unknown-unknown
+wasm-bindgen --target web --no-typescript --out-dir site/pkg-indesign target/wasm32-unknown-unknown/web/bc_web_indesign.wasm
 packaging/ocr-models.sh site/models
 ```
 
@@ -657,6 +665,7 @@ step does. `packaging/assemble.sh` lays out the built program as one folder that
 | `crates/bc-web` | The core for the browser (WebAssembly). |
 | `crates/bc-ocr` | Text recognition of scanned PDF pages: the page drawn by craft-pdf, its words read by the ocrs engine. |
 | `crates/bc-web-ocr` | bc-ocr as the web build's own module, loaded into a worker only for a PDF with scanned pages. |
+| `crates/bc-web-indesign` | indd-utils as the web build's own module, loaded only for an InDesign file (.indd, .indt). |
 | `ui-web` | The web interface: menus and dialogs generated from the desktop program's tables. |
 | `ui-native` | The desktop dialogs as XRC resources. |
 | `tables` | The translation tables in BrailleCraft's own source format, with `index.tsv` and `languages.tsv`. |

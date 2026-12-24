@@ -47,6 +47,10 @@
 			<param name="Local" value="powerpoint.htm">
 			</OBJECT>
 		<LI> <OBJECT type="text/sitemap">
+			<param name="Name" value="InDesign documents">
+			<param name="Local" value="indesign.htm">
+			</OBJECT>
+		<LI> <OBJECT type="text/sitemap">
 			<param name="Name" value="RTF files">
 			<param name="Local" value="rtf.htm">
 			</OBJECT>

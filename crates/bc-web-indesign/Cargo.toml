@@ -1,0 +1,16 @@
+[package]
+name = "bc-web-indesign"
+description = "BrailleCraft in the browser: InDesign files turned into IDML, a module the page loads only for an .indd or .indt file"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+indd = { workspace = true }
+wasm-bindgen = "=0.2.129"

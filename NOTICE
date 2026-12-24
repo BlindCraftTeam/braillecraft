@@ -52,6 +52,10 @@ The PowerPoint import reads the presentation with craft-pptx of craft-libs (the 
 and craft-opc of the same repository; MIT License or Apache License 2.0), which is built with kurbo, euclid, polycool,
 arrayvec and chrono (MIT License or Apache License 2.0).
 
+The InDesign import turns an .indd file into IDML with indd-utils (https://github.com/storytold/indd-utils, pinned to
+one revision, MIT License or Apache License 2.0). Its test sample, crates/bc-core/tests/samples/sample.indd.gz, is
+diacritical_forms.indd of DTF_Proofs (https://github.com/DunwichType/DTF_Proofs, MIT License).
+
 Save As PDF writes the file with craft-pdf of craft-libs (the same revision; MIT License or Apache License 2.0)
 through Krilla 0.8.2 (https://github.com/LaurenzV/krilla, MIT License or Apache License 2.0, with craft-libs'
 patches), and finds, measures and shapes its fonts with craft-font-catalog of craft-libs (MIT License or Apache

@@ -138,6 +138,7 @@ dependencies = [
  "encoding_rs",
  "flate2",
  "harfrust",
+ "indd",
  "pdf-extract",
  "pulldown-cmark",
  "serde",
@@ -176,6 +177,7 @@ dependencies = [
  "bc-core",
  "bc-ocr",
  "craft-font-catalog",
+ "flate2",
  "serde",
  "serde_json",
 ]
@@ -196,6 +198,14 @@ dependencies = [
  "bc-core",
  "craft-font-catalog",
  "serde_json",
+ "wasm-bindgen",
+]
+
+[[package]]
+name = "bc-web-indesign"
+version = "0.2.0"
+dependencies = [
+ "indd",
  "wasm-bindgen",
 ]
 
@@ -1539,6 +1549,11 @@ name = "imagesize"
 version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "09e54e57b4c48b40f7aec75635392b12b3421fa26fe8b4332e63138ed278459c"
+
+[[package]]
+name = "indd"
+version = "0.1.0"
+source = "git+https://github.com/storytold/indd-utils?rev=368a72e486749bf9689857d6fdc85292ebe017aa#368a72e486749bf9689857d6fdc85292ebe017aa"
 
 [[package]]
 name = "indexmap"

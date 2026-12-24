@@ -69,6 +69,9 @@ pub enum Recipe {
     /// A PowerPoint presentation (BrailleCraft's own addition, plan line D8): its slides written as HTML
     /// (`slides::read`, the speaker notes by the options' `slide_notes`) and run as `Html`.
     Pptx(crate::word::Options, u8),
+    /// An InDesign document, .idml or .indd (BrailleCraft's own addition, plan line D13): its stories written as HTML
+    /// (`idml::read`) and run as `Html`.
+    Idml(crate::word::Options, u8),
     /// A Word 6 to 2003 document (.doc, spec B20): the document read into codes (`doc_import`), then the Word
     /// recipe's steps from the character map on, without the kana script. The settings as for `Docx`.
     Doc(crate::word::Options, String, u8),
@@ -406,7 +409,7 @@ pub fn run_with(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut
             let html = crate::markdown::to_html(markdown);
             progress("markdown to html", html.len());
             // The HTML is BrailleCraft's own UTF-8: no character-set step.
-            html_chain(std::borrow::Cow::Owned(html.into_bytes()), 0, opt, *unknown, files, &mut out, progress);
+            html_chain(std::borrow::Cow::Owned(spaced_ends(&html).into_bytes()), 0, opt, *unknown, files, &mut out, progress);
             return out;
         }
         Recipe::Ebraille(opt) => {
@@ -424,7 +427,17 @@ pub fn run_with(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut
             match crate::slides::read(bytes, opt.slide_notes) {
                 Ok(html) => {
                     progress("slides reader", html.len());
-                    html_chain(std::borrow::Cow::Owned(html.into_bytes()), 0, opt, *unknown, files, &mut out, progress);
+                    html_chain(std::borrow::Cow::Owned(spaced_ends(&html).into_bytes()), 0, opt, *unknown, files, &mut out, progress);
+                }
+                Err(e) => out.errors.push(e),
+            }
+            return out;
+        }
+        Recipe::Idml(opt, unknown) => {
+            match crate::idml::read(bytes) {
+                Ok(html) => {
+                    progress("indesign reader", html.len());
+                    html_chain(std::borrow::Cow::Owned(spaced_ends(&html).into_bytes()), 0, opt, *unknown, files, &mut out, progress);
                 }
                 Err(e) => out.errors.push(e),
             }
@@ -436,7 +449,7 @@ pub fn run_with(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut
                     progress("epub reader", book.html.len());
                     out.metadata = Some(book.metadata);
                     // The joined content is UTF-8: no character-set step.
-                    html_chain(std::borrow::Cow::Owned(book.html.into_bytes()), 0, opt, *unknown, files, &mut out, progress);
+                    html_chain(std::borrow::Cow::Owned(spaced_ends(&book.html).into_bytes()), 0, opt, *unknown, files, &mut out, progress);
                 }
                 Err(e) => out.errors.push(e),
             }
@@ -515,6 +528,7 @@ pub fn run_with(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut
         | Recipe::Markdown(..)
         | Recipe::Epub(..)
         | Recipe::Pptx(..)
+        | Recipe::Idml(..)
         | Recipe::Ebraille(..)
         | Recipe::Doc(..)
         | Recipe::Rtf(..)
@@ -548,6 +562,19 @@ pub fn run_with(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut
         nemeth(files, &mut text, &mut out.errors, false, progress);
     }
     out.text = text;
+    out
+}
+
+/// An element that closes itself written with a space before its slash, as the element rules need: they read a name up
+/// to a space, so that "<br/>" would give a style named "br/". For the HTML BrailleCraft's own readers give.
+fn spaced_ends(html: &str) -> String {
+    let mut out = String::with_capacity(html.len() + html.len() / 64);
+    for (k, part) in html.split("/>").enumerate() {
+        if k > 0 {
+            out.push_str(if out.ends_with([' ', '<']) { "/>" } else { " />" });
+        }
+        out.push_str(part);
+    }
     out
 }
 
@@ -1074,6 +1101,33 @@ pub(crate) mod tests {
         let text = crate::internal::decode(&got.text);
         println!("{text:?}");
         assert!(text.contains("Remind everyone about the lifts."), "{text}");
+    }
+
+    /// An InDesign file (plan line D13): turned into IDML, its stories through the HTML chain, each page's name a print
+    /// page number when print page numbers are kept.
+    #[cfg(feature = "indesign")]
+    #[test]
+    fn an_indesign_document_imports() {
+        use std::io::Read as _;
+        let packed = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/samples/sample.indd.gz")).unwrap();
+        let mut bytes = Vec::new();
+        flate2::read::GzDecoder::new(&packed[..]).read_to_end(&mut bytes).unwrap();
+        let html_breaks = crate::idml::read(&bytes).unwrap().matches("<br/>").count();
+        assert!(html_breaks > 0);
+        let got = run(&bytes, &Recipe::Idml(crate::word::Options::default(), 0), &Shipped);
+        assert!(got.errors.is_empty(), "{:?}", got.errors);
+        let text = crate::internal::decode(&got.text);
+        assert!(text.contains("\u{c0}\u{c1}\u{c2}\u{c3}\u{c4}\u{c5}") && !text.contains("bc:page"), "{text}");
+        let opt = crate::word::Options { print_pages: crate::word::PrintPages::Scanned, ..Default::default() };
+        let paged = crate::internal::decode(&run(&bytes, &Recipe::Idml(opt, 0), &Shipped).text);
+        assert!(paged.len() > text.len() && !paged.contains("bc:page"), "{paged}");
+        assert_eq!(text.matches("\x1ces~br\x1f").count(), html_breaks, "{text}");
+        assert!(!text.contains("br/"), "{text}");
+    }
+
+    #[test]
+    fn a_closed_element_has_a_space_before_its_slash() {
+        assert_eq!(spaced_ends("a<br/>b<br />c<img alt=\"x\"/></>"), "a<br />b<br />c<img alt=\"x\" /></>");
     }
 
     /// Every sample RTF file (BC_RTF_SAMPLES, such as the RTF files the original program installs) imports with no

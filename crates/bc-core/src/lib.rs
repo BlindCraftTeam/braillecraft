@@ -32,6 +32,7 @@ pub mod engine;
 pub mod epub;
 pub mod sheets;
 pub mod slides;
+pub mod idml;
 pub mod filekind;
 pub mod find;
 pub mod font_list;

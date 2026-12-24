@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/bc-core", "crates/bc-desktop", "crates/bc-web", "crates/bc-mcp", "crates/bc-cli", "crates/bc-ocr", "crates/bc-web-ocr"]
+members = ["crates/bc-core", "crates/bc-desktop", "crates/bc-web", "crates/bc-mcp", "crates/bc-cli", "crates/bc-ocr", "crates/bc-web-ocr", "crates/bc-web-indesign"]
 exclude = ["vendor"]
 
 [workspace.package]
@@ -10,6 +10,10 @@ rust-version = "1.95"
 authors = ["BlindCraft Team <info@blindcraft.dev>"]
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/BlindCraftTeam/braillecraft"
+
+[workspace.dependencies]
+# indd-utils: InDesign files to IDML (MIT or Apache-2.0, no dependencies, pinned to one revision).
+indd = { git = "https://github.com/storytold/indd-utils", rev = "368a72e486749bf9689857d6fdc85292ebe017aa" }
 
 # wxdragon-sys 0.9.22 with the printing functions BrailleCraft needs added (vendor/wxdragon-sys/CHANGES-BrailleCraft.txt).
 [patch.crates-io]

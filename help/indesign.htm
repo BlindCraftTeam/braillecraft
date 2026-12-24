@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>InDesign documents - BrailleCraft Help</title>
+</head>
+<body>
+<main>
+<h1>InDesign documents</h1>
+<p>BrailleCraft opens Adobe InDesign documents (.indd), templates (.indt) and InDesign Markup files (.idml) as print
+documents. InDesign itself is not needed.</p>
+
+<h2>Opening a document</h2>
+<p>Choose <strong>File, Open</strong> and pick the file; the Import dialog shows its kind as InDesign. What comes in:</p>
+<ul>
+<li>the text of every page, in reading order: from the top of the page down, and columns from left to right. Text that
+runs from one frame to the next, on the same page or a later one, comes in whole where it begins;</li>
+<li>headings, block quotes and lists, from the paragraph styles (see below);</li>
+<li>bold, italic, underline, superscript and subscript as the emphasis codes. Text whose paragraph style is bold or
+italic throughout is not marked as emphasis;</li>
+<li>tables, with their header rows;</li>
+<li>footnotes, after the paragraph that has the note's number, and endnotes, where the document has them;</li>
+<li>pictures as their alt text. A picture with no alt text, or marked as an artifact, is left out;</li>
+<li>links, by the <strong>Global, Import Options</strong> hyperlink setting.</li>
+</ul>
+<p>Text that does not print is left out: text on the pasteboard, on hidden or nonprinting layers and in hidden frames,
+editors' notes, and text deleted with Track Changes. Running headers, footers and page numbers that come from a parent
+(master) page are left out too.</p>
+
+<h2>Headings and lists</h2>
+<p>A paragraph becomes a heading when its style's EPUB or PDF export tag in InDesign is a heading (H1 to H6), or when
+the style has a heading's name, such as Heading 1, Head 2, H3 or Title. If the headings come in as plain paragraphs,
+set the export tags in InDesign (Paragraph Style Options, Export Tagging), or apply the heading styles in BrailleCraft
+after opening the file.</p>
+<p>Paragraphs with InDesign's bullets or numbering become lists, with their levels.</p>
+
+<h2>Print page numbers</h2>
+<p>Each page's number, as InDesign shows it, can become a print page number, in arabic or roman numerals. BrailleCraft
+does this when the Print Page Breaks setting of <strong>Global, Word Importer</strong> is Treat hard page breaks as
+print page breaks; otherwise the numbers are left out. A page that
+only continues text begun on an earlier page has no number of its own, because that text comes in whole.</p>
+<p><strong>Edit, Insert File</strong> takes a document into the open document the same way.</p>
+</main>
+</body>
+</html>
