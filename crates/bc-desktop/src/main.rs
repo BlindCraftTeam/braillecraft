@@ -3,6 +3,10 @@
 //! (wxWidgets through wxDragon). Translation runs through the BrailleCraft engine with the
 //! tables shipped beside the program (translation.rs).
 
+// Windows: a windowed program, so no console window opens beside it (NVDA announced that window as a blank
+// terminal). The command line's messages still reach the console it was started from (attach_parent_console).
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
 mod app;
 mod autosave;
 mod bell;
@@ -173,7 +177,25 @@ fn set_program_name() {
 #[cfg(not(target_os = "linux"))]
 fn set_program_name() {}
 
+/// Windows: a program started from a console (cmd, PowerShell) with arguments writes its messages there, as before
+/// it became a windowed program (/prompt:continue, /prompt:stop, the usage). Started from Explorer, or with no
+/// arguments, there is no console to write to and nothing is done. Output already redirected (2> file, a pipe) keeps
+/// its own handles.
+#[cfg(windows)]
+fn attach_parent_console() {
+    const ATTACH_PARENT_PROCESS: u32 = u32::MAX;
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn AttachConsole(process: u32) -> i32;
+    }
+    if std::env::args_os().len() > 1 {
+        unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
+    }
+}
+
 fn main() {
+    #[cfg(windows)]
+    attach_parent_console();
     set_program_name();
     // Linux: before GTK starts (see add_font). Elsewhere: once wxWidgets is running.
     let early = if cfg!(target_os = "linux") { Some(load_fonts()) } else { None };
