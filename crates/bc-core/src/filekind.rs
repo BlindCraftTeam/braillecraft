@@ -66,6 +66,9 @@ pub enum FileKind {
     /// An Adobe InDesign document (BrailleCraft's own addition, plan line D13): an IDML package (a zip with
     /// designmap.xml) or an .indd or .indt file by its signature; imported through the HTML chain.
     InDesign,
+    /// A picture file: PNG, JPEG, TIFF, GIF or BMP (BrailleCraft's own addition, plan line D14), by its first bytes;
+    /// its words read by text recognition, as a scanned PDF's.
+    Picture,
     /// Music files (.lim, .mid): not supported by BrailleCraft.
     Music,
     /// Not a supported file (18).
@@ -110,6 +113,7 @@ impl FileKind {
             (FileKind::Tsv, "Tab-separated values (TSV)"),
             (FileKind::Pptx, "PowerPoint 2007-2019, 365"),
             (FileKind::InDesign, "InDesign (IDML, INDD)"),
+            (FileKind::Picture, "Picture (PNG, JPEG, TIFF, GIF, BMP)"),
             (FileKind::Unsupported, "Unsupported file format"),
         ]
     }
@@ -268,6 +272,9 @@ pub fn detect(name: &str, bytes: &[u8]) -> FileKind {
             FileKind::Unsupported
         };
     }
+    if is_picture(bytes) {
+        return FileKind::Picture;
+    }
     if crate::idml::is_indd(bytes) {
         return FileKind::InDesign;
     }
@@ -368,6 +375,18 @@ pub fn compound_stream(bytes: &[u8], name: &str) -> Option<Vec<u8>> {
     let mut out = Vec::new();
     file.open_stream(format!("/{name}")).ok()?.read_to_end(&mut out).ok()?;
     Some(out)
+}
+
+/// Whether the file is a picture text recognition reads: PNG, JPEG, GIF, TIFF (and BigTIFF) or BMP.
+pub fn is_picture(bytes: &[u8]) -> bool {
+    let starts = |m: &[u8]| bytes.starts_with(m);
+    starts(b"\x89PNG\r\n\x1a\n")
+        || starts(b"\xff\xd8\xff")
+        || starts(b"GIF87a")
+        || starts(b"GIF89a")
+        || [&b"II\x2a\0"[..], b"MM\0\x2a", b"II\x2b\0", b"MM\0\x2b"].iter().any(|m| starts(m))
+        // A text may begin with "BM" too: a bitmap's four reserved bytes and the high bytes of its header's size are 0.
+        || (starts(b"BM") && bytes.get(6..10) == Some(&[0; 4]) && bytes.get(15..18) == Some(&[0; 3]))
 }
 
 /// Whether the file is a compound file with a "Workbook" stream: an Excel workbook older than Excel 2007.
@@ -646,6 +665,17 @@ mod tests {
     fn a_nimas_file_is_daisy() {
         let nimas = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/samples/nimas.xml")).unwrap();
         assert_eq!(detect("9780000000002NIMAS.xml", &nimas), FileKind::Daisy);
+    }
+
+    /// A picture by its first bytes (plan line D14), whatever its name, but not a text that begins with "BM".
+    #[test]
+    fn a_picture_by_its_first_bytes() {
+        let bmp = b"BM\x36\0\0\0\0\0\0\0\x36\0\0\0\x28\0\0\0\x01\0\0\0";
+        for bytes in [&b"\x89PNG\r\n\x1a\n"[..], b"\xff\xd8\xff\xe0", b"GIF89a", b"II\x2a\0\x08\0\0\0", b"MM\0\x2b", bmp] {
+            assert_eq!(detect("scan", bytes), FileKind::Picture, "{bytes:?}");
+        }
+        assert_eq!(detect("a.txt", b"BMW and other makes of car.\n"), FileKind::FormattedText);
+        assert_eq!(refusal(FileKind::Picture), None);
     }
 
     /// A PowerPoint presentation by its presentation part (plan line D8), whatever its name.

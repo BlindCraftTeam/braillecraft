@@ -3581,18 +3581,24 @@ async function inddToIdml(bytes) {
   return module.indd_to_idml(bytes);
 }
 
+// Says how the reading goes, in the status line and to a screen reader.
+function sayProgress(text) {
+  statusLine.textContent = text;
+  announce(text);
+}
+
+async function loadOcr(text) {
+  sayProgress(text);
+  await askOcr({ kind: "load" });
+}
+
 async function readScannedPages(bytes, pages) {
   if (!pages.length) {
     return "";
   }
   const words = {};
-  const say = (text) => {
-    statusLine.textContent = text;
-    announce(text);
-  };
   try {
-    say("Loading text recognition for the scanned pages...");
-    await askOcr({ kind: "load" });
+    await loadOcr("Loading text recognition for the scanned pages...");
   } catch (err) {
     for (const p of pages) {
       words[p] = `its module could not be loaded (${String(err.message ?? err)}).`;
@@ -3601,7 +3607,7 @@ async function readScannedPages(bytes, pages) {
     return JSON.stringify(words);
   }
   for (const [n, p] of pages.entries()) {
-    say(`Reading page ${n + 1} of ${pages.length} scanned pages (text recognition)...`);
+    sayProgress(`Reading page ${n + 1} of ${pages.length} scanned pages (text recognition)...`);
     try {
       words[p] = JSON.parse((await askOcr({ kind: "read", bytes: bytes.slice(), page: p })).words);
     } catch (err) {
@@ -3618,8 +3624,13 @@ async function readScannedPages(bytes, pages) {
 // import chain of their kind; the kinds BrailleCraft cannot import say so.
 async function readImport(bytes, choice) {
   const template = choice.template;
-  if (choice.kind === "Pdf") {
+  if (choice.kind === "Pdf" || choice.kind === "Picture") {
     try {
+      if (choice.kind === "Picture") {
+        // A picture is read as a scanned PDF (plan line D14); its decoders are in the text recognition module.
+        await loadOcr("Loading text recognition for the picture...");
+        bytes = (await askOcr({ kind: "picture", bytes: bytes.slice() })).pdf;
+      }
       const options = JSON.stringify(pdfOptionsOf(pdfSettings()));
       const words = await readScannedPages(bytes, JSON.parse(core.pdf_scanned_pages(bytes, options)));
       const got = JSON.parse(core.import_pdf(bytes, (await styleNames()).join("\n"), options, words));
@@ -3860,6 +3871,7 @@ const OPEN_TYPES = [
   ["EPUB Books", [".epub"]],
   ["PowerPoint Presentations", [".pptx"]],
   ["InDesign Documents", [".idml", ".indd", ".indt"]],
+  ["Pictures", [".png", ".jpg", ".jpeg", ".tif", ".tiff", ".gif", ".bmp"]],
   ["eBraille Files", [".ebrl"]],
 ];
 

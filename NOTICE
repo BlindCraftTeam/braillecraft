@@ -84,6 +84,10 @@ Apache License 2.0), pic-scale and pxfm (Apache License 2.0, at our option of BS
 (MIT License), foldhash (zlib License), and brotli, brotli-decompressor, alloc-no-stdlib and alloc-stdlib (BSD-3-Clause,
 and MIT License for brotli), below.
 
+Picture files are decoded for text recognition with image, gif, weezl, half, quick-error and image-webp (MIT License or
+Apache License 2.0), tiff, fax and color_quant (MIT License), byteorder-lite (MIT License, at our option of Unlicense or
+MIT License) and zune-jpeg (MIT License, Apache License 2.0 or zlib License).
+
 The text recognition models (models/text-detection.onnx and models/text-recognition.onnx; the ocrs models by Robert
 Knight, trained on the HierText dataset, https://github.com/robertknight/ocrs) are licensed under the Creative Commons
 Attribution-ShareAlike 4.0 International License; its text is in models/LICENSE-CC-BY-SA-4.0.txt, and

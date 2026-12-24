@@ -18,3 +18,9 @@ craft-pdf = { git = "https://github.com/storytold/craft-libs", rev = "d525cf0498
 # (vendor/pdfcraft-ocr/CHANGES-BrailleCraft.txt).
 pdfcraft-ocr = { path = "../../vendor/pdfcraft-ocr" }
 serde = { version = "1", features = ["derive"] }
+# Picture files (plan line D14) decoded and written as the pages of a PDF.
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "bmp", "tiff"] }
+flate2 = "=1.1.10"
+
+[dev-dependencies]
+tiff = "0.11"

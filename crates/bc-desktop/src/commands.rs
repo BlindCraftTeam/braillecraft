@@ -1265,15 +1265,16 @@ fn pick_file(insert: bool) -> Option<std::path::PathBuf> {
     const EPUB: &str = "EPUB Books (*.epub)|*.epub";
     const PPTX: &str = "PowerPoint Presentations (*.pptx)|*.pptx";
     const INDESIGN: &str = "InDesign Documents (*.idml; *.indd; *.indt)|*.idml;*.indd;*.indt";
+    const PICTURES: &str = "Pictures (*.png; *.jpg; *.jpeg; *.tif; *.tiff; *.gif; *.bmp)|*.png;*.jpg;*.jpeg;*.tif;*.tiff;*.gif;*.bmp";
     const EBRAILLE: &str = "eBraille Files (*.ebrl)|*.ebrl";
     const ALL: &str = "All Files (*.*)|*";
     let (title, types): (&str, &[&str]) = if insert {
         (
             "Select file to insert\u{2026}",
-            &[DOCUMENTS, BRF, GRAPHICS, MUSIC, WORD, WORDPERFECT, HTML, DAISY, LATEX, EXCEL, SPREADSHEET, SEPARATED, OPENDOCUMENT, PAGES, HANGUL, PEF, MARKDOWN, RTF, EPUB, PPTX, INDESIGN, EBRAILLE, ALL],
+            &[DOCUMENTS, BRF, GRAPHICS, MUSIC, WORD, WORDPERFECT, HTML, DAISY, LATEX, EXCEL, SPREADSHEET, SEPARATED, OPENDOCUMENT, PAGES, HANGUL, PEF, MARKDOWN, RTF, EPUB, PPTX, INDESIGN, PICTURES, EBRAILLE, ALL],
         )
     } else {
-        ("Open", &[DOCUMENTS, BRF, PDF, WORD, WORDPERFECT, HTML, DAISY, LATEX, EXCEL, SPREADSHEET, SEPARATED, OPENDOCUMENT, PAGES, HANGUL, PEF, MARKDOWN, RTF, EPUB, PPTX, INDESIGN, EBRAILLE, ALL])
+        ("Open", &[DOCUMENTS, BRF, PDF, WORD, WORDPERFECT, HTML, DAISY, LATEX, EXCEL, SPREADSHEET, SEPARATED, OPENDOCUMENT, PAGES, HANGUL, PEF, MARKDOWN, RTF, EPUB, PPTX, INDESIGN, PICTURES, EBRAILLE, ALL])
     };
     let folder = Some(settings_store::get_folder("AutoSave", "openPath", "")).filter(|f| !f.is_empty() && Path::new(f).is_dir());
     let f = app::frame();
@@ -1481,7 +1482,7 @@ pub fn open_path_asking(path: &Path, ask: bool) -> Option<u64> {
     }
     let choice = if ask { import_dialog(detected)? } else { ImportChoice::of(detected) };
     let key = match choice.kind {
-        FileKind::Pdf => open_pdf(&path)?,
+        FileKind::Pdf | FileKind::Picture => open_pdf(&path)?,
         kind => {
             let (shown, forced, metadata) = read_import(&bytes, &choice)?;
             bc_core::memory::note("import");
@@ -1699,9 +1700,9 @@ fn read_import(bytes: &[u8], choice: &ImportChoice) -> Option<ReadImport> {
         return None;
     }
     match choice.kind {
-        // A PDF inserted with Edit, Insert File (File, Open goes through open_pdf): with the styles of the document
+        // A PDF or a picture inserted with Edit, Insert File (File, Open goes through open_pdf): with the styles of the document
         // it goes into.
-        FileKind::Pdf => {
+        FileKind::Pdf | FileKind::Picture => {
             let styles: Vec<String> = app::with(|a| a.doc().map(|d| d.styles.iter().map(|s| s.name.clone()).collect())).unwrap_or_default();
             match crate::ocr::import_pdf(bytes, &styles) {
                 Ok(running) => Some((Shown::from_running(&running), Some(false), None)),
@@ -2580,7 +2581,7 @@ fn open_pef(path: &Path) -> Option<u64> {
     Some(key)
 }
 
-/// Opens a PDF as a print document (bc_core::pdf_import, spec 29), with the styles
+/// Opens a PDF, or a picture read as a scanned page (plan line D14), as a print document (bc_core::pdf_import, spec 29), with the styles
 /// of the default template, whose names decide between the long and short heading and paragraph style names.
 fn open_pdf(path: &Path) -> Option<u64> {
     let bytes = match std::fs::read(path) {

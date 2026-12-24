@@ -189,6 +189,17 @@ fn a_presentation_opens_with_or_without_its_speaker_notes() {
     }
 }
 
+/// A picture opened by an agent (plan line D14): read by text recognition as a scanned page, and the answer says so.
+#[test]
+fn a_picture_is_read_and_the_notes_say_so() {
+    let picture = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../bc-core/tests/samples/scanned.png");
+    let mut s = server();
+    let (err, text) = tool(&mut s, "open_document", json!({"path": picture.to_string_lossy()}));
+    assert!(!err && text.contains("read by text recognition (OCR)"), "{text}");
+    let (err, text) = tool(&mut s, "get_text", json!({}));
+    assert!(!err && text.contains("Reading Scanned Pages") && text.contains("1993"), "{text}");
+}
+
 /// An InDesign file opened by an agent (plan line D13), its kind found from its content.
 #[test]
 fn an_indesign_document_opens() {

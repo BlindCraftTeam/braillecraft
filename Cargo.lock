@@ -187,8 +187,11 @@ name = "bc-ocr"
 version = "0.2.0"
 dependencies = [
  "craft-pdf",
+ "flate2",
+ "image",
  "pdfcraft-ocr",
  "serde",
+ "tiff",
 ]
 
 [[package]]

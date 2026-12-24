@@ -24,6 +24,13 @@ pub fn load(detection: Vec<u8>, recognition: Vec<u8>) -> Result<(), JsError> {
     Ok(())
 }
 
+/// The PDF of a picture file (PNG, JPEG, TIFF, GIF, BMP), a page for each picture, which goes the way of a scanned PDF
+/// (plan line D14).
+#[wasm_bindgen]
+pub fn picture_to_pdf(bytes: &[u8]) -> Result<Vec<u8>, JsError> {
+    bc_ocr::picture::to_pdf(bytes).map_err(error)
+}
+
 /// The words recognised on page `index` (0-based) of a PDF, as JSON: [[text, [x0, y0, x1, y1]], ...] in the PDF
 /// import's page space.
 #[wasm_bindgen]

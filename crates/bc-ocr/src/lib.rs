@@ -4,6 +4,8 @@
 //! each line's words as tall as the line's characters would be. The ocrs models read the Latin alphabet without
 //! accents.
 
+pub mod picture;
+
 use std::path::Path;
 use std::sync::Arc;
 

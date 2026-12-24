@@ -88,6 +88,8 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   without accents) and its words laid out the same way; a notice says which pages were read so. The desktop program
   shows a progress window with Cancel while it reads them; the web build reads them in the background, fetching its
   text recognition module and models (about 15 MB) the first time a PDF has scanned pages.
+  Picture files (.png, .jpg, .tif, .gif and .bmp, a BrailleCraft addition) are read the same way, as a scanned page
+  each (every page of a TIFF; a photo turned as its camera says).
 - **Recent files.** The File menu lists, after Exit, the last five document files closed (File, Close or Exit),
   newest first, as "1 name" to "5 name"; Save As to a new document file name puts the old name there. Choosing one
   opens it as File, Open does, in the view and at the place it was saved in; a file opened leaves the list. A
@@ -127,7 +129,7 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   character table pairs with a small letter (Ā, Cyrillic А) get the capital sign as A to Z do. Every character the built-in character
   table names translates (accented letters, £, €, œ, dashes, curly quotes and thousands more); File, Open (its file types
   listed: BrailleCraft files, formatted braille, PDF, Word, WordPerfect, HTML, DAISY and NIMAS, LaTeX, Excel, OpenDocument spreadsheets,
-  CSV and TSV, OpenDocument, Pages, Hangul, PEF, Markdown, RTF, EPUB, PowerPoint, InDesign, eBraille and All Files, which is chosen; the web build lists them where the browser's file picker can)
+  CSV and TSV, OpenDocument, Pages, Hangul, PEF, Markdown, RTF, EPUB, PowerPoint, InDesign, Pictures, eBraille and All Files, which is chosen; the web build lists them where the browser's file picker can)
   finds a
   file's kind from its name and content (formatted text, formatted braille, coded text, coded braille, PDF, PEF, a
   document file) and, for any file that is not a document file, asks in the import dialog for its template, its
@@ -663,8 +665,8 @@ step does. `packaging/assemble.sh` lays out the built program as one folder that
 | `crates/bc-core` | The core library: documents, the translation engine and its table compiler, page layout, file formats, printing and embossing data. No user interface. |
 | `crates/bc-desktop` | The desktop program (wxWidgets through wxDragon): main window, menus, dialogs, translated line, status line. Builds `braillecraft-desktop`. |
 | `crates/bc-web` | The core for the browser (WebAssembly). |
-| `crates/bc-ocr` | Text recognition of scanned PDF pages: the page drawn by craft-pdf, its words read by the ocrs engine. |
-| `crates/bc-web-ocr` | bc-ocr as the web build's own module, loaded into a worker only for a PDF with scanned pages. |
+| `crates/bc-ocr` | Text recognition of scanned PDF pages and picture files: the page drawn by craft-pdf, its words read by the ocrs engine. |
+| `crates/bc-web-ocr` | bc-ocr as the web build's own module, loaded into a worker only for a PDF with scanned pages or a picture. |
 | `crates/bc-web-indesign` | indd-utils as the web build's own module, loaded only for an InDesign file (.indd, .indt). |
 | `ui-web` | The web interface: menus and dialogs generated from the desktop program's tables. |
 | `ui-native` | The desktop dialogs as XRC resources. |

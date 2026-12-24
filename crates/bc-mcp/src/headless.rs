@@ -357,7 +357,8 @@ impl Headless {
                 let text: String = pages.iter().map(|p| p.iter().map(|r| ascii_braille(r)).collect::<Vec<_>>().join("\n")).collect::<Vec<_>>().join("\n[pg]\n");
                 Ok((true, Shown::marked(&text), None))
             }
-            FileKind::Pdf => {
+            FileKind::Pdf | FileKind::Picture => {
+                let bytes = if kind == FileKind::Picture { bc_ocr::picture::to_pdf(&bytes)? } else { bytes };
                 let mut reader = bc_ocr::reader(&bytes, crate::ocr::engine);
                 let got = bc_core::pdf_import::import_with(&bytes, &Default::default(), &styles, Some(&mut reader), &mut |_, _| true)?;
                 *notice.borrow_mut() = got.ocr.notice();

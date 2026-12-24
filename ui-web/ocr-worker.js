@@ -1,7 +1,8 @@
 // Text recognition of a PDF's scanned pages, in a worker so the page stays live while a page is read (plan line D10):
 // the module (pkg-ocr, bc-web-ocr, built with WebAssembly SIMD) and the two model files (models/), loaded at the first
-// "load" message; then one "read" message for each page, answered with the page's words as JSON.
-import init, { load, read_page } from "./pkg-ocr/bc_web_ocr.js";
+// "load" message; then one "read" message for each page, answered with the page's words as JSON. A "picture" message
+// gives the PDF of a picture file, which is then read as a scanned one (plan line D14).
+import init, { load, picture_to_pdf, read_page } from "./pkg-ocr/bc_web_ocr.js";
 
 let ready = null;
 
@@ -26,6 +27,8 @@ self.onmessage = async (event) => {
       self.postMessage({ id, ok: true });
     } else if (kind === "read") {
       self.postMessage({ id, ok: true, words: read_page(event.data.bytes, event.data.page) });
+    } else if (kind === "picture") {
+      self.postMessage({ id, ok: true, pdf: picture_to_pdf(event.data.bytes) });
     }
   } catch (err) {
     if (kind === "load") {

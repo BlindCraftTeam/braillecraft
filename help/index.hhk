@@ -962,6 +962,10 @@
 		<param name="Local" value="menus/layout/join-styles.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="JPEG files">
+		<param name="Local" value="scanned-pdf.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="JTR Corporation ESA-2000">
 		<param name="Local" value="embossers/jtr_corporation_esa-2000.htm">
 		</OBJECT>
@@ -1326,8 +1330,20 @@
 		<param name="Local" value="menus/global/pdf-importer.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Photos of pages">
+		<param name="Local" value="scanned-pdf.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Picture (Layout)">
 		<param name="Local" value="menus/layout/picture.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Pictures of text">
+		<param name="Local" value="scanned-pdf.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="PNG files">
+		<param name="Local" value="scanned-pdf.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Polish">
@@ -1700,6 +1716,10 @@
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Tibetan">
 		<param name="Local" value="languages/bod.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="TIFF files">
+		<param name="Local" value="scanned-pdf.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Tigrinya">

@@ -23,7 +23,7 @@ fn engine() -> Result<Arc<bc_ocr::Ocr>, String> {
         .clone()
 }
 
-/// Imports a PDF with the Global PDF Options and `styles`, reading scanned pages, and says the notice (which pages
+/// Imports a PDF, or a picture file as a scanned PDF (plan line D14), with the Global PDF Options and `styles`, reading scanned pages, and says the notice (which pages
 /// were read by text recognition) when there is one.
 pub fn import_pdf(bytes: &[u8], styles: &[String]) -> Result<String, String> {
     let opts = crate::pdf_options::PdfSettings::load().options();
@@ -37,6 +37,14 @@ pub fn import_pdf(bytes: &[u8], styles: &[String]) -> Result<String, String> {
     let halt = stop.clone();
     std::thread::spawn(move || {
         let tell = tx.clone();
+        let bytes = match bc_core::filekind::is_picture(&bytes).then(|| bc_ocr::picture::to_pdf(&bytes)) {
+            Some(Ok(pdf)) => pdf,
+            Some(Err(e)) => {
+                let _ = tx.send(Event::Done(Err(e)));
+                return;
+            }
+            None => bytes,
+        };
         let mut reader = bc_ocr::reader(&bytes, engine);
         let r = pdf_import::import_with(&bytes, &opts, &styles, Some(&mut reader), &mut |n, of| {
             let _ = tell.send(Event::Page(n, of));

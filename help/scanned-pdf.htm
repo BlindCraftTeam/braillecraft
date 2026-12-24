@@ -3,14 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Scanned PDF pages (text recognition) - BrailleCraft Help</title>
+<title>Scanned PDF pages and pictures (text recognition) - BrailleCraft Help</title>
 </head>
 <body>
 <main>
-<h1>Scanned PDF pages (text recognition)</h1>
+<h1>Scanned PDF pages and pictures (text recognition)</h1>
 <p>A page that was printed and scanned is only a picture: the PDF holds no text for it. When BrailleCraft opens or
 inserts a PDF, it reads the words in the picture of each such page with text recognition (OCR), and lays them out
 into paragraphs and line breaks the same way as the text of any other page.</p>
+
+<h2>Pictures</h2>
+<p>A picture file opens the same way: a scan, a screenshot or a photo of a page, as PNG (.png), JPEG (.jpg, .jpeg),
+TIFF (.tif, .tiff), GIF (.gif) or BMP (.bmp). Choose <strong>File, Open</strong>, or <strong>Edit, Insert File</strong>,
+and pick the file. A TIFF with several pages comes in whole, in order. A photo is turned the right way up when the camera
+recorded how it was held.</p>
+<p>A straight, sharp and evenly lit picture reads best. Text recognition does not turn a page that lies on its side or
+upside down.</p>
 
 <h2>What you will notice</h2>
 <ul>
@@ -30,12 +38,12 @@ pages left without text.</p>
 
 <h2>In the web build</h2>
 <p>The web build reads scanned pages in the background, so the page stays usable; the status line says which page it
-is reading. The first time a PDF has scanned pages, it downloads its text recognition (about 15 MB), which it keeps
+is reading. The first time a PDF has scanned pages, or you open a picture, it downloads its text recognition (about 15 MB), which it keeps
 until you close the page. Reading a page takes longer than on the desktop, about ten seconds. Text recognition needs a
 browser with WebAssembly SIMD (current Chrome, Edge, Firefox and Safari).</p>
 
 <h2>From an AI agent</h2>
-<p>The MCP server's import tools read scanned pages too, and give the message in their answer's
+<p>The MCP server's import tools read scanned pages and pictures too, and give the message in their answer's
 <code>notes</code> (see <a href="mcp.htm">MCP</a>).</p>
 
 <p>The text recognition is the ocrs engine, with models by Robert Knight licensed under CC BY-SA 4.0; they are in the
