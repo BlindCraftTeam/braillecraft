@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sample documents - BrailleCraft Help</title>
+</head>
+<body>
+<main>
+<h1>Sample documents</h1>
+<p>BrailleCraft comes with a few small documents to try things with. Open one with <strong>File, Open</strong>, then
+choose <strong>File, Translate</strong> (Ctrl+T) to see its braille.</p>
+<ul>
+<li><strong class="sample">Getting started.dxp</strong>: a short print document to translate, change and emboss, with headings, a list and emphasis.</li>
+<li><strong class="sample">Textbook page.dxp</strong>: a page of a school book: headings, lists, a quotation and review questions.</li>
+<li><strong class="sample">Word document.docx</strong>: the same page as a Word file, for trying File, Open with a file BrailleCraft imports.</li>
+<li><strong class="sample">Poem.dxp</strong>: a poem of two verses in a poem style, its lines kept together.</li>
+<li><strong class="sample">Math in UEB.dxp</strong>: fractions, powers and roots, translated into UEB math.</li>
+<li><strong class="sample">Math in Nemeth.dxp</strong>: the same math, translated into Nemeth Code.</li>
+<li><strong class="sample">Bar chart.svg</strong>: a drawing for Layout, Picture, Add, which turns it into a tactile picture.</li>
+</ul>
+<h2>Where they are</h2>
+<ul>
+<li>Windows: the samples folder in the folder BrailleCraft is installed in.</li>
+<li>macOS: the Samples folder on the disk image, beside the program.</li>
+<li>Linux: /opt/braillecraft/samples, or ~/.local/share/braillecraft/samples when installed for one user.</li>
+<li>In the browser: on this page, each name above is a link that downloads the file.</li>
+</ul>
+<p>They can also be downloaded from
+<a href="https://blindcraftteam.github.io/braillecraft/help/samples.htm">this page on the web</a>, for the Flatpak and
+the AppImage as well.</p>
+<p>To keep what you change, use <strong>File, Save As</strong> to save a copy in a folder of your own.</p>
+<p>See also <a href="styles.htm">Styles</a>, <a href="codes/math.htm">Math codes</a> and
+<a href="menus/file/open.htm">File, Open</a>.</p>
+</main>
+<script>
+// In the web build the files are on the site: each name becomes a link that downloads its file.
+if (location.protocol.startsWith("http")) {
+  for (const name of document.querySelectorAll(".sample")) {
+    const a = document.createElement("a");
+    a.href = "../samples/" + encodeURIComponent(name.textContent);
+    a.download = name.textContent;
+    a.textContent = name.textContent;
+    name.replaceChildren(a);
+  }
+}
+</script>
+</body>
+</html>

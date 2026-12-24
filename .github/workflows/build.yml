@@ -519,6 +519,9 @@ jobs:
           # The help: every contents, index, map and page link checked, and the search list the pages give.
           python3 tools/help/build_help.py
           git diff --exit-code help/search.json
+          # The licenses page: up to date with Cargo.lock and NOTICE.
+          python3 tools/licenses/make_licenses.py
+          git diff --exit-code help/licenses.htm
           cargo build --profile web -p bc-web --target wasm32-unknown-unknown
           mkdir -p site/fonts site/tables/rule-scripts site/tables/scan site/tables/unimap site/tables/word-styles site/tables/hyphenation site/tables/spelling site/embossers
           wasm-bindgen --target web --no-typescript --out-dir site/pkg target/wasm32-unknown-unknown/web/bc_web.wasm
@@ -547,6 +550,8 @@ jobs:
           cp tables/spelling/en.words site/tables/spelling/
           cp embossers/embossers.txt site/embossers/
           cp -r templates site/templates
+          # The sample documents, which the help page samples.htm links to.
+          cp -r samples site/samples
           # The help, with its own viewer page (help/index.html) for Help, Help Topics and F1.
           cp -r help site/help
 

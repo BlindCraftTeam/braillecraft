@@ -260,3 +260,29 @@ fn a_scanned_pdf_is_read_and_the_notes_say_so() {
     assert!(!err, "{text}");
     assert!(text.contains("Reading Scanned Pages"), "{text}");
 }
+
+/// Every document in samples/ opens and translates; the poem keeps its lines, and the two math ones differ in code.
+#[test]
+fn sample_documents_open_and_translate() {
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../samples");
+    let mut braille = std::collections::BTreeMap::new();
+    for entry in std::fs::read_dir(folder).unwrap() {
+        let path = entry.unwrap().path();
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        if name.ends_with(".svg") {
+            continue;
+        }
+        let mut s = server();
+        let (err, text) = tool(&mut s, "open_document", json!({"path": path.to_string_lossy()}));
+        assert!(!err, "{name}: {text}");
+        let (err, text) = tool(&mut s, "translate", json!({}));
+        assert!(!err, "{name}: {text}");
+        let (err, text) = tool(&mut s, "format_document", json!({}));
+        assert!(!err, "{name}: {text}");
+        braille.insert(name, text);
+    }
+    assert_eq!(braille.len(), 6);
+    assert!(braille["Poem.dxp"].contains("xs w9d[s w>m & l[2"), "{}", braille["Poem.dxp"]);
+    assert!(braille["Math in UEB.dxp"].contains(r##"#a/e\"6#c/e"##), "{}", braille["Math in UEB.dxp"]);
+    assert!(braille["Math in Nemeth.dxp"].contains("?1/5#+?3/5#"), "{}", braille["Math in Nemeth.dxp"]);
+}

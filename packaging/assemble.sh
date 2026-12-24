@@ -1,9 +1,9 @@
 #!/bin/bash
 # Lays out the native desktop program as one folder that runs as it is (the installers' and packages' input): the
 # programs from target/release, beside them the braille fonts, the translation tables, the document templates, the
-# embosser models, the help, the JAWS scripts, the Word add-in, the NVDA add-on, the Orca script, the text recognition
-# models, the licences and the macros' Python runtime (less what an embedded interpreter has no use for). Run from the
-# repository root after `cargo build --release -p bc-desktop -p bc-cli`. Used by the Build workflow and by
+# embosser models, the sample documents, the help, the JAWS scripts, the Word add-in, the NVDA add-on, the Orca
+# script, the text recognition models, the licences and the macros' Python runtime (less what an embedded interpreter
+# has no use for). Run from the repository root after `cargo build --release -p bc-desktop -p bc-cli`. Used by the Build workflow and by
 # linux/install.sh.
 #
 # Usage: packaging/assemble.sh <output folder> <python runtime folder>
@@ -19,6 +19,8 @@ cp -r ui/fonts "$out/fonts"
 cp -r tables "$out/tables"
 cp -r templates "$out/templates"
 cp -r embossers "$out/embossers"
+# The sample documents (samples/, written by tools/samples/make_samples.py).
+cp -r samples "$out/samples"
 # The help (help/: pages, contents, index, search list), which the help viewer reads beside the program.
 cp -r help "$out/help"
 cp -r scripts/jaws "$out/jaws"

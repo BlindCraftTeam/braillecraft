@@ -45,6 +45,8 @@ mkdir -p "$stage/dmg"
 cp -R "$app" "$stage/dmg/"
 ln -s /Applications "$stage/dmg/Applications"
 # The VoiceOver preferences file and its notes beside the application, for VoiceOver Utility, Import Preferences.
+# The sample documents, beside the program on the disk image, where File, Open can reach them.
+cp -R "$dist/samples" "$stage/dmg/Samples"
 cp "$app/Contents/Resources/VoiceOver/BrailleCraft.voprefs" "$stage/dmg/BrailleCraft.voprefs"
 cp "$app/Contents/Resources/VoiceOver/README.txt" "$stage/dmg/VoiceOver keys.txt"
 # Named for the processors the program runs on: -universal when it holds both (the Build workflow joins them), else

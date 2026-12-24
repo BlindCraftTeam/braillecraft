@@ -15,6 +15,10 @@
 			<param name="Local" value="menus/help/whats-new.htm">
 			</OBJECT>
 		<LI> <OBJECT type="text/sitemap">
+			<param name="Name" value="Sample documents">
+			<param name="Local" value="samples.htm">
+			</OBJECT>
+		<LI> <OBJECT type="text/sitemap">
 			<param name="Name" value="Document tabs">
 			<param name="Local" value="tabs.htm">
 			</OBJECT>
@@ -624,6 +628,10 @@
 			<LI> <OBJECT type="text/sitemap">
 				<param name="Name" value="About BrailleCraft">
 				<param name="Local" value="menus/help/about-braillecraft.htm">
+				</OBJECT>
+			<LI> <OBJECT type="text/sitemap">
+				<param name="Name" value="Licenses">
+				<param name="Local" value="licenses.htm">
 				</OBJECT>
 		</UL>
 	</UL>

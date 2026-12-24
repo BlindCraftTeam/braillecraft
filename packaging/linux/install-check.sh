@@ -11,6 +11,8 @@ test -x /usr/bin/braillecraft
 test -x /usr/bin/braillecraft-cli
 test -f /usr/share/applications/braillecraft.desktop
 test -f /usr/share/mime/packages/braillecraft.xml
+test -f "/opt/braillecraft/samples/Getting started.dxp"
+test -f /opt/braillecraft/help/licenses.htm
 test "$(stat -c %a /var/lib/braillecraft/Templates)" = 1777
 fonts=$(ls /opt/braillecraft/fonts/*.ttf | wc -l)
 test "$fonts" -gt 0

@@ -322,6 +322,10 @@
 		<param name="Local" value="menus/edit/copy.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Copyrights">
+		<param name="Local" value="licenses.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Cranmer Brailler">
 		<param name="Local" value="embossers/cranmer_brailler.htm">
 		</OBJECT>
@@ -628,6 +632,10 @@
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Ewe">
 		<param name="Local" value="languages/ewe.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Example documents">
+		<param name="Local" value="samples.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Excel 97-2003 workbooks">
@@ -1110,6 +1118,10 @@
 		<param name="Local" value="menus/layout/letter-sign.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Licenses">
+		<param name="Local" value="licenses.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="LIFG Text (Layout, Translation Codes)">
 		<param name="Local" value="menus/layout/lifg-text.htm">
 		</OBJECT>
@@ -1326,6 +1338,10 @@
 		<param name="Local" value="languages/nor.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Notices (copyright)">
+		<param name="Local" value="licenses.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Notification Settings (Global)">
 		<param name="Local" value="menus/global/notification-settings.htm">
 		</OBJECT>
@@ -1520,6 +1536,10 @@
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Sadri">
 		<param name="Local" value="languages/sck.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Sample documents">
+		<param name="Local" value="samples.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Sanskrit">

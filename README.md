@@ -698,6 +698,7 @@ step does. `packaging/assemble.sh` lays out the built program as one folder that
 | `tables` | The translation tables in BrailleCraft's own source format, with `index.tsv` and `languages.tsv`. |
 | `templates` | The document templates, and `tocdef.txt`, the contents styles of the Table of Contents. |
 | `embossers` | The embosser models. |
+| `samples` | The sample documents that come with the program (written by `tools/samples/make_samples.py`). |
 | `help` | The help: its pages, contents (`contents.hhc`), index (`index.hhk`) and search list (`search.json`, written and checked by `tools/help/build_help.py`), and the web build's help viewer (`index.html`). |
 | `ui/fonts` | The braille and SimBraille screen fonts ("BrailleCraft North American", "BrailleCraft Sim North American"), one pair per braille encoding; encodings that show the same cells share a pair. |
 | `scripts/jaws` | The JAWS scripts. |
