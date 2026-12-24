@@ -3664,10 +3664,10 @@ async function readImport(bytes, choice) {
   // A Markdown file becomes HTML and goes through the HTML recipe; an HTML or SGML file goes through it as it is; an
   // EPUB book's content documents go through it joined in reading order and a PowerPoint presentation's slides or an
   // InDesign document's stories as HTML;
-  // OpenDocument, Excel and DAISY files go through their recipes, and the other spreadsheets (Excel 97-2003,
+  // OpenDocument, Excel and DAISY files go through their recipes, and the other spreadsheets (Excel 97-2003 and XLSB,
   // OpenDocument, CSV and TSV) through the Excel recipe's steps. All with the Word importer's hyperlink and
   // unknown-character settings.
-  const xmlKinds = ["OpenDocument", "Xlsx", "Xls", "Ods", "Csv", "Tsv", "Daisy"];
+  const xmlKinds = ["OpenDocument", "Xlsx", "Xls", "Xlsb", "Ods", "Csv", "Tsv", "Daisy"];
   if (["Markdown", "Sgml", "Epub", "Pptx", "InDesign", "Ebraille", ...xmlKinds].includes(choice.kind)) {
     let imported;
     try {
@@ -3859,7 +3859,7 @@ const OPEN_TYPES = [
   ["HTML Files", [".htm", ".html"]],
   ["DAISY and NIMAS Files", [".xml"]],
   ["LaTeX Files", [".tex"]],
-  ["Excel Workbooks", [".xlsx", ".xls"]],
+  ["Excel Workbooks", [".xlsx", ".xls", ".xlsb"]],
   ["OpenDocument Spreadsheets", [".ods"]],
   ["CSV and TSV Files", [".csv", ".tsv", ".tab"]],
   ["OpenDocument Text", [".odt"]],
@@ -4173,6 +4173,8 @@ const SAVE_TYPES = {
     ["HTML with MathJax (*.htm)", "htm", "mathjax"],
     ["Markdown (*.md)", "md", "markdown"],
     ["Word Document (*.docx)", "docx", "docx"],
+    ["OpenDocument Text (*.odt)", "odt", "odt"],
+    ["Rich Text Format (*.rtf)", "rtf", "rtf"],
     ["PDF (*.pdf)", "pdf", "pdf"],
   ],
 };
@@ -4452,7 +4454,10 @@ async function saveAs(title = "Save as:") {
         );
         break;
       case "docx":
+      case "odt":
+      case "rtf":
         bytes = core.docx(
+          type[2],
           editorText(),
           await fetchBytes("tables/rule-scripts/html-tags.rules"),
           await fetchBytes("tables/rule-scripts/html-italics.rules"),

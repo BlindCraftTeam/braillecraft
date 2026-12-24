@@ -42,6 +42,8 @@ wordcraft-formats = { git = "https://github.com/storytold/wordcraft", rev = "9b4
 craft-csv = { git = "https://github.com/storytold/craft-libs", rev = "d525cf04982a102cd219b437c96f4823b831d436" }
 craft-ods = { git = "https://github.com/storytold/craft-libs", rev = "d525cf04982a102cd219b437c96f4823b831d436" }
 craft-xls = { git = "https://github.com/storytold/craft-libs", rev = "d525cf04982a102cd219b437c96f4823b831d436" }
+# Excel binary workbooks (.xlsb, plan line D15; the same revision).
+craft-xlsx = { git = "https://github.com/storytold/craft-libs", rev = "d525cf04982a102cd219b437c96f4823b831d436" }
 # PowerPoint import (plan line D8): the reader DeckCraft is built on, from craft-libs (the same revision).
 craft-pptx = { git = "https://github.com/storytold/craft-libs", rev = "d525cf04982a102cd219b437c96f4823b831d436" }
 # InDesign import (plan line D13): .indd and .indt files converted to IDML (the feature "indesign").

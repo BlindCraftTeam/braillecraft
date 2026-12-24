@@ -127,7 +127,7 @@ fn files_in_and_out() {
     let (_, text) = tool(&mut s, "get_text", json!({}));
     let v: Value = serde_json::from_str(&text).unwrap();
     assert!(v["text"].as_str().unwrap().contains("[es~h1.]Heading[ee~h1.]"), "{text}");
-    for (name, kind) in [("out.dxp", "dxp"), ("out.htm", "htm"), ("out.md", "md"), ("out.tex", "tex"), ("out.txt", "txt"), ("out.prf", "prf"), ("out.lbf", "lbf"), ("out.epub", "epub")] {
+    for (name, kind) in [("out.dxp", "dxp"), ("out.htm", "htm"), ("out.md", "md"), ("out.tex", "tex"), ("out.txt", "txt"), ("out.prf", "prf"), ("out.lbf", "lbf"), ("out.epub", "epub"), ("out.docx", "docx"), ("out.odt", "odt"), ("out.rtf", "rtf")] {
         let p = dir.join(name);
         let (err, text) = tool(&mut s, "export_file", json!({"path": p.display().to_string()}));
         assert!(!err, "{kind}: {text}");
@@ -139,6 +139,15 @@ fn files_in_and_out() {
     let (err, text) = tool(&mut s, "open_document", json!({"path": saved.display().to_string()}));
     assert!(!err, "{text}");
     assert_eq!(serde_json::from_str::<Value>(&text).unwrap()["name"], "saved.dxp");
+    // The OpenDocument and RTF files open again, with the heading and the text.
+    for name in ["out.odt", "out.rtf"] {
+        let (err, text) = tool(&mut s, "open_document", json!({"path": dir.join(name).display().to_string()}));
+        assert!(!err, "{name}: {text}");
+        let (err, text) = tool(&mut s, "get_text", json!({}));
+        assert!(!err && text.contains("h1") && text.contains("paragraph"), "{name}: {text}");
+    }
+    let (err, text) = tool(&mut s, "open_document", json!({"path": saved.display().to_string()}));
+    assert!(!err, "{text}");
     // Translated and written as BRF and PEF.
     let (err, text) = tool(&mut s, "translate", json!({}));
     assert!(!err, "{text}");

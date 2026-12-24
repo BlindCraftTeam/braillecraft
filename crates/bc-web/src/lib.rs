@@ -187,7 +187,7 @@ pub fn import_html(bytes: &[u8], options: &str, unknown: u8) -> Result<Imported,
     Ok(imported_of(got, false, false))
 }
 
-/// An OpenDocument, Excel, other spreadsheet, DAISY, HWP or LaTeX file (`kind` "OpenDocument", "Xlsx", "Xls", "Ods",
+/// An OpenDocument, Excel, other spreadsheet, DAISY, HWP or LaTeX file (`kind` "OpenDocument", "Xlsx", "Xls", "Xlsb", "Ods",
 /// "Csv", "Tsv", "Daisy", "Hangul" or "Tex", as `detect_file` names them) through its recipe, with the settings
 /// import_markdown takes.
 #[wasm_bindgen]
@@ -197,7 +197,7 @@ pub fn import_xml(bytes: &[u8], kind: &str, options: &str, unknown: u8) -> Resul
     let recipe = match kind {
         "OpenDocument" => Recipe::OpenDocument(opt, unknown),
         "Xlsx" => Recipe::Excel(opt, unknown),
-        "Xls" => Recipe::Xls(opt, unknown),
+        "Xls" | "Xlsb" => Recipe::Xls(opt, unknown),
         "Ods" => Recipe::Ods(opt, unknown),
         "Csv" => Recipe::Csv(opt, unknown, false),
         "Tsv" => Recipe::Csv(opt, unknown, true),
@@ -2191,14 +2191,19 @@ pub fn html(text: &str, tags: &[u8], italics: &[u8], styles: &[u8], fix: &[u8]) 
 }
 
 /// Save As Word (.docx) for a print document (spec B29): the HTML recipe with the line wrapping script
-/// (coded-wrap.rules) after the italics script, packed as WordprocessingML (bc_core::docx_export).
+/// (coded-wrap.rules) after the italics script, packed as WordprocessingML (bc_core::docx_export); as OpenDocument Text
+/// or Rich Text Format for `kind` "odt" or "rtf" (plan line D15, bc_core::flow_export).
 #[wasm_bindgen]
-pub fn docx(text: &str, tags: &[u8], italics: &[u8], styles: &[u8], fix: &[u8], wrap: &[u8]) -> Result<Vec<u8>, JsError> {
+pub fn docx(kind: &str, text: &str, tags: &[u8], italics: &[u8], styles: &[u8], fix: &[u8], wrap: &[u8]) -> Result<Vec<u8>, JsError> {
     let body = dxfile::body_bytes(&shown_of(text).to_running());
     let open = |b: &[u8]| bc_core::rule_script::RuleScript::from_bytes(b, None).map_err(error);
     let mut scripts = [open(tags)?, open(italics)?, open(styles)?, open(fix)?];
     let html = bc_core::html_export::docx_html(&body, &mut scripts, &mut open(wrap)?).map_err(error)?;
-    Ok(bc_core::docx_export::docx(&html))
+    match kind {
+        "odt" => bc_core::flow_export::odt(&html).map_err(error),
+        "rtf" => bc_core::flow_export::rtf(&html).map_err(error),
+        _ => Ok(bc_core::docx_export::docx(&html)),
+    }
 }
 
 /// Braille text (editor form) from one encoding to another, cell for cell, as Global, Internationalization changes

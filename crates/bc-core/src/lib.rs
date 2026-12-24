@@ -35,6 +35,7 @@ pub mod slides;
 pub mod idml;
 pub mod filekind;
 pub mod find;
+pub mod flow_export;
 pub mod font_list;
 pub mod format;
 pub mod fview;

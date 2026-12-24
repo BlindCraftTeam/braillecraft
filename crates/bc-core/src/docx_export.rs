@@ -7,8 +7,9 @@
 //! passed through: their text is kept (the recipe writes no head, and a document's own text that reads as a tag,
 //! such as "<script>", is not taken as one that hides text).
 
-/// The .docx file of an HTML text (ASCII with numeric character references, as the recipe writes it).
-pub fn docx(html: &[u8]) -> Vec<u8> {
+/// The paragraphs and tables of an HTML text as WordprocessingML, the addresses of its links (rIdLink1 is the first)
+/// and the number of its numbered lists.
+fn body(html: &[u8]) -> (String, Vec<String>, u32) {
     let mut w = Writer::default();
     w.run(&String::from_utf8_lossy(html));
     w.flush();
@@ -16,12 +17,25 @@ pub fn docx(html: &[u8]) -> Vec<u8> {
     while !w.tables.is_empty() {
         w.end_table();
     }
+    (w.out, w.links, w.numbered)
+}
+
+/// The w:document of an HTML text without its section, and the addresses of its links, for the ODT and RTF exports
+/// (flow_export).
+pub(crate) fn document(html: &[u8]) -> (String, Vec<String>) {
+    let (out, links, _) = body(html);
+    (format!("<w:document><w:body>{out}</w:body></w:document>"), links)
+}
+
+/// The .docx file of an HTML text (ASCII with numeric character references, as the recipe writes it).
+pub fn docx(html: &[u8]) -> Vec<u8> {
+    let (out, links, numbered) = body(html);
     let mut document = String::from(concat!(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#,
         "\r\n",
         r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>"#
     ));
-    document.push_str(&w.out);
+    document.push_str(&out);
     document.push_str(r#"<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>"#);
     let mut rels = String::from(concat!(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#,
@@ -30,7 +44,7 @@ pub fn docx(html: &[u8]) -> Vec<u8> {
         r#"<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>"#,
         r#"<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>"#
     ));
-    for (i, url) in w.links.iter().enumerate() {
+    for (i, url) in links.iter().enumerate() {
         rels.push_str(&format!(
             r#"<Relationship Id="rIdLink{}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="{}" TargetMode="External"/>"#,
             i + 1,
@@ -44,7 +58,7 @@ pub fn docx(html: &[u8]) -> Vec<u8> {
         ("word/document.xml", document.as_bytes()),
         ("word/_rels/document.xml.rels", rels.as_bytes()),
         ("word/styles.xml", styles().as_bytes()),
-        ("word/numbering.xml", NUMBERING.as_bytes()),
+        ("word/numbering.xml", numbering(numbered).as_bytes()),
     ])
 }
 
@@ -68,24 +82,39 @@ const PACKAGE_RELS: &str = concat!(
     "</Relationships>"
 );
 
-/// Bullets (1) and decimal numbers (2), nine levels each, indented 720 twips a level.
-const NUMBERING: &str = concat!(
-    r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#,
-    "\r\n",
-    r#"<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">"#,
-    r#"<w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="hybridMultilevel"/>"#,
-    r#"<w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="&#8226;"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr></w:lvl>"#,
-    r#"<w:lvl w:ilvl="1"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="o"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="1440" w:hanging="360"/></w:pPr></w:lvl>"#,
-    r#"<w:lvl w:ilvl="2"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="&#8226;"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="2160" w:hanging="360"/></w:pPr></w:lvl>"#,
-    "</w:abstractNum>",
-    r#"<w:abstractNum w:abstractNumId="1"><w:multiLevelType w:val="hybridMultilevel"/>"#,
-    r#"<w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr></w:lvl>"#,
-    r#"<w:lvl w:ilvl="1"><w:start w:val="1"/><w:numFmt w:val="lowerLetter"/><w:lvlText w:val="%2."/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="1440" w:hanging="360"/></w:pPr></w:lvl>"#,
-    r#"<w:lvl w:ilvl="2"><w:start w:val="1"/><w:numFmt w:val="lowerRoman"/><w:lvlText w:val="%3."/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="2160" w:hanging="360"/></w:pPr></w:lvl>"#,
-    "</w:abstractNum>",
-    r#"<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num><w:num w:numId="2"><w:abstractNumId w:val="1"/></w:num>"#,
-    "</w:numbering>"
-);
+/// Nine levels of bullets (abstract list 0) and of numbers (1), indented 720 twips a level; list 1 is the bullets and
+/// lists 2 on are the document's numbered lists, each counting from one.
+fn numbering(numbered: u32) -> String {
+    let mut s = String::from(concat!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#,
+        "\r\n",
+        r#"<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">"#
+    ));
+    for id in 0..2 {
+        s.push_str(&format!(r#"<w:abstractNum w:abstractNumId="{id}"><w:multiLevelType w:val="hybridMultilevel"/>"#));
+        for level in 0..9 {
+            let (format, text) = match (id, level % 3) {
+                (0, 1) => ("bullet", "o".to_string()),
+                (0, _) => ("bullet", "&#8226;".to_string()),
+                (_, 0) => ("decimal", format!("%{}.", level + 1)),
+                (_, 1) => ("lowerLetter", format!("%{}.", level + 1)),
+                _ => ("lowerRoman", format!("%{}.", level + 1)),
+            };
+            s.push_str(&format!(r#"<w:lvl w:ilvl="{level}"><w:start w:val="1"/><w:numFmt w:val="{format}"/><w:lvlText w:val="{text}"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="{}" w:hanging="360"/></w:pPr></w:lvl>"#, 720 * (level + 1)));
+        }
+        s.push_str("</w:abstractNum>");
+    }
+    s.push_str(r#"<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>"#);
+    for id in 2..2 + numbered {
+        s.push_str(&format!(r#"<w:num w:numId="{id}"><w:abstractNumId w:val="1"/>"#));
+        for level in 0..9 {
+            s.push_str(&format!(r#"<w:lvlOverride w:ilvl="{level}"><w:startOverride w:val="1"/></w:lvlOverride>"#));
+        }
+        s.push_str("</w:num>");
+    }
+    s.push_str("</w:numbering>");
+    s
+}
 
 /// Normal, Heading 1 to 6 (in falling sizes; not bold, which the import would read back as bold text), List Paragraph and the hyperlink character style.
 fn styles() -> String {
@@ -108,7 +137,7 @@ fn styles() -> String {
     s
 }
 
-fn xml_escape(text: &str) -> String {
+pub(crate) fn xml_escape(text: &str) -> String {
     let mut s = String::with_capacity(text.len());
     for c in text.chars() {
         match c {
@@ -148,10 +177,15 @@ struct Writer {
     sup: u32,
     sub: u32,
     center_depth: u32,
-    /// Whitespace seen and not yet written (HTML collapses a run of it into one space).
-    space: bool,
-    /// The open lists: true for numbered.
-    lists: Vec<bool>,
+    /// The open block quotations, each an indent of 720 twips.
+    quotes: i64,
+    /// Whitespace seen and not yet written (HTML collapses a run of it into one space), with the formatting and link
+    /// it stands in.
+    space: Option<(String, Option<usize>)>,
+    /// The open lists' numbers: 1 for bullets.
+    lists: Vec<u32>,
+    /// The numbered lists so far.
+    numbered: u32,
     tables: Vec<Table>,
     links: Vec<String>,
     link: Option<usize>,
@@ -184,20 +218,19 @@ impl Writer {
             let word = piece.trim_end_matches(|c: char| c.is_ascii_whitespace());
             if !word.is_empty() {
                 // The space before a word is written when the paragraph already has text.
-                let space = self.space && self.open && !self.runs.is_empty();
-                self.space = false;
-                self.put(&if space { format!(" {word}") } else { word.to_string() });
+                if let Some((props, link)) = self.space.take().filter(|_| self.open && !self.runs.is_empty()) {
+                    self.put(" ", props, link);
+                }
+                self.put(word, self.props(), self.link);
             }
-            if word.len() < piece.len() {
-                self.space = true;
+            if word.len() < piece.len() && self.space.is_none() {
+                self.space = Some((self.props(), self.link));
             }
         }
     }
 
-    fn put(&mut self, text: &str) {
-        if !self.open {
-            self.start(None);
-        }
+    /// The run properties of the formatting in force.
+    fn props(&self) -> String {
         let mut props = String::new();
         if self.link.is_some() {
             props.push_str(r#"<w:rStyle w:val="Hyperlink"/>"#);
@@ -216,10 +249,17 @@ impl Writer {
         } else if self.sub > 0 {
             props.push_str(r#"<w:vertAlign w:val="subscript"/>"#);
         }
+        props
+    }
+
+    fn put(&mut self, text: &str, props: String, link: Option<usize>) {
+        if !self.open {
+            self.start(None);
+        }
         // Text with the same formatting as the run before it goes into that run.
-        let key = (props.clone(), self.link);
+        let key = (props.clone(), link);
         if self.last.as_ref() == Some(&key) {
-            let end = if self.link.is_some() { "</w:t></w:r></w:hyperlink>" } else { "</w:t></w:r>" };
+            let end = if link.is_some() { "</w:t></w:r></w:hyperlink>" } else { "</w:t></w:r>" };
             self.runs.truncate(self.runs.len() - end.len());
             self.runs.push_str(&xml_escape(text));
             self.runs.push_str(end);
@@ -231,7 +271,7 @@ impl Writer {
             if props.is_empty() { String::new() } else { format!("<w:rPr>{props}</w:rPr>") },
             xml_escape(text)
         );
-        match self.link {
+        match link {
             Some(i) => self.runs.push_str(&format!(r#"<w:hyperlink r:id="rIdLink{}">{run}</w:hyperlink>"#, i + 1)),
             None => self.runs.push_str(&run),
         }
@@ -243,7 +283,7 @@ impl Writer {
         self.open = true;
         self.style = style.map(str::to_string);
         self.centered = self.center_depth > 0;
-        self.space = false;
+        self.space = None;
     }
 
     /// Ends the open paragraph, writing it.
@@ -252,6 +292,12 @@ impl Writer {
             return;
         }
         self.open = false;
+        // An empty paragraph shows nothing in HTML (the recipe writes one after each list item); an empty item keeps
+        // its bullet or number.
+        if self.runs.is_empty() && self.numbering.is_none() {
+            (self.style, self.indent) = (None, None);
+            return;
+        }
         let mut props = String::new();
         if let Some(s) = self.style.take() {
             props.push_str(&format!(r#"<w:pStyle w:val="{s}"/>"#));
@@ -311,6 +357,9 @@ impl Writer {
                 }
             }
             "p" | "div" | "blockquote" | "pre" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
+                if name == "blockquote" {
+                    self.quotes = if closing { (self.quotes - 1).max(0) } else { self.quotes + 1 };
+                }
                 if closing {
                     self.flush();
                     return;
@@ -324,10 +373,8 @@ impl Writer {
                     v[..end].parse::<f64>().ok().map(|n| (n * 15.0).round() as i64)
                 };
                 let (left, first) = (px("margin-left"), px("text-indent"));
-                if name == "blockquote" {
-                    self.indent = Some((left.unwrap_or(720), first.unwrap_or(0)));
-                } else if left.is_some() || first.is_some() {
-                    self.indent = Some((left.unwrap_or(0), first.unwrap_or(0)));
+                if left.is_some() || first.is_some() || self.quotes > 0 {
+                    self.indent = Some((left.unwrap_or(0) + 720 * self.quotes, first.unwrap_or(0)));
                 }
             }
             "ul" | "ol" => {
@@ -335,7 +382,8 @@ impl Writer {
                     self.flush();
                     self.lists.pop();
                 } else {
-                    self.lists.push(name == "ol");
+                    self.numbered += u32::from(name == "ol");
+                    self.lists.push(if name == "ol" { self.numbered + 1 } else { 1 });
                 }
             }
             "li" => {
@@ -345,8 +393,7 @@ impl Writer {
                 }
                 self.start(Some("ListParagraph"));
                 let level = self.lists.len().saturating_sub(1).min(8) as u32;
-                let numbered = self.lists.last().copied().unwrap_or(false);
-                self.numbering = Some((level, if numbered { 2 } else { 1 }));
+                self.numbering = Some((level, self.lists.last().copied().unwrap_or(1)));
             }
             "br" => {
                 if attrs.contains("page-break-before") {
@@ -358,7 +405,7 @@ impl Writer {
                     }
                     self.runs.push_str("<w:r><w:br/></w:r>");
                     self.last = None;
-                    self.space = false;
+                    self.space = None;
                 }
             }
             "a" => {
@@ -507,10 +554,22 @@ mod tests {
         let x = document_xml("<html>\n<body>\n<h1><center>Title</center></h1><p style=\"margin-left: 50px; text-indent: -25px\">A <b>bold</b>\r\nword &#x00e9; &amp; <a href=\"http://x.y\">link</a></p>\n<ul><li>one</li></ul><table><tr><td>c1</td><td>c2</td></tr></table><br clear=\"all\" style=\"page-break-before:always\"/>\n</body>\n</html>\n");
         assert!(x.contains(r#"<w:p><w:pPr><w:pStyle w:val="Heading1"/><w:jc w:val="center"/></w:pPr><w:r><w:t xml:space="preserve">Title</w:t></w:r></w:p>"#), "{x}");
         assert!(x.contains(r#"<w:ind w:left="750" w:hanging="375"/>"#), "{x}");
-        assert!(x.contains(r#"<w:r><w:t xml:space="preserve">A</w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve"> bold</w:t></w:r><w:r><w:t xml:space="preserve"> word é &amp;</w:t></w:r><w:hyperlink"#), "{x}");
+        assert!(x.contains(r#"<w:r><w:t xml:space="preserve">A </w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">bold</w:t></w:r><w:r><w:t xml:space="preserve"> word é &amp; </w:t></w:r><w:hyperlink"#), "{x}");
         assert!(x.contains(r#"<w:hyperlink r:id="rIdLink1">"#), "{x}");
         assert!(x.contains(r#"<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>"#), "{x}");
         assert!(x.contains("<w:tc><w:p><w:r><w:t xml:space=\"preserve\">c2</w:t></w:r></w:p></w:tc>"), "{x}");
         assert!(x.contains(r#"<w:br w:type="page"/>"#), "{x}");
+    }
+
+    /// The recipe's own form of lists and quotations: an empty paragraph after each item, a paragraph in a quotation.
+    #[test]
+    fn lists_and_quotations_of_the_recipe() {
+        let html = "<ol>\n<li style=\"text-indent: 0px\">one</p><p>\n<li>two</p><p></ol><p>mid</p><ol><li>uno</p><p></ol><blockquote>\n<p>quoted</p></blockquote><p>after</p>";
+        let x = document_xml(html);
+        assert_eq!(x.matches("<w:p>").count(), 6, "{x}");
+        let numbers: Vec<&str> = x.split("w:numId w:val=\"").skip(1).map(|t| &t[..1]).collect();
+        assert_eq!(numbers, ["2", "2", "3"]);
+        assert!(x.contains(r#"<w:pPr><w:ind w:left="720"/></w:pPr><w:r><w:t xml:space="preserve">quoted"#), "{x}");
+        assert!(x.contains(r#"<w:p><w:r><w:t xml:space="preserve">after"#), "{x}");
     }
 }

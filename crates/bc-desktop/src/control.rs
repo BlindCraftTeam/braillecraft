@@ -1027,6 +1027,9 @@ fn export_document(p: &Value) -> Result<Value, String> {
         "md" | "markdown" => commands::write_text_export(key, &path, translation::markdown),
         "epub" | "ebrl" | "ebraille" => crate::ebraille::save_as(key, &path),
         "docx" | "word" if !braille => commands::write_text_export(key, &path, translation::word),
+        "odt" | "rtf" if braille => return Err(format!("{kind} is written from a print document")),
+        "odt" => commands::write_text_export(key, &path, translation::odt),
+        "rtf" => commands::write_text_export(key, &path, translation::rtf),
         // PDF and a braille document's Word file (plan line D9): what Save As writes, with the notes about faces
         // in the answer instead of a message (which would wait for someone to close it).
         "pdf" | "docx" | "word" => {
@@ -1036,7 +1039,7 @@ fn export_document(p: &Value) -> Result<Value, String> {
             std::fs::write(&path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
             return Ok(json!({"path": path.display().to_string(), "type": kind, "bytes": bytes.len(), "notes": notes}));
         }
-        other => return Err(format!("unknown export type {other}; types: dxp, dxb, older, brf, pef, prf, txt, bru, lbf, htm, mathjax, tex, md, epub, ebrl, docx, pdf")),
+        other => return Err(format!("unknown export type {other}; types: dxp, dxb, older, brf, pef, prf, txt, bru, lbf, htm, mathjax, tex, md, epub, ebrl, docx, odt, rtf, pdf")),
     };
     if !written {
         return Err(format!("{} was not written (the program showed why)", path.display()));

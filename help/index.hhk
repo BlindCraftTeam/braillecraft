@@ -614,6 +614,10 @@
 		<param name="Local" value="spreadsheets.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Excel binary workbooks">
+		<param name="Local" value="spreadsheets.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Excel workbooks">
 		<param name="Local" value="spreadsheets.htm">
 		</OBJECT>
@@ -1290,6 +1294,10 @@
 		<param name="Local" value="spreadsheets.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="OpenDocument Text, saving as">
+		<param name="Local" value="menus/file/save-as.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Oriya">
 		<param name="Local" value="languages/ori.htm">
 		</OBJECT>
@@ -1419,6 +1427,10 @@
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="RTF files">
+		<param name="Local" value="rtf.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="RTF, saving as">
 		<param name="Local" value="rtf.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">

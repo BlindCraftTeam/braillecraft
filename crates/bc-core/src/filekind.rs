@@ -52,6 +52,8 @@ pub enum FileKind {
     /// An Excel 97-2003 workbook (BrailleCraft's own addition, plan line D8; the original refuses it with a message):
     /// a compound file with a Workbook stream; imported through the Excel recipe's steps.
     Xls,
+    /// An Excel binary workbook (.xlsb, BrailleCraft's own addition, plan line D15), imported as an Excel 97-2003 one.
+    Xlsb,
     /// An OpenDocument spreadsheet (BrailleCraft's own addition, plan line D8): by its mimetype; imported through the
     /// Excel recipe's steps.
     Ods,
@@ -108,6 +110,7 @@ impl FileKind {
             (FileKind::Epub, "EPUB"),
             (FileKind::Ebraille, "eBraille"),
             (FileKind::Xls, "Excel 97-2003"),
+            (FileKind::Xlsb, "Excel Binary Workbook (XLSB)"),
             (FileKind::Ods, "OpenDocument spreadsheet"),
             (FileKind::Csv, "Comma-separated values (CSV)"),
             (FileKind::Tsv, "Tab-separated values (TSV)"),
@@ -260,6 +263,8 @@ pub fn detect(name: &str, bytes: &[u8]) -> FileKind {
         } else if has(b"xl/worksheets/sheet1.xml") {
             // An Excel workbook by the part of its first sheet, as the import recipe reads it (spec B23 0d).
             FileKind::Xlsx
+        } else if crate::sheets::is_xlsb(bytes) {
+            FileKind::Xlsb
         } else if has(b"mimetypeapplication/vnd.oasis.opendocument.spreadsheet") || crate::sheets::is_ods(bytes) {
             FileKind::Ods
         } else if has(b"mimetypeapplication/vnd.oasis.opendocument") || has(b"content.xml") {

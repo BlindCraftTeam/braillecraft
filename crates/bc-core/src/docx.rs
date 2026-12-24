@@ -78,7 +78,7 @@ pub fn stored_zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
 }
 
 /// A zip whose entries are deflated at the default level, each written as it is compressed; an entry whose name
-/// ends with "/" is a folder and is stored empty.
+/// ends with "/" is a folder and is stored empty, and an OpenDocument package's "mimetype" is stored as it is.
 pub fn deflated_zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
     zip(entries, true)
 }
@@ -105,7 +105,7 @@ fn zip(entries: &[(&str, &[u8])], deflate: bool) -> Vec<u8> {
         let offset = out.len() as u32;
         let crc = crc32(data);
         let name_bytes = name.as_bytes();
-        let packed = (deflate && !name.ends_with('/')).then(|| {
+        let packed = (deflate && !name.ends_with('/') && *name != "mimetype").then(|| {
             use std::io::Write;
             let mut e = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::default());
             e.write_all(data).and_then(|_| e.finish()).unwrap_or_default()

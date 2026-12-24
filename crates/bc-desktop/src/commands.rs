@@ -1253,7 +1253,7 @@ fn pick_file(insert: bool) -> Option<std::path::PathBuf> {
     const HTML: &str = "HTML Files (*.htm; *.html)|*.htm;*.html";
     const DAISY: &str = "DAISY and NIMAS Files (*.xml)|*.xml";
     const LATEX: &str = "LaTeX Files (*.tex)|*.tex";
-    const EXCEL: &str = "Excel Workbooks (*.xlsx; *.xls)|*.xlsx;*.xls";
+    const EXCEL: &str = "Excel Workbooks (*.xlsx; *.xls; *.xlsb)|*.xlsx;*.xls;*.xlsb";
     const SPREADSHEET: &str = "OpenDocument Spreadsheets (*.ods)|*.ods";
     const SEPARATED: &str = "CSV and TSV Files (*.csv; *.tsv; *.tab)|*.csv;*.tsv;*.tab";
     const OPENDOCUMENT: &str = "OpenDocument Text (*.odt)|*.odt";
@@ -1782,6 +1782,7 @@ fn read_import(bytes: &[u8], choice: &ImportChoice) -> Option<ReadImport> {
         | FileKind::OpenDocument
         | FileKind::Xlsx
         | FileKind::Xls
+        | FileKind::Xlsb
         | FileKind::Ods
         | FileKind::Csv
         | FileKind::Tsv
@@ -1799,7 +1800,7 @@ fn read_import(bytes: &[u8], choice: &ImportChoice) -> Option<ReadImport> {
                 FileKind::Sgml => Recipe::Html(options, unknown),
                 FileKind::OpenDocument => Recipe::OpenDocument(options, unknown),
                 FileKind::Xlsx => Recipe::Excel(options, unknown),
-                FileKind::Xls => Recipe::Xls(options, unknown),
+                FileKind::Xls | FileKind::Xlsb => Recipe::Xls(options, unknown),
                 FileKind::Ods => Recipe::Ods(options, unknown),
                 FileKind::Csv => Recipe::Csv(options, unknown, false),
                 FileKind::Tsv => Recipe::Csv(options, unknown, true),
@@ -2013,6 +2014,10 @@ enum SaveType {
     /// Word (.docx, spec B29): the HTML recipe with the line wrapping script, packed as WordprocessingML; for a
     /// braille document its laid-out pages in the braille font (bc_core::docx_braille, plan line D9).
     Word,
+    /// OpenDocument Text (.odt) and Rich Text Format (.rtf) of a print document (plan line D15): what the Word file holds
+    /// (bc_core::flow_export).
+    Odt,
+    Rtf,
     /// Markdown (.md, BrailleCraft's own addition): a print document through the HTML export turned into Markdown; a
     /// braille document's laid-out pages as Unicode braille in fenced code blocks.
     Markdown,
@@ -2054,6 +2059,8 @@ fn save_types(braille: bool) -> &'static [(&'static str, &'static str, SaveType)
             ("HTML with MathJax (*.htm)", "htm", SaveType::HtmlMathJax),
             ("Markdown (*.md)", "md", SaveType::Markdown),
             ("Word Document (*.docx)", "docx", SaveType::Word),
+            ("OpenDocument Text (*.odt)", "odt", SaveType::Odt),
+            ("Rich Text Format (*.rtf)", "rtf", SaveType::Rtf),
             ("PDF (*.pdf)", "pdf", SaveType::Pdf(false)),
         ]
     }
@@ -2148,6 +2155,8 @@ fn save(key: Option<u64>, as_new: bool) -> bool {
         SaveType::HtmlMathJax => write_text_export(key, &chosen, translation::mathjax),
         SaveType::Word if braille => write_pages(key, &chosen, false, bc_core::docx_braille::docx),
         SaveType::Word => write_text_export(key, &chosen, translation::word),
+        SaveType::Odt => write_text_export(key, &chosen, translation::odt),
+        SaveType::Rtf => write_text_export(key, &chosen, translation::rtf),
         SaveType::Markdown if braille => write_markdown_braille(key, &chosen),
         SaveType::Markdown => write_text_export(key, &chosen, translation::markdown),
         SaveType::EBraille => crate::ebraille::save_as(key, &chosen),

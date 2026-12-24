@@ -368,7 +368,7 @@ impl Headless {
             FileKind::Word => chain(Recipe::Doc(word, map, unknown), false),
             FileKind::OpenDocument => chain(Recipe::OpenDocument(word, unknown), false),
             FileKind::Xlsx => chain(Recipe::Excel(word, unknown), false),
-            FileKind::Xls => chain(Recipe::Xls(word, unknown), false),
+            FileKind::Xls | FileKind::Xlsb => chain(Recipe::Xls(word, unknown), false),
             FileKind::Ods => chain(Recipe::Ods(word, unknown), false),
             FileKind::Csv => chain(Recipe::Csv(word, unknown, false), false),
             FileKind::Tsv => chain(Recipe::Csv(word, unknown, true), false),
@@ -624,11 +624,17 @@ impl Headless {
                     name: &name,
                 })
             }
-            "docx" | "word" if !braille => {
+            "odt" | "rtf" if braille => return Err(format!("{kind} is written from a print document")),
+            "docx" | "word" | "odt" | "rtf" if !braille => {
                 let names = bc_core::html_export::SCRIPTS;
                 let mut scripts = [self.script(names[0])?, self.script(names[1])?, self.script(names[2])?, self.script(names[3])?];
                 let mut wrap = self.script("coded-wrap.rules")?;
-                bc_core::docx_export::docx(&bc_core::html_export::docx_html(&dxfile::body_bytes(&running), &mut scripts, &mut wrap)?)
+                let html = bc_core::html_export::docx_html(&dxfile::body_bytes(&running), &mut scripts, &mut wrap)?;
+                match kind.as_str() {
+                    "odt" => bc_core::flow_export::odt(&html)?,
+                    "rtf" => bc_core::flow_export::rtf(&html)?,
+                    _ => bc_core::docx_export::docx(&html),
+                }
             }
             "pdf" | "docx" | "word" => {
                 let make = if kind == "pdf" { bc_core::pdf_export::pdf } else { bc_core::docx_braille::docx };
@@ -636,7 +642,7 @@ impl Headless {
                 notes = said;
                 out
             }
-            other => return Err(format!("unknown export type {other}; types: dxp, dxb, older, brf, pef, prf, txt, bru, lbf, htm, mathjax, tex, md, epub, ebrl, docx, pdf")),
+            other => return Err(format!("unknown export type {other}; types: dxp, dxb, older, brf, pef, prf, txt, bru, lbf, htm, mathjax, tex, md, epub, ebrl, docx, odt, rtf, pdf")),
         };
         std::fs::write(&path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
         let mut answer = json!({"path": path.display().to_string(), "type": kind, "bytes": bytes.len()});
