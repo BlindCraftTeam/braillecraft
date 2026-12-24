@@ -19,6 +19,10 @@ const CONNECT: Duration = Duration::from_secs(10);
 /// How long the embosser is given to close its end once it has the whole job.
 const LINGER: Duration = Duration::from_secs(3);
 
+/// The most handed over at once. Windows takes a write of any size while its buffer has room, and a job it has taken
+/// whole can no longer be cancelled.
+const PIECE: usize = 16 * 1024;
+
 /// Asked while waiting; false gives the job up (Failure::Cancelled).
 pub type Keep<'a> = &'a mut dyn FnMut() -> bool;
 
@@ -74,7 +78,7 @@ impl Connection {
         let mut at = 0;
         while at < bytes.len() {
             self.discard();
-            match self.stream.write(&bytes[at..]) {
+            match self.stream.write(&bytes[at..bytes.len().min(at + PIECE)]) {
                 Ok(0) => return Err(self.failed("the embosser closed the connection")),
                 Ok(n) => at += n,
                 Err(e) if e.kind() == ErrorKind::Interrupted => {}
