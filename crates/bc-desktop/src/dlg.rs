@@ -23,6 +23,17 @@ pub enum Ctl {
     Combo,
 }
 
+/// The lists and fields whose label does not stand right before them in the tab order: dialog, field, and the button
+/// or label beside it that names it.
+const LABELLED_BESIDE: &[(i32, i32, i32)] = &[
+    // Word import: the text beside each typeform's choice.
+    (1036, 21, 19), (1036, 24, 22), (1036, 27, 25), (1036, 30, 28), (1036, 33, 31), (1036, 36, 34),
+    // Emboss and Print: the page ranges.
+    (1038, 14, 12), (1038, 15, 13), (1039, 14, 12), (1039, 15, 13), (1040, 15, 12), (1040, 16, 14),
+    // Embosser Setup: the printer, the port and the file; TranSend SE's printer.
+    (10001, 16, 13), (10001, 17, 14), (10001, 18, 15), (10003, 6, 4),
+];
+
 /// A remembered control value.
 #[derive(Clone, Debug)]
 pub enum Value {
@@ -295,8 +306,8 @@ impl Dlg {
             self.fit_short_fields();
             self.plain_ok_cancel();
             self.wire_label_mnemonics();
-            self.name_fields();
         }
+        self.name_fields();
         self.fit_lists();
         if cfg!(target_os = "macos") {
             self.mac_button_order();
@@ -493,14 +504,23 @@ impl Dlg {
         }
     }
 
-    /// The label that stands right before list, drop-down or text field `cid`, which Windows reads as its name.
-    fn label_before(&self, cid: i32) -> Option<i32> {
+    /// The control whose text is the name of list, drop-down or text field `cid`: the label that stands right before
+    /// it, which Windows reads as its name by itself, else the one LABELLED_BESIDE gives.
+    fn label_of(&self, cid: i32) -> Option<i32> {
+        if let Some(label) = self.label_beside(cid) {
+            return Some(label);
+        }
         let controls = self.controls();
         let i = controls.iter().position(|(c, k)| *c == cid && matches!(k, Ctl::List | Ctl::Combo | Ctl::Text))?;
         controls[..i].last().filter(|(_, k)| matches!(k, Ctl::Static | Ctl::Box)).map(|(c, _)| *c)
     }
 
-    /// Orca reads no label for a list or a field by itself, so each takes its label as its name (Linux; see speech.rs).
+    fn label_beside(&self, cid: i32) -> Option<i32> {
+        LABELLED_BESIDE.iter().find(|(d, field, _)| (*d, *field) == (self.id, cid)).map(|(_, _, label)| *label)
+    }
+
+    /// Each list and field takes its label as its accessible name (see speech.rs); on Windows only those whose label
+    /// does not stand right before them, as the system names the others.
     fn name_fields(&self) {
         for (cid, _) in self.controls() {
             self.name_field(*cid);
@@ -508,11 +528,14 @@ impl Dlg {
     }
 
     fn name_field(&self, cid: i32) {
-        let Some(label) = self.label_before(cid).and_then(|l| self.win(l)) else { return };
+        if cfg!(windows) && self.label_beside(cid).is_none() {
+            return;
+        }
+        let Some(label) = self.label_of(cid).and_then(|l| self.win(l)) else { return };
         let name = label.get_label().unwrap_or_default().replace('&', "");
         let name = name.trim().trim_end_matches(':');
         if let Some(w) = self.win(cid).filter(|_| !name.is_empty()) {
-            crate::speech::set_name(w.get_handle(), name);
+            crate::speech::set_name(&w, name);
         }
     }
 
@@ -649,7 +672,7 @@ impl Dlg {
                 w.set_label(value);
             }
             // A field named by this label takes its new text.
-            if let Some((field, _)) = self.controls().iter().find(|(c, _)| self.label_before(*c) == Some(cid)) {
+            if let Some((field, _)) = self.controls().iter().find(|(c, _)| self.label_of(*c) == Some(cid)) {
                 self.name_field(*field);
             }
         }

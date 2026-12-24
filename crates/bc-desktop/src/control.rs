@@ -1069,7 +1069,7 @@ pub fn dialog() {
     }
     if let Some(t) = named(&d, "CONTROL_PORT").and_then(|w| w.as_widget::<TextCtrl>()) {
         t.set_value(&port().unwrap_or(s.port).to_string());
-        crate::speech::set_name(t.get_handle(), "Port");
+        crate::speech::set_name(&t, "Port");
     }
     if let Some(c) = named(&d, "CONTROL_AUTOSTART").and_then(|w| w.as_widget::<CheckBox>()) {
         c.set_value(s.start_with_program);

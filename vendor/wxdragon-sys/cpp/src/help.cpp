@@ -158,6 +158,10 @@ void wxd_Window_OnCtrlKey(wxd_Window_t* window, int key, wxd_Help_Fn fn, void* d
     });
 }
 
+void wxd_Log_NoDebug(void) {
+    wxLog::SetLogLevel(wxLOG_Info);
+}
+
 bool wxd_ScreenReaderRunning(void) {
 #if defined(__WXGTK__)
     GDBusConnection* bus = g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, nullptr);

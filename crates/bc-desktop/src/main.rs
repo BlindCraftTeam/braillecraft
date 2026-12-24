@@ -221,6 +221,9 @@ fn main() {
     // Linux: before GTK starts (see add_font). Elsewhere: once wxWidgets is running.
     let early = if cfg!(target_os = "linux") { Some(load_fonts()) } else { None };
     let _ = wxdragon::main(move |wx_app| {
+        if cfg!(not(debug_assertions)) {
+            unsafe { wxdragon_sys::wxd_Log_NoDebug() };
+        }
         set_program_name();
         let fonts = early.unwrap_or_else(load_fonts);
         // The Excel import's built-in date format follows the system locale's short date (spec B23).

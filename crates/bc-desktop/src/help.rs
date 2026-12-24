@@ -380,7 +380,7 @@ fn labelled<W: WxWidget>(sizer: &BoxSizer, parent: &Panel, label: &str, control:
     let text = StaticText::builder(parent).with_label(label).build();
     sizer.add(&text, 0, SizerFlag::Left | SizerFlag::Right | SizerFlag::Top, 6);
     sizer.add(control, if grow { 1 } else { 0 }, SizerFlag::Expand | SizerFlag::All, 6);
-    crate::speech::set_name(control.handle_ptr() as *mut c_void, label.trim_end_matches(':'));
+    crate::speech::set_name(control, label.trim_end_matches(':'));
 }
 
 fn button(sizer: &BoxSizer, parent: &Panel, label: &str) -> Button {

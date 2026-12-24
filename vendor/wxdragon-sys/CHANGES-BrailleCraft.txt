@@ -132,6 +132,7 @@ cpp/include/wxdragon.h):
 - wxd_ScreenReaderRunning: the accessibility bus's ScreenReaderEnabled on Linux (org.a11y.Status, through GIO),
   VoiceOver on macOS (NSWorkspace isVoiceOverEnabled, cpp/src/help_osx.mm); false on Windows, which the program asks
   itself.
+- wxd_Log_NoDebug: wxWidgets' debugging messages turned off, as wxIMPLEMENT_APP does in a release build.
 - wxd_Window_OnPlainKey: one key with no modifier anywhere in a window handed to the program (F6 and Escape in the
   help window); wxd_Window_HasFocusWithin: whether the focus is in a window or inside it.
 - wxd_HtmlPage_Create, _Load, _Back, _Forward, _Opened and _Print: the help page as a wxHtmlWindow, where no browser
@@ -143,6 +144,8 @@ Also added, in cpp/include/dialogs/wxd_dialogs.h and cpp/src/progressdialog.cpp:
 - wxd_ProgressDialog_DeleteNow: deletes a progress dialog at once instead of at idle time (Destroy), so a dialog made
   before the main loop runs (with its own temporary event loop) is not deleted later under another loop, which
   wxGenericProgressDialog's destructor asserts against.
+
+Changed in build.rs: a Linux machine with MinGW builds the Windows (gnu) target, as a Mac already could.
 
 Changed in build.rs (patch_wayland_seat), in the wxWidgets source it downloads:
 - src/gtk/wayland.cpp binds wl_seat at version 5 and takes its pointer events, as wxWidgets does after 3.3.3. At version 2

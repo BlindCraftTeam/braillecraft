@@ -16,7 +16,7 @@
 #include <wx/wx.h>
 #include <wx/msw/wrapwin.h>
 #include <ole2.h>
-#include <UIAutomation.h>
+#include <uiautomation.h>
 #include <vector>
 #include "doc_editor_internal.h"
 
@@ -67,7 +67,7 @@ public:
     HRESULT STDMETHODCALLTYPE get_ProviderOptions(ProviderOptions* out) override
     {
         if (!out) return E_INVALIDARG;
-        *out = ProviderOptions_ServerSideProvider | ProviderOptions_UseComThreading;
+        *out = static_cast<ProviderOptions>(ProviderOptions_ServerSideProvider | ProviderOptions_UseComThreading);
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE GetPatternProvider(PATTERNID id, IUnknown** out) override

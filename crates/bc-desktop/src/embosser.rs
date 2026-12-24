@@ -664,12 +664,6 @@ fn build_sheet(setup: &Setup, cat: &Catalog) -> (Dlg, Vec<Dlg>) {
     // Configuration location is shown (audit print-emboss E10); the setup's form follows its model.
     p[0].hide(10);
     p[0].hide(11);
-    // The fields named by the button beside them, which Orca does not read as their label.
-    for (cid, name) in [(16, "Send to Printer"), (17, "Write to Port"), (18, "Write to File")] {
-        if let Some(w) = p[0].win(cid) {
-            crate::speech::set_name(w.get_handle(), name);
-        }
-    }
     fill_sheet(&p[0], &p[1], &p[3], setup, cat, true);
     fill_transend(&p[2], setup);
     (sheet, p)

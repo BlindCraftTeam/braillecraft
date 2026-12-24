@@ -26,6 +26,10 @@ WXD_EXPORTED void wxd_Window_OnCtrlKey(wxd_Window_t* window, int key, wxd_Help_F
 // the bus does not answer within half a second.
 WXD_EXPORTED bool wxd_ScreenReaderRunning(void);
 
+// wxWidgets' own debugging messages no longer written (a program with a console or a file for its messages would get
+// them among its own); its errors and warnings still are.
+WXD_EXPORTED void wxd_Log_NoDebug(void);
+
 // Whether the focus is in `window` or a window inside it (F6 between the help viewer's panes).
 WXD_EXPORTED bool wxd_Window_HasFocusWithin(wxd_Window_t* window);
 

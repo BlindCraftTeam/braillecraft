@@ -2,10 +2,10 @@
 //!
 //! The editing area is the system's own multi-line text control, so every screen reader reads it through the
 //! system text interfaces. Global, Internationalization keeps the Support UI Automation choice. On Linux
-//! wxWidgets passes no accessible names to the accessibility interface, so the document window's controls are
-//! named here and each dialog field by its label (dlg.rs); on Windows and macOS the control's accessibility label does that.
+//! wxWidgets passes no accessible names to the accessibility interface, so a control is named through its GTK widget;
+//! on Windows and macOS its accessibility label does that.
 
-use std::ffi::c_void;
+use wxdragon::prelude::*;
 
 #[derive(Clone, Debug)]
 pub struct ReaderSettings {
@@ -19,16 +19,11 @@ impl Default for ReaderSettings {
     }
 }
 
-/// Gives a control its accessible name on Linux (see the module note).
-pub fn set_name(widget: *mut c_void, name: &str) {
-    imp::set_name(widget, name);
-}
-
-#[cfg(not(all(unix, not(target_os = "macos"))))]
-mod imp {
-    use std::ffi::c_void;
-
-    pub fn set_name(_widget: *mut c_void, _name: &str) {}
+/// Gives a control its accessible name (see the module note).
+pub fn set_name(control: &impl WxWidget, name: &str) {
+    control.set_accessibility_label(name);
+    #[cfg(all(unix, not(target_os = "macos")))]
+    imp::set_name(control.get_handle(), name);
 }
 
 #[cfg(all(unix, not(target_os = "macos")))]

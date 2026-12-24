@@ -376,8 +376,8 @@ fn build_wxdragon_wrapper(
         if target_env == "gnu" {
             // Potentially set MinGW toolchain for CMake if not automatically detected
             let host_os = std::env::consts::OS;
-            let (generator, cc, cxx) = if host_os == "macos" {
-                // On macOS, use Unix Makefiles and MinGW cross-compiler for cross-compilation to Windows
+            let (generator, cc, cxx) = if host_os == "macos" || host_os == "linux" {
+                // On macOS and Linux, use Unix Makefiles and MinGW cross-compiler for cross-compilation to Windows
                 ("Unix Makefiles", "x86_64-w64-mingw32-gcc", "x86_64-w64-mingw32-g++")
             } else {
                 // On Windows, use MinGW Makefiles and native compilers
@@ -794,9 +794,9 @@ fn build_wxdragon_wrapper(
 
         fix_isPlatformVersionAtLeast()?;
     } else if target_os == "windows" {
-        // Detect cross-compilation from macOS to Windows
+        // Detect cross-compilation from macOS, or Linux without zig, to Windows with MinGW
         let host_os = std::env::consts::OS;
-        let is_macos_to_windows_gnu = host_os == "macos" && target_os == "windows" && target_env == "gnu";
+        let is_mingw_to_windows_gnu = (host_os == "macos" || (host_os == "linux" && !is_cross_linux_to_windows)) && target_os == "windows" && target_env == "gnu";
 
         // wxWidgets asks MSVC for opengl32 itself, with `#pragma comment(lib, "opengl32")` in
         // src/msw/glcanvas.cpp — which is why the MSVC targets link without this and the MinGW ones
@@ -805,7 +805,7 @@ fn build_wxdragon_wrapper(
             println!("cargo:rustc-link-lib=opengl32");
         }
 
-        if is_macos_to_windows_gnu || is_cross_linux_to_windows {
+        if is_mingw_to_windows_gnu || is_cross_linux_to_windows {
             // Cross-compilation from macOS or Linux: libraries have -Windows suffix
             println!("cargo:rustc-link-lib=static=wx_mswu_core-3.3-Windows");
             println!("cargo:rustc-link-lib=static=wx_mswu_adv-3.3-Windows");
@@ -849,8 +849,8 @@ fn build_wxdragon_wrapper(
             println!("cargo:rustc-link-lib=static=wxzlib-3.3");
             println!("cargo:rustc-link-lib=static=wxexpat-3.3");
 
-            if is_macos_to_windows_gnu {
-                println!("info: Using static linking for cross-compilation from macOS to Windows GNU");
+            if is_mingw_to_windows_gnu {
+                println!("info: Using static linking for cross-compilation with MinGW to Windows GNU");
                 // Static linking for cross-compilation to avoid runtime dependencies
                 println!("cargo:rustc-link-lib=static=stdc++");
                 println!("cargo:rustc-link-lib=static=gcc");

@@ -53,8 +53,7 @@ pub fn new_document(kind: DocKind, name: Option<String>, shown: &Shown) -> u64 {
     let line = TextCtrl::builder(&page).with_style(TextCtrlStyle::ReadOnly).build();
     line.set_background_color(Colour::new(255, 255, 0, 255));
     line.set_foreground_color(Colour::new(0, 0, 0, 255));
-    line.set_accessibility_label("Translated line");
-    speech::set_name(line.get_handle(), "Translated line");
+    speech::set_name(&line, "Translated line");
     // The editing area's accessible name.
     area.set_accessible_name("Document Editing Window");
     line.show(view.translated);
