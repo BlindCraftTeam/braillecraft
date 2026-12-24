@@ -3514,6 +3514,12 @@ impl Formatter {
                 }
                 self.heading = Some((Vec::new(), need, skip));
             }
+            // A music file (bc_core::music), which is not translated: only the line ends (engine case 0xa6).
+            "music" => {
+                if self.line_has_text() {
+                    self.end_line(self.left);
+                }
+            }
             "hde" => {
                 if let Some((words, need, skip)) = self.heading.take() {
                     self.heading_lines(&words, need, skip);
@@ -3911,7 +3917,7 @@ fn is_layout(code: &str) -> bool {
         || code == ">"
         || matches!(
             split_code(code).0,
-            "<" | "l" | "p" | "sk" | "ind" | "inm" | "ptys" | "ptye" | "rm" | "svsbl" | "pg" | "top" | "cp" | "fr" | "hds" | "hde"
+            "<" | "l" | "p" | "sk" | "ind" | "inm" | "ptys" | "ptye" | "rm" | "svsbl" | "pg" | "top" | "cp" | "fr" | "hds" | "hde" | "music"
                 | "kbs" | "kbe" | "kpf" | "tab" | "run"
                 | "svpnp" | "svpfd" | "hi" | "hl" | "lea" | "svrlb" | "svprg" | "sl" | "st" | "ki"
                 | "tls" | "tle" | "tld" | "rfs" | "rfe" | "rfd" | "svrhp" | "svrfp" | "svrhs" | "svrfs" | "kps" | "kpe" | "sc"

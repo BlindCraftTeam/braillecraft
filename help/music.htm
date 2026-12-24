@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Music files - BrailleCraft Help</title>
+</head>
+<body>
+<main>
+<h1>Music files</h1>
+<p>A document can hold music files: Lime files (.lim, .mus) and MIDI files (.mid). BrailleCraft keeps them in the
+document. It does not translate them into braille.</p>
+
+<h2>Putting a music file in</h2>
+<ol>
+<li>Move the caret to where the music belongs.</li>
+<li>Choose <a href="menus/edit/insert-file.htm">Edit, Insert File</a> and pick the music file.</li>
+<li>The first time, BrailleCraft says that the music is saved but not translated. Choose OK to put the file in, or
+Cancel to leave it out.</li>
+</ol>
+<p>A code such as <code>[music0~Stage_Band.lim]</code> then stands at the caret. The number says which of the document's
+music files it is, and the name is there for you to read. Text after the code starts on a new line.</p>
+<p>BrailleCraft knows a music file by its content, not by its name. A .mus file made by another program, such as Finale,
+is not a Lime file and is refused.</p>
+
+<h2>What happens to the music</h2>
+<ul>
+<li>File, Save writes the music files into the .dxp or .dxb file, so the document can go to someone else without them.</li>
+<li>File, Translate gives them to the new document, with their codes in the same places.</li>
+<li>If you delete a music code and save, the saved file no longer holds that music.</li>
+<li>If you insert a document that holds music, its music comes with it. A number that is already taken is changed.</li>
+</ul>
+<p>Typing a music code yourself does not put a file in. Only Edit, Insert File does. File, Open does not open a music
+file by itself.</p>
+</main>
+</body>
+</html>

@@ -93,7 +93,8 @@ pub enum FileKind {
     AsciiDoc,
     /// A reStructuredText document (BrailleCraft's own addition, plan line D23): by its extension, or chosen.
     Rst,
-    /// Music files (.lim, .mid): not supported by BrailleCraft.
+    /// Music files (Lime, MIDI), by their content: Edit, Insert File puts them in the document (bc_core::music); File, Open
+    /// refuses them.
     Music,
     /// Not a supported file (18).
     Unsupported,
@@ -237,7 +238,6 @@ fn by_extension(ext: &str) -> Option<FileKind> {
         return Some(*kind);
     }
     Some(match upper.as_str() {
-        "LIM" | "MID" => FileKind::Music,
         "MD" | "MARKDOWN" => FileKind::Markdown,
         "ADOC" | "ASCIIDOC" => FileKind::AsciiDoc,
         "RST" | "REST" => FileKind::Rst,
@@ -265,6 +265,9 @@ pub fn detect(name: &str, bytes: &[u8]) -> FileKind {
     if crate::epub::is_epub(bytes) {
         let ebraille = ext == "ebrl" || (ext != "epub" && bytes.windows(19).any(|w| w == b"<dc:format>eBraille"));
         return if ebraille { FileKind::Ebraille } else { FileKind::Epub };
+    }
+    if crate::music::is_music(bytes) {
+        return FileKind::Music;
     }
     // Containers and binary formats, in the order of spec B23 0d: WordPerfect (its header, in the file or in a
     // compound file's PerfectOffice_MAIN stream), then Hangul (a compound file with the HWP summary stream), then Word.

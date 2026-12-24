@@ -4110,6 +4110,7 @@ async function openBytes(name, bytes, recovered = null, choice = null) {
   editor.focus();
   applyView();
   locatorAfterOpen();
+  if (d?.holds_music) await musicNotice(false);
 }
 
 // File, Translate: a new document made from this one, as the desktop program does: the whole text through the
@@ -4351,7 +4352,9 @@ async function writeDocument(name, version) {
   download(name, bytes);
   if (version === 0) return;
   doc.documentFile = true;
+  const before = doc.file;
   doc.file = core.read_document(bytes);
+  if (before) doc.file.keep_music(before);
   doc.name = name;
   doc.saved = true;
   doc.dirty = false;
@@ -5785,10 +5788,17 @@ function insertFile() {
       return;
     }
     let read;
+    if (core.detect_file(file.name, bytes) === "Music") {
+      // A music file goes into the document itself, a print or a braille one, with a code for it at the caret.
+      if (!(await musicNotice(true))) return;
+      insertRunning((await documentFile()).insert_music(file.name, bytes));
+      return;
+    }
+    let from = null;
     if (core.detect_file(file.name, bytes) === "Document") {
       try {
-        const d = core.read_document(bytes);
-        read = { braille: d.braille, running: d.running };
+        from = core.read_document(bytes);
+        read = { braille: from.braille, running: from.running };
       } catch {
         await message("This document cannot be imported into BrailleCraft.  It appears to be in an unsupported file format.");
         return;
@@ -5817,16 +5827,30 @@ function insertFile() {
       return;
     }
     if (read.running !== undefined) {
-      const text = core.running_text(read.running);
-      const shown = braille ? fromNA(text) : text;
-      const at = editor.selectionStart;
-      insertText(shown);
-      core.editor_mark_running(at, read.running, shown);
+      // A document's music comes with it, under new numbers where this document has the same ones.
+      insertRunning(from?.holds_music ? (await documentFile()).join_music(from) : read.running);
     } else {
       insertText(braille ? fromNA(read.plain) : read.plain);
     }
   });
   input.click();
+}
+// Puts running text in at the caret, its codes as codes.
+function insertRunning(running) {
+  const text = core.running_text(running);
+  const shown = doc.kind === "braille" ? fromNA(text) : text;
+  const at = editor.selectionStart;
+  insertText(shown);
+  core.editor_mark_running(at, running, shown);
+}
+
+// Says once a visit that music is not translated: before a music file is put in (`asking`, with Cancel; false when it
+// is cancelled), or after a document that holds music has opened.
+let musicSaid = false;
+async function musicNotice(asking) {
+  if (musicSaid) return true;
+  musicSaid = asking ? await okCancel(core.music_notice()) : (await message(core.music_notice()), true);
+  return musicSaid;
 }
 
 // Edit, Goto (dialog 1019), as the desktop program does it: the fields start at the caret's page, line and column;

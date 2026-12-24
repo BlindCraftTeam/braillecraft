@@ -11,14 +11,16 @@
 <p><strong>Edit, Insert File</strong> puts the content of another file into the document you are in, at the caret. If
 text is selected, the file's content takes its place. The command has no shortcut key.</p>
 <p>A file dialog titled <strong>Select file to insert</strong> opens. It lists the file types that
-<a href="../file/open.htm">File, Open</a> reads. What happens next depends on the file:</p>
+<a href="../file/open.htm">File, Open</a> reads, and music files. What happens next depends on the file:</p>
 <ul>
 <li>A BrailleCraft document (.dxp or .dxb) goes in with all its codes.</li>
+<li>A Lime or MIDI music file is kept in the document, with a code for it at the caret (see
+<a href="../../music.htm">Music files</a>).</li>
 <li>A PEF file goes in as braille, with no further questions.</li>
 <li>Any other file goes through the <strong>Import File</strong> dialog, as it does with File, Open. There you choose
 its template, its import filter, and the code page or braille encoding to read it in.</li>
 </ul>
-<p>A braille file cannot go into a print document, and a print file cannot go into a braille document. BrailleCraft
+<p>Music files go into print and braille documents alike. Otherwise, a braille file cannot go into a print document, and a print file cannot go into a braille document. BrailleCraft
 says so and inserts nothing.</p>
 </main>
 </body>

@@ -336,7 +336,9 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   break.
 - **Web build.** File, New offers the template list with Mark as Default, Hide, Show Template Always, Region and Show
   Hidden Templates, kept in the browser as the desktop program keeps them; the import dialog has the same list; a
-  PEF file opens straight into a braille document, and Insert File puts one in as braille. Save As writes PEF too.
+  PEF file opens straight into a braille document, and Insert File puts one in as braille. Insert File keeps a Lime or MIDI
+  music file in the document with a [music] code at the caret, as in the desktop program; the document file and its
+  translation carry it. Save As writes PEF too.
   Document, eBraille Metadata has the desktop dialog's Required, Recommended, Additional and XML Preview pages (Allow
   editing keeps the preview as edited), and Global, PDF Importer its General, Headers, Footers, Fonts and Scraping
   Setup pages, as tabs. The About box gives the build date. Global, Fonts lists the computer's fonts where the

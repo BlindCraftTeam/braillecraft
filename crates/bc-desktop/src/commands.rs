@@ -1444,6 +1444,9 @@ pub(crate) fn open_dx_document(path: &Path) -> Option<u64> {
     if let Some(text) = undefined_setup {
         message(&text);
     }
+    if bc_core::music::holds_music(&doc.text) {
+        music_notice(false);
+    }
     Some(key)
 }
 
@@ -1980,14 +1983,29 @@ fn insert_file() {
     };
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let detected = bc_core::filekind::detect(&name, &bytes);
+    if detected == FileKind::Music {
+        // A music file goes into the document itself, a print or a braille one, with a code for it at the caret.
+        if music_notice(true) {
+            let code = app::with(|a| a.doc_mut().map(|d| bc_core::music::insert(&mut d.file_sections, &name, &bytes)));
+            if let Some(code) = code {
+                insert_shown(&code);
+            }
+        }
+        return;
+    }
     let braille_doc = app::with(|a| a.doc().map(|d| d.kind == DocKind::Braille)).unwrap_or(false);
+    let mut music = Vec::new();
     // A document file is inserted with its codes; any other file through the import dialog.
     let (shown, braille) = if detected == FileKind::Document {
         let Ok(doc) = bc_core::dxfile::read(&bytes) else {
             message(bc_core::filekind::UNSUPPORTED);
             return;
         };
-        (Shown::from_running(&doc.text), doc.kind == bc_core::DocumentKind::Braille)
+        let braille = doc.kind == bc_core::DocumentKind::Braille;
+        // Its music comes with it, under new numbers where this document has the same ones.
+        music = app::with(|a| a.doc().map(|d| d.file_sections.clone())).unwrap_or_default();
+        let running = bc_core::music::join(&mut music, &doc.sections, &doc.text);
+        (Shown::from_running(&running), braille)
     } else if detected == FileKind::Pef {
         // A PEF file is inserted as braille with no import dialog, as File, Open opens it (BrailleCraft's addition).
         let text = match pef_text(&String::from_utf8_lossy(&bytes)) {
@@ -2011,7 +2029,30 @@ fn insert_file() {
         message("You cannot insert a print document into a Braille document.");
         return;
     }
+    if detected == FileKind::Document {
+        app::with(|a| {
+            if let Some(d) = a.doc_mut() {
+                d.file_sections = music;
+            }
+        });
+    }
     insert_shown(&shown);
+}
+
+/// Says once a run that music is not translated: before a music file is put in (`asking`, with Cancel; false when it is
+/// cancelled), or after a document that holds music has opened.
+fn music_notice(asking: bool) -> bool {
+    thread_local!(static SAID: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+    if SAID.get() {
+        return true;
+    }
+    if asking {
+        SAID.set(ok_cancel(bc_core::music::NOT_TRANSLATED));
+    } else {
+        message(bc_core::music::NOT_TRANSLATED);
+        SAID.set(true);
+    }
+    SAID.get()
 }
 
 /// Asks about an unsaved document. Returns false when the user cancels.
@@ -2253,7 +2294,7 @@ pub(crate) fn write_document(key: u64, path: &Path, version: u16) -> bool {
             d.file_settings = bytes[10..234].to_vec();
             // As written: read back, the file gives its own order and index values.
             if let Ok(back) = bc_core::dxfile::read(&bytes) {
-                d.file_sections = back.sections.clone();
+                d.file_sections = bc_core::music::after_save(back.sections.clone(), &d.file_sections);
                 d.file_styles = back.styles.iter().map(|s| s.0.clone()).zip(back.style_index.iter().copied()).collect();
                 d.styles = back
                     .styles
@@ -3582,6 +3623,8 @@ pub struct TranslateInput {
     initial: String,
     template: String,
     styles: Vec<Style>,
+    /// The document's music files, which the translation keeps (bc_core::music).
+    music: Vec<(usize, u16, Vec<u8>)>,
     numbers: [u32; 5],
     name: String,
     untitled: bool,
@@ -3598,6 +3641,7 @@ pub fn translate_input(key: u64) -> Option<TranslateInput> {
             initial: d.initial_codes(),
             template: d.template.clone(),
             styles: d.styles.clone(),
+            music: bc_core::music::carried(&d.file_sections),
             numbers: d.page_numbers,
             name: d.name.clone(),
             untitled: d.untitled,
@@ -3607,7 +3651,7 @@ pub fn translate_input(key: u64) -> Option<TranslateInput> {
 
 /// File, Translate from a document's inputs: the new document's key, or the message saying why none was made.
 pub fn translate_from(input: TranslateInput) -> Result<u64, String> {
-    let TranslateInput { text, kind, tables, initial, template, styles, numbers, name, untitled } = input;
+    let TranslateInput { text, kind, tables, initial, template, styles, music, numbers, name, untitled } = input;
     let style_table = translation::style_table(&styles);
     if text.text.trim().is_empty() {
         return Err("The file that you are trying to translate is empty.".into());
@@ -3637,6 +3681,7 @@ pub fn translate_from(input: TranslateInput) -> Result<u64, String> {
             a.docs[i].template = template.clone();
             a.docs[i].styles = styles.clone();
             a.docs[i].page_numbers = numbers;
+            a.docs[i].file_sections = music;
             a.docs[i].dirty = true;
             if to_braille {
                 a.docs[i].cells = 40;

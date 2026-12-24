@@ -1762,7 +1762,7 @@
 {
 "page": "menus/edit/insert-file.htm",
 "title": "Edit, Insert File",
-"text": "edit insert file puts the content of another into document you are in at caret if text is selected s takes its place command has no shortcut key a dialog titled select to opens it lists types that open reads what happens next depends on braillecraft dxp or dxb goes with all codes pef as braille further questions any other through import does there choose template filter and code page encoding read cannot go print says so inserts nothing"
+"text": "edit insert file puts the content of another into document you are in at caret if text is selected s takes its place command has no shortcut key a dialog titled select to opens it lists types that open reads and music files what happens next depends on braillecraft dxp or dxb goes with all codes lime midi kept code for see pef as braille further questions any other through import does there choose template filter page encoding read go print documents alike otherwise cannot says so inserts nothing"
 },
 {
 "page": "menus/edit/paste.htm",
@@ -2293,6 +2293,11 @@
 "page": "menus/view/translated-line.htm",
 "title": "View, Translated Line",
 "text": "view translated line ctrl f8 shows a under the document with translation of caret is on it updated as you type and move menu check mark while in print braille font chosen global default views formatted translates laid out coded row which codes set preferences if window would then be too small for one braillecraft says so does not turn turning off always works"
+},
+{
+"page": "music.htm",
+"title": "Music files",
+"text": "music files a document can hold lime lim mus and midi mid braillecraft keeps them in the it does not translate into braille putting file move caret to where belongs choose edit insert pick first time says that is saved but translated ok put or cancel leave out code such as music0 stage_band then stands at number which of s name there for you read text after starts on new line knows by its content made another program finale refused what happens save writes dxp dxb so go someone else without gives with their codes same places if delete no longer holds comes already taken changed typing yourself only open itself"
 },
 {
 "page": "page-pictures.htm",

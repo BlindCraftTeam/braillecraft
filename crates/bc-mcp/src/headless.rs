@@ -147,6 +147,8 @@ pub struct Doc {
     pub caret: usize,
     pub anchor: usize,
     pub dirty: bool,
+    /// The document's music files (bc_core::music), as the document file's section.
+    pub music: Vec<(usize, u16, Vec<u8>)>,
 }
 
 /// The Global, Printer Setup page size of a session: this server keeps no Global, Printer Setup of its own, so it is
@@ -420,6 +422,7 @@ impl Headless {
             doc.tables = f.tables.clone();
             doc.numbering = f.page_numbering;
             doc.hyphenation = f.hyphenation;
+            doc.music = bc_core::music::carried(&f.sections);
             // The document's own Printer Setup page, the Global, Printer Setup page size when the file holds none
             // (spec A16.4 unknown 6); a print document is laid out on it, a braille document keeps it.
             let (l, c) = dxfile::print_page_or(f.print_page, GLOBAL_PRINT_PAGE);
@@ -451,9 +454,21 @@ impl Headless {
 
     fn insert_file(&mut self, params: &Value) -> Result<Value, String> {
         let path = PathBuf::from(params.get("path").and_then(Value::as_str).ok_or("missing `path`")?);
-        let (braille, shown, _, notice) = self.read_file(&path, params)?;
+        // A music file goes into the document itself, with a code for it at the caret.
+        self.roots.check_read(&path)?;
+        let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        if bc_core::music::is_music(&bytes) {
+            let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let code = bc_core::music::insert(&mut self.doc.music, &name, &bytes);
+            self.insert_shown(&code);
+            return with_notice(self.inspect(), Some(bc_core::music::NOT_TRANSLATED.into()));
+        }
+        let (braille, mut shown, file, notice) = self.read_file(&path, params)?;
         if braille != self.doc.braille {
             return Err(if braille { "Braille files cannot be inserted into a print document.".into() } else { "Print files cannot be inserted into a braille document.".into() });
+        }
+        if let Some(f) = file {
+            shown = Shown::from_running(&bc_core::music::join(&mut self.doc.music, &f.sections, &f.text));
         }
         self.insert_shown(&shown);
         with_notice(self.inspect(), notice)
@@ -499,9 +514,9 @@ impl Headless {
             view_font: 0,
             settings: Vec::new(),
             embosser: String::new(),
-            sections: Vec::new(),
+            // Of the optional sections the MCP server keeps only the music (no eBraille metadata).
+            sections: d.music.clone(),
             layout: None,
-            // The MCP server keeps no optional sections, eBraille metadata among them.
             ebraille: None,
             caret: d.shown.running_place(d.caret).min(u32::MAX as usize) as u32,
             print_page: {
@@ -1079,6 +1094,7 @@ impl Doc {
             tables: Default::default(),
             template: String::new(),
             styles: StyleTable::default(),
+            music: Vec::new(),
             style_list: Vec::new(),
             numbering: [0; 5],
             hyphenation: 2,

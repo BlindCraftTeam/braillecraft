@@ -1114,6 +1114,10 @@
 		<param name="Local" value="menus/layout/lifg-text.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Lime files">
+		<param name="Local" value="music.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Line codes">
 		<param name="Local" value="codes/line.htm">
 		</OBJECT>
@@ -1218,6 +1222,10 @@
 		<param name="Local" value="languages/mic.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="MIDI files">
+		<param name="Local" value="music.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Miscellaneous codes">
 		<param name="Local" value="codes/miscellaneous.htm">
 		</OBJECT>
@@ -1236,6 +1244,10 @@
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Montenegrin">
 		<param name="Local" value="languages/srp-mne.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Music files">
+		<param name="Local" value="music.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Navajo">

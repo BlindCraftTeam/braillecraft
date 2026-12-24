@@ -56,6 +56,7 @@ pub mod markdown;
 pub mod latex;
 pub mod mathml;
 pub mod mobi;
+pub mod music;
 pub mod fb2;
 pub mod scribus;
 pub mod xmldoc;

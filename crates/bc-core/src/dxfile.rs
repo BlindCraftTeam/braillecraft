@@ -18,7 +18,8 @@
 //! - Settings +64 to +87 are the Table of Contents settings (spec 05-B (d)). Settings +88, +98, +133, +143 and +153
 //!   are 10-byte descriptors of optional sections after the styles (u16 kind, u32 file offset, u32 length; all zero
 //!   for a section that is absent): +88 kind 1 is the name of the document's embosser setup, NUL terminated; the
-//!   others (the extra block and its second copy, embedded objects) are kept as they are read and written back.
+//!   others (the extra block and its second copy, embedded objects) are kept as they are read and written back; +133 is
+//!   the document's music (bc_core::music).
 //! - The version 2 section (descriptor +153, kind 0) is a zip archive: the embedded objects, then the folder entry
 //!   "ebraille" and the entry "/ebraille/package.opf" holding the document's eBraille metadata as package.opf text
 //!   (bc_core::ebraille::opf_text). A file that has this section is format version 2.
@@ -344,7 +345,10 @@ pub fn read(d: &[u8]) -> Result<DxDocument, DxError> {
         if kind == 0 && offset == 0 && len == 0 {
             continue;
         }
-        let Some(bytes) = d.get(offset..offset + len) else { continue };
+        // A music section's length leaves out the music files after its entries.
+        let music = slot == crate::music::SLOT && kind == crate::music::KIND;
+        let bytes = if music { crate::music::whole_section(d, offset, len) } else { d.get(offset..offset + len) };
+        let Some(bytes) = bytes else { continue };
         if slot == EMBOSSER_SLOT && kind == EMBOSSER_KIND {
             embosser = bytes.iter().take_while(|&&b| b != 0).map(|&b| cp437(b)).collect();
         } else {
@@ -509,6 +513,7 @@ pub fn write(doc: &DxDocument) -> Vec<u8> {
     // The version 2 section with the document's eBraille metadata: kept as read while the metadata is the one it
     // holds, else made again with it.
     let mut sections: Vec<(usize, u16, Vec<u8>)> = doc.sections.iter().filter(|s| s.0 != EMBOSSER_SLOT).cloned().collect();
+    crate::music::keep_used(&mut sections, &doc.text);
     let old = sections.iter().position(|s| s.0 == VERSION2_SLOT);
     let same = old.is_some_and(|i| section_opf(&sections[i].2) == doc.ebraille) || (old.is_none() && doc.ebraille.is_none());
     if !same {
@@ -591,7 +596,9 @@ pub fn write(doc: &DxDocument) -> Vec<u8> {
         let offset = out.len() as u32;
         out[at..at + 2].copy_from_slice(&kind.to_be_bytes());
         out[at + 2..at + 6].copy_from_slice(&offset.to_be_bytes());
-        out[at + 6..at + 10].copy_from_slice(&(bytes.len() as u32).to_be_bytes());
+        let music = slot == crate::music::SLOT && kind == crate::music::KIND;
+        let len = if music { crate::music::entries_len(&bytes) } else { bytes.len() };
+        out[at + 6..at + 10].copy_from_slice(&(len as u32).to_be_bytes());
         out.extend_from_slice(&bytes);
     }
     out

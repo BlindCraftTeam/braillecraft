@@ -1647,6 +1647,27 @@ impl Document {
         })
     }
 
+    /// Puts the music file `name` into the document (bc_core::music); its code in running text.
+    pub fn insert_music(&mut self, name: &str, bytes: &[u8]) -> String {
+        bc_core::music::insert(&mut self.0.sections, name, bytes).to_running()
+    }
+
+    /// Takes in the music of a document put into this one; that document's running text, its codes naming the music here.
+    pub fn join_music(&mut self, from: &Document) -> String {
+        bc_core::music::join(&mut self.0.sections, &from.0.sections, &from.0.text)
+    }
+
+    /// After a save: the music of the document as it was open, so that undoing a deletion finds it.
+    pub fn keep_music(&mut self, before: &Document) {
+        self.0.sections = bc_core::music::after_save(std::mem::take(&mut self.0.sections), &before.0.sections);
+    }
+
+    /// Whether the document's text holds a [music] code.
+    #[wasm_bindgen(getter)]
+    pub fn holds_music(&self) -> bool {
+        bc_core::music::holds_music(&self.0.text)
+    }
+
     pub fn set_page_numbers(&mut self, numbers: Vec<u32>) {
         if let Ok(n) = <[u32; 5]>::try_from(numbers) {
             self.0.page_numbering = n;
@@ -2555,6 +2576,12 @@ pub fn page_file(text: &str, cells: u32, lines: u32, braille: bool, kind: &str, 
     };
     let made = if kind == "docx" { bc_core::docx_braille::docx(&job, &setup, &catalog) } else { bc_core::pdf_export::pdf(&job, &setup, &catalog) };
     made.map(|(bytes, _)| bytes).map_err(|e| JsError::new(&e))
+}
+
+/// What is said once when music comes into a document.
+#[wasm_bindgen]
+pub fn music_notice() -> String {
+    bc_core::music::NOT_TRANSLATED.to_string()
 }
 
 /// Reads a .dxp or .dxb file.
