@@ -38,13 +38,19 @@ pub fn rtf(html: &[u8]) -> Result<Vec<u8>, String> {
     }
     out.push_str("}\n");
     out.push_str("\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\n");
-    for block in &blocks {
+    for (i, block) in blocks.iter().enumerate() {
         match block {
             Block::Para(p) => {
                 rtf_paragraph(p, "", &mut out);
                 out.push_str("\\par\n");
             }
-            Block::Table(rows) => rtf_table(rows, &mut out),
+            Block::Table(rows) => {
+                rtf_table(rows, &mut out);
+                // A paragraph between two tables, which would be one without it, and after the last.
+                if !matches!(blocks.get(i + 1), Some(Block::Para(_))) {
+                    out.push_str("\\pard\\plain\\fs24 \\par\n");
+                }
+            }
         }
     }
     out.push('}');

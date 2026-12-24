@@ -20,6 +20,21 @@ fn body(html: &[u8]) -> (String, Vec<String>, u32) {
     (w.out, w.links, w.numbered)
 }
 
+/// An empty paragraph after each table that ends the document or a cell or has another table right after it, as Word
+/// writes one: LibreOffice hangs on a document that ends in a table, and two tables with nothing between are one.
+fn after_tables(body: &str) -> String {
+    let mut parts = body.split("</w:tbl>");
+    let mut out = parts.next().unwrap_or_default().to_string();
+    for part in parts {
+        out.push_str("</w:tbl>");
+        if part.is_empty() || part.starts_with("<w:tbl>") || part.starts_with("</w:tc>") {
+            out.push_str("<w:p/>");
+        }
+        out.push_str(part);
+    }
+    out
+}
+
 /// The w:document of an HTML text without its section, and the addresses of its links, for the ODT and RTF exports
 /// (flow_export).
 pub(crate) fn document(html: &[u8]) -> (String, Vec<String>) {
@@ -35,7 +50,7 @@ pub fn docx(html: &[u8]) -> Vec<u8> {
         "\r\n",
         r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>"#
     ));
-    document.push_str(&out);
+    document.push_str(&after_tables(&out));
     document.push_str(r#"<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>"#);
     let mut rels = String::from(concat!(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#,
@@ -559,6 +574,18 @@ mod tests {
         assert!(x.contains(r#"<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>"#), "{x}");
         assert!(x.contains("<w:tc><w:p><w:r><w:t xml:space=\"preserve\">c2</w:t></w:r></w:p></w:tc>"), "{x}");
         assert!(x.contains(r#"<w:br w:type="page"/>"#), "{x}");
+    }
+
+    /// A document or cell that ends in a table, and two tables in a row, have a paragraph after the table.
+    #[test]
+    fn a_paragraph_follows_a_table() {
+        let table = "<table><tr><td>a</td></tr></table>";
+        let x = document_xml(&format!("{table}{table}<p>b</p><table><tr><td>{table}</td></tr></table>"));
+        assert_eq!(x.matches("</w:tbl>").count(), 4, "{x}");
+        assert_eq!(x.matches("</w:tbl><w:p/><w:tbl>").count(), 1, "{x}");
+        assert_eq!(x.matches("</w:tbl><w:p>").count(), 1, "{x}");
+        assert_eq!(x.matches("</w:tbl><w:p/></w:tc>").count(), 1, "{x}");
+        assert!(x.contains("</w:tbl><w:p/><w:sectPr>"), "{x}");
     }
 
     /// The recipe's own form of lists and quotations: an empty paragraph after each item, a paragraph in a quotation.
