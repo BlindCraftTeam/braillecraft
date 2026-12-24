@@ -7,7 +7,8 @@ written to ui/fonts/:
                            positions
 Each table lists, for the 64 cells in dot-pattern order (dot 1 = 1, dot 2 = 2, dot 3 = 4, dot 4 = 8, dot 5 = 16,
 dot 6 = 32), the characters that show that cell in that encoding. Every font also shows the Unicode braille
-patterns U+2800 to U+283F and draws U+00A0 (no-break space) as the blank cell.
+patterns U+2800 to U+283F and draws U+00A0 (no-break space) as the blank cell and
+U+2011 (non-breaking hyphen, a hard hyphen in braille) as the cell of the hyphen.
 
 Encodings that differ only in which character of a cell is written (North American English and its Variant; the
 three French encodings) draw the same cells, so they name the same font, and this program checks that they do.
@@ -108,6 +109,7 @@ def build(font, tables, shadow):
             if cp in cmap and cp < 0x2800 and cmap[cp] != f"cell{p:02d}":
                 raise SystemExit(f"{table['name']}: U+{cp:04X} is listed for cell {p} and for {cmap[cp]}")
             cmap[cp] = f"cell{p:02d}"
+    cmap.setdefault(0x2011, cmap[ord("-")])
     encodings = ", ".join(t["name"] for t in tables)
 
     fb = FontBuilder(UPM, isTTF=True)

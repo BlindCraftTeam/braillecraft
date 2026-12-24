@@ -487,6 +487,8 @@ function cellIndex() {
   encodingNow().cells.forEach((chars, p) => {
     for (const c of chars ?? "") if (!m.has(c)) m.set(c, p);
   });
+  // A hard hyphen, which the tables write for a minus sign, is the hyphen's cell.
+  if (m.has("-") && !m.has("\u2011")) m.set("\u2011", m.get("-"));
   return m;
 }
 // Every character of `text` as its pattern, but the code spans (UTF-16 ranges, from the core's tracker when
@@ -770,7 +772,9 @@ async function showTranslatedLine() {
     const patterns = doc.kind === "print" && settings.preferPatterns && settings.views.translated_font !== "print";
     // The codes the line shows: every code while the document shows its codes, else as Global, View Preferences says.
     out = core.line_codes_running(out, doc.view.codes ? 2 : settings.lineCodes);
-    const line = braille ? core.running_text(out) : fromNA(core.running_text(out));
+    // A hard hyphen, which the tables write for a minus sign, is shown as the hyphen it is on the page.
+    const text = core.running_text(out).replaceAll("\u2011", "-");
+    const line = braille ? text : fromNA(text);
     translated.textContent = patterns ? linePatterns(line) : line;
   } catch (err) {
     translated.textContent = String(err.message ?? err);

@@ -32,7 +32,7 @@ impl PrintPages {
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct Options {
-    /// Text in a braille or SimBraille font is braille (brlinline); text in a Courier font is computer braille.
+    /// Text in a braille or SimBraille font is braille (brlinline, brlinline-fr in a French one); text in a Courier font is computer braille.
     pub braille_fonts: bool,
     pub cbc: bool,
     pub ignore_bold: bool,
@@ -1163,8 +1163,10 @@ fn font_bits(font: &str, opt: &Options) -> u32 {
     if opt.cbc && f.contains("courier") {
         bits |= 0x04;
     }
-    if opt.braille_fonts && (f.contains("simbraille") || f.contains("braille")) {
-        bits |= if f.contains("simbraille") { 0x02 } else { 0x01 };
+    if opt.braille_fonts && f.contains("braille") {
+        // The French faces ("Braille Français", "SimBraille Français", and BrailleCraft's own) hold French braille.
+        let french = ["braille fran", "braillecraft french", "braillecraft sim french"].iter().any(|n| f.contains(n));
+        bits |= if french { 0x02 } else { 0x01 };
     }
     bits
 }
@@ -2166,6 +2168,30 @@ mod tests {
         assert_eq!(got(3), "Visit \x1crps:h~https://example.org/\x1fthe site\x1crpe:h\x1f today.");
         let tight = b"a \x10http://x.org/\x10link\x10, b";
         assert_eq!(String::from_utf8(hyperlinks(tight, 2, false, 0)).unwrap(), "a link (http://x.org/), b");
+    }
+
+    /// Text in a braille font is braille, in a French one French braille, SimBraille or not; only when asked for.
+    #[test]
+    fn braille_fonts_are_braille_and_french_ones_french() {
+        let opt = Options { braille_fonts: true, ..Options::default() };
+        for (font, code) in [
+            ("Braille", "brlinline"),
+            ("SimBraille", "brlinline"),
+            ("BrailleCraft Sim North American", "brlinline"),
+            ("Braille Fran\u{e7}ais", "brlinline-fr"),
+            ("SimBraille Fran\u{e7}ais", "brlinline-fr"),
+            ("BrailleCraft Sim French", "brlinline-fr"),
+        ] {
+            let doc = format!(
+                r#"<w:document><w:body><w:p><w:r><w:t xml:space="preserve">See </w:t></w:r><w:r><w:rPr><w:rFonts w:ascii="{font}"/></w:rPr><w:t>,hello</w:t></w:r></w:p></w:body></w:document>"#
+            );
+            let has = |opt: &Options| {
+                let out = import(&docx(&doc), MAP, opt).unwrap();
+                (out.text.contains(&format!("es~{code}\x1f")), out.text.contains("es~brlinline"))
+            };
+            assert_eq!(has(&opt), (true, true), "{font}");
+            assert!(!has(&Options::default()).1, "{font}");
+        }
     }
 
     const STYLES: &str = r#"<w:styles><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:rPr><w:b/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Normal"><w:name w:val="Normal"/></w:style></w:styles>"#;
