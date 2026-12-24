@@ -66,6 +66,11 @@ impl Encoding {
         })
     }
 
+    /// The characters that stand for the blank cell.
+    pub fn blanks(&self) -> Vec<char> {
+        self.cells.first().map(|e| e.chars()).unwrap_or_default()
+    }
+
     /// Unicode braille cells to this encoding's characters; anything else (line breaks) passes through.
     pub fn cells_to_text(&self, cells: &str) -> String {
         cells
@@ -87,6 +92,10 @@ impl Encoding {
             for c in e.chars() {
                 map.entry(c).or_insert(p);
             }
+        }
+        // A hard hyphen, which the tables write for a minus sign, is the hyphen's cell.
+        if let Some(&p) = map.get(&'-') {
+            map.entry('\u{2011}').or_insert(p);
         }
         map
     }

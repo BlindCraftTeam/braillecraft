@@ -917,6 +917,11 @@ impl App {
         let codes = if d.view.codes { LineCodes::ShowAll } else { self.settings.view_prefs.line_codes };
         // A print document's braille, shown in a braille font, as Unicode braille patterns when they are preferred.
         let patterns = d.kind == DocKind::Print && self.settings.prefer_patterns && self.settings.default_views.translated_font != ViewFont::Print;
+        // A hard hyphen, which the tables write for a minus sign, is shown as the hyphen it is on the page.
+        let r = r.map(|mut s| {
+            s.text = s.text.replace('\u{2011}', "-");
+            s
+        });
         let r = r.map(|s| if patterns { crate::translation::as_patterns(&s, enc) } else { s });
         let text = r
             .map(|s| match codes {

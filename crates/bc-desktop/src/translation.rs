@@ -449,9 +449,23 @@ pub fn back(code: &str, text: &Shown, initial: &str, enc: &Encoding, styles: &St
     Ok(result(&out, initial))
 }
 
-/// Braille text from one encoding to another, cell for cell; the codes keep their text.
+/// Braille text from one encoding to another, cell for cell; the codes keep their text, and a character that is no
+/// cell of `from` stays as it is, a hard hyphen and a hard space among them (they keep a word whole on the page).
 pub fn convert_braille(doc: &Shown, from: &Encoding, to: &Encoding) -> Shown {
-    map_cells(doc, |run| to.cells_to_text(&from.text_to_cells(run)))
+    let blanks = from.blanks();
+    map_cells(doc, |run| {
+        let cells = from.text_to_cells(run);
+        run.chars()
+            .zip(cells.chars())
+            .map(|(c, cell)| {
+                let unlisted = cell == '\u{2800}' && !blanks.contains(&c) && c != cell;
+                match (cell as u32).checked_sub(0x2800) {
+                    Some(p) if p < 64 && !unlisted && c != '\u{2011}' => to.cell_char(p as usize),
+                    _ => c,
+                }
+            })
+            .collect()
+    })
 }
 
 /// Braille text in `enc`'s characters written as Unicode braille patterns (U+2800 plus the dots)
@@ -496,6 +510,22 @@ mod tests {
     fn fwd(text: &str) -> String {
         let na = encodings::find(encodings::DEFAULT);
         forward("enuncp", &Shown::marked(text), "", na, &english()).unwrap().text
+    }
+
+    /// The minus sign of UEB math is a hard hyphen, a character of no encoding: it stays in the document, whichever
+    /// encoding is shown, and is dots 3-6 when cells are asked for; a hard space stays too.
+    #[test]
+    fn a_minus_sign_stays_in_the_braille() {
+        loaded();
+        let text = Shown::marked("[ts]x=-3[te]");
+        for id in [encodings::DEFAULT, "french"] {
+            let enc = encodings::find(id);
+            let out = forward("enuncp", &text, "", enc, &english()).unwrap();
+            assert!(out.text.contains('\u{2011}'), "{id}: {}", out.text);
+            assert_eq!(enc.text_to_cells("\u{2011}"), "\u{2824}");
+        }
+        let na = encodings::find(encodings::DEFAULT);
+        assert_eq!(convert_braille(&Shown::plain("a\u{a0}b\u{2011}c"), na, encodings::find("french")).text, "a\u{a0}b\u{2011}c");
     }
 
     #[test]

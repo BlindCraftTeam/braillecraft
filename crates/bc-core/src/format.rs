@@ -2340,6 +2340,13 @@ impl Formatter {
         let number = crate::range::PageNumber { number: self.counter as u32, letter: self.prefix, roman };
         let tables = std::mem::take(&mut self.page_tables);
         let references = std::mem::take(&mut self.page_refs);
+        // A hard hyphen (code EC41, which the tables write for a minus sign) is a word's own while lines are broken, and
+        // the plain hyphen on the finished page, which is what is shown, embossed and exported (specs 19, 25, 04d).
+        for line in &mut lines {
+            if line.text.contains('\u{2011}') {
+                line.text = line.text.replace('\u{2011}', "-");
+            }
+        }
         self.pages.push(Page { lines, start, print_labels, number, tables, references });
         // The next page: its counter, and the number settings changed on this one.
         self.counter = self.next_counter.take().unwrap_or(self.counter + 1);
@@ -4312,6 +4319,15 @@ mod tests {
     /// A document whose bracketed runs are codes.
     fn m(text: &str) -> Shown {
         Shown::marked(text)
+    }
+
+    /// The minus sign of UEB math (a hard hyphen in the translated text) is dots 3-6 on the page and in a .brf.
+    #[test]
+    fn a_hard_hyphen_is_a_hyphen_on_the_page() {
+        let pages = format(&m("x\"7\"\u{2011}b \"\u{2011}#c"), &Layout::braille(10, 2), None);
+        assert_eq!(texts(&pages[0]), ["x\"7\"-b", "\"-#c"]);
+        assert_eq!(locate(&pages, 5), (1, 1, 6));
+        assert!(formatted_text(&pages).is_ascii());
     }
 
     #[test]
