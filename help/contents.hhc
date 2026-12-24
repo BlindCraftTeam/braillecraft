@@ -71,6 +71,10 @@
 			<param name="Local" value="tei-docbook-scribus.htm">
 			</OBJECT>
 		<LI> <OBJECT type="text/sitemap">
+			<param name="Name" value="AsciiDoc and reStructuredText files">
+			<param name="Local" value="asciidoc-restructuredtext.htm">
+			</OBJECT>
+		<LI> <OBJECT type="text/sitemap">
 			<param name="Name" value="RTF files">
 			<param name="Local" value="rtf.htm">
 			</OBJECT>

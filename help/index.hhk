@@ -62,6 +62,10 @@
 		<param name="Local" value="languages/qmt-arm.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="AsciiDoc files">
+		<param name="Local" value="asciidoc-restructuredtext.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="AsciiMath files">
 		<param name="Local" value="mathml.htm">
 		</OBJECT>
@@ -1456,6 +1460,10 @@
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Replace (Edit)">
 		<param name="Local" value="menus/edit/replace.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="reStructuredText files">
+		<param name="Local" value="asciidoc-restructuredtext.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="RESUS">

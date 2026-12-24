@@ -41,7 +41,7 @@ fn words(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-fn escaped(text: &str) -> String {
+pub(crate) fn escaped(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     crate::word::escape(text, &mut out);
     out
@@ -74,10 +74,7 @@ pub fn read(bytes: &[u8]) -> Result<Read, String> {
     let metadata = if tei { tei_metadata(&root) } else { docbook_metadata(&root) };
     w.element(&root, 0);
     w.end();
-    if !w.missing.is_empty() {
-        w.missing.dedup();
-        warnings.push(format!("The document takes in parts that are not in its file, and they are left out: {}.", listed(&w.missing)));
-    }
+    warnings.extend(left_out(std::mem::take(&mut w.missing)));
     if !undefined.is_empty() {
         warnings.push(format!("The document uses names that are defined in other files, and they stand in the text as they are: {}.", listed(&undefined)));
     }
@@ -89,6 +86,12 @@ pub fn read(bytes: &[u8]) -> Result<Read, String> {
 }
 
 /// The first of them, and how many more there are.
+/// The message that names the files a document takes in, which are not read.
+pub(crate) fn left_out(mut names: Vec<String>) -> Option<String> {
+    names.dedup();
+    (!names.is_empty()).then(|| format!("The document takes in parts that are not in its file, and they are left out: {}.", listed(&names)))
+}
+
 fn listed(names: &[String]) -> String {
     const SHOWN: usize = 20;
     let more = names.len().saturating_sub(SHOWN);
@@ -803,7 +806,7 @@ impl Writer {
 }
 
 /// Blocks as a list item holds them: the first paragraph is the item's own text.
-fn unwrapped(blocks: &str) -> String {
+pub(crate) fn unwrapped(blocks: &str) -> String {
     match blocks.strip_prefix("<p>") {
         Some(rest) => rest.replacen("</p>\n", "", 1),
         None => blocks.to_string(),

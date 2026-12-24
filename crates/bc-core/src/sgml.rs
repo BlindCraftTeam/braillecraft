@@ -559,7 +559,7 @@ impl Scanner<'_> {
 }
 
 /// Every `from` in `text` replaced by `to`.
-fn replace(text: &[u8], from: &[u8], to: &[u8]) -> Vec<u8> {
+pub(crate) fn replace(text: &[u8], from: &[u8], to: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(text.len());
     let mut i = 0;
     while i < text.len() {

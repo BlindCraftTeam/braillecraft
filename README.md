@@ -177,7 +177,9 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   follow the same steps, with their metadata. TEI and DocBook documents (.tei, .docbook, .dbk, .xml; a BrailleCraft
   addition, xmldoc.rs) are written as HTML too: divisions and sections become headings by their depth, the entities of
   the file's own document type are written out, parts kept in other files are named in a message, footnotes stand in
-  parentheses at their marks, and TeX and MathML formulas go through the LaTeX import's math steps. The HTML
+  parentheses at their marks, and TeX and MathML formulas go through the LaTeX import's math steps. AsciiDoc (.adoc,
+  .asciidoc; asciidoc.rs) and reStructuredText (.rst, .rest; rst.rs, with the directives and roles of Sphinx that carry
+  text) are read by BrailleCraft's own parsers and follow the same steps (a BrailleCraft addition). The HTML
   import steps read the page as bytes and copy its tags as they are written, so real web pages import whether or
   not their tags are closed (paragraphs and list items left open, `<br>` without its slash, attributes without
   quotes); named character references such as `&eacute;` become their characters, comments are dropped and a

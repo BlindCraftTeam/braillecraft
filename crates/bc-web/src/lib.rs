@@ -189,7 +189,7 @@ pub fn import_html(bytes: &[u8], options: &str, unknown: u8) -> Result<Imported,
 
 /// An OpenDocument, Excel, other spreadsheet, DAISY, BrailleBlaster, HWP or LaTeX file (`kind` "OpenDocument", "Xlsx",
 /// "Xls", "Xlsb", "Ods", "Csv", "Tsv", "Daisy", "Bbx", "MathMl", "AsciiMath", "Mobi", "Fb2",
-/// "XmlDoc", "Scribus", "Hangul" or "Tex", as `detect_file` names them) through its recipe, with the settings import_markdown takes.
+/// "XmlDoc", "Scribus", "AsciiDoc", "Rst", "Hangul" or "Tex", as `detect_file` names them) through its recipe, with the settings import_markdown takes.
 #[wasm_bindgen]
 pub fn import_xml(bytes: &[u8], kind: &str, options: &str, unknown: u8) -> Result<Imported, JsError> {
     use bc_core::import_chain::Recipe;
@@ -208,6 +208,8 @@ pub fn import_xml(bytes: &[u8], kind: &str, options: &str, unknown: u8) -> Resul
         "Fb2" => Recipe::Fb2(opt, unknown),
         "XmlDoc" => Recipe::XmlDoc(opt, unknown),
         "Scribus" => Recipe::Scribus(opt, unknown),
+        "AsciiDoc" => Recipe::AsciiDoc(opt, unknown),
+        "Rst" => Recipe::Rst(opt, unknown),
         "AsciiMath" => Recipe::AsciiMath(opt, unknown),
         "Hangul" => Recipe::Hangul(opt),
         "Tex" => Recipe::tex(bytes, opt, unknown),

@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AsciiDoc and reStructuredText files - BrailleCraft Help</title>
+</head>
+<body>
+<main>
+<h1>AsciiDoc and reStructuredText files</h1>
+<p>BrailleCraft opens AsciiDoc documents (.adoc, .asciidoc) and reStructuredText documents (.rst, .rest) as print
+documents, ready to translate. Both are plain text with marks for headings, lists and emphasis, used for manuals and
+books.</p>
+
+<h2>Opening a file</h2>
+<p>Choose <strong>File, Open</strong> and pick the file; the Import dialog shows its kind as AsciiDoc or
+reStructuredText. <strong>Edit, Insert File</strong> takes one into the open document the same way. For a file with
+another ending, such as .txt, choose the kind yourself in the dialog's <strong>Import Filter</strong>.</p>
+
+<h2>What comes in</h2>
+<ul>
+<li>Titles become headings, their level by how deep they lie.</li>
+<li>Paragraphs, lists, quotations, verse and emphasis come in with their styles. The lines of a listing or literal block
+stay lines, in computer braille.</li>
+<li>A term and its explanation become a list item that starts with the term in bold. A note, tip or warning starts with its
+kind in bold, and a block's title stands above it in bold.</li>
+<li>Tables come in as tables. A cell that covers several columns or rows is followed by empty cells.</li>
+<li>Footnotes keep their numbers. AsciiDoc footnotes follow the text; reStructuredText footnotes stay where they are
+written.</li>
+<li>A reference to another part of the document shows that part's title, or the words given for it.</li>
+<li>AsciiMath and TeX formulas become math, as in <a href="mathml.htm">MathML and AsciiMath files</a>.</li>
+<li>A picture comes in as its description. A page break (<code>&lt;&lt;&lt;</code>) in AsciiDoc starts a new braille
+page.</li>
+<li>Attributes in AsciiDoc, and substitutions in reStructuredText, are written out where they are used. Comments are left
+out.</li>
+<li>The title and authors of an AsciiDoc document fill in the document's
+<a href="menus/document/ebraille-metadata.htm">eBraille metadata</a>.</li>
+</ul>
+<p>A document can take in other files. BrailleCraft reads the file you open, and a message names the parts that are in
+other files; open those by themselves, or insert them.</p>
+</main>
+</body>
+</html>

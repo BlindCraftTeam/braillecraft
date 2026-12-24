@@ -340,8 +340,13 @@ impl Headless {
         let word = bc_core::word::Options { forward_table: forward, styles: styles.clone(), slide_notes, ..bc_core::word::Options::default() };
         let chain = |recipe: Recipe, braille: bool| -> Result<(bool, Shown, Option<DxDocument>), String> {
             let got = import_chain::run(&bytes, &recipe, &files);
+            // A message beside a text that came in goes with it.
             if !got.errors.is_empty() {
-                return Err(got.errors.join("\n"));
+                let messages = got.errors.join("\n");
+                if got.text.is_empty() {
+                    return Err(messages);
+                }
+                *notice.borrow_mut() = Some(messages);
             }
             Ok((braille, Shown::from_running(&bc_core::internal::decode(&got.text)), None))
         };
@@ -385,6 +390,8 @@ impl Headless {
             FileKind::Fb2 => chain(Recipe::Fb2(word, unknown), false),
             FileKind::XmlDoc => chain(Recipe::XmlDoc(word, unknown), false),
             FileKind::Scribus => chain(Recipe::Scribus(word, unknown), false),
+            FileKind::AsciiDoc => chain(Recipe::AsciiDoc(word, unknown), false),
+            FileKind::Rst => chain(Recipe::Rst(word, unknown), false),
             FileKind::Pptx => chain(Recipe::Pptx(word, unknown), false),
             FileKind::InDesign => chain(Recipe::Idml(word, unknown), false),
             FileKind::Bbx => chain(Recipe::Bbx(word, unknown), false),

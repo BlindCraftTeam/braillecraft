@@ -136,6 +136,10 @@ pub enum Recipe {
     XmlDoc(crate::word::Options, u8),
     /// A Scribus document (`scribus::read`, BrailleCraft's own addition, plan line D22): its stories as HTML.
     Scribus(crate::word::Options, u8),
+    /// An AsciiDoc document (`asciidoc::read`, BrailleCraft's own addition, plan line D23): as `XmlDoc`.
+    AsciiDoc(crate::word::Options, u8),
+    /// A reStructuredText document (`rst::read`, BrailleCraft's own addition, plan line D23): as `XmlDoc`.
+    Rst(crate::word::Options, u8),
 }
 
 impl Recipe {
@@ -268,6 +272,29 @@ pub fn run(bytes: &[u8], recipe: &Recipe, files: &dyn Files) -> Imported {
 /// Runs the recipe over the file's bytes and reports each step as it finishes: the step's name and the size of
 /// the text after it (for a progress window, and for the large-document measurements).
 pub fn run_with(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut dyn FnMut(&str, usize)) -> Imported {
+    let mut out = run_steps(bytes, recipe, files, progress);
+    // The kinds BrailleCraft adds keep their line breaks where the template has no style br (the BANA templates, for
+    // one): the new line code the style would give.
+    if let Recipe::Markdown(opt, _)
+    | Recipe::Latex(opt, _)
+    | Recipe::Epub(opt, _)
+    | Recipe::Mobi(opt, _)
+    | Recipe::Fb2(opt, _)
+    | Recipe::Pptx(opt, _)
+    | Recipe::Idml(opt, _)
+    | Recipe::Scribus(opt, _)
+    | Recipe::XmlDoc(opt, _)
+    | Recipe::AsciiDoc(opt, _)
+    | Recipe::Rst(opt, _) = recipe
+    {
+        if !opt.styles.is_empty() && !opt.styles.iter().any(|s| s == "br") {
+            out.text = crate::sgml::replace(&out.text, b"\x1ces~br\x1f", b"\x1c<\x1f");
+        }
+    }
+    out
+}
+
+fn run_steps(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut dyn FnMut(&str, usize)) -> Imported {
     let mut out = Imported::default();
     // The chains that read the file's bytes as they are take no copy of them.
     match recipe {
@@ -461,6 +488,21 @@ pub fn run_with(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut
             }
             return out;
         }
+        Recipe::AsciiDoc(opt, unknown) => {
+            let read = crate::asciidoc::read(&crate::latex::decoded(bytes));
+            progress("asciidoc reader", read.text.html.len());
+            formulas_chain(&read.text, false, opt, *unknown, files, &mut out, progress);
+            out.metadata = Some(crate::ebraille::Metadata { titles: Some(read.title).filter(|t| !t.is_empty()).into_iter().collect(), creators: read.authors, ..Default::default() });
+            out.errors.extend(crate::xmldoc::left_out(read.missing));
+            return out;
+        }
+        Recipe::Rst(opt, unknown) => {
+            let read = crate::rst::read(&crate::latex::decoded(bytes));
+            progress("restructuredtext reader", read.text.html.len());
+            formulas_chain(&read.text, false, opt, *unknown, files, &mut out, progress);
+            out.errors.extend(crate::xmldoc::left_out(read.missing));
+            return out;
+        }
         Recipe::Markdown(opt, unknown) => {
             let markdown = String::from_utf8_lossy(bytes);
             let markdown = markdown.strip_prefix('\u{feff}').unwrap_or(&markdown);
@@ -643,7 +685,9 @@ pub fn run_with(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut
         | Recipe::MathMl(..)
         | Recipe::AsciiMath(..)
         | Recipe::XmlDoc(..)
-        | Recipe::Scribus(..) => {
+        | Recipe::Scribus(..)
+        | Recipe::AsciiDoc(..)
+        | Recipe::Rst(..) => {
             unreachable!("run above")
         }
     }
@@ -1379,6 +1423,17 @@ pub(crate) mod tests {
         assert!(paged.len() > text.len() && !paged.contains("bc:page"), "{paged}");
         assert_eq!(text.matches("\x1ces~br\x1f").count(), html_breaks, "{text}");
         assert!(!text.contains("br/"), "{text}");
+    }
+
+    /// A line break is the style br, or the new line code in a template without that style.
+    #[test]
+    fn line_breaks_without_the_style() {
+        let text = |styles: &[&str]| {
+            let opt = crate::word::Options { styles: styles.iter().map(|s| s.to_string()).collect(), ..crate::word::Options::default() };
+            crate::internal::decode(&run(b"One +\ntwo\n", &Recipe::AsciiDoc(opt, 0), &Shipped).text)
+        };
+        assert!(text(&["para.", "br"]).contains("One\x1ces~br\x1ftwo"));
+        assert!(text(&["para."]).contains("One\x1c<\x1ftwo"));
     }
 
     /// MathML, AsciiMath, Markdown and LaTeX formulas come to the same codes (plan line D19), by the template's maths:

@@ -106,6 +106,8 @@ fn main() {
         "fb2" => Recipe::Fb2(bc_core::word::Options::default(), 0),
         "xmldoc" => Recipe::XmlDoc(bc_core::word::Options::default(), 0),
         "scribus" => Recipe::Scribus(bc_core::word::Options::default(), 0),
+        "asciidoc" => Recipe::AsciiDoc(bc_core::word::Options::default(), 0),
+        "rst" => Recipe::Rst(bc_core::word::Options::default(), 0),
         "mml" => Recipe::MathMl(bc_core::word::Options::default(), 0),
         "asciimath" => Recipe::AsciiMath(bc_core::word::Options::default(), 0),
         "notebook" => Recipe::Mavis(bc_core::word::Options::default()),

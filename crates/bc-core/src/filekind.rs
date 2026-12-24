@@ -89,6 +89,10 @@ pub enum FileKind {
     XmlDoc,
     /// A Scribus document, also compressed (BrailleCraft's own addition, plan line D22).
     Scribus,
+    /// An AsciiDoc document (BrailleCraft's own addition, plan line D23): by its extension, or chosen.
+    AsciiDoc,
+    /// A reStructuredText document (BrailleCraft's own addition, plan line D23): by its extension, or chosen.
+    Rst,
     /// Music files (.lim, .mid): not supported by BrailleCraft.
     Music,
     /// Not a supported file (18).
@@ -143,6 +147,8 @@ impl FileKind {
             (FileKind::Fb2, "FictionBook (FB2)"),
             (FileKind::XmlDoc, "TEI and DocBook"),
             (FileKind::Scribus, "Scribus"),
+            (FileKind::AsciiDoc, "AsciiDoc"),
+            (FileKind::Rst, "reStructuredText"),
             (FileKind::Unsupported, "Unsupported file format"),
         ]
     }
@@ -233,6 +239,8 @@ fn by_extension(ext: &str) -> Option<FileKind> {
     Some(match upper.as_str() {
         "LIM" | "MID" => FileKind::Music,
         "MD" | "MARKDOWN" => FileKind::Markdown,
+        "ADOC" | "ASCIIDOC" => FileKind::AsciiDoc,
+        "RST" | "REST" => FileKind::Rst,
         "EPUB" => FileKind::Epub,
         "EBRL" => FileKind::Ebraille,
         "CSV" => FileKind::Csv,
@@ -680,6 +688,8 @@ mod tests {
         assert_eq!(detect("a.prf", b"anything"), FileKind::FormattedText);
         assert_eq!(detect("notes.md", b"# Title\n\nText."), FileKind::Markdown);
         assert_eq!(detect("notes.MARKDOWN", b"text"), FileKind::Markdown);
+        assert_eq!(detect("notes.adoc", b"= Title\n\nText."), FileKind::AsciiDoc);
+        assert_eq!(detect("notes.rst", b"Title\n=====\n\nText."), FileKind::Rst);
         assert_eq!(detect("a.txt", b"%PDF-1.4"), FileKind::Pdf);
         assert_eq!(detect("a.txt", b"Plain text, with words.\r\nAnd lines.\r\n"), FileKind::FormattedText);
         // Coded text: three or more $codes and more than | codes, no form feed.

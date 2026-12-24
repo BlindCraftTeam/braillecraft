@@ -59,6 +59,8 @@ pub mod mobi;
 pub mod fb2;
 pub mod scribus;
 pub mod xmldoc;
+pub mod rst;
+pub mod asciidoc;
 pub mod mavis;
 pub mod memory;
 pub mod paths;
