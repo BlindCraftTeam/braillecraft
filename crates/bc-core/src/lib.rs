@@ -57,6 +57,8 @@ pub mod latex;
 pub mod mathml;
 pub mod mobi;
 pub mod fb2;
+pub mod scribus;
+pub mod xmldoc;
 pub mod mavis;
 pub mod memory;
 pub mod paths;

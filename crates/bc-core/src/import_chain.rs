@@ -131,6 +131,11 @@ pub enum Recipe {
     MathMl(crate::word::Options, u8),
     /// AsciiMath text (`mathml::read_asciimath`, BrailleCraft's own addition, plan line D19): as `MathMl`.
     AsciiMath(crate::word::Options, u8),
+    /// A TEI or DocBook document (`xmldoc::read`, BrailleCraft's own addition, plan line D22): its text as HTML, its
+    /// formulas as a LaTeX file's.
+    XmlDoc(crate::word::Options, u8),
+    /// A Scribus document (`scribus::read`, BrailleCraft's own addition, plan line D22): its stories as HTML.
+    Scribus(crate::word::Options, u8),
 }
 
 impl Recipe {
@@ -444,6 +449,18 @@ pub fn run_with(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut
             formulas_chain(&crate::mathml::read_asciimath(bytes), false, opt, *unknown, files, &mut out, progress);
             return out;
         }
+        Recipe::XmlDoc(opt, unknown) => {
+            match crate::xmldoc::read(bytes) {
+                Ok(read) => {
+                    progress("tei and docbook reader", read.text.html.len());
+                    formulas_chain(&read.text, false, opt, *unknown, files, &mut out, progress);
+                    out.metadata = Some(read.metadata);
+                    out.errors.extend(read.warnings);
+                }
+                Err(e) => out.errors.push(e),
+            }
+            return out;
+        }
         Recipe::Markdown(opt, unknown) => {
             let markdown = String::from_utf8_lossy(bytes);
             let markdown = markdown.strip_prefix('\u{feff}').unwrap_or(&markdown);
@@ -496,20 +513,15 @@ pub fn run_with(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut
             }
             return out;
         }
-        Recipe::Pptx(opt, unknown) => {
-            match crate::slides::read(bytes, opt.slide_notes) {
+        Recipe::Pptx(opt, unknown) | Recipe::Idml(opt, unknown) | Recipe::Scribus(opt, unknown) => {
+            let read = match recipe {
+                Recipe::Idml(..) => crate::idml::read(bytes),
+                Recipe::Scribus(..) => crate::scribus::read(bytes),
+                _ => crate::slides::read(bytes, opt.slide_notes),
+            };
+            match read {
                 Ok(html) => {
-                    progress("slides reader", html.len());
-                    html_chain(std::borrow::Cow::Owned(spaced_ends(&html).into_bytes()), 0, opt, *unknown, files, &mut out, progress);
-                }
-                Err(e) => out.errors.push(e),
-            }
-            return out;
-        }
-        Recipe::Idml(opt, unknown) => {
-            match crate::idml::read(bytes) {
-                Ok(html) => {
-                    progress("indesign reader", html.len());
+                    progress("page reader", html.len());
                     html_chain(std::borrow::Cow::Owned(spaced_ends(&html).into_bytes()), 0, opt, *unknown, files, &mut out, progress);
                 }
                 Err(e) => out.errors.push(e),
@@ -629,7 +641,9 @@ pub fn run_with(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut
         | Recipe::Mavis(..)
         | Recipe::Latex(..)
         | Recipe::MathMl(..)
-        | Recipe::AsciiMath(..) => {
+        | Recipe::AsciiMath(..)
+        | Recipe::XmlDoc(..)
+        | Recipe::Scribus(..) => {
             unreachable!("run above")
         }
     }

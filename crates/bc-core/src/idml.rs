@@ -75,15 +75,15 @@ fn number(e: &Element, name: &str) -> Option<usize> {
 
 /// What a paragraph or character style, with the styles it is based on, says of its text.
 #[derive(Debug, Clone, Default, PartialEq)]
-struct Look {
-    bold: Option<bool>,
-    italic: Option<bool>,
-    underline: Option<bool>,
+pub(crate) struct Look {
+    pub bold: Option<bool>,
+    pub italic: Option<bool>,
+    pub underline: Option<bool>,
     /// "ul", "ol" or "" (no list).
-    list: Option<&'static str>,
-    level: Option<usize>,
+    pub list: Option<&'static str>,
+    pub level: Option<usize>,
     /// The block's element: h1 to h6, blockquote or p.
-    tag: Option<&'static str>,
+    pub tag: Option<&'static str>,
 }
 
 impl Look {
@@ -91,9 +91,7 @@ impl Look {
     fn of(e: &Element) -> Look {
         let mut look = Look::default();
         if let Some(face) = e.attr("FontStyle") {
-            let face = face.to_lowercase();
-            look.bold = Some(["bold", "black", "heavy", "fett"].iter().any(|w| face.contains(w)));
-            look.italic = Some(["italic", "oblique", "kursiv"].iter().any(|w| face.contains(w)));
+            look.face(face);
         }
         look.underline = e.attr("Underline").map(|v| v == "true");
         look.list = e.attr("BulletsAndNumberingListType").map(|v| match v {
@@ -105,8 +103,15 @@ impl Look {
         look
     }
 
+    /// The weight and slant a font's name tells.
+    pub fn face(&mut self, face: &str) {
+        let face = face.to_lowercase();
+        self.bold = Some(["bold", "black", "heavy", "fett"].iter().any(|w| face.contains(w)));
+        self.italic = Some(["italic", "oblique", "kursiv"].iter().any(|w| face.contains(w)));
+    }
+
     /// This look over `base`: what it does not set comes from there.
-    fn over(self, base: &Look) -> Look {
+    pub fn over(self, base: &Look) -> Look {
         Look {
             bold: self.bold.or(base.bold),
             italic: self.italic.or(base.italic),
@@ -128,7 +133,7 @@ fn export_tag(style: &Element) -> Option<String> {
 }
 
 /// The block a paragraph style's name stands for: the last part of its group path ("Body Content:H1 Title").
-fn tag_of_name(name: &str) -> Option<&'static str> {
+pub(crate) fn tag_of_name(name: &str) -> Option<&'static str> {
     let name = name.replace("%3a", ":").replace("%3A", ":");
     let last = name.rsplit(':').next().unwrap_or("").trim_matches(['\\', ' ']).to_lowercase();
     if last == "title" {
@@ -219,11 +224,11 @@ impl Matrix {
 
 /// A box in the spread's coordinates.
 #[derive(Debug, Clone, Copy, PartialEq)]
-struct Rect {
-    left: f64,
-    top: f64,
-    right: f64,
-    bottom: f64,
+pub(crate) struct Rect {
+    pub left: f64,
+    pub top: f64,
+    pub right: f64,
+    pub bottom: f64,
 }
 
 impl Rect {
@@ -238,7 +243,7 @@ impl Rect {
 
     /// The area of `other` that lies on this box; None when they do not meet. A line (a box with no width or height)
     /// has no area, so each side counts at least a point.
-    fn shares(&self, other: &Rect) -> Option<f64> {
+    pub fn shares(&self, other: &Rect) -> Option<f64> {
         let w = self.right.min(other.right) - self.left.max(other.left);
         let h = self.bottom.min(other.bottom) - self.top.max(other.top);
         (w >= 0.0 && h >= 0.0).then(|| w.max(1.0) * h.max(1.0))
@@ -302,7 +307,7 @@ fn order(boxes: &[Rect]) -> Vec<usize> {
 // ------------------------------------------------------------------ the document
 
 /// What a page item brings: a story, or a picture's alt text.
-enum Content<'a> {
+pub(crate) enum Content<'a> {
     Story(&'a str),
     Alt(&'a str),
 }
@@ -322,9 +327,9 @@ struct Doc {
     endnotes: RefCell<HashMap<String, usize>>,
 }
 
-struct Placed<'a> {
-    content: Content<'a>,
-    bounds: Rect,
+pub(crate) struct Placed<'a> {
+    pub content: Content<'a>,
+    pub bounds: Rect,
 }
 
 impl Doc {
@@ -427,9 +432,8 @@ impl Doc {
     }
 
     fn write(&self, out: &mut String) {
-        // Each page's items, and the last page each story reaches.
+        // Each page's items.
         let mut pages: Vec<(&str, Vec<Placed>)> = Vec::new();
-        let mut reach: HashMap<&str, usize> = HashMap::new();
         for spread in &self.spreads {
             let mut here: Vec<(Rect, &str, Vec<Placed>)> = Vec::new();
             let binding = number(spread, "BindingLocation").unwrap_or(0);
@@ -459,52 +463,13 @@ impl Doc {
                     here[k].2.push(item);
                 }
             }
-            for (_, name, items) in here {
-                for i in &items {
-                    if let Content::Story(s) = i.content {
-                        reach.insert(s, pages.len());
-                    }
-                }
-                pages.push((name, items));
-            }
+            pages.extend(here.into_iter().map(|(_, name, items)| (name, items)));
         }
-        let mut written: HashSet<&str> = HashSet::new();
-        // One past the last page the stories written so far reach.
-        let mut covered = 0;
-        for (n, (name, items)) in pages.iter().enumerate() {
-            let boxes: Vec<Rect> = items.iter().map(|i| i.bounds).collect();
-            let mut marked = false;
-            for i in order(&boxes) {
-                let mut text = String::new();
-                match items[i].content {
-                    Content::Story(id) => {
-                        if !written.insert(id) {
-                            continue;
-                        }
-                        if let Some(story) = self.stories.get(id) {
-                            self.story(story, 0, &mut text);
-                        }
-                    }
-                    Content::Alt(alt) => {
-                        let _ = writeln!(text, "<p>{}</p>", escape(alt));
-                    }
-                }
-                if text.is_empty() {
-                    continue;
-                }
-                if !marked && n >= covered {
-                    if let Some(number) = crate::epub::page_label_element(name) {
-                        out.push_str(&number);
-                        out.push('\n');
-                    }
-                }
-                marked = true;
-                out.push_str(&text);
-                if let Content::Story(id) = items[i].content {
-                    covered = covered.max(reach.get(id).map_or(0, |r| r + 1));
-                }
+        in_order(&pages, out, |id, text| {
+            if let Some(story) = self.stories.get(id) {
+                self.story(story, 0, text);
             }
-        }
+        });
     }
 
     /// The number of the endnote whose text is in the range `id`.
@@ -517,6 +482,55 @@ impl Doc {
     fn story(&self, story: &Element, depth: usize, out: &mut String) {
         let mut notes = self.first_note;
         Flow { doc: self, depth, notes: &mut notes }.blocks(story, out);
+    }
+}
+
+/// The items of the pages (each with its number) written in reading order, a story whole at its first frame, by
+/// `story`. A page's number stands before its first text, unless a story of an earlier page runs on to it.
+pub(crate) fn in_order(pages: &[(&str, Vec<Placed>)], out: &mut String, mut story: impl FnMut(&str, &mut String)) {
+    // The last page each story reaches.
+    let mut reach: HashMap<&str, usize> = HashMap::new();
+    for (n, (_, items)) in pages.iter().enumerate() {
+        for i in items {
+            if let Content::Story(id) = i.content {
+                reach.insert(id, n);
+            }
+        }
+    }
+    let mut written: HashSet<&str> = HashSet::new();
+    // One past the last page the stories written so far reach.
+    let mut covered = 0;
+    for (n, (name, items)) in pages.iter().enumerate() {
+        let boxes: Vec<Rect> = items.iter().map(|i| i.bounds).collect();
+        let mut marked = false;
+        for i in order(&boxes) {
+            let mut text = String::new();
+            match items[i].content {
+                Content::Story(id) => {
+                    if !written.insert(id) {
+                        continue;
+                    }
+                    story(id, &mut text);
+                }
+                Content::Alt(alt) => {
+                    let _ = writeln!(text, "<p>{}</p>", escape(alt));
+                }
+            }
+            if text.is_empty() {
+                continue;
+            }
+            if !marked && n >= covered {
+                if let Some(number) = crate::epub::page_label_element(name) {
+                    out.push_str(&number);
+                    out.push('\n');
+                }
+            }
+            marked = true;
+            out.push_str(&text);
+            if let Content::Story(id) = items[i].content {
+                covered = covered.max(reach.get(id).map_or(0, |r| r + 1));
+            }
+        }
     }
 }
 
@@ -562,11 +576,11 @@ fn alt_text(item: &Element) -> Option<&str> {
 
 /// A paragraph being put together.
 #[derive(Default)]
-struct Para {
-    look: Look,
+pub(crate) struct Para {
+    pub look: Look,
     text: String,
     /// What follows it: its footnotes, and the frames and pictures anchored in it.
-    after: String,
+    pub after: String,
     /// Something was put in it: its look is set.
     started: bool,
     /// Only an endnote's number is in it yet: the separator after the note's own number is not needed.
@@ -582,21 +596,21 @@ struct Flow<'a> {
 
 /// The look and place of a stretch of text.
 #[derive(Clone, Copy)]
-struct Run<'a> {
+pub(crate) struct Run<'a> {
     /// The text's own look.
-    own: &'a Look,
+    pub own: &'a Look,
     /// Its paragraph range's look, which the next paragraph of the range takes.
-    look: &'a Look,
+    pub look: &'a Look,
     /// Its paragraph style's look.
-    base: &'a Look,
+    pub base: &'a Look,
     /// "sup", "sub" or "".
-    position: &'static str,
+    pub position: &'static str,
     /// The address of the link it is in, or "".
-    link: &'a str,
+    pub link: &'a str,
 }
 
 /// The list levels open in the output: each its element.
-type Lists = Vec<&'static str>;
+pub(crate) type Lists = Vec<&'static str>;
 
 impl Flow<'_> {
     /// The paragraphs, lists and tables of `parent` (a story, a cell or a footnote).
@@ -604,7 +618,7 @@ impl Flow<'_> {
         let mut para = Para::default();
         let mut lists = Lists::new();
         self.ranges(parent, &mut para, &mut lists, out);
-        self.end(&mut para, &mut lists, out);
+        end(&mut para, &mut lists, out);
         close(&mut lists, 0, out);
     }
 
@@ -652,10 +666,10 @@ impl Flow<'_> {
                 }
                 "XMLElement" => self.run(e, run, para, lists, out),
                 "Change" if at(e, "ChangeType") != "DeletedText" => self.run(e, run, para, lists, out),
-                "Content" => self.put(&e.text(), run, para, lists, out),
-                "TextVariableInstance" => self.put(at(e, "ResultText"), run, para, lists, out),
+                "Content" => put(&e.text(), run, para, lists, out),
+                "TextVariableInstance" => put(at(e, "ResultText"), run, para, lists, out),
                 "Br" => {
-                    self.end(para, lists, out);
+                    end(para, lists, out);
                     para.look = run.look.clone();
                 }
                 "Footnote" => {
@@ -682,7 +696,7 @@ impl Flow<'_> {
                 }
                 "Table" => {
                     // The text before the table is a paragraph of its own.
-                    self.end(para, lists, out);
+                    end(para, lists, out);
                     para.look = run.look.clone();
                     close(lists, 0, out);
                     self.table(e, out);
@@ -714,87 +728,6 @@ impl Flow<'_> {
         }
         if let (Some(alt), false) = (alt_text(item), text || para.after.len() > before) {
             let _ = writeln!(para.after, "<p>{}</p>", escape(alt));
-        }
-    }
-
-    /// Text put into the paragraph, with its emphasis where it differs from the paragraph style's.
-    fn put(&mut self, text: &str, run: &Run, para: &mut Para, lists: &mut Lists, out: &mut String) {
-        let on = |own: Option<bool>, base: Option<bool>| own == Some(true) && base != Some(true);
-        let mut tags: Vec<&str> = Vec::new();
-        if on(run.own.bold, run.base.bold) {
-            tags.push("b");
-        }
-        if on(run.own.italic, run.base.italic) {
-            tags.push("i");
-        }
-        // A link is underlined as a link.
-        if on(run.own.underline, run.base.underline) && run.link.is_empty() {
-            tags.push("u");
-        }
-        if !run.position.is_empty() {
-            tags.push(run.position);
-        }
-        for (k, piece) in text.split('\u{2029}').enumerate() {
-            if k > 0 {
-                self.end(para, lists, out);
-                para.look = run.look.clone();
-            }
-            let mut piece = escape(piece);
-            if para.numbered {
-                piece = piece.trim_start().to_string();
-            }
-            if piece.is_empty() {
-                continue;
-            }
-            para.started = true;
-            para.numbered = false;
-            if piece.trim().is_empty() {
-                para.text.push_str(&piece);
-                continue;
-            }
-            if !run.link.is_empty() {
-                let _ = write!(para.text, "<a href=\"{}\">", escape(run.link));
-            }
-            for t in &tags {
-                let _ = write!(para.text, "<{t}>");
-            }
-            para.text.push_str(&piece);
-            for t in tags.iter().rev() {
-                let _ = write!(para.text, "</{t}>");
-            }
-            if !run.link.is_empty() {
-                para.text.push_str("</a>");
-            }
-        }
-    }
-
-    /// The paragraph written, with what follows it, and a new one begun.
-    fn end(&mut self, para: &mut Para, lists: &mut Lists, out: &mut String) {
-        let done = std::mem::take(para);
-        let text = trimmed(&done.text);
-        if !text.is_empty() {
-            // Neighbouring runs of the same emphasis read as one.
-            let text = joined(text);
-            match done.look.list {
-                Some(list) if !list.is_empty() => {
-                    let level = done.look.level.unwrap_or(1).clamp(1, 9);
-                    open(lists, level, list, out);
-                    out.push_str(&text);
-                }
-                _ => {
-                    close(lists, 0, out);
-                    let tag = done.look.tag.unwrap_or("p");
-                    if tag == "blockquote" {
-                        let _ = writeln!(out, "<blockquote>\n<p>{text}</p>\n</blockquote>");
-                    } else {
-                        let _ = writeln!(out, "<{tag}>{text}</{tag}>");
-                    }
-                }
-            }
-        }
-        if !done.after.is_empty() {
-            close(lists, 0, out);
-            out.push_str(&done.after);
         }
     }
 
@@ -835,6 +768,87 @@ impl Flow<'_> {
     }
 }
 
+/// Text put into the paragraph, with its emphasis where it differs from the paragraph style's.
+pub(crate) fn put(text: &str, run: &Run, para: &mut Para, lists: &mut Lists, out: &mut String) {
+    let on = |own: Option<bool>, base: Option<bool>| own == Some(true) && base != Some(true);
+    let mut tags: Vec<&str> = Vec::new();
+    if on(run.own.bold, run.base.bold) {
+        tags.push("b");
+    }
+    if on(run.own.italic, run.base.italic) {
+        tags.push("i");
+    }
+    // A link is underlined as a link.
+    if on(run.own.underline, run.base.underline) && run.link.is_empty() {
+        tags.push("u");
+    }
+    if !run.position.is_empty() {
+        tags.push(run.position);
+    }
+    for (k, piece) in text.split('\u{2029}').enumerate() {
+        if k > 0 {
+            end(para, lists, out);
+            para.look = run.look.clone();
+        }
+        let mut piece = escape(piece);
+        if para.numbered {
+            piece = piece.trim_start().to_string();
+        }
+        if piece.is_empty() {
+            continue;
+        }
+        para.started = true;
+        para.numbered = false;
+        if piece.trim().is_empty() {
+            para.text.push_str(&piece);
+            continue;
+        }
+        if !run.link.is_empty() {
+            let _ = write!(para.text, "<a href=\"{}\">", escape(run.link));
+        }
+        for t in &tags {
+            let _ = write!(para.text, "<{t}>");
+        }
+        para.text.push_str(&piece);
+        for t in tags.iter().rev() {
+            let _ = write!(para.text, "</{t}>");
+        }
+        if !run.link.is_empty() {
+            para.text.push_str("</a>");
+        }
+    }
+}
+
+/// The paragraph written, with what follows it, and a new one begun.
+pub(crate) fn end(para: &mut Para, lists: &mut Lists, out: &mut String) {
+    let done = std::mem::take(para);
+    let text = trimmed(&done.text);
+    if !text.is_empty() {
+        // Neighbouring runs of the same emphasis read as one.
+        let text = joined(text);
+        match done.look.list {
+            Some(list) if !list.is_empty() => {
+                let level = done.look.level.unwrap_or(1).clamp(1, 9);
+                open(lists, level, list, out);
+                out.push_str(&text);
+            }
+            _ => {
+                close(lists, 0, out);
+                let tag = done.look.tag.unwrap_or("p");
+                if tag == "blockquote" {
+                    let _ = writeln!(out, "<blockquote>\n<p>{text}</p>\n</blockquote>");
+                } else {
+                    let _ = writeln!(out, "<{tag}>{text}</{tag}>");
+                }
+            }
+        }
+    }
+    if !done.after.is_empty() {
+        close(lists, 0, out);
+        out.push_str(&done.after);
+    }
+}
+
 /// Opens and closes lists so that the next item is at `level` in a `list`, and begins the item.
 fn open(lists: &mut Lists, level: usize, list: &'static str, out: &mut String) {
     // A level is not skipped: a deeper item opens one list only.
@@ -855,7 +869,7 @@ fn open(lists: &mut Lists, level: usize, list: &'static str, out: &mut String) {
 }
 
 /// Closes the lists deeper than `level`.
-fn close(lists: &mut Lists, level: usize, out: &mut String) {
+pub(crate) fn close(lists: &mut Lists, level: usize, out: &mut String) {
     while lists.len() > level {
         let list = lists.pop().unwrap_or("ul");
         let _ = write!(out, "</li></{list}>");
@@ -884,7 +898,7 @@ fn trimmed(text: &str) -> &str {
 }
 
 /// A note's blocks with its number before the first one's text.
-fn numbered(note: &str, n: usize) -> String {
+pub(crate) fn numbered(note: &str, n: usize) -> String {
     let note = note.trim_end();
     match note.find('>') {
         Some(k) if note.starts_with("<p>") => format!("<p>{n} {}\n", &note[k + 1..]),
@@ -894,7 +908,7 @@ fn numbered(note: &str, n: usize) -> String {
 }
 
 /// A cell's paragraphs as one run of text with line breaks between them.
-fn flat(blocks: &str) -> String {
+pub(crate) fn flat(blocks: &str) -> String {
     let mut out = String::new();
     let blocks = blocks.replace('\n', "");
     let mut rest = blocks.as_str();

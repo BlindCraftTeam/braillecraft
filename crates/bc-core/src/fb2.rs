@@ -45,7 +45,7 @@ pub fn is_fb2(bytes: &[u8]) -> bool {
 }
 
 /// The file's text: UTF-16 by its byte order mark, UTF-8, or the encoding its XML declaration names.
-fn decoded(bytes: &[u8]) -> String {
+pub(crate) fn decoded(bytes: &[u8]) -> String {
     if bytes.starts_with(&[0xff, 0xfe]) || bytes.starts_with(&[0xfe, 0xff]) || std::str::from_utf8(bytes).is_ok() {
         return epub::text_of(bytes);
     }

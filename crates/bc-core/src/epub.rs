@@ -550,7 +550,34 @@ fn plain_inline(name: &str) -> Option<(&'static str, &'static str)> {
     })
 }
 
-/// The HTML with those elements replaced (for the readers that write HTML of their own).
+/// Text whose line ends count (a pre element's inside), each line on a line of its own with its indent; with
+/// `code`, as computer braille.
+pub(crate) fn kept_lines(text: &str, code: bool) -> String {
+    let text = text.trim_end();
+    let text = text.strip_prefix('\r').unwrap_or(text);
+    let text = text.strip_prefix('\n').unwrap_or(text);
+    let lines: Vec<String> = text
+        .lines()
+        .map(|line| {
+            let words = line.trim_start();
+            let indent: usize = line[..line.len() - words.len()].chars().map(|c| if c == '\t' { 4 } else { 1 }).sum();
+            let line = "&#160;".repeat(if words.is_empty() { 0 } else { indent }) + words;
+            if code && !words.is_empty() { format!("<code>{line}</code>") } else { line }
+        })
+        .collect();
+    if text.is_empty() { String::new() } else { format!("<p>{}</p>\n", lines.join("<br/>")) }
+}
+
+/// A pre element (its tag at `at`, `end` past it) by its lines, and the place after it.
+fn pre(html: &str, at: usize, end: usize) -> (String, usize) {
+    let after = element_end(html, at, &html[at..end], "pre");
+    let inside = &html[end..after.max(end)];
+    let inside = &inside[..inside.rfind("</").unwrap_or(inside.len())];
+    let code = ["<code", "<kbd", "<samp"].iter().any(|t| find_ci(inside, t, 0).is_some());
+    (kept_lines(&strip_tags(inside), code), after)
+}
+
+/// The HTML with those elements replaced, and pre elements by their lines (for the readers that write HTML of their own).
 pub(crate) fn with_plain_inlines(html: &str) -> String {
     let mut out = String::with_capacity(html.len());
     let mut rest = html;
@@ -558,6 +585,12 @@ pub(crate) fn with_plain_inlines(html: &str) -> String {
         let end = tag_end(rest, at);
         let tag = &rest[at..end];
         out.push_str(&rest[..at]);
+        if tag_name(tag) == "pre" && !tag.starts_with("</") {
+            let (lines, after) = pre(rest, at, end);
+            out.push_str(&lines);
+            rest = &rest[after..];
+            continue;
+        }
         match plain_inline(&tag_name(tag)) {
             Some((start, end)) => out.push_str(if tag.starts_with("</") { end } else { start }),
             None => out.push_str(tag),
@@ -600,6 +633,12 @@ pub(crate) fn content(doc: &str, pages: &[&PageTarget]) -> String {
         match name.as_str() {
             "script" | "style" if opening => {
                 pos = element_end(body, k, tag, &name);
+                continue;
+            }
+            "pre" if opening => {
+                let (lines, after) = pre(body, k, e);
+                out.push_str(&lines);
+                pos = after;
                 continue;
             }
             "img" | "image" if opening => {

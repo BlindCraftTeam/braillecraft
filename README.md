@@ -129,7 +129,7 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   character table pairs with a small letter (Ā, Cyrillic А) get the capital sign as A to Z do. Every character the built-in character
   table names translates (accented letters, £, €, œ, dashes, curly quotes and thousands more); File, Open (its file types
   listed: BrailleCraft files, formatted braille, PDF, Word, WordPerfect, HTML, DAISY and NIMAS, LaTeX, Excel, OpenDocument spreadsheets,
-  CSV and TSV, OpenDocument, Pages, Hangul, PEF, Markdown, RTF, EPUB, PowerPoint, InDesign, Pictures, eBraille, BrailleBlaster, Kindle and FictionBook, MathML and AsciiMath, and All Files, which is chosen; the web build lists them where the browser's file picker can)
+  CSV and TSV, OpenDocument, Pages, Hangul, PEF, Markdown, RTF, EPUB, PowerPoint, InDesign, Pictures, eBraille, BrailleBlaster, Kindle and FictionBook, MathML and AsciiMath, TEI and DocBook, Scribus, and All Files, which is chosen; the web build lists them where the browser's file picker can)
   finds a
   file's kind from its name and content (formatted text, formatted braille, coded text, coded braille, PDF, PEF, a
   document file) and, for any file that is not a document file, asks in the import dialog for its template, its
@@ -174,7 +174,10 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   the book's identifier as the source. A book whose content is encrypted is refused with a message. Kindle books
   without copy protection (.mobi, .azw, .azw3, .prc; a BrailleCraft addition, mobi.rs: MOBI 7 and KF8, PalmDOC and
   HUFF/CDIC compression) and FictionBook files (.fb2, or in a zip; fb2.rs) are written as the same page of HTML and
-  follow the same steps, with their metadata. The HTML
+  follow the same steps, with their metadata. TEI and DocBook documents (.tei, .docbook, .dbk, .xml; a BrailleCraft
+  addition, xmldoc.rs) are written as HTML too: divisions and sections become headings by their depth, the entities of
+  the file's own document type are written out, parts kept in other files are named in a message, footnotes stand in
+  parentheses at their marks, and TeX and MathML formulas go through the LaTeX import's math steps. The HTML
   import steps read the page as bytes and copy its tags as they are written, so real web pages import whether or
   not their tags are closed (paragraphs and list items left open, `<br>` without its slash, attributes without
   quotes); named character references such as `&eacute;` become their characters, comments are dropped and a
@@ -212,7 +215,9 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   paragraph styles' export tags or names, lists, emphasis where it differs from the paragraph style, tables with their
   header rows, footnotes after their paragraph, endnotes, alt text for pictures, links, and each page's name as its
   print page number; text that does not print (pasteboard, hidden or nonprinting layers and frames, editors' notes,
-  tracked deletions) and what parent pages carry are left out. BrailleBlaster files (.bbx, and .bbz archives; a
+  tracked deletions) and what parent pages carry are left out. Scribus documents
+  (.sla, .sla.gz; a BrailleCraft addition, scribus.rs) are read the same way: the stories in the order of their frames,
+  the text of linked frames together, styles, lists, tables and notes. BrailleBlaster files (.bbx, and .bbz archives; a
   BrailleCraft addition) open two ways, chosen in the Import dialog: the print text through the DAISY import, its
   styles as headings, lists and block quotes, with tables, print page numbers, emphasis, math and alt text; or the
   braille the file holds, with its styles where BrailleBlaster 2 saved it beside the text, else an archive's finished

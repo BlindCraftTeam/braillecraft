@@ -3674,7 +3674,7 @@ async function readImport(bytes, choice) {
   // OpenDocument, Excel and DAISY files go through their recipes, and the other spreadsheets (Excel 97-2003 and XLSB,
   // OpenDocument, CSV and TSV) through the Excel recipe's steps. All with the Word importer's hyperlink and
   // unknown-character settings.
-  const xmlKinds = ["OpenDocument", "Xlsx", "Xls", "Xlsb", "Ods", "Csv", "Tsv", "Daisy", "Bbx", "MathMl", "AsciiMath", "Mobi", "Fb2"];
+  const xmlKinds = ["OpenDocument", "Xlsx", "Xls", "Xlsb", "Ods", "Csv", "Tsv", "Daisy", "Bbx", "MathMl", "AsciiMath", "Mobi", "Fb2", "XmlDoc", "Scribus"];
   if (["Markdown", "Sgml", "Epub", "Pptx", "InDesign", "Ebraille", "BbxBraille", ...xmlKinds].includes(choice.kind)) {
     let imported;
     try {
@@ -3889,6 +3889,8 @@ const OPEN_TYPES = [
   ["BrailleBlaster Files", [".bbx", ".bbz"]],
   ["Kindle and FictionBook Files", [".mobi", ".azw", ".azw3", ".prc", ".fb2", ".fbz"]],
   ["MathML and AsciiMath Files", [".mml", ".mathml", ".asciimath", ".amath"]],
+  ["TEI and DocBook Files", [".xml", ".tei", ".docbook", ".dbk"]],
+  ["Scribus Documents", [".sla", ".sla.gz"]],
 ];
 
 async function pickOpenFile() {

@@ -383,6 +383,8 @@ impl Headless {
             FileKind::Epub => chain(Recipe::Epub(word, unknown), false),
             FileKind::Mobi => chain(Recipe::Mobi(word, unknown), false),
             FileKind::Fb2 => chain(Recipe::Fb2(word, unknown), false),
+            FileKind::XmlDoc => chain(Recipe::XmlDoc(word, unknown), false),
+            FileKind::Scribus => chain(Recipe::Scribus(word, unknown), false),
             FileKind::Pptx => chain(Recipe::Pptx(word, unknown), false),
             FileKind::InDesign => chain(Recipe::Idml(word, unknown), false),
             FileKind::Bbx => chain(Recipe::Bbx(word, unknown), false),

@@ -84,6 +84,11 @@ pub enum FileKind {
     Mobi,
     /// A FictionBook file, or a zip holding one (BrailleCraft's own addition, plan line D21).
     Fb2,
+    /// A TEI or DocBook document (BrailleCraft's own addition, plan line D22): by its first element, document type or
+    /// namespace.
+    XmlDoc,
+    /// A Scribus document, also compressed (BrailleCraft's own addition, plan line D22).
+    Scribus,
     /// Music files (.lim, .mid): not supported by BrailleCraft.
     Music,
     /// Not a supported file (18).
@@ -136,6 +141,8 @@ impl FileKind {
             (FileKind::AsciiMath, "AsciiMath"),
             (FileKind::Mobi, "Kindle (MOBI, AZW3)"),
             (FileKind::Fb2, "FictionBook (FB2)"),
+            (FileKind::XmlDoc, "TEI and DocBook"),
+            (FileKind::Scribus, "Scribus"),
             (FileKind::Unsupported, "Unsupported file format"),
         ]
     }
@@ -330,6 +337,12 @@ pub fn detect(name: &str, bytes: &[u8]) -> FileKind {
     }
     if ext == "fb2" || crate::fb2::is_fb2(bytes) {
         return FileKind::Fb2;
+    }
+    if crate::scribus::is_scribus(bytes) {
+        return FileKind::Scribus;
+    }
+    if matches!(ext.as_str(), "tei" | "docbook" | "dbk") || crate::xmldoc::is_tei(bytes) || crate::xmldoc::is_docbook(bytes) {
+        return FileKind::XmlDoc;
     }
     // The formulas may lie inside another element in a file named as MathML.
     if crate::mathml::is_mathml(bytes) || (matches!(ext.as_str(), "mml" | "mathml") && has_head(b"math")) {
@@ -826,6 +839,14 @@ mod tests {
         let book = b"<?xml version=\"1.0\"?><FictionBook><body/></FictionBook>";
         assert_eq!(detect("book.xml", book), FileKind::Fb2);
         assert_eq!(detect("book.fb2.zip", &crate::docx::deflated_zip(&[("book.fb2", book)])), FileKind::Fb2);
+    }
+
+    #[test]
+    fn tei_docbook_and_scribus_files() {
+        assert_eq!(detect("a.xml", b"<?xml version=\"1.0\"?><TEI xmlns=\"http://www.tei-c.org/ns/1.0\"><text/></TEI>"), FileKind::XmlDoc);
+        assert_eq!(detect("a.xml", b"<!DOCTYPE book PUBLIC \"-//OASIS//DTD DocBook XML V4.5//EN\" \"x\"><book/>"), FileKind::XmlDoc);
+        assert_eq!(detect("a.docbook", b"<book/>"), FileKind::XmlDoc);
+        assert_eq!(detect("a.sla", b"<?xml version=\"1.0\"?><SCRIBUSUTF8NEW Version=\"1.5.8\"/>"), FileKind::Scribus);
     }
 
     #[test]

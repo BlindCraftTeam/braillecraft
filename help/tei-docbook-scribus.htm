@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TEI, DocBook and Scribus files - BrailleCraft Help</title>
+</head>
+<body>
+<main>
+<h1>TEI, DocBook and Scribus files</h1>
+<p>BrailleCraft opens TEI documents (.tei, .xml), DocBook documents (.docbook, .dbk, .xml) and Scribus documents (.sla,
+.sla.gz) as print documents, ready to translate.</p>
+
+<h2>Opening a file</h2>
+<p>Choose <strong>File, Open</strong> and pick the file; the Import dialog shows its kind as TEI and DocBook, or Scribus.
+<strong>Edit, Insert File</strong> takes one into the open document the same way. An .xml file is known by what it
+holds.</p>
+
+<h2>TEI and DocBook documents</h2>
+<ul>
+<li>The titles of divisions, chapters and sections become headings, their level by how deep they lie. Each part of the
+first level starts a new braille page.</li>
+<li>Paragraphs, lists, tables, quotations, verse, speeches and emphasis come in with their styles. The lines of a program
+listing stay lines, in computer braille.</li>
+<li>A term and its explanation become a list item that starts with the term in bold. A note, tip or warning starts with its
+kind in bold.</li>
+<li>A footnote stands in parentheses where its mark is.</li>
+<li>TeX and MathML formulas become math, as in <a href="mathml.htm">MathML files</a>.</li>
+<li>A page break in a TEI document can become a print page number (see <a href="menus/global/word-importer.htm">Word
+Importer</a>, Print Page Breaks).</li>
+<li>Where a TEI document gives both the original and a corrected, regular or written-out form, the second one comes in.</li>
+<li>A picture comes in as its description, when the document has one.</li>
+<li>The title, authors, language and other details fill in the document's
+<a href="menus/document/ebraille-metadata.htm">eBraille metadata</a>.</li>
+</ul>
+<p>A document can be split over several files. BrailleCraft reads the file you open, and a message names the parts that are
+in other files; open those by themselves, or insert them. A name that another file defines, such as &amp;Ctrl;, stands in the
+text as its name.</p>
+
+<h2>Scribus documents</h2>
+<ul>
+<li>The text comes in page by page, in the order of the frames on the page: from top to bottom, and columns from left to
+right. The text of linked frames stays together.</li>
+<li>A paragraph becomes a heading when its style's name is a heading's, such as Heading 1 or H2, or Title. Other headings
+take their style in BrailleCraft afterwards.</li>
+<li>Bullets and numbering become lists. Bold, italic, underline, superscript and subscript come from the text's font and
+effects.</li>
+<li>Tables come in as tables. Footnotes and endnotes follow the paragraph of their mark.</li>
+<li>Each page's number can become a print page number.</li>
+<li>Master pages, text beside the pages, and objects or layers that are not printed are left out.</li>
+</ul>
+</main>
+</body>
+</html>

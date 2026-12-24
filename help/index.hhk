@@ -390,6 +390,10 @@
 		<param name="Local" value="languages/div.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="DocBook files">
+		<param name="Local" value="tei-docbook-scribus.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Document tabs">
 		<param name="Local" value="tabs.htm">
 		</OBJECT>
@@ -1522,6 +1526,10 @@
 		<param name="Local" value="latex.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Scribus documents">
+		<param name="Local" value="tei-docbook-scribus.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Select All (Edit)">
 		<param name="Local" value="menus/edit/select-all.htm">
 		</OBJECT>
@@ -1692,6 +1700,10 @@
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Tatar">
 		<param name="Local" value="languages/tat.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="TEI files">
+		<param name="Local" value="tei-docbook-scribus.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Telugu">
