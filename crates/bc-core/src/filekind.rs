@@ -80,6 +80,10 @@ pub enum FileKind {
     MathMl,
     /// AsciiMath text (BrailleCraft's own addition, plan line D19): by the extensions .asciimath and .amath, or chosen.
     AsciiMath,
+    /// A Kindle book (BrailleCraft's own addition, plan line D21): by its Palm database type, or a Kindle extension.
+    Mobi,
+    /// A FictionBook file, or a zip holding one (BrailleCraft's own addition, plan line D21).
+    Fb2,
     /// Music files (.lim, .mid): not supported by BrailleCraft.
     Music,
     /// Not a supported file (18).
@@ -130,6 +134,8 @@ impl FileKind {
             (FileKind::BbxBraille, "BrailleBlaster, its braille"),
             (FileKind::MathMl, "MathML"),
             (FileKind::AsciiMath, "AsciiMath"),
+            (FileKind::Mobi, "Kindle (MOBI, AZW3)"),
+            (FileKind::Fb2, "FictionBook (FB2)"),
             (FileKind::Unsupported, "Unsupported file format"),
         ]
     }
@@ -270,6 +276,8 @@ pub fn detect(name: &str, bytes: &[u8]) -> FileKind {
         // Before the others: a .bbz may hold any file beside its document.
         return if crate::bbx::is_bbz(bytes) {
             bbx_kind(bytes)
+        } else if crate::fb2::is_fb2(bytes) {
+            FileKind::Fb2
         } else if has(b"word/") {
             FileKind::Docx
         } else if crate::slides::is_pptx(bytes) {
@@ -293,6 +301,10 @@ pub fn detect(name: &str, bytes: &[u8]) -> FileKind {
             FileKind::Unsupported
         };
     }
+    // The Kindle formats that cannot be read are refused by the import, with a message.
+    if crate::mobi::is_mobi(bytes) || matches!(ext.as_str(), "mobi" | "azw" | "azw3" | "azw4" | "prc" | "kfx") {
+        return FileKind::Mobi;
+    }
     if is_picture(bytes) {
         return FileKind::Picture;
     }
@@ -315,6 +327,9 @@ pub fn detect(name: &str, bytes: &[u8]) -> FileKind {
     }
     if crate::bbx::is_bbx(bytes) {
         return bbx_kind(bytes);
+    }
+    if ext == "fb2" || crate::fb2::is_fb2(bytes) {
+        return FileKind::Fb2;
     }
     // The formulas may lie inside another element in a file named as MathML.
     if crate::mathml::is_mathml(bytes) || (matches!(ext.as_str(), "mml" | "mathml") && has_head(b"math")) {
@@ -800,6 +815,17 @@ mod tests {
         assert_eq!(detect("a.txt", &wide), FileKind::FormattedBraille);
         assert_eq!(unicode_braille("The letter a is \u{2801}.".as_bytes()), None);
         assert_eq!(unicode_braille(b"plain"), None);
+    }
+
+    #[test]
+    fn kindle_and_fictionbook_files() {
+        let mut palm = vec![0; 80];
+        palm[60..68].copy_from_slice(b"BOOKMOBI");
+        assert_eq!(detect("book", &palm), FileKind::Mobi);
+        assert_eq!(detect("book.azw3", b"CONT"), FileKind::Mobi);
+        let book = b"<?xml version=\"1.0\"?><FictionBook><body/></FictionBook>";
+        assert_eq!(detect("book.xml", book), FileKind::Fb2);
+        assert_eq!(detect("book.fb2.zip", &crate::docx::deflated_zip(&[("book.fb2", book)])), FileKind::Fb2);
     }
 
     #[test]

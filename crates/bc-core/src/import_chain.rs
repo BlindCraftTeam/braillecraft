@@ -62,6 +62,9 @@ pub enum Recipe {
     /// An EPUB 2 or 3 book (BrailleCraft's own addition, plan line D6): its content documents joined in reading order
     /// (`epub::read`) and run as `Html`; the book's metadata goes with the result.
     Epub(crate::word::Options, u8),
+    /// A Kindle book, MOBI or AZW3 (plan line D21), and a FictionBook file, with the settings Epub takes.
+    Mobi(crate::word::Options, u8),
+    Fb2(crate::word::Options, u8),
     /// An eBraille package (BrailleCraft's own addition, plan lines D6 and A19): its content read back into a braille
     /// document's running text (`ebraille_import::read`) with the style names of the options' template; the
     /// package's metadata goes with the result.
@@ -513,10 +516,15 @@ pub fn run_with(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut
             }
             return out;
         }
-        Recipe::Epub(opt, unknown) => {
-            match crate::epub::read(bytes) {
+        Recipe::Epub(opt, unknown) | Recipe::Mobi(opt, unknown) | Recipe::Fb2(opt, unknown) => {
+            let book = match recipe {
+                Recipe::Mobi(..) => crate::mobi::read(bytes),
+                Recipe::Fb2(..) => crate::fb2::read(bytes),
+                _ => crate::epub::read(bytes),
+            };
+            match book {
                 Ok(book) => {
-                    progress("epub reader", book.html.len());
+                    progress("book reader", book.html.len());
                     out.metadata = Some(book.metadata);
                     // The joined content is UTF-8: no character-set step.
                     html_chain(std::borrow::Cow::Owned(spaced_ends(&book.html).into_bytes()), 0, opt, *unknown, files, &mut out, progress);
@@ -600,6 +608,8 @@ pub fn run_with(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut
         | Recipe::Html(..)
         | Recipe::Markdown(..)
         | Recipe::Epub(..)
+        | Recipe::Mobi(..)
+        | Recipe::Fb2(..)
         | Recipe::Pptx(..)
         | Recipe::Idml(..)
         | Recipe::Ebraille(..)

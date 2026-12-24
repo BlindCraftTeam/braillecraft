@@ -7,16 +7,21 @@ use crate::latex::Text;
 
 /// Whether the file is a MathML document: its first element is math.
 pub fn is_mathml(bytes: &[u8]) -> bool {
+    first_element(bytes).as_deref() == Some("math")
+}
+
+/// The name of a markup file's first element, without its prefix.
+pub(crate) fn first_element(bytes: &[u8]) -> Option<String> {
     let head = String::from_utf8_lossy(&bytes[..bytes.len().min(4096)]);
     let mut rest = head.trim_start_matches('\u{feff}').trim_start();
     // The XML declaration, comments and the document type come first.
     while let Some(end) = [("<?", "?>"), ("<!--", "-->"), ("<!", ">")].iter().find(|(open, _)| rest.starts_with(open)).map(|(_, close)| *close) {
-        let Some(at) = rest.find(end) else { return false };
+        let at = rest.find(end)?;
         rest = rest[at + end.len()..].trim_start();
     }
-    let Some(name) = rest.strip_prefix('<') else { return false };
+    let name = rest.strip_prefix('<')?;
     let name = name.split(|c: char| c.is_whitespace() || c == '>' || c == '/').next().unwrap_or("");
-    local(name) == "math"
+    Some(local(name).to_string())
 }
 
 /// The formulas of a MathML file, each in a paragraph.
@@ -90,7 +95,7 @@ pub fn read_asciimath(bytes: &[u8]) -> Text {
 }
 
 /// The text with HTML's and MathML's named characters (&sum;) as characters; XML's own five and unknown ones stay.
-fn named_characters(source: &str) -> String {
+pub(crate) fn named_characters(source: &str) -> String {
     let mut out = String::with_capacity(source.len());
     let mut rest = source;
     while let Some(at) = rest.find('&') {

@@ -31,6 +31,10 @@
 			<param name="Local" value="epub.htm">
 			</OBJECT>
 		<LI> <OBJECT type="text/sitemap">
+			<param name="Name" value="Kindle and FictionBook files">
+			<param name="Local" value="ebooks.htm">
+			</OBJECT>
+		<LI> <OBJECT type="text/sitemap">
 			<param name="Name" value="Markdown documents">
 			<param name="Local" value="markdown.htm">
 			</OBJECT>

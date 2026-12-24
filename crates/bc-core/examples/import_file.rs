@@ -58,6 +58,8 @@ fn main() {
     let kind = args.get(2).cloned().unwrap_or(match ext.as_str() {
         "md" | "markdown" => "markdown".into(),
         "epub" => "epub".into(),
+        "mobi" | "azw3" | "prc" => "mobi".into(),
+        "fb2" => "fb2".into(),
         "pptx" => "pptx".into(),
         "ebrl" => "ebrl".into(),
         "htm" | "html" => "html".into(),
@@ -100,6 +102,8 @@ fn main() {
         "wp" => Recipe::WordPerfect(bc_core::wp_import::Options::default(), bc_core::word::Options::default()),
         "hwp" => Recipe::Hangul(bc_core::word::Options::default()),
         "tex" => Recipe::Latex(bc_core::word::Options::default(), 0),
+        "mobi" => Recipe::Mobi(bc_core::word::Options::default(), 0),
+        "fb2" => Recipe::Fb2(bc_core::word::Options::default(), 0),
         "mml" => Recipe::MathMl(bc_core::word::Options::default(), 0),
         "asciimath" => Recipe::AsciiMath(bc_core::word::Options::default(), 0),
         "notebook" => Recipe::Mavis(bc_core::word::Options::default()),

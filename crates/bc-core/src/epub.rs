@@ -13,6 +13,7 @@
 //!   pageList) becomes the same print page number element, unless a page marker is already there: books that mark
 //!   their print pages only through the page list keep them too;
 //! - a link into the book itself loses its address (it would only print a file name), a link out keeps it;
+//! - an element within a line that has no code of its own (span) gives way to its text;
 //! - scripts and style sheets are dropped.
 //!
 //! Spine items marked linear="no" (notes, answers and other supplementary documents) follow the linear ones, so the
@@ -115,7 +116,7 @@ fn xml(parts: &[Part], name: &str) -> Result<Option<Element>, String> {
 
 /// A content file's text: UTF-16 by its byte order mark, otherwise UTF-8 (the two encodings EPUB allows); the byte
 /// order mark and an XML declaration's encoding are not kept.
-fn text_of(bytes: &[u8]) -> String {
+pub(crate) fn text_of(bytes: &[u8]) -> String {
     let utf16 = |be: bool| {
         let units: Vec<u16> = bytes[2..].chunks_exact(2).map(|c| if be { u16::from_be_bytes([c[0], c[1]]) } else { u16::from_le_bytes([c[0], c[1]]) }).collect();
         String::from_utf16_lossy(&units)
@@ -272,22 +273,28 @@ pub(crate) fn package(bytes: &[u8]) -> Result<Package, String> {
 /// Reads the book: its content in reading order as one HTML page, and its metadata.
 pub fn read(bytes: &[u8]) -> Result<Book, String> {
     let package = package(bytes)?;
-    let mut html = String::from("<html><body>");
-    let mut first = true;
-    for (doc, path) in package.documents.iter().zip(&package.paths) {
+    let html = paged(package.documents.iter().zip(&package.paths).map(|(doc, path)| {
         let pages: Vec<&PageTarget> = package.pages.iter().filter(|p| p.path.eq_ignore_ascii_case(path)).collect();
-        let body = content(doc, &pages);
-        if body.trim().is_empty() {
-            continue;
+        content(doc, &pages)
+    }));
+    Ok(Book { html, metadata: metadata(&package.opf) })
+}
+
+/// The parts of a book as one HTML page, each that has text (not a cover picture's) starting a new braille page.
+pub(crate) fn paged(parts: impl Iterator<Item = String>) -> String {
+    let mut html = String::from("<html><body>");
+    let mut before = false;
+    for part in parts {
+        if strip_tags(&part).chars().any(|c| !c.is_whitespace()) {
+            if before {
+                html.push_str("<bc:hardpage/>");
+            }
+            before = true;
         }
-        if !first {
-            html.push_str("<bc:hardpage/>");
-        }
-        first = false;
-        html.push_str(&body);
+        html.push_str(&part);
     }
     html.push_str("</body></html>");
-    Ok(Book { html, metadata: metadata(&package.opf) })
+    html
 }
 
 /// Whether META-INF/encryption.xml encrypts anything with an algorithm other than font obfuscation.
@@ -515,6 +522,9 @@ pub(crate) fn is_page_marker(tag: &str) -> bool {
 
 /// Whether a link's address leads out of the book (it has a scheme such as http: or mailto:).
 fn is_outside(href: &str) -> bool {
+    if href.starts_with("kindle:") {
+        return false;
+    }
     let scheme: String = href.chars().take_while(|c| *c != ':' && *c != '/' && *c != '#' && *c != '?').collect();
     href.len() > scheme.len() && href[scheme.len()..].starts_with(':') && scheme.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
 }
@@ -526,9 +536,41 @@ pub(crate) fn body_of(doc: &str) -> &str {
     &doc[start..end.max(start)]
 }
 
+/// What stands for the start and end tags of an element within a line that the HTML steps know no code for: they
+/// would take the spaces around it away and run the words together.
+fn plain_inline(name: &str) -> Option<(&'static str, &'static str)> {
+    Some(match name {
+        "span" | "font" | "small" | "big" | "abbr" | "acronym" | "time" | "mark" | "bdi" | "bdo" | "data" | "label" | "ins" | "wbr"
+        | "tt" | "s" | "strike" | "del" | "ruby" | "rb" | "rp" => ("", ""),
+        // As browsers show them.
+        "cite" | "dfn" | "var" => ("<em>", "</em>"),
+        "kbd" | "samp" => ("<code>", "</code>"),
+        "q" => ("\u{201c}", "\u{201d}"),
+        _ => return None,
+    })
+}
+
+/// The HTML with those elements replaced (for the readers that write HTML of their own).
+pub(crate) fn with_plain_inlines(html: &str) -> String {
+    let mut out = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(at) = rest.find('<') {
+        let end = tag_end(rest, at);
+        let tag = &rest[at..end];
+        out.push_str(&rest[..at]);
+        match plain_inline(&tag_name(tag)) {
+            Some((start, end)) => out.push_str(if tag.starts_with("</") { end } else { start }),
+            None => out.push_str(tag),
+        }
+        rest = &rest[end..];
+    }
+    out.push_str(rest);
+    out
+}
+
 /// A content document's body as BrailleCraft takes it (see the module comment), with the print pages of the page
 /// list that fall in it.
-fn content(doc: &str, pages: &[&PageTarget]) -> String {
+pub(crate) fn content(doc: &str, pages: &[&PageTarget]) -> String {
     let body = body_of(doc);
 
     let mut out = String::with_capacity(body.len());
@@ -588,7 +630,7 @@ fn content(doc: &str, pages: &[&PageTarget]) -> String {
                 pos = end;
                 continue;
             }
-            "a" if opening && tag_attr(tag, "href").is_some_and(|h| !is_outside(&h)) => {
+            "a" if opening && (tag_attr(tag, "href").is_some_and(|h| !is_outside(&h)) || tag_attr(tag, "filepos").is_some()) => {
                 // A link inside the book: its text only (an id it carries is not needed either).
                 out.push_str("<a>");
                 pos = e;
@@ -608,7 +650,10 @@ fn content(doc: &str, pages: &[&PageTarget]) -> String {
             pos = end;
             continue;
         }
-        out.push_str(tag);
+        match plain_inline(&name) {
+            Some((start, end)) => out.push_str(if opening { start } else { end }),
+            None => out.push_str(tag),
+        }
         pos = e;
     }
     out.push_str(&body[pos..]);
@@ -817,6 +862,12 @@ mod tests {
     }
 
     /// BrailleCraft's own EPUB 3 export of a print document reads back.
+    #[test]
+    fn words_beside_elements_within_a_line_stay_apart() {
+        let doc = "<body><p>A <span class=\"x\">b</span> c <small>d</small> <cite>e</cite> f <q>g</q> h<wbr/>i</p></body>";
+        assert_eq!(content(doc, &[]), "<p>A b c d <em>e</em> f \u{201c}g\u{201d} hi</p>");
+    }
+
     #[test]
     fn our_own_epub_export_reads_back() {
         let meta = Metadata { titles: vec!["Round Trip".into()], ..Default::default() };

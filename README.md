@@ -129,7 +129,7 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   character table pairs with a small letter (Ā, Cyrillic А) get the capital sign as A to Z do. Every character the built-in character
   table names translates (accented letters, £, €, œ, dashes, curly quotes and thousands more); File, Open (its file types
   listed: BrailleCraft files, formatted braille, PDF, Word, WordPerfect, HTML, DAISY and NIMAS, LaTeX, Excel, OpenDocument spreadsheets,
-  CSV and TSV, OpenDocument, Pages, Hangul, PEF, Markdown, RTF, EPUB, PowerPoint, InDesign, Pictures, eBraille, BrailleBlaster, MathML and AsciiMath, and All Files, which is chosen; the web build lists them where the browser's file picker can)
+  CSV and TSV, OpenDocument, Pages, Hangul, PEF, Markdown, RTF, EPUB, PowerPoint, InDesign, Pictures, eBraille, BrailleBlaster, Kindle and FictionBook, MathML and AsciiMath, and All Files, which is chosen; the web build lists them where the browser's file picker can)
   finds a
   file's kind from its name and content (formatted text, formatted braille, coded text, coded braille, PDF, PEF, a
   document file) and, for any file that is not a document file, asks in the import dialog for its template, its
@@ -171,7 +171,10 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   Page Breaks setting treats page breaks as print pages (a label such as "Page 12" read by its number), a link inside
   the book keeps only its text, and supplementary documents (linear="no") follow the main text.
   The book's title, authors, language, publisher, subjects and rights become the document's eBraille metadata, with
-  the book's identifier as the source. A book whose content is encrypted is refused with a message. The HTML
+  the book's identifier as the source. A book whose content is encrypted is refused with a message. Kindle books
+  without copy protection (.mobi, .azw, .azw3, .prc; a BrailleCraft addition, mobi.rs: MOBI 7 and KF8, PalmDOC and
+  HUFF/CDIC compression) and FictionBook files (.fb2, or in a zip; fb2.rs) are written as the same page of HTML and
+  follow the same steps, with their metadata. The HTML
   import steps read the page as bytes and copy its tags as they are written, so real web pages import whether or
   not their tags are closed (paragraphs and list items left open, `<br>` without its slash, attributes without
   quotes); named character references such as `&eacute;` become their characters, comments are dropped and a

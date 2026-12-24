@@ -650,6 +650,10 @@
 		<param name="Local" value="menus/help/favorite-topics.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="FictionBook files">
+		<param name="Local" value="ebooks.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="File Locations (Global)">
 		<param name="Local" value="menus/global/file-locations.htm">
 		</OBJECT>
@@ -1030,6 +1034,10 @@
 		<param name="Local" value="languages/kon.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Kindle books">
+		<param name="Local" value="ebooks.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Kinyarwanda">
 		<param name="Local" value="languages/kin.htm">
 		</OBJECT>
@@ -1204,6 +1212,10 @@
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Miscellaneous codes">
 		<param name="Local" value="codes/miscellaneous.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="MOBI and AZW3 books">
+		<param name="Local" value="ebooks.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Modify Style (Document)">

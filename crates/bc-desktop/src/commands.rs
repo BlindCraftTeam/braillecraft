@@ -1273,15 +1273,16 @@ fn pick_file(insert: bool) -> Option<std::path::PathBuf> {
     const PICTURES: &str = "Pictures (*.png; *.jpg; *.jpeg; *.tif; *.tiff; *.gif; *.bmp)|*.png;*.jpg;*.jpeg;*.tif;*.tiff;*.gif;*.bmp";
     const EBRAILLE: &str = "eBraille Files (*.ebrl)|*.ebrl";
     const BRAILLEBLASTER: &str = "BrailleBlaster Files (*.bbx; *.bbz)|*.bbx;*.bbz";
+    const EBOOKS: &str = "Kindle and FictionBook Files (*.mobi; *.azw; *.azw3; *.prc; *.fb2; *.fbz)|*.mobi;*.azw;*.azw3;*.prc;*.fb2;*.fbz";
     const MATHS: &str = "MathML and AsciiMath Files (*.mml; *.mathml; *.asciimath; *.amath)|*.mml;*.mathml;*.asciimath;*.amath";
     const ALL: &str = "All Files (*.*)|*";
     let (title, types): (&str, &[&str]) = if insert {
         (
             "Select file to insert\u{2026}",
-            &[DOCUMENTS, BRF, GRAPHICS, MUSIC, WORD, WORDPERFECT, HTML, DAISY, LATEX, EXCEL, SPREADSHEET, SEPARATED, OPENDOCUMENT, PAGES, HANGUL, PEF, MARKDOWN, RTF, EPUB, PPTX, INDESIGN, PICTURES, EBRAILLE, BRAILLEBLASTER, MATHS, ALL],
+            &[DOCUMENTS, BRF, GRAPHICS, MUSIC, WORD, WORDPERFECT, HTML, DAISY, LATEX, EXCEL, SPREADSHEET, SEPARATED, OPENDOCUMENT, PAGES, HANGUL, PEF, MARKDOWN, RTF, EPUB, EBOOKS, PPTX, INDESIGN, PICTURES, EBRAILLE, BRAILLEBLASTER, MATHS, ALL],
         )
     } else {
-        ("Open", &[DOCUMENTS, BRF, PDF, WORD, WORDPERFECT, HTML, DAISY, LATEX, EXCEL, SPREADSHEET, SEPARATED, OPENDOCUMENT, PAGES, HANGUL, PEF, MARKDOWN, RTF, EPUB, PPTX, INDESIGN, PICTURES, EBRAILLE, BRAILLEBLASTER, MATHS, ALL])
+        ("Open", &[DOCUMENTS, BRF, PDF, WORD, WORDPERFECT, HTML, DAISY, LATEX, EXCEL, SPREADSHEET, SEPARATED, OPENDOCUMENT, PAGES, HANGUL, PEF, MARKDOWN, RTF, EPUB, EBOOKS, PPTX, INDESIGN, PICTURES, EBRAILLE, BRAILLEBLASTER, MATHS, ALL])
     };
     let folder = Some(settings_store::get_folder("AutoSave", "openPath", "")).filter(|f| !f.is_empty() && Path::new(f).is_dir());
     let f = app::frame();
@@ -1776,13 +1777,15 @@ fn read_import(bytes: &[u8], choice: &ImportChoice) -> Option<ReadImport> {
             Some(shown_of(&imported))
         }
         // A Markdown file becomes HTML and goes through the HTML recipe; an HTML or SGML file goes through it as it is;
-        // an EPUB book's content documents go through it joined in reading order and a PowerPoint presentation's slides
+        // an EPUB, Kindle or FictionBook book's text goes through it joined in reading order and a PowerPoint presentation's slides
         // or an InDesign document's stories as HTML; OpenDocument, Excel and DAISY files go through their recipes, and the other spreadsheets (Excel
         // 97-2003, OpenDocument, CSV and TSV) through the Excel recipe's steps. All with the Word importer's hyperlink
         // and unknown-character settings.
         FileKind::Markdown
         | FileKind::Sgml
         | FileKind::Epub
+        | FileKind::Mobi
+        | FileKind::Fb2
         | FileKind::Pptx
         | FileKind::InDesign
         | FileKind::Ebraille
@@ -1819,6 +1822,8 @@ fn read_import(bytes: &[u8], choice: &ImportChoice) -> Option<ReadImport> {
                 FileKind::Tsv => Recipe::Csv(options, unknown, true),
                 FileKind::Daisy => Recipe::Daisy(options, unknown),
                 FileKind::Epub => Recipe::Epub(options, unknown),
+                FileKind::Mobi => Recipe::Mobi(options, unknown),
+                FileKind::Fb2 => Recipe::Fb2(options, unknown),
                 FileKind::Pptx => Recipe::Pptx(options, unknown),
                 FileKind::InDesign => Recipe::Idml(options, unknown),
                 // An eBraille package is read back as a braille document with the template's style names.

@@ -39,7 +39,8 @@ pub fn read(markdown: &str) -> crate::latex::Text {
     });
     let mut out = String::with_capacity(markdown.len() * 2);
     html::push_html(&mut out, parser);
-    text.html = out;
+    // Struck-out text and HTML written in the file keep the spaces around them.
+    text.html = crate::epub::with_plain_inlines(&out);
     text
 }
 
