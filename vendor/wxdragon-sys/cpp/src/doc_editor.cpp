@@ -746,6 +746,11 @@ void DocEditor::OnFocus(wxFocusEvent& e)
         m_blink.Stop();
         Refresh();
     }
+#ifdef __WXGTK__
+    // wxWidgets draws its own caret here, and an empty one when the focus goes: on another tab's page when that was
+    // why. Without the focus there is none, as on Windows.
+    if (GetCaret() && GetCaret()->IsVisible() != got) GetCaret()->Show(got);
+#endif
     if (got) PlaceCaret();
     if (m_focus) m_focus(m_data, got);
     e.Skip();

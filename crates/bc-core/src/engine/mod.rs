@@ -589,6 +589,18 @@ mod tests {
         assert!(set.translator("nosuch").is_err());
     }
 
+    /// The end of bold right after one letter takes the word sign's end with it (a rule action finds the code after a
+    /// look-ahead); after two letters the bold ends inside the word.
+    #[test]
+    fn an_emphasis_end_is_found_where_the_look_ahead_met_it() {
+        let set = shipped_set();
+        let t = set.translator("enuncp").unwrap();
+        let plain = |text: &str| t.translate(text).unwrap().split('\u{1c}').map(|p| p.split_once('\u{1f}').map_or(p, |s| s.1)).collect::<String>();
+        assert_eq!(plain("[fts~b]x[fte~b] y"), "^2;x ;y");
+        assert_eq!(plain("[fts~b]cat[fte~b] y"), "^1cat ;y");
+        assert_eq!(plain("[fts~b]cat[fte~b]s y"), "^1cat^'s ;y");
+    }
+
     /// Two-byte codes reach the scanner whole, so a two-byte capital gets the capital sign and is written small.
     #[test]
     fn two_byte_capitals_get_the_capital_sign() {

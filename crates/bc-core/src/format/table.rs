@@ -5,7 +5,7 @@
 //! spec 35 section 8) taints the table: its text is then laid out as ordinary text (the failsafe) and the status
 //! line says so.
 
-use super::{Line, Piece};
+use super::{ends_word, Line, Piece};
 
 pub const COLUMNAR: u8 = 1;
 pub const TWOPAGE: u8 = 2;
@@ -56,6 +56,19 @@ pub struct TableRegion {
 }
 
 impl TableRegion {
+    /// The region with its places moved by `map` (None when one has nowhere to go), after an edit elsewhere.
+    pub fn move_places(&mut self, map: &impl Fn(usize) -> Option<usize>) -> Option<()> {
+        self.start = map(self.start)?;
+        self.end = map(self.end)?;
+        for cell in self.rows.iter_mut().flatten().chain(&mut self.left_fence).chain(&mut self.right_fence) {
+            if let Ok(start) = usize::try_from(cell.0) {
+                cell.0 = map(start)? as isize;
+            }
+            cell.1 = map(cell.1)?;
+        }
+        Some(())
+    }
+
     /// Whether the table holds `offset` (its start code included, its end excluded).
     pub fn holds(&self, offset: usize) -> bool {
         self.start <= offset && offset < self.end
@@ -301,7 +314,7 @@ impl Collector {
     /// (the options pair number and the automatic layout letters); its place is the first mark it takes.
     pub fn new(code: &str, htbfmt: &(i64, String), braille: bool, geometry: Geometry) -> Collector {
         let rest = code.strip_prefix("htbs").unwrap_or("");
-        let rest = rest.strip_prefix(';').unwrap_or(rest);
+        let rest = rest.strip_prefix([';', ':']).unwrap_or(rest);
         let parts: Vec<&str> = rest.split(':').collect();
         let part = |k: usize| parts.get(k).copied().filter(|p| !p.trim().is_empty());
         let kind = letter_index("rum", part(0), 0) as u8;
@@ -394,19 +407,18 @@ impl Collector {
                 self.after_mark = None;
                 self.word.push((if *c == '\u{a0}' { ' ' } else { *c }, Some(*at)));
             }
+            // Before a word's first letter a space is a cell of it.
+            Piece::Space if self.word.iter().all(|c| c.0 == ' ') => {
+                self.after_mark = None;
+                self.word.push((' ', self.last_mark));
+            }
             Piece::Space => {
                 self.after_mark = None;
+                let mut w = std::mem::take(&mut self.word);
                 if self.in_caption {
-                    if !self.word.is_empty() {
-                        let w = std::mem::take(&mut self.word);
-                        self.caption.push(Caption::Word(w, true));
-                    }
-                    return true;
-                }
-                if !self.word.is_empty() {
-                    let space = self.last_mark;
-                    let mut w = std::mem::take(&mut self.word);
-                    w.push((' ', space));
+                    self.caption.push(Caption::Word(w, true));
+                } else {
+                    w.push((' ', self.last_mark));
                     self.item(w, None);
                 }
             }
@@ -436,6 +448,8 @@ impl Collector {
                 self.pending_marks.push(*pos);
             }
             Piece::Break => {}
+            // The word goes on over the translator's codes.
+            Piece::Code(code) if !ends_word(code) => {}
             Piece::Code(code) => {
                 if !self.word.is_empty() {
                     let w = std::mem::take(&mut self.word);
@@ -1330,16 +1344,13 @@ impl Collector {
             let (ok1, layout1, size1) = self.attempt()?;
             if self.swap_allowed == 2 {
                 let (ok0, layout0, size0) = first.unwrap_or((false, 0, 0));
-                let keep_swapped = if !ok0 || !ok1 {
-                    if !ok1 {
-                        false
-                    } else if layout1 == layout0 {
-                        size1 < size0
-                    } else {
-                        matches!(layout1, COLUMNAR | TWOPAGE) && !matches!(layout0, COLUMNAR | TWOPAGE)
-                    }
-                } else {
-                    true
+                // Turned when only that fits; when both do, when it is smaller in the same layout, or columnar where
+                // the other is not.
+                let columnar = |l: u8| matches!(l, COLUMNAR | TWOPAGE);
+                let keep_swapped = match (ok0, ok1) {
+                    (true, true) if layout1 == layout0 => size1 < size0,
+                    (true, true) => columnar(layout1) && !columnar(layout0),
+                    (_, turned) => turned,
                 };
                 if !keep_swapped {
                     self.discard_pages();

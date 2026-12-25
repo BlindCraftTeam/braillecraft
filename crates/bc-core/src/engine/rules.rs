@@ -463,8 +463,13 @@ impl<'a> Engine<'a> {
                         let b = self.pool_byte(off - 1);
                         if kind == 0x80 || b == 0xfe {
                             let sid = if kind == 0x80 { b | self.pool_byte(off) << 8 } else { self.pool_byte(off) };
+                            self.la_fix = 0;
+                            self.la_fix_last = 0;
                             self.mark = -2;
-                            if self.setmatch(k, sid, 0) > 0 {
+                            let matched = self.setmatch(k, sid, 0) > 0;
+                            // The emphasis code met, counted from the current cell.
+                            self.mark = if matched && self.mark >= 0 { self.mark - k - 1 + self.la_fix } else { -2 };
+                            if matched {
                                 c = Some(off + 2);
                             }
                         } else if self.cls_bit(ch, b) == Some(1) {

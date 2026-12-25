@@ -822,7 +822,7 @@ mod tests {
                 out.push(e.caret);
             }
         };
-        let text = "one two[es~x]three[ee~x] four[es~p.]five six";
+        let text = "one two[es~x]three[ee~x] four[l]\nfive six";
         let mut e = ed(text, 20, 5);
         let at = |s: &str| text.find(s).unwrap();
         e.set_caret(0);

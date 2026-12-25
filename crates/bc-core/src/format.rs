@@ -8,22 +8,25 @@
 //! Rules (spec 19 unless marked):
 //! - margins: left (where a line starts after a forced new line), runover (where it starts after a word wrap) and a
 //!   right margin counted in from the full width; at first left = runover = the first cell, right margin 0.
-//!   [indP:F] new line if not at the start of one, left margin at cell P counted from 1 (1 when not given; from the
-//!   current margin when F is 1 or 3), runover keeping its offset; [inmP:F] the same without a new line; [ptysN]
-//!   runover = left + N (2 when not given); [ptye] runover = left; [rmN] right margin.
+//!   [indP:F:J] new line if not at the start of one, left margin at cell P counted from 1 (1 when not given; from the
+//!   current margin when F is 1 or 3), runover keeping its offset, lines centred or flush right with J; [inmP:F:J] the
+//!   same without a new line; [ptysN] new line, runover = left + N (2 when not given); [ptye] new line, runover = left;
+//!   [rmN] right margin.
 //! - [<] new line always (a blank line when already at the start of one); [l] new line unless at the start of one;
 //!   [p] new paragraph: new line, then (print documents) one blank line, the first line starting at the third cell of
 //!   a braille document and the first of a print document, counted from the edge of the page (F0b, from the braille
 //!   and print formatting files); [skN] [l] then N blank lines (0 when not given; a negative N to the line -N from
 //!   the page end); [svsblN] N blank lines after every line (1 when not given).
-//! - Words that do not fit go to the next line at the runover margin. Extra spaces are left out.
+//! - Words that do not fit go to the next line at the runover margin. A space at the start of a word (after a space, a
+//!   code or a line start) is a cell of it, but not on a runover line; [:] ... [;] is one word with its spaces.
+//! - Skipped lines are counted and only laid before the next text or line code, so that [sknL:M] can take them back.
 //! - [pg] new page always (two in a row give a blank page); [top] new page once the page is started; [cpN:L] new
 //!   page if fewer than N + 1 lines remain, else a new line and L blank lines (braille 1 and 0, print 2 and 1, F0b).
 //! - [hdsN:L] ... [hde] centred heading: on a new page if fewer than N + 1 lines remain (braille 1, print 2), else
-//!   after L blank lines (braille 0, print 1); each heading line is centred on the whole line, (cells - length) / 2,
-//!   its words wrapping inside the right margin.
+//!   after L blank lines (braille 0, print 1); each heading line is centred on the whole line, (cells - length) / 2.
 //! - [fr;F~X] the next word flush right, [tabP:A:F~X] at cell P justified A, [run] at the runover margin, with a
-//!   fill from the pen; a tab or flush right behind the pen goes to the next line.
+//!   fill of kind F from the pen; a tab or flush right behind the pen goes to the next line.
+//! - The codes of the document's "initial" style act before its first piece.
 //! - [es~name] ... [ee~name]: the style's begin and end codes from the document's styles, in place.
 //! - Braille page numbers: in the corner the document's page numbering names for even and odd pages, on the first
 //!   or last line beside the text, which keeps three cells clear of them; [pgN~X] numbers the next page.
@@ -432,7 +435,7 @@ fn cb_scan(pieces: &Pieces, at: usize, mode: u8, cells_per_line: usize) -> CbAhe
                             item.start_mode = m;
                         }
                         running = m;
-                    } else if code != ":" && code != ";" {
+                    } else if ends_word(&code) {
                         if item.cells.is_empty() {
                             item.word = false;
                         }
@@ -474,7 +477,7 @@ pub fn table_at(pages: &[Page], pos: usize) -> Option<&TableRegion> {
 /// The table regions of a document from its codes alone (no layout): what Table Properties and the cell moves
 /// read when the pages are not at hand.
 pub fn table_regions(doc: &Shown) -> Vec<TableRegion> {
-    table::regions(pieces(doc, None).iter(), false)
+    table::regions(pieces(doc, None, Pieces::default(), false).iter(), false)
 }
 
 /// The font attribute of each character position of the document (bit 1 bold, 2 italic, 4 underline): set by
@@ -542,6 +545,8 @@ pub struct Pieces {
     packed: Vec<u64>,
     codes: Vec<String>,
     code_index: std::collections::HashMap<String, u32>,
+    /// The furthest piece `get` gave (Checkpoint::read).
+    furthest: std::cell::Cell<usize>,
 }
 
 const KIND_CHAR: u64 = 0;
@@ -584,6 +589,7 @@ impl Pieces {
 
     /// Piece `i`, as an enum.
     fn get(&self, i: usize) -> Piece {
+        self.furthest.set(self.furthest.get().max(i));
         let v = self.packed[i];
         match v >> 61 {
             KIND_CHAR => Piece::Char(char::from_u32(((v >> 32) & 0x1f_ffff) as u32).unwrap_or('\u{fffd}'), (v & PLACE_BITS) as usize),
@@ -639,16 +645,19 @@ impl Eq for Pieces {}
 
 /// The document in pieces: its codes (the ranges the document marks as codes; a bracket elsewhere is text), with
 /// style codes as their begin or end codes; the editor's line breaks become [<] codes, or nothing after [p] and [l].
-/// The text is read once, character by character; no vector of its characters is made.
-fn pieces(doc: &Shown, styles: Option<&StyleTable>) -> Pieces {
-    let mut out = Pieces::default();
+/// The text is read once, character by character; no vector of its characters is made. The pieces go after
+/// those in `out`; `in_table` says that the text starts inside a table.
+fn pieces(doc: &Shown, styles: Option<&StyleTable>, mut out: Pieces, mut in_table: bool) -> Pieces {
     let total = doc.text.chars().count();
     let mut spans = doc.codes.iter().peekable();
     let mut chars = doc.text.chars().enumerate().peekable();
     let mut after_break_code = false;
     // Inside a table ([htbs] to [htbe]) places are found through the table's cells (spec 27 5b), and the table's
     // regions are read from the marks after its codes.
-    let mut in_table = false;
+    // The code that stands just before the next one, and the one just before the last paragraph style's begin code:
+    // [skn~X] in a style asks for the style before it.
+    let mut before: Option<String> = None;
+    let mut prior: Option<String> = None;
     while let Some(&(i, c)) = chars.peek() {
         if let Some(&&(start, end)) = spans.peek().filter(|s| s.0 == i) {
             spans.next();
@@ -669,22 +678,25 @@ fn pieces(doc: &Shown, styles: Option<&StyleTable>) -> Pieces {
             // A code's place is where the pen stands before the code does its work: the asked-for place is recorded
             // before the code switch (spec 19 section 9). Table codes keep theirs after them.
             let table_code = in_table || code.starts_with("htbs");
-            if code.starts_with("htbs") {
-                in_table = true;
-            }
-            if code == "htbe" {
-                in_table = false;
-            }
+            in_table = table_edge(&code).unwrap_or(in_table);
             if !table_code {
                 out.push(Piece::Mark(start));
             }
-            expand(&code, styles, &mut out, 0, start);
+            if code.starts_with("es~") && code.ends_with('.') {
+                prior = before.take();
+            }
+            expand(&code, styles, &mut out, 0, start, prior.as_deref());
+            before = Some(code);
             if table_code {
                 out.push(Piece::Mark(start));
             }
             continue;
         }
         chars.next();
+        // The line end the editor shows after a code that breaks the line is not in the document.
+        if !(c == '\n' && after_break_code) {
+            before = None;
+        }
         if c == '\n' || c == ' ' {
             out.push(Piece::Mark(i));
         }
@@ -710,11 +722,46 @@ fn pieces(doc: &Shown, styles: Option<&StyleTable>) -> Pieces {
     out
 }
 
+/// Whether a code starts a table (true) or ends one (false).
+fn table_edge(code: &str) -> Option<bool> {
+    match &code[..name_end(code)] {
+        "htbs" => Some(true),
+        "htbe" => Some(false),
+        _ => None,
+    }
+}
+
+/// The pieces that stand before a document's own: the codes of its "initial" style.
+fn initial(styles: Option<&StyleTable>) -> Pieces {
+    let mut out = Pieces::default();
+    if let Some(table) = styles.filter(|t| t.lookup(b"initial", 0).is_some()) {
+        expand("es~initial", Some(table), &mut out, 0, 0, None);
+    }
+    out
+}
+
+/// The fragments of style names [skn~X] looks for in the style before the one it stands in, by X (skndefs.txt).
+const SKIP_CONTEXTS: [(&str, &[&str]); 5] = [
+    ("bana.between.h2.and.h3", &["h2"]),
+    ("bana.after.h2", &["h2"]),
+    ("bana.after.box.top", &["boxtop", "boxbegin"]),
+    ("bana.after.directions", &["directions"]),
+    ("bana.before.directions", &["h2", "h3"]),
+];
+
+/// Whether a [skn~X] of a style acts after the code `prior`: only when that is the begin or end code of a paragraph
+/// style (its name ends in ".") with one of the fragments of context X in its name.
+fn skip_context(context: &str, prior: Option<&str>) -> bool {
+    let name = prior.and_then(|c| c.strip_prefix("es~").or_else(|| c.strip_prefix("ee~"))).filter(|n| n.ends_with('.'));
+    let fragments = SKIP_CONTEXTS.iter().find(|c| c.0.eq_ignore_ascii_case(context)).map_or(&[][..], |c| c.1);
+    name.is_some_and(|n| fragments.iter().any(|f| n.contains(f)))
+}
+
 /// A code as pieces: a style code becomes its begin or end codes (themselves codes in brackets); the text of a [q~X]
 /// code is cells of the word it is in, and that of a [d~X] code cells that end the word (the word
 /// reader takes both into the word); anything else stays a code. `depth` stops a style that names itself; `pos` is
-/// the code's place in the document, which its cells come from.
-fn expand(code: &str, styles: Option<&StyleTable>, out: &mut Pieces, depth: usize, pos: usize) {
+/// the code's place in the document, which its cells come from; `prior` the code before the paragraph style.
+fn expand(code: &str, styles: Option<&StyleTable>, out: &mut Pieces, depth: usize, pos: usize, prior: Option<&str>) {
     if let Some(text) = code.strip_prefix("q~").or_else(|| code.strip_prefix("d~")) {
         for c in text.chars() {
             out.push(Piece::Char(c, pos));
@@ -729,25 +776,29 @@ fn expand(code: &str, styles: Option<&StyleTable>, out: &mut Pieces, depth: usiz
         // A style the document does not have named TOC:marker. (the codes around a generated table of contents) is
         // looked up as "contents." (spec B14.5).
         let codes = table.lookup(name.as_bytes(), which).or_else(|| (name == crate::toc::MARKER).then(|| table.lookup(b"contents.", which)).flatten());
-        if let Some(codes) = codes {
-            let text: String = codes.iter().map(|&b| match b {
-                0x1c => '[',
-                0x1f => ']',
-                b => b as char,
-            }).collect();
-            let mut rest = text.as_str();
-            while let Some(s) = rest.find('[') {
-                let Some(e) = rest[s..].find(']') else { break };
-                expand(&rest[s + 1..s + e], styles, out, depth + 1, pos);
-                rest = &rest[s + e + 1..];
+        let codes: String = codes.unwrap_or_default().iter().map(|&b| b as char).collect();
+        for inner in codes_in(&codes) {
+            let inner = canonical_code(&inner);
+            if inner.starts_with("skn") {
+                if let Some(context) = Code::read(&inner).text {
+                    if !skip_context(&context, prior) {
+                        continue;
+                    }
+                }
             }
+            expand(&inner, styles, out, depth + 1, pos, prior);
         }
         return;
     }
     out.push(Piece::Code(code.to_string()));
 }
 
-/// A code's name and its numbers: "ind5" is ("ind", [5]), "hds1:0" is ("hds", [1, 0]).
+/// The codes in the text of a style (each from its start character U+001C to its end U+001F; a bracket inside one is
+/// its text).
+fn codes_in(text: &str) -> Vec<String> {
+    text.split('\u{1c}').skip(1).filter_map(|c| c.split_once('\u{1f}').map(|(code, _)| code.to_string())).collect()
+}
+
 /// The names the code list (dolcn.xml) gives a code beside the one this formatter reads, each with that one: the
 /// French and Spanish names and the degree sign for [#] (spec 19 section 10).
 const CODE_ALIASES: [(&str, &str); 37] = [
@@ -759,26 +810,125 @@ const CODE_ALIASES: [(&str, &str); 37] = [
     ("rnt", "kpe"), ("cu", "pi"), ("im", "pi"),
 ];
 
-/// A code with its name in the form this formatter reads: the name (up to a digit, ':', ';', '~' or '=', as the
-/// code reader takes it) replaced when it is another name of the same code.
-fn canonical_code(code: &str) -> String {
+/// Where a code's name ends: at a digit (or the "-" before it), ':', ';', '~' or '='.
+fn name_end(code: &str) -> usize {
     let end = code.find(|c: char| c.is_ascii_digit() || matches!(c, ':' | ';' | '~' | '=')).unwrap_or(code.len());
-    let (name, rest) = code.split_at(end);
-    match CODE_ALIASES.iter().find(|(alias, _)| alias.eq_ignore_ascii_case(name)) {
-        Some((_, real)) => format!("{real}{rest}"),
-        None => code.to_string(),
+    let number = code[end..].starts_with(|c: char| c.is_ascii_digit());
+    if number && code[..end].ends_with('-') {
+        end - 1
+    } else {
+        end
     }
 }
 
-fn split_code(code: &str) -> (&str, Vec<i64>) {
-    let end = code.find(|c: char| c.is_ascii_digit() || c == '-' || c == ':').unwrap_or(code.len());
-    let (name, rest) = code.split_at(end);
-    let numbers = rest
-        .split(':')
-        .map(|n| n.split(|c: char| !(c.is_ascii_digit() || c == '-')).next().unwrap_or(""))
-        .filter_map(|n| n.parse().ok())
-        .collect();
-    (name, numbers)
+/// A code with its name in the form this formatter reads: in small letters, and replaced when it is another name of
+/// the same code.
+fn canonical_code(code: &str) -> String {
+    let (name, rest) = code.split_at(name_end(code));
+    let name = name.to_lowercase();
+    let name = CODE_ALIASES.iter().find(|(alias, _)| *alias == name).map_or(name.as_str(), |(_, real)| real);
+    format!("{name}{rest}")
+}
+
+/// One parameter of a code: a number or a letter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Param {
+    Number(i64),
+    Letter(char),
+}
+
+/// A code read as the reference reads it: its name, its parameters (none where one is left out) and the text after "~".
+/// Numbers and letters are parameters of their own, so "-1c" is -1 and c; ":" starts the next one, and a ";" stands
+/// between the name and the first; any other character begins the text.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct Code {
+    name: String,
+    params: Vec<Option<Param>>,
+    text: Option<String>,
+}
+
+impl Code {
+    /// The most parameters a code has.
+    const MOST: usize = 14;
+
+    fn read(code: &str) -> Code {
+        let end = name_end(code);
+        let (name, rest) = (code[..end].to_string(), &code[end..]);
+        let mut sign = 1;
+        let mut params: Vec<Option<Param>> = vec![None];
+        let mut text = None;
+        let mut after_letter = false;
+        let next = |params: &mut Vec<Option<Param>>| {
+            if params.len() < Code::MOST {
+                params.push(None);
+            }
+        };
+        for (i, c) in rest.char_indices() {
+            match c {
+                '0'..='9' => {
+                    if std::mem::take(&mut after_letter) {
+                        next(&mut params);
+                        sign = 1;
+                    }
+                    let last = params.last_mut().expect("a parameter");
+                    let before = if let Some(Param::Number(n)) = *last { n } else { 0 };
+                    let digit = i64::from(c as u32 - '0' as u32) * sign;
+                    *last = Some(Param::Number(before.saturating_mul(10).saturating_add(digit).clamp(-0x3333_3333, 0x3333_3333)));
+                }
+                '-' => {
+                    if std::mem::take(&mut after_letter) {
+                        next(&mut params);
+                    }
+                    sign = -1;
+                }
+                // The first one ends the name.
+                ':' | ';' if i == 0 => {}
+                ':' => {
+                    next(&mut params);
+                    sign = 1;
+                    after_letter = false;
+                }
+                c if c.is_ascii_alphabetic() => {
+                    if params.last().is_some_and(|p| p.is_some()) {
+                        next(&mut params);
+                    }
+                    *params.last_mut().expect("a parameter") = Some(Param::Letter(c.to_ascii_lowercase()));
+                    after_letter = true;
+                }
+                c => {
+                    text = Some(rest[if matches!(c, '~' | '=') { i + 1 } else { i }..].to_string());
+                    break;
+                }
+            }
+        }
+        Code { name, params, text }
+    }
+
+    /// Parameter `k` (from 0) when it is given and a number.
+    fn number(&self, k: usize) -> Option<i64> {
+        match self.params.get(k) {
+            Some(Some(Param::Number(n))) => Some(*n),
+            _ => None,
+        }
+    }
+
+    /// Parameter `k` when it is given and a letter, in capitals.
+    fn letter(&self, k: usize) -> Option<char> {
+        match self.params.get(k) {
+            Some(Some(Param::Letter(c))) => Some(c.to_ascii_uppercase()),
+            _ => None,
+        }
+    }
+
+    /// Whether no parameter is given.
+    fn bare(&self) -> bool {
+        self.params.iter().all(Option::is_none)
+    }
+
+    /// The first character of the text.
+    fn first_char(&self) -> Option<char> {
+        self.text.as_ref().and_then(|t| t.chars().next())
+    }
 }
 
 /// Which fold of `n` (from `k`) line `y` of `l` lines is, for folds of `w` lines with the positions given in `at`
@@ -822,9 +972,8 @@ fn right_word_after(pieces: &Pieces, at: usize) -> Option<usize> {
     while i < pieces.len() && matches!(pieces.get(i), Piece::Space | Piece::Mark(_)) {
         i += 1;
     }
-    match pieces.get(i) {
-        Piece::Code(c) if c == ">" || c == "fr" => {}
-        _ => return None,
+    if i >= pieces.len() || !matches!(pieces.get(i), Piece::Code(c) if matches!(&c[..name_end(&c)], ">" | "fr")) {
+        return None;
     }
     i += 1;
     while i < pieces.len() && matches!(pieces.get(i), Piece::Space | Piece::Mark(_)) {
@@ -861,14 +1010,12 @@ fn mfc_levels(pieces: &Pieces, from: usize) -> i64 {
     let mut levels = 1;
     for i in from..pieces.len() {
         if let Piece::Code(c) = pieces.get(i) {
-            let (name, n) = split_code(&c);
-            if name == "mfce" {
+            let code = Code::read(&c);
+            if code.name == "mfce" {
                 break;
             }
-            if name == "hl" {
-                if let Some(&l) = n.first() {
-                    levels = levels.max(l.clamp(1, 256));
-                }
+            if code.name == "hl" {
+                levels = levels.max(code.number(0).unwrap_or(1).clamp(1, 256));
             }
         }
     }
@@ -905,33 +1052,71 @@ fn roman_numeral(n: usize) -> String {
     s
 }
 
-/// Where the next word goes (a tab, flush right, [run]): column `col` (1-based; for flush right the last cell before
-/// the page number's room), justified 'L' (starting there), 'R' (ending there), 'C' (centred on it) or 'D' (its
-/// decimal point on it), with a fill from the pen ('partial' keeps a space at each end of it); `may_wrap` ends the
-/// line first when the column is not after the pen and a space. `spacing` ([tas]) puts the word that many cells
-/// after the pen instead when the column is behind it and the word still fits; `overwrite` ([taa], [lpr]) puts it at
-/// the column whatever is there.
+/// How a word given a place meets what is on the line already.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Put {
+    /// On the next line when its column is not after the pen and the minimum spacing ([svmts]).
+    Normal,
+    /// At its column whatever is there ([taa], [run]).
+    Over,
+    /// The minimum spacing after the pen when its column is behind that and the word still fits ([tas]).
+    Spaced,
+    /// [pm]: at its column when the word fits there, else on the next line at this one.
+    Magazine(i64),
+}
+
+/// Where the next word goes (a tab, flush right, [run], a paragraph): column `col` (1-based), justified 'L' (starting
+/// there), 'R' (ending there), 'C' (centred on it) or 'D' (its decimal point on it); the cells from the pen to it are
+/// blank (fill kind ' '), all `fill`, `fill` with a blank at each end ('P') or the two lead cells before the word ('R').
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Place {
-    col: Option<i64>,
+    col: i64,
     just: char,
-    fill: Option<char>,
-    partial: bool,
-    may_wrap: bool,
-    spacing: Option<usize>,
-    overwrite: bool,
+    kind: char,
+    fill: char,
+    put: Put,
 }
 
 impl Place {
     fn at(col: i64, just: char) -> Place {
-        Place { col: Some(col), just, fill: None, partial: false, may_wrap: true, spacing: None, overwrite: false }
+        Place { col, just, kind: ' ', fill: ' ', put: Put::Normal }
     }
 
-    /// The next word at a tab stop, with the stop's fill (fill kind ' ' none, 'P' partial, any other letter full).
     fn at_stop(stop: &Stop) -> Place {
-        let fill = (stop.kind != ' ').then_some(stop.fill);
-        Place { fill, partial: stop.kind == 'P', ..Place::at(stop.col, stop.just) }
+        Place { kind: stop.kind, fill: stop.fill, ..Place::at(stop.col, stop.just) }
     }
+}
+
+/// What is done with a line when it ends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Left,
+    /// Moved to the right edge, or centred ([hds], and [ind] and [inm] with J).
+    Right,
+    Centre,
+    /// Kept as a running head line ([tls]) or the running foot ([rfs]), not put on the page.
+    Head,
+    Foot,
+}
+
+/// Text a pair of codes takes to itself: a centred heading, a running head or a running foot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Capture {
+    None,
+    Heading,
+    Head,
+    Foot,
+}
+
+/// What stands on the line above the pen's: what [sc] asks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Above {
+    Blank,
+    Text,
+    /// A print page change line.
+    Leaf,
+    /// The running head.
+    Head,
 }
 
 /// A tab stop (spec 19 section 9): its cell (from 1), justification, fill kind and fill character.
@@ -973,14 +1158,13 @@ impl Default for Side {
 }
 
 impl Side {
-    /// From a code's parameters "M:N:J" on lines of `cells` cells: M 8 and N = M when not given; centred, only the
+    /// From a code's parameters M:N:J on lines of `cells` cells: M 8 and N = M when not given; centred, only the
     /// total counts.
-    fn parse(params: &str, cells: usize) -> Side {
-        let parts: Vec<&str> = params.split(':').collect();
-        let number = |k: usize| parts.get(k).and_then(|p| p.trim().parse::<usize>().ok());
+    fn read(code: &Code, cells: usize) -> Side {
+        let number = |k: usize| code.number(k).map(|n| n.max(0) as usize);
         let m = number(0).unwrap_or(8);
         let n = number(1).unwrap_or(m);
-        let align = parts.get(2).and_then(|p| p.trim().chars().next()).map(|c| c.to_ascii_lowercase()).unwrap_or('c');
+        let align = code.letter(2).map_or('c', |c| c.to_ascii_lowercase());
         let most = cells.saturating_sub(1);
         match align {
             'l' | 'r' => {
@@ -1002,33 +1186,13 @@ impl Side {
             _ => cells.saturating_sub(len) / 2,
         }
     }
-
-    /// The width a captured head or foot line wraps at.
-    fn width(self, cells: usize) -> usize {
-        cells.saturating_sub((self.left + self.right).min(cells.saturating_sub(1))).max(1)
-    }
 }
 
 /// A head or foot line of `text` placed on a line of `cells` cells by `side`.
 fn side_line(text: &str, side: Side, cells: usize) -> Line {
     let pad = side.start(text.chars().count(), cells);
-    let text = format!("{}{text}", " ".repeat(pad));
+    let text: String = format!("{}{text}", " ".repeat(pad)).chars().take(cells).collect();
     Line { sources: Sources::none(text.chars().count()), text, marks: Marks::default(), graphic: None }
-}
-
-/// Words wrapped into lines of at most `width` cells.
-fn wrap_words(words: &[String], width: usize) -> Vec<String> {
-    let mut lines: Vec<String> = Vec::new();
-    for w in words {
-        match lines.last_mut() {
-            Some(l) if l.chars().count() + 1 + w.chars().count() <= width => {
-                l.push(' ');
-                l.push_str(w);
-            }
-            _ => lines.push(w.clone()),
-        }
-    }
-    lines
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1067,51 +1231,68 @@ struct Formatter {
     center_top: Option<usize>,
     center_done: bool,
     center_overflow: Option<usize>,
-    /// Where page numbers go on odd and even pages and the first number shown; [svpnp] and [svpfd] change them from
-    /// the next page.
+    /// Where page numbers go on odd and even pages and the first number shown; [svpnp] and [svpfd] change them, and a page
+    /// keeps those it opened with.
     numbers_odd: Corner,
     numbers_even: Corner,
     first_number_shown: usize,
-    next_numbers: Option<(Corner, Corner)>,
+    /// The corners of the braille and print page numbers as they were when the page opened.
+    page_corners: (Corner, Corner),
     /// Print page numbers: where they go on odd and even pages, the current print page number (the word after
-    /// [lea]), how many braille pages it has gone on to (its continuation letter), the text this page shows, the line
-    /// of this page that is a print page change line, and a [lea] waiting for its word.
+    /// [lea]), how many braille pages it has gone on to (its continuation letter), the text this page shows, and a
+    /// [lea] waiting for its word.
     print_odd: Corner,
     print_even: Corner,
-    next_print: Option<(Corner, Corner)>,
     print_number: Option<String>,
     print_since: usize,
     /// Print page numbers met since the last page was finished, with their places (Page::print_labels).
     labels: Vec<(String, usize)>,
     page_print: Option<String>,
-    change_line: Option<usize>,
     lea: bool,
-    /// The fill of the American print page line [leaF~X] asked for (spec 19 section 8.2): F 'n' none, 'p' partial
+    /// The fill of the American print page line [lea;F~X] asked for (spec 19 section 8.2): F 'n' none, 'p' partial
     /// (a blank cell at each end), else full; X the fill character (dots 3-6 when not given).
     lea_fill: (char, char),
-    next_first_shown: Option<usize>,
     page_start: Option<usize>,
     /// Where the last page finished starts (a page with no text starts there too).
     last_start: usize,
     line: Line,
-    /// Where the next text on the line starts.
-    start_col: usize,
+    /// What is done with the line at its end, the kind the next line opened takes, and the text a pair of codes is
+    /// taking to itself.
+    mode: Mode,
+    next_mode: Option<Mode>,
+    capture: Capture,
+    /// The pen: the column (0-based) the next cell goes to; whether a word has been put on the line; whether a space
+    /// is due before the next word; whether the line ends before the next word ([l], [ind] ...), and is opened again
+    /// then when it is empty (a new margin); whether the next line opened starts at the runover.
+    pen: usize,
+    text: bool,
+    space: bool,
+    end_next: bool,
+    reopen: bool,
+    run_on: bool,
+    /// Lines still to end before the next word ([sk], [sl], [sc], [st]); below 0, lines the next skip leaves out ([skn]).
+    pending: i64,
+    /// Whether the line is a print page change line, and what stands on the line above the pen's.
+    leaf_line: bool,
+    above: Above,
+    /// Document places met while the line was due to end or lines due to be skipped: they stand where the pen goes.
+    waiting: Vec<usize>,
+    /// The places on the body's line while a running head or foot is taken.
+    body_marks: Marks,
+    /// Between [:] and [;] (spaces are cells of the word), and between [vss] and [vse] (text left out).
+    group: bool,
+    hidden: bool,
     left: usize,
     /// Where runover lines start, counted from the left margin (a level's runover may be left of it).
     runover_offset: i64,
     /// The level margins [hi...] set (left, runover, right, their increments per level, the most levels and the
     /// limits; spec 19 7.3) and the current level (1-based).
-    levels: Option<[i64; 10]>,
+    levels: [i64; 10],
     level: i64,
     right: usize,
     blank_between: usize,
-    /// Where the next word goes, set by [tab], [fr] or [run].
+    /// Where the next word goes, set by [tab], [fr], [run], [p] and [pm].
     place: Option<Place>,
-    heading: Option<(Vec<(String, Vec<Option<usize>>)>, i64, i64)>,
-    /// The last thing done was a page break by [pg] (a second one gives a blank page).
-    after_page_code: bool,
-    /// Between [tls] and [tle] (a head, true) or [rfs] and [rfe] (a foot): the words captured, which are not body text.
-    running: Option<(bool, Vec<String>)>,
     /// The running head's lines (at most two) and the running foot (one line), the pages they go on ([svrhp],
     /// [svrfp]: 1 odd, 2 even, 3 both, 0 none) and the side room they keep ([svrhs], [svrfs]).
     head: Vec<String>,
@@ -1124,47 +1305,45 @@ struct Formatter {
     /// from 1, from the left margin when M is not 0) and the lines it skips; [kiN] keep blocks broken at [<] and [hl].
     reserve: usize,
     paragraph: (i64, i64, bool),
+    /// What [svprg] set, which each [hi] goes back to.
+    paragraph_default: (i64, i64, bool),
     keep_interrupt: bool,
     /// The page being filled is an odd page (the page parity flips at every page).
     odd: bool,
     /// The page has been opened (its first content came), the head lines laid on it, and the foot it carries.
     opened: bool,
     head_rows: usize,
+    /// The line the page's text starts on: below its running head and the blank lines after it.
+    body_top: usize,
     page_foot: Option<String>,
     /// Marks met while a word was being collected, each with the index in the word of the cell after it: they are
     /// placed with the word (Formatter::word).
     word_marks: Vec<(usize, usize)>,
-    /// A code ended the last word: the next one follows it with no space (a line may still end between them).
-    touching: bool,
     /// Keep blocks (spec 19 7.4), kept per page: how deep in blocks, the piece the outermost block on this page
-    /// started at (and that one just opened), the line a block opened up to which is attached to the last one, and the
-    /// second pass of the page that ends it before its block.
+    /// started at (and that one just opened), the line below which a block opened is attached to the last one, and the
+    /// second pass of the page that ends it before its block. A [kbs1] block keeps the whole line it starts on with it:
+    /// the lines from there to the page end (keep_need) stay blank on the second pass (keep_reserve).
     keep_depth: usize,
     keep_start: Option<usize>,
     keep_opened: bool,
-    attach_until: Option<usize>,
+    attach: usize,
+    keep_need: usize,
+    keep_reserve: usize,
     retried: bool,
     keep_stop: Option<usize>,
-    /// The page just finished filled inside a block that started on it: the piece the block started at.
-    keep_overflow: Option<usize>,
+    /// The page just finished filled inside a block that started on it: the piece the block started at, and its keep_need.
+    keep_overflow: Option<(usize, usize)>,
     /// Tab stops [stbS:A:P] (stop number, justification, column), the minimum spacing of [tas] ([svmtsN]), the
-    /// decimal character of 'D' justification ([svdac~X]), the pen column [lps] saved for [lpr].
+    /// decimal character of 'D' justification ([svdac~X]), what [lps] saved for [lpr] (the
+    /// pen, 0 after a line end, and whether the line had text and a space was due).
     stops: [Stop; 9],
     min_spacing: usize,
     decimal: char,
-    saved_col: Option<usize>,
+    saved: (usize, bool, bool),
     /// [svlmaN], added to later [ind] and [hi] margins.
     lma: i64,
     /// The word break mode of the word being collected ([wb-no] 1, [wb-cb] 2).
     word_break: u8,
-    /// Skipped lines: how many blank lines stand pending at the end of the page (written
-    /// them lazily), and lines of the next skip that [skn] cancelled.
-    pending_blank: usize,
-    skip_debt: i64,
-    /// [sdN]: the next page opened must be odd (true) or even.
-    wanted_odd: Option<bool>,
-    /// [pmN:C]: the next word goes N spaces on in the line if it fits, else starts a paragraph (C its column).
-    magazine: Option<(i64, Option<i64>)>,
     /// [linenumC:A] (spec 19 section 10.5): the next word is a line number at cell C (from the right edge when
     /// negative; -1 when not given), aligned A ('R' when not given); the number waiting to be drawn at the line end
     /// (its first cell and its cells), then on the line the next word's first cell went on (with the pen there);
@@ -1251,7 +1430,17 @@ struct Formatter {
     print_cont: Option<String>,
 }
 
+/// The file's [p]: the cell a paragraph starts at, the lines it skips and whether the cell is counted from the margin.
+fn paragraph_of(layout: &Layout) -> (i64, i64, bool) {
+    if layout.braille {
+        (3, 0, false)
+    } else {
+        (1, 1, false)
+    }
+}
+
 impl Formatter {
+    /// The state a document starts in.
     fn new(layout: &Layout) -> Formatter {
         Formatter {
             layout: layout.clone(),
@@ -1277,32 +1466,41 @@ impl Formatter {
             numbers_odd: layout.numbers_odd,
             numbers_even: layout.numbers_even,
             first_number_shown: layout.first_number_shown,
-            next_numbers: None,
+            page_corners: (Corner::None, Corner::None),
             print_odd: layout.print_numbers_odd,
             print_even: layout.print_numbers_even,
-            next_print: None,
             print_number: None,
             print_since: 0,
             labels: Vec::new(),
             page_print: None,
-            change_line: None,
             lea: false,
             lea_fill: ('F', '-'),
-            next_first_shown: None,
             page_start: None,
             last_start: 0,
             line: Line::default(),
-            start_col: 0,
+            mode: Mode::Left,
+            next_mode: None,
+            capture: Capture::None,
+            pen: 0,
+            text: false,
+            space: false,
+            end_next: false,
+            reopen: false,
+            run_on: false,
+            pending: 0,
+            leaf_line: false,
+            above: Above::Blank,
+            waiting: Vec::new(),
+            body_marks: Marks::default(),
+            group: false,
+            hidden: false,
             left: 0,
             runover_offset: 0,
-            levels: None,
+            levels: [0, 0, 0, 0, 0, 0, -1, -1, -1, -1],
             level: 1,
             right: 0,
             blank_between: 0,
             place: None,
-            heading: None,
-            after_page_code: false,
-            running: None,
             head: Vec::new(),
             foot: None,
             head_pages: 3,
@@ -1311,30 +1509,29 @@ impl Formatter {
             foot_side: Side::default(),
             odd: true,
             reserve: 0,
-            paragraph: if layout.braille { (3, 0, false) } else { (1, 1, false) },
+            paragraph: paragraph_of(layout),
+            paragraph_default: paragraph_of(layout),
             keep_interrupt: false,
             opened: false,
             head_rows: 0,
+            body_top: 0,
             page_foot: None,
             word_marks: Vec::new(),
-            touching: false,
             keep_depth: 0,
             keep_start: None,
             keep_opened: false,
-            attach_until: None,
+            attach: 0,
+            keep_need: 0,
+            keep_reserve: 0,
             retried: false,
             keep_stop: None,
             keep_overflow: None,
             stops: Stop::defaults(),
             min_spacing: 1,
             decimal: '.',
-            saved_col: None,
+            saved: (0, false, false),
             lma: 0,
             word_break: 0,
-            pending_blank: 0,
-            skip_debt: 0,
-            wanted_odd: None,
-            magazine: None,
             line_number: None,
             number_drawn: None,
             number_bound: None,
@@ -1383,30 +1580,31 @@ impl Formatter {
         }
     }
 
-    /// The page geometry a table starting now is laid into (spec 35 2.1, in this formatter's page model): the lines
-    /// left on this page below the pen, and the lines of a fresh page under its running head and the blank lines
-    /// after it, less the running foot. A table on a full page starts on the next page.
+    /// The page geometry a table starting now is laid into (spec 35 2.1): the lines left on this page below the pen, and
+    /// the lines of a further page, whose top line (at least one, or the running head with the lines after it and
+    /// [svsbl]) and bottom line (at least one, or the running foot and [svsbl]) stay free. A table on a full page
+    /// starts on the next page.
     fn table_geometry(&self) -> table::Geometry {
-        let first_depth = self.capacity().saturating_sub(self.page.len());
-        let next_odd = !self.odd;
-        let on = |pages: i64| pages == 3 || (pages == 1 && next_odd) || (pages == 2 && !next_odd);
-        let foot_next = self.foot.is_some() && on(self.foot_pages);
-        let head_next = if !self.head.is_empty() && on(self.head_pages) {
-            self.head.len() + if self.layout.braille { 0 } else { 2 } + self.blank_between
-        } else {
-            0
+        let foot = usize::from(self.foot.is_some());
+        let bottom = (usize::from(self.page_foot.is_some()) + self.blank_between).max(foot).max(1);
+        let other_depth = self.usable().saturating_sub(foot + self.table_top() + bottom).max(1);
+        let first_depth = match self.page_room().saturating_sub(self.page.len()) {
+            0 => other_depth,
+            n => n,
         };
-        let other_depth = self.usable().saturating_sub(usize::from(foot_next)).saturating_sub(head_next).max(1);
-        let (first_depth, other_depth) = if first_depth == 0 && other_depth > 0 { (other_depth, other_depth) } else { (first_depth, other_depth) };
         table::Geometry { first_depth, other_depth, width: self.layout.cells, first_below_head: self.page.len() > self.head_rows }
+    }
+
+    /// The line a table starts on where it goes on to a further page.
+    fn table_top(&self) -> usize {
+        (self.body_top + self.blank_between).max(self.head.len()).max(1)
     }
 
     /// [htbs...]: the current line ends, the page is open, and a table object takes every piece up to [htbe].
     fn start_table(&mut self, code: &str) {
-        if self.line_has_text() {
-            self.end_line(self.left);
-        }
-        self.open_page();
+        self.flush();
+        self.end_if_text();
+        self.begin();
         let geometry = self.table_geometry();
         let braille = self.layout.braille;
         self.table = Some(Box::new(table::Collector::new(code, &self.htbfmt, braille, geometry)));
@@ -1444,36 +1642,28 @@ impl Formatter {
             if !word.is_empty() {
                 self.word(&word);
             }
-            self.touching = false;
             return;
         }
+        let top = self.table_top();
         for (k, lines) in laid.images.into_iter().enumerate() {
             if k > 0 {
-                self.new_page();
+                if self.opened {
+                    self.finish_page();
+                }
+                self.begin();
+                while self.page.len() < top {
+                    self.page.push(Line::default());
+                }
             }
             for line in lines {
                 if self.page_start.is_none() {
                     self.page_start = line.sources.first();
                 }
-                if line.sources.any() {
-                    self.pending_blank = 0;
-                }
                 self.push_line(line);
             }
         }
-        self.start_col = self.left;
-        self.touching = false;
-        self.after_page_code = false;
-    }
-
-    /// Skips `count` lines (at most three pages' worth) as a skip code asks, less what [skn] cancelled of them.
-    fn skip_lines(&mut self, count: i64) {
-        let count = count.clamp(0, 3 * self.layout.lines as i64);
-        let n = count - self.skip_debt;
-        self.skip_debt = (self.skip_debt - count).max(0);
-        for _ in 0..n.max(0) {
-            self.push_line(Line::default());
-            self.pending_blank += 1;
+        if self.opened {
+            self.open_line();
         }
     }
 
@@ -1488,11 +1678,28 @@ impl Formatter {
         }
     }
 
-    /// Records document position `pos` at the pen: after the line's last cell, or where the line's text will start.
+    /// Records document position `pos` at the pen: after the line's last cell, or where the line's text will start. A
+    /// place met when the line is due to end, or lines to be skipped, waits for where the pen goes then.
     fn mark(&mut self, pos: usize) {
-        let used = self.line.text.chars().count();
-        let col = if self.line_has_text() { used } else { self.start_col.max(used).max(self.rooms().0) };
-        self.line.marks.push((pos, col));
+        if self.taking() {
+            return;
+        }
+        self.waiting.push(pos);
+        self.release();
+    }
+
+    /// Puts the places that wait for the pen on the line, when nothing is due before the next word.
+    fn release(&mut self) {
+        if self.waiting.is_empty() || (self.end_next && self.text) || self.pending > 0 {
+            return;
+        }
+        let col = match self.place {
+            Some(Place { col, just: 'L', kind: ' ', put: Put::Normal, .. }) if !self.text => (col.max(1) - 1) as usize,
+            _ if self.opened || self.taking() => self.pen,
+            _ => self.line_start(),
+        };
+        let waiting = std::mem::take(&mut self.waiting);
+        self.line.marks.extend(waiting.into_iter().map(|p| (p, col)));
     }
 
     /// Places the marks of the word being placed whose cell index is `k`, at column `col`.
@@ -1523,75 +1730,120 @@ impl Formatter {
         cell.clamp(0, self.layout.cells.saturating_sub(1) as i64) as usize
     }
 
-    /// Where the line's words wrap: the right margin, or the room a page number on the line keeps.
     /// Where a runover line starts.
     fn runover(&self) -> usize {
         (self.left as i64 + self.runover_offset).clamp(0, self.layout.cells.saturating_sub(1) as i64) as usize
     }
 
-    /// Runs `end` (a [<] or [hl] line end); while [ki] is on, the keep block is closed before it and a new one
-    /// opened after it.
-    fn interrupt_keep(&mut self, end: impl FnOnce(&mut Formatter)) {
-        let interrupt = self.keep_interrupt && self.keep_depth > 0;
-        if interrupt {
-            self.keep_depth -= 1;
-            if self.keep_depth == 0 {
-                self.keep_start = None;
-            }
+    /// Runs `end` (a [<] or [hl] line end, true when it filled the page); while [ki] is on, the keep block is closed
+    /// before it and a new one opened after it.
+    fn interrupt_keep(&mut self, end: impl FnOnce(&mut Formatter) -> bool) {
+        if self.keep_interrupt {
+            self.keep_depth = self.keep_depth.saturating_sub(1);
         }
-        end(self);
-        if interrupt {
-            let at_top = self.page.len() == self.head_rows && !self.line_has_text();
-            if !at_top {
-                self.keep_depth += 1;
-                if self.keep_depth == 1 {
-                    self.keep_opened = true;
-                }
+        if !end(self) && self.keep_interrupt {
+            self.open_keep(false);
+        }
+    }
+
+    /// A keep block opens (spec 19 7.4); one at the top of a page's text is not counted. The outermost block on the page
+    /// is where the page ends when it fills, unless it is attached to the block before it; `line` ([kbs1]) keeps the
+    /// line it starts on with it.
+    fn open_keep(&mut self, line: bool) {
+        let at = self.page.len();
+        if !self.opened || (at <= self.body_top && !self.text) {
+            return;
+        }
+        self.keep_depth += 1;
+        if self.keep_depth == 1 && self.attach <= at {
+            if line && (at < 1 || self.usable() <= at) {
+                self.keep_depth = 0;
+                return;
             }
+            self.keep_need = if line { self.usable() - at } else { 0 };
+            self.keep_opened = true;
         }
     }
 
     /// [hlN]: level N's margins (the current level when N is not given), from the level margins [hi] set: left
     /// n * I + (L - 1), runover n * J + (V - 1), right n * K + R for n = N - 1, each held by its limit (an upper limit
-    /// for a positive increment, a lower one otherwise), then within the line.
+    /// for a positive increment, a lower one otherwise), then within the line; [svlma] moves the left margin.
     fn set_level(&mut self, level: Option<i64>) {
-        let Some([l, v, r, i, j, k, most, nl, ol, pl]) = self.levels else {
-            self.left = 0;
-            self.runover_offset = 0;
-            self.right = 0;
-            return;
-        };
+        let [l, v, r, i, j, k, most, nl, ol, pl] = self.levels;
         let mut n = level.unwrap_or(self.level) - 1;
         if most > 0 {
             n = n.min(most - 1);
         }
         let n = n.clamp(0, 255);
-        let limit = |value: i64, inc: i64, limit: i64| match limit {
-            lim if lim > 0 && inc > 0 => value.min(lim),
-            lim if lim > 0 => value.max(lim),
+        let limit = |value: i64, inc: i64, limit: i64, least: i64| match limit {
+            lim if lim > 0 && inc > 0 => value.min(lim - least),
+            lim if lim > 0 => value.max(lim - least),
             _ => value,
         };
         let cells = self.layout.cells.saturating_sub(1) as i64;
-        let left = limit(n * i + (l - 1), i, nl - 1).clamp(0, cells);
-        let runover = limit(n * j + (v - 1), j, ol - 1).clamp(0, cells);
-        let right = limit(n * k + r, k, pl).clamp(0, 159);
-        self.left = left as usize;
+        let left = limit(n * i + l, i, nl, 1).clamp(0, cells);
+        let runover = limit(n * j + v, j, ol, 1).clamp(0, cells);
+        self.left = (left + self.lma).clamp(0, cells) as usize;
         self.runover_offset = runover - left;
-        self.right = right as usize;
+        self.right = limit(n * k + r, k, pl, 0).clamp(0, 159) as usize;
         self.level = n + 1;
     }
 
-    fn width(&self) -> usize {
-        self.layout.cells.saturating_sub(self.right.max(self.number_room).max(self.rooms().1)).max(1)
+    /// Whether a running head or foot is being taken: its lines are not the page's.
+    fn taking(&self) -> bool {
+        matches!(self.mode, Mode::Head | Mode::Foot)
+    }
+
+    /// The cells kept clear at the right of the line: a page number's room; twice the larger room on a centred line, so
+    /// that it stays centred on the whole line; the side room of a running head or foot.
+    fn right_room(&self) -> usize {
+        let most = self.layout.cells.saturating_sub(1);
+        match self.mode {
+            Mode::Left | Mode::Right => self.rooms().1,
+            Mode::Centre => {
+                let (l, r) = self.rooms();
+                (2 * l.max(r)).min(most)
+            }
+            Mode::Head => (self.head_side.left + self.head_side.right).min(most),
+            Mode::Foot => (self.foot_side.left + self.foot_side.right).min(most),
+        }
+    }
+
+    /// The cells kept clear at the left of the line for a page number.
+    fn left_room(&self) -> usize {
+        match self.mode {
+            Mode::Left | Mode::Right => self.rooms().0,
+            _ => 0,
+        }
+    }
+
+    /// The column a line opened now starts at.
+    fn line_start(&self) -> usize {
+        match self.next_mode.unwrap_or(self.mode) {
+            Mode::Left | Mode::Right => {
+                let margin = if self.run_on { self.runover() } else { self.left };
+                margin.max(self.rooms().0).min(self.layout.cells.saturating_sub(1))
+            }
+            _ => 0,
+        }
+    }
+
+    /// Where the line's words end: before the right margin (`right`, else the margin in force) or the room a page
+    /// number on the line keeps.
+    fn width(&self, right: Option<usize>) -> usize {
+        let margin = right.unwrap_or(self.right.max(self.number_room));
+        self.layout.cells.saturating_sub(margin.max(self.right_room())).max(1)
     }
 
     /// The corner the number of the page being filled goes in (none before the first page shown), by the page
     /// parity.
     fn corner(&self) -> Corner {
-        if self.counter < self.first_number_shown {
-            return Corner::None;
+        if self.opened {
+            return self.page_corners.0;
         }
-        if self.odd {
+        if self.counter < self.first_number_shown {
+            Corner::None
+        } else if self.odd {
             self.numbers_odd
         } else {
             self.numbers_even
@@ -1611,16 +1863,11 @@ impl Formatter {
         }
         self.room_section = 0;
         self.number_room = self.room_lookup(self.override_margin);
-        // [sdN] asked for an odd or even page: a page of the wrong parity is left blank (its head and number laid)
-        // and the content goes on the next.
-        if let Some(odd) = self.wanted_odd.take() {
-            if odd != self.odd && self.page.is_empty() {
-                self.opened = true;
-                self.page_print = self.print_text().filter(|_| self.print_corner() != Corner::None);
-                self.finish_page();
-            }
-        }
+        // A space due before the page ended is not carried on to this one.
+        self.space = false;
+        self.page_corners = (self.corner(), if self.odd { self.print_odd } else { self.print_even });
         self.opened = true;
+        self.above = Above::Blank;
         self.page_text = Some((self.page_number_text(), self.roman));
         // [lec]: a page that continues a print page shows the number [lec] gave from then on (spec 19 10.4).
         if self.print_since > 0 && !self.leaf.1 {
@@ -1641,8 +1888,10 @@ impl Formatter {
                 self.page.push(line);
             }
             self.head_rows = rows;
-            let after = if self.layout.braille { 0 } else { 2 } + self.blank_between;
-            for _ in 0..after.min(self.capacity().saturating_sub(self.page.len() + 1)) {
+            self.above = Above::Head;
+            let after = if self.layout.braille { 0 } else { 2 };
+            self.body_top = rows + after;
+            for _ in 0..(after + self.blank_between).min(self.capacity().saturating_sub(self.page.len() + 1)) {
                 self.page.push(Line::default());
             }
         }
@@ -1652,6 +1901,27 @@ impl Formatter {
                 self.page.push(Line::default());
             }
         }
+        self.open_line();
+    }
+
+    /// Opens the page unless the text is a running head's or foot's.
+    fn begin(&mut self) {
+        if !self.taking() {
+            self.open_page();
+        }
+    }
+
+    /// The pen goes to the start of an empty line, which takes the kind waiting for it.
+    fn open_line(&mut self) {
+        if let Some(m) = self.next_mode.take() {
+            self.mode = m;
+        }
+        self.text = false;
+        self.end_next = false;
+        self.reopen = false;
+        self.line.text.clear();
+        self.line.sources = Sources::default();
+        self.pen = self.line_start();
     }
 
     /// The page number of the page being filled, as shown: as it was when the page opened (it is
@@ -1702,7 +1972,17 @@ impl Formatter {
     /// The lines a page holds. A page number takes no line of its own: it goes on the first or last line, beside the
     /// text (rooms).
     fn capacity(&self) -> usize {
-        self.usable().saturating_sub(usize::from(self.page_foot.is_some())).max(1)
+        self.usable().saturating_sub(usize::from(self.page_foot.is_some()).max(self.keep_reserve)).max(1)
+    }
+
+    /// The lines of the page above its running foot.
+    fn page_room(&self) -> usize {
+        self.usable().saturating_sub(usize::from(self.page_foot.is_some()))
+    }
+
+    /// The lines left on the page after the pen's.
+    fn lines_after(&self) -> i64 {
+        self.page_room() as i64 - (self.page.len() as i64 + 1)
     }
 
     /// The lines of a page in use: all but the [svrlb] reserve at the bottom.
@@ -1733,7 +2013,7 @@ impl Formatter {
     /// The corner the print page number goes in on the page being filled: none before the first [lea], and none
     /// where the braille page number goes.
     fn print_corner(&self) -> Corner {
-        let c = if self.odd { self.print_odd } else { self.print_even };
+        let c = if self.opened { self.page_corners.1 } else if self.odd { self.print_odd } else { self.print_even };
         if self.print_number.is_none() || c == self.corner() {
             Corner::None
         } else {
@@ -1754,58 +2034,74 @@ impl Formatter {
 
     /// The word after [lea]: the new print page number. At the top of a page whose print number goes at the top (or
     /// on the last line when the next page's does) it only goes to the corner; else a print page change line is laid
-    /// (dots 3-6 across the line, then the number at its end).
-    fn print_page(&mut self, cells: &[(char, Option<usize>)]) {
+    /// (dots 3-6 across the line, then the number at its end), and it is true.
+    fn print_page(&mut self, cells: &[(char, Option<usize>)]) -> bool {
         self.word_marks.clear();
-        let text: String = cells.iter().take(36).map(|c| c.0).collect();
+        let text: String = cells.iter().take(36.min(self.layout.cells.saturating_sub(1))).map(|c| c.0).collect();
         if let Some(place) = cells.iter().find_map(|c| c.1) {
-            self.labels.push((text.clone(), place));
+            self.labels.push((text.trim().to_string(), place));
         }
-        self.print_number = Some(text.clone());
-        let had_text = self.line_has_text();
-        let next_top = if self.odd { self.print_even } else { self.print_odd }.top();
-        // The British line has no corner-only case (spec 19 section 8.2).
-        let at_top = !self.leaf.0 && !self.line_has_text() && (!self.opened || self.page.len() == 0);
-        if at_top && self.print_corner().top() {
+        // A running head or foot begun after the [lea] ends here: the page line is the page's.
+        if self.taking() {
+            self.close_capture();
+        }
+        let british = self.leaf.0;
+        let mut had_text = self.text;
+        // Each time a page ends on the way the code is met again at the top of the next.
+        for _ in 0..4 {
+            if self.end_if_text() {
+                had_text = false;
+            }
+            // Within the bottom tolerance L ([svles], 2) of the page's end with the next page's number at the top: the
+            // page is filled out, so that the change shows in the next page's corner and the print page begins there
+            // (spec 19 section 8.2).
+            let next_top = if self.odd { self.print_even } else { self.print_odd }.top();
+            let bottom = self.page_room();
+            if next_top && !self.page.is_empty() && self.page.len() + self.leaf.2 >= bottom {
+                let mut full = false;
+                while !full && self.page.len() + 2 <= bottom {
+                    full = self.end_line();
+                }
+                if full {
+                    had_text = false;
+                    continue;
+                }
+            }
+            self.print_number = Some(text.clone());
             self.print_since = 0;
-            if self.opened {
-                self.page_print = self.print_text();
+            self.print_cont = None;
+            // The British line has no corner-only case.
+            if !british {
+                let own_top = if self.opened { self.page_corners.1 } else if self.odd { self.print_odd } else { self.print_even }.top();
+                let last = next_top && self.page.len() + 1 >= bottom;
+                if last && !self.page.is_empty() {
+                    self.end_line();
+                    had_text = false;
+                    continue;
+                }
+                if last || (self.page.is_empty() && own_top) {
+                    if self.opened {
+                        self.page_print = self.print_text().filter(|_| self.print_corner() != Corner::None);
+                        self.open_line();
+                    }
+                    return false;
+                }
             }
-            return;
+            break;
         }
-        // On the last lines of the page with the next page's number at the top: the page is filled out so the
-        // change shows in the next page's corner, and the print page begins there.
-        // Spec 19 section 8.2: the line the [lea] is on is within the bottom tolerance L ([svles], 2) of the page's last
-        // usable line above the foot.
-        let at = self.page.len() + usize::from(self.line_has_text());
-        let bottom = self.usable().saturating_sub(usize::from(self.page_foot.is_some()));
-        if next_top && bottom.saturating_sub(self.leaf.2) <= at && !self.page.is_empty() {
-            if self.line_has_text() {
-                self.end_line(self.left);
-            }
-            if !self.page.is_empty() {
-                self.finish_page();
-            }
-            self.print_since = 0;
-            self.start_col = self.after_leaf_line(had_text);
-            return;
-        }
-        if self.line_has_text() {
-            self.end_line(self.left);
-        }
-        self.open_page();
+        self.begin();
         let width = self.layout.cells;
         let len = cells.len().min(width);
         // American: dots 3-6 across the line to the number flush right. British ([svles1]): the number
         // centred on cell (W - 1) / 2 + 2, after dots 5 and 2-5 in the two cells before it.
-        let lead = if self.leaf.0 {
+        let lead = if british {
             let target = (width as i64 - 1) / 2 + 2;
             let start = (target + 1 - (len as i64 + 1) / 2).clamp(1, (width - len + 1) as i64) as usize - 1;
             let mut lead = " ".repeat(start.saturating_sub(2));
             lead.push_str(&"\"3"[2usize.saturating_sub(start)..]);
             lead
         } else {
-            // [leaF~X]: 'N' blank, 'P' a blank cell after the margin and before the number, else the fill throughout.
+            // [lea;F~X]: 'N' blank, 'P' a blank cell after the margin and before the number, else the fill throughout.
             let (kind, fill) = self.lea_fill;
             let n = width - len;
             match kind {
@@ -1814,76 +2110,97 @@ impl Formatter {
                 _ => fill.to_string().repeat(n),
             }
         };
-        let n = lead.chars().count();
-        let mut line = Line { text: lead, sources: Sources::none(n), marks: Marks::default(), graphic: None };
+        self.pen = 0;
+        for c in lead.chars() {
+            self.write(c, None);
+        }
+        self.begin_text(cells.first().and_then(|c| c.1));
         for &(c, s) in cells.iter().take(len) {
-            line.text.push(c);
-            line.sources.push(s);
+            self.write(c, s);
         }
-        self.change_line = Some(self.page.len());
-        self.push_line(line);
-        // This page is the one the print page began on; the next continues it.
-        self.print_since = 0;
-        self.start_col = self.after_leaf_line(had_text);
+        self.text = true;
+        self.space = false;
+        self.leaf_line = true;
+        // Where the text after the line starts ([svles] P): the left margin for P 0, and for P 2 when the line had no text
+        // at the [lea]; else the runover (where the American line, full as it is, sends the next word).
+        let runover = match self.leaf.3 {
+            0 => false,
+            2 => had_text,
+            _ => true,
+        };
+        self.run_on = british && runover;
+        self.end_next = british || !runover;
+        true
     }
 
-    /// Where the text after a print page line starts ([svles] P, spec 19 section 8.2): the left margin for
-    /// P 0, and for P 2 when the line had no text at the [lea]; else the runover.
-    fn after_leaf_line(&self, had_text: bool) -> usize {
-        match self.leaf.3 {
-            0 => self.left,
-            2 if !had_text => self.left,
-            _ => self.runover(),
-        }
-    }
-
-    fn line_has_text(&self) -> bool {
-        self.line.sources.any()
-    }
-
-    fn page_has_text(&self) -> bool {
-        self.line_has_text() || self.page.iter().any(|l| l.sources.any())
-    }
-
-    fn put(&mut self, c: char, source: Option<usize>) {
-        if source.is_some() {
-            // A waiting line number is written when the next word is put on a line, and that
-            // word counts as text since the last forced line break (spec 19 section 10.5).
-            if let Some((start, cells)) = self.number_drawn.take() {
-                self.number_bound = Some((start, cells, self.line.text.chars().count()));
-            }
-            self.line_ended = true;
-            if self.page_start.is_none() {
-                self.page_start = source;
-            }
-            self.pending_blank = 0;
-        }
-        self.line.text.push(c);
-        self.line.sources.push(source);
-    }
-
-    /// Puts `c` at column `at` of the line: over what is there, or at the end.
+    /// Puts `c` at column `at` of the line: over what is there, or at the end after blank cells up to it.
     fn put_at(&mut self, at: usize, c: char, source: Option<usize>) {
-        let used = self.line.text.chars().count();
+        let used = self.line.sources.len();
         if at < used {
-            let mut text: Vec<char> = self.line.text.chars().collect();
-            text[at] = c;
-            self.line.text = text.into_iter().collect();
+            self.line.text = self.line.text.chars().enumerate().map(|(k, old)| if k == at { c } else { old }).collect();
             self.line.sources.set(at, source);
-            if source.is_some() {
-                self.pending_blank = 0;
-            }
         } else {
             for _ in used..at {
-                self.put(' ', None);
+                self.line.text.push(' ');
+                self.line.sources.push(None);
             }
-            self.put(c, source);
+            self.line.text.push(c);
+            self.line.sources.push(source);
         }
     }
 
-    /// Ends the line; the next one starts at `next_col`.
-    fn end_line(&mut self, next_col: usize) {
-        self.saved_col = None;
+    /// Puts `c` at the pen, which moves on. A running head's or foot's text has no place on the page.
+    fn write(&mut self, c: char, source: Option<usize>) {
+        let source = if self.taking() { None } else { source };
+        self.put_at(self.pen, c, source);
+        self.pen += 1;
+    }
+
+    /// The pen passes the space due before a word: a blank cell at the line's end, over what is there otherwise.
+    fn write_space(&mut self) {
+        if std::mem::take(&mut self.space) {
+            if self.pen >= self.line.sources.len() {
+                self.write(' ', None);
+            } else {
+                self.pen += 1;
+            }
+        }
+    }
+
+    /// The first cell of a word is put on the line: a waiting line number goes with it, and the word counts as text since
+    /// the last forced line break (spec 19 section 10.5).
+    fn begin_text(&mut self, source: Option<usize>) {
+        if self.taking() {
+            return;
+        }
+        if let Some((start, cells)) = self.number_drawn.take() {
+            self.number_bound = Some((start, cells, self.pen));
+        }
+        self.line_ended = true;
+        if self.page_start.is_none() {
+            self.page_start = source;
+        }
+    }
+
+    /// Ends the line, with text on it or not; true when that filled the page, which is then finished.
+    fn end_line(&mut self) -> bool {
+        self.space = false;
+        if self.taking() {
+            // At most two head lines and one foot line, together fewer than the page's.
+            let text = std::mem::take(&mut self.line.text).trim_end().to_string();
+            let rows = self.head.len() + usize::from(self.foot.is_some());
+            if rows < self.usable() {
+                if self.mode == Mode::Head && self.head.len() < 2 {
+                    self.head.push(text);
+                } else if self.mode == Mode::Foot && self.foot.is_none() {
+                    self.foot = Some(text);
+                }
+            }
+            self.open_line();
+            return false;
+        }
+        self.begin();
+        self.saved = (0, false, false);
         self.draw_line_number();
         self.fill_line();
         // A main entry ([meg]) takes effect at the line end: the first of a page is its first and last guide word,
@@ -1903,21 +2220,128 @@ impl Formatter {
                 self.page_foot = Some(String::new());
             }
         }
+        let room = self.layout.cells.saturating_sub(self.right_room());
         let mut line = std::mem::take(&mut self.line);
+        let len = line.sources.len();
+        let shift = match self.mode {
+            Mode::Centre => self.layout.cells.saturating_sub(len) / 2,
+            Mode::Right => (room + usize::from(line.text.ends_with(' '))).saturating_sub(len),
+            _ => 0,
+        };
         while line.text.ends_with(' ') {
             line.text.pop();
             line.sources.pop();
         }
-        self.push_line(line);
+        // A place on a line with no text stays where the pen was.
+        if shift > 0 && !line.text.is_empty() {
+            line.text.insert_str(0, &" ".repeat(shift));
+            let sources = std::mem::replace(&mut line.sources, Sources::none(shift));
+            line.sources.extend(sources.iter());
+            line.marks = line.marks.iter().map(|(p, c)| (p, c + shift)).collect();
+        }
+        self.above = match (self.leaf_line, self.text) {
+            (true, _) => Above::Leaf,
+            (_, true) => Above::Text,
+            _ => Above::Blank,
+        };
+        self.leaf_line = false;
+        self.text = false;
+        self.end_next = false;
+        self.page.push(line);
         // Line spacing follows every line end, a blank line's too, but never past the end of the page.
-        if !self.page.is_empty() {
-            let room = self.capacity() - self.page.len();
-            for _ in 0..self.blank_between.min(room) {
-                self.push_line(Line::default());
+        if self.blank_between > 0 {
+            self.above = Above::Blank;
+            for _ in 0..self.blank_between.min(self.usable().saturating_sub(self.page.len())) {
+                self.page.push(Line::default());
             }
         }
-        self.start_col = next_col;
-        self.after_page_code = false;
+        if self.after_line() {
+            return true;
+        }
+        self.open_line();
+        false
+    }
+
+    /// After a line is put on the page: true when the page is full, and then finished.
+    fn after_line(&mut self) -> bool {
+        if self.page.len() < self.capacity() {
+            self.fold_lines();
+        }
+        if self.page.len() >= self.capacity() {
+            self.finish_page();
+            return true;
+        }
+        false
+    }
+
+    /// Ends the line when it has text; an empty one is only opened again when a new margin waits for it.
+    fn end_if_text(&mut self) -> bool {
+        self.end_next = false;
+        let mut full = false;
+        if self.text {
+            full = self.end_line();
+        } else if self.reopen {
+            self.open_line();
+        }
+        self.release();
+        full
+    }
+
+    /// Ends the line when a code asked for that before the next word.
+    fn settle(&mut self) -> bool {
+        self.end_next && self.end_if_text()
+    }
+
+    /// Ends the lines the skip codes left to do, on through the pages after.
+    fn flush(&mut self) {
+        if self.taking() {
+            return;
+        }
+        while self.pending > 0 {
+            self.pending -= 1;
+            self.end_line();
+        }
+        self.pending = 0;
+        self.release();
+    }
+
+    /// Ends the text a code pair was taking (and its last line); the lines after it are the page's again.
+    fn close_capture(&mut self) -> bool {
+        if self.capture == Capture::None {
+            return false;
+        }
+        let full = self.end_if_text();
+        let taken = self.taking();
+        self.capture = Capture::None;
+        self.mode = Mode::Left;
+        self.next_mode = None;
+        self.open_line();
+        if taken {
+            self.line.marks = std::mem::take(&mut self.body_marks);
+        }
+        full
+    }
+
+    /// The text to come is a running head ([tls]) or foot ([rfs]).
+    fn take_running(&mut self, capture: Capture, mode: Mode) {
+        self.body_marks = std::mem::take(&mut self.line.marks);
+        self.capture = capture;
+        self.mode = mode;
+        self.next_mode = None;
+        self.open_line();
+    }
+
+    /// Ends the page after ending its line, blank or not.
+    fn break_page(&mut self) {
+        if !self.end_line() {
+            self.finish_page();
+        }
+    }
+
+    /// The space and the place given to the next word are off: most codes begin so.
+    fn clear(&mut self) {
+        self.space = false;
+        self.place = None;
     }
 
     /// [kdtxs~X] (case 0xb3), [kdtxe] (0xb4), [kdtxpN~X] (0xb5), spec 19 section 10.9.
@@ -1952,7 +2376,10 @@ impl Formatter {
                 }
                 self.jump = Some(back);
                 if let Some(lea) = lea {
-                    self.code(&lea);
+                    // Its notes are placed: it does not ask for them again.
+                    self.placing = Some((cur, mode, hi, back, None));
+                    self.code(&lea, &Code::read(&lea));
+                    self.placing = None;
                 }
             }
             "kdtxp" if numbered => {
@@ -1983,9 +2410,11 @@ impl Formatter {
             return false;
         }
         let Some(first) = (0..self.notes.len()).find(|&k| self.note_taken(k, name, lo, hi, true)) else { return false };
-        if !self.notes.iter().any(|n| n.start == hi) {
-            self.notes.push(Note { name: name.to_string(), kind: mode, start: hi, end: hi });
+        // Once from each place: a table that took a note's end in would bring the code here again and again.
+        if self.notes.iter().any(|n| n.start == hi) {
+            return false;
         }
+        self.notes.push(Note { name: name.to_string(), kind: mode, start: hi, end: hi });
         self.placing = Some((first, mode, hi, hi + 1, lea));
         self.jump = Some(self.notes[first].start);
         true
@@ -2029,8 +2458,8 @@ impl Formatter {
     fn fill_line(&mut self) {
         let Some((cell, [left, center, right], marked)) = self.fill.take() else { return };
         let w = self.layout.cells as i64;
-        let total = self.width() as i64;
-        let has_text = self.line_has_text();
+        let total = self.width(None) as i64;
+        let has_text = self.text;
         let mut cells: Vec<(char, Option<usize>)> =
             self.line.text.chars().enumerate().map(|(i, c)| (c, self.line.sources.get(i))).collect();
         let pen = cells.len() as i64;
@@ -2142,12 +2571,7 @@ impl Formatter {
         }
         let full = self.layout.cells as i64;
         let to = start.min(full) as usize;
-        let used = self.line.text.chars().count();
-        if pen < to {
-            for _ in used..to {
-                self.put(' ', None);
-            }
-        } else {
+        if pen >= to {
             for at in 0..to {
                 self.put_at(at, ' ', None);
             }
@@ -2193,17 +2617,12 @@ impl Formatter {
         }
     }
 
+    /// Puts a line made elsewhere (a table's, a picture's) on the page.
     fn push_line(&mut self, line: Line) {
-        if self.page.len() >= self.capacity() {
-            self.finish_page();
-        }
-        self.open_page();
-        // Blank lines are kept at the top of a page too: skips that do not fit on a page go on at the top of the next.
+        self.begin();
+        self.above = Above::Text;
         self.page.push(line);
-        self.fold_lines();
-        if self.page.len() >= self.capacity() {
-            self.finish_page();
-        }
+        self.after_line();
     }
 
     fn finish_page(&mut self) {
@@ -2251,14 +2670,14 @@ impl Formatter {
         // text on that line was kept clear of it.
         let at = if corner.top() { Some(0) } else if corner.bottom() { Some(room - 1) } else { None };
         if let Some(line) = at.and_then(|k| lines.get_mut(k)) {
-            let len = number.chars().count();
+            let len = number.chars().count().min(self.layout.cells);
             let col = if corner.right() { self.layout.cells.saturating_sub(len) } else { 0 };
             let mut text: Vec<char> = line.text.chars().collect();
             if text.len() < col + len {
                 text.resize(col + len, ' ');
                 line.sources.resize(col + len);
             }
-            for (k, c) in number.chars().enumerate() {
+            for (k, c) in number.chars().take(len).enumerate() {
                 text[col + k] = c;
                 line.sources.set(col + k, None);
             }
@@ -2269,14 +2688,14 @@ impl Formatter {
         if let Some(text) = self.page_print.take() {
             let at = if print_corner.top() { Some(0) } else if print_corner.bottom() { Some(room - 1) } else { None };
             if let Some(line) = at.and_then(|k| lines.get_mut(k)) {
-                let len = text.chars().count();
+                let len = text.chars().count().min(self.layout.cells);
                 let col = if print_corner.right() { self.layout.cells.saturating_sub(len) } else { 0 };
                 let mut cells: Vec<char> = line.text.chars().collect();
                 if cells.len() < col + len {
                     cells.resize(col + len, ' ');
                     line.sources.resize(col + len);
                 }
-                for (k, c) in text.chars().enumerate() {
+                for (k, c) in text.chars().take(len).enumerate() {
                     cells[col + k] = c;
                     line.sources.set(col + k, None);
                 }
@@ -2285,11 +2704,6 @@ impl Formatter {
         }
         if self.print_number.is_some() && self.opened {
             self.print_since = self.print_since.wrapping_add(1);
-        }
-        self.change_line = None;
-        if let Some((odd, even)) = self.next_print.take() {
-            self.print_odd = odd;
-            self.print_even = even;
         }
         // The guide-word footer composed (spec 19 10.4): two or more entries on the page give the first, the dash text
         // and the last; one gives it; none gives the last entry before, a space and the continuation text; cut at the
@@ -2326,12 +2740,17 @@ impl Formatter {
         }
         self.opened = false;
         self.head_rows = 0;
+        self.body_top = 0;
         self.odd = !self.odd;
-        // A page that filled inside a block that started on it is laid out again, once (Formatter::run_from).
-        self.keep_overflow = self.keep_start.filter(|_| self.keep_depth > 0 && !self.retried);
+        // A page that filled inside a block that started on it is laid out again, once, and again when a [kbs1] block
+        // needs more lines than it was given then (Formatter::run_from).
+        let again = self.keep_depth > 0 && (!self.retried || self.keep_reserve < self.keep_need);
+        self.keep_overflow = self.keep_start.filter(|_| again).map(|at| (at, self.keep_need));
         self.keep_depth = 0;
         self.keep_start = None;
-        self.attach_until = None;
+        self.keep_need = 0;
+        self.keep_reserve = 0;
+        self.attach = 0;
         self.retried = false;
         let start = self.page_start.take().unwrap_or(self.last_start);
         self.last_start = start;
@@ -2350,13 +2769,6 @@ impl Formatter {
         self.pages.push(Page { lines, start, print_labels, number, tables, references });
         // The next page: its counter, and the number settings changed on this one.
         self.counter = self.next_counter.take().unwrap_or(self.counter + 1);
-        if let Some((odd, even)) = self.next_numbers.take() {
-            self.numbers_odd = odd;
-            self.numbers_even = even;
-        }
-        if let Some(first) = self.next_first_shown.take() {
-            self.first_number_shown = first;
-        }
     }
 
     /// A [gd~] picture (pgifmt case 0x9a, spec 39 section 5): a new page before it when the setup asks and the page
@@ -2370,9 +2782,8 @@ impl Formatter {
         let dots = matches!(p, crate::picture::Picture::Dots(_));
         let separate = if dots { self.layout.separate_graphics } else { 0 };
         let place = self.last_place;
-        if self.line_has_text() {
-            self.end_line(self.left);
-        }
+        self.flush();
+        self.end_if_text();
         if !self.page.is_empty() && separate & 1 != 0 {
             self.finish_page();
         }
@@ -2389,101 +2800,114 @@ impl Formatter {
         if !self.page.is_empty() && separate & 2 != 0 {
             self.finish_page();
         }
-        self.start_col = self.left;
+        if self.opened {
+            self.open_line();
+        }
     }
 
-    fn new_page(&mut self) {
-        if self.line_has_text() {
-            self.end_line(self.left);
-        }
-        // A page its last line already finished is not finished again (that would be a blank page).
-        if !self.page.is_empty() || self.pages.is_empty() {
-            self.finish_page();
-        }
-        self.start_col = self.left;
-    }
-
-    /// Places a word where a tab, flush right or [run] put it: the column from the justification, within the line;
-    /// the line ends first when the word would be behind the pen (or in a page number's room) and the code may wrap;
-    /// the fill runs from the pen to the word.
-    fn placed_word(&mut self, cells: &[(char, Option<usize>)], place: Place) {
-        let width = self.layout.cells;
-        let len = cells.len();
-        let mut wrapped = false;
-        let col = loop {
-            let (room_left, room_right) = self.rooms();
-            let target = place.col.unwrap_or((width - room_right.min(width)) as i64);
-            let decimal = self.decimal;
-            let start = match place.just {
-                'R' => target + 1 - len as i64,
-                'C' => target + 1 - (len as i64 + 1) / 2,
-                'D' => target - cells.iter().position(|c| c.0 == decimal).unwrap_or(len.saturating_sub(1)) as i64,
-                _ => target,
-            };
-            let col = (start.clamp(1, (width as i64 - len as i64 + 1).max(1)) - 1) as usize;
-            let used = self.line.text.chars().count();
-            let has_text = self.line_has_text();
-            let behind = col < used + usize::from(has_text);
-            let blocked = col < room_left || col + len > width.saturating_sub(room_right);
-            // [taa] and [lpr] put the word at the column whatever is there.
-            if place.overwrite {
-                break col;
-            }
-            // [tas]: behind the pen, the word goes its minimum spacing after the pen when it still fits.
-            if let Some(s) = place.spacing.filter(|_| behind && has_text) {
-                let after = used + s;
-                if after + len <= width.saturating_sub(room_right) {
-                    break after;
+    /// Lays a word where a tab, flush right, a paragraph or [pm] put it: the column from the justification, within the
+    /// line; the line ends first when the column is not after the pen and the minimum spacing, or is in a page number's
+    /// room; the fill runs from the pen to the word, which is then laid as any word is, without the right margin.
+    fn placed_word(&mut self, cells: &[(char, Option<usize>)], mut place: Place) {
+        let width = self.layout.cells as i64;
+        let len = cells.len() as i64;
+        let mut start = 1;
+        // A page that fills on the way has the word placed again at the top of the next.
+        for _ in 0..4 {
+            self.begin();
+            if let Put::Magazine(other) = place.put {
+                let fits = !self.on_line_number() && place.col - 1 + len <= self.width(None) as i64;
+                if !fits {
+                    place.col = other;
+                    if self.end_if_text() {
+                        continue;
+                    }
                 }
             }
-            if place.may_wrap && has_text && (behind || blocked) && !wrapped {
-                wrapped = true;
-                self.touching = false;
-                self.end_line(self.runover());
-                continue;
-            }
-            break if behind { used + usize::from(has_text) } else { col };
-        };
-        let used = self.line.text.chars().count();
-        for at in used..col {
-            let edge = place.partial && (at == used || at + 1 == col);
-            let c = match place.fill {
-                Some(f) if !edge && self.line_has_text() => f,
-                _ => ' ',
+            start = match place.just {
+                'R' => place.col + 1 - len,
+                'C' => place.col + 1 - (len + 1) / 2,
+                'D' => place.col - cells.iter().position(|c| c.0 == self.decimal).map_or(len, |k| k as i64),
+                _ => place.col,
             };
-            self.put(c, None);
-        }
-        for (k, &(c, s)) in cells.iter().enumerate() {
-            let at = if place.overwrite { col + k } else { self.line.text.chars().count() };
-            self.place_word_marks(k, at);
-            self.put_at(at, c, s);
-        }
-        let at = if place.overwrite { col + len } else { self.line.text.chars().count() };
-        self.place_word_marks(len, at);
-        self.touching = false;
-    }
-
-    /// Places one word (its cells and their sources), wrapping it to the runover margin when it does not fit.
-    /// Lays out a word. After an [mfcs], a word placed with a right margin of 6 that a [>] or [fr] and a word follow
-    /// keeps only that word's length and one on the right (spec 36 section 13: the page number of a contents line).
-    fn word(&mut self, cells: &[(char, Option<usize>)]) {
-        let next = self.next_right_word.take();
-        match next {
-            Some(len) if self.mfc_met && len > 0 && self.right.max(self.number_room) == 6 => {
-                let kept = (self.right, self.number_room);
-                self.right = len + 1;
-                self.number_room = 0;
-                self.lay_word(cells);
-                (self.right, self.number_room) = kept;
+            start = start.min(width - len + 1).max(1);
+            let after_pen = (self.pen + 1 + if self.text { self.min_spacing } else { 0 }) as i64;
+            let edge = width - self.right_room() as i64;
+            if place.put == Put::Spaced && start < after_pen && after_pen + len <= edge {
+                start = after_pen;
             }
-            _ => self.lay_word(cells),
+            if matches!(place.put, Put::Normal | Put::Spaced) {
+                if start < after_pen && self.end_line() {
+                    continue;
+                }
+                let at = self.page.len();
+                let blocked = start < self.left_room() as i64 + 1 || start - 1 + len > width - self.right_room() as i64;
+                if (at == 0 || at + 1 == self.usable()) && blocked && self.end_line() {
+                    continue;
+                }
+            }
+            break;
         }
+        self.begin();
+        let start = (start - 1) as usize;
+        let edge = start.min(self.layout.cells.saturating_sub(self.right_room()));
+        match place.kind {
+            ' ' => {}
+            'R' if start >= 2 => {
+                self.put_at(start - 2, '"', None);
+                self.put_at(start - 1, '3', None);
+            }
+            'R' => {}
+            // A blank after the pen and one before the word; a single cell between them stays blank too.
+            'P' if self.pen + 2 >= start => {}
+            'P' if self.pen + 3 == start => {}
+            'P' => (self.pen + 1..start - 1).for_each(|at| self.put_at(at, place.fill, None)),
+            _ => (self.pen..edge).for_each(|at| self.put_at(at, place.fill, None)),
+        }
+        self.pen = start;
+        self.space = false;
+        self.lay_word(cells, Some(0));
     }
 
-    fn lay_word(&mut self, cells: &[(char, Option<usize>)]) {
+    /// Whether the line number last taken stands on something of the line ([pm] then goes to the next line).
+    fn on_line_number(&self) -> bool {
+        let number = self.number_drawn.as_ref().map(|n| (n.0, n.1.len())).or(self.number_bound.as_ref().map(|n| (n.0, n.1.len())));
+        number.is_some_and(|(start, len)| {
+            start >= 0 && self.line.text.chars().skip(start as usize).take(len).any(|c| c != ' ')
+        })
+    }
+
+    /// [pmN:C], and the word after a line number when text came since the last forced line break: the word goes `spaces`
+    /// on in the line when it fits there, else on the next line at cell `other` (-1 the paragraph's, -2 the left
+    /// margin's, -3 the runover's).
+    fn magazine(&mut self, spaces: i64, other: i64) -> bool {
+        self.settle();
+        self.begin();
+        self.flush();
+        self.space = false;
+        if self.close_capture() {
+            return true;
+        }
+        self.begin();
+        let left = self.left as i64;
+        let other = match other {
+            -3 => left + 1 + self.runover_offset,
+            -2 => left + 1,
+            -1 => self.paragraph.0 + if self.paragraph.2 { left } else { 0 },
+            c => c,
+        };
+        let col = (self.pen + usize::from(self.text)) as i64 + spaces;
+        let other = other.min(self.layout.cells as i64).max(1);
+        self.place = Some(Place { put: Put::Magazine(other), ..Place::at(col, 'L') });
+        false
+    }
+
+    /// A word of the document: a code may take it, or say where it goes; else it is laid at the pen. False when it was not
+    /// laid as text.
+    fn word(&mut self, cells: &[(char, Option<usize>)]) -> bool {
         if std::mem::take(&mut self.skip_next) {
             self.word_marks.clear();
-            return;
+            return false;
         }
         // A word a code took (the positioned-word modes 0, 4, 6, 7, 8): not laid out.
         if let Some(kind) = self.next_word.take() {
@@ -2496,20 +2920,9 @@ impl Formatter {
                 _ => {}
             }
             self.word_marks.clear();
-            return;
+            return false;
         }
-        if let Some((_, r)) = &mut self.running {
-            r.push(cells.iter().map(|c| c.0).collect());
-            self.word_marks.clear();
-            return;
-        }
-        if let Some(h) = &mut self.heading {
-            // The heading's words are centred later; places in them with no cell fall back to the cell before.
-            h.0.push((cells.iter().map(|c| c.0).collect(), cells.iter().map(|c| c.1).collect()));
-            self.word_marks.clear();
-            return;
-        }
-        if self.ref_open.is_some() {
+        if self.ref_open.is_some() && !self.taking() {
             let page = self.page_number_text();
             let print = self.print_number.clone().unwrap_or_default();
             if let Some(r) = &mut self.ref_open {
@@ -2522,163 +2935,165 @@ impl Formatter {
             }
         }
         if let Some((col, just)) = self.line_number.take() {
-            self.open_page();
+            self.begin();
             self.take_line_number(cells, col, just);
             self.word_marks.clear();
+            self.space = false;
             // Text since the last forced line break: the next word follows as after [pm] with the [svpal] values.
             if self.line_ended {
-                self.magazine = Some((self.svpal.0, Some(self.svpal.1)));
+                self.magazine(self.svpal.0, self.svpal.1);
             }
-            return;
+            return false;
         }
         if std::mem::take(&mut self.lea) {
-            self.print_page(cells);
-            return;
+            return self.print_page(cells);
         }
-        self.open_page();
-        if let Some(place) = self.place.take() {
-            self.placed_word(cells, place);
-            self.word_break = 0;
-            return;
+        self.begin();
+        self.flush();
+        match self.place.take() {
+            Some(place) => self.placed_word(cells, place),
+            None => self.lay_word(cells, None),
         }
-        // [pmN:C] magazine paragraph: N spaces on in the line when the word fits after them, else a paragraph
-        // (C: -2 at the left margin, -3 at the runover point, else that cell).
-        if let Some((spaces, c)) = self.magazine.take() {
-            let used = self.line.text.chars().count();
-            let spaces = spaces.max(0) as usize;
-            if self.line_has_text() && used + spaces + cells.len() <= self.width() {
-                for _ in 0..spaces {
-                    self.put(' ', None);
-                }
-                self.touching = true;
-            } else {
-                if self.line_has_text() {
-                    self.end_line(self.left);
-                }
-                let (col, skip, from_margin) = self.paragraph;
-                self.skip_lines(skip);
-                let col = match c {
-                    Some(-2) => self.left,
-                    Some(-3) => self.runover(),
-                    Some(p) if p > 0 => (p - 1) as usize,
-                    _ => (col - 1).max(0) as usize + if from_margin { self.left } else { 0 },
-                };
-                self.start_col = col.min(self.layout.cells.saturating_sub(1));
-            }
-        }
+        true
+    }
+
+    /// Puts a word at the pen (spec 36 section 4), before the right margin `right` (the margin in force when not given):
+    /// whole when it fits after the pending space; else the first piece up to a break point the hyphenation table finds
+    /// (a marked break, a dash, an internal hyphen, or an automaton break with a hyphen inserted); else, for a word
+    /// longer than a whole line, cut at the line end with no mark when at least one cell is free; else the whole word
+    /// goes to the next line. The remainder goes on from the runover margin, searched and cut again while it is longer
+    /// than a line. [wb-no] searches for no break; [wb-cb] breaks a computer-braille word after punctuation (or at the
+    /// room less the continuation string) and writes the continuation string after the first part. After an [mfcs], a
+    /// word laid with a right margin of 6 that a [>] or [fr] and a word follow keeps only that word's length and one on
+    /// the right (spec 36 section 13: the page number of a contents line).
+    fn lay_word(&mut self, cells: &[(char, Option<usize>)], right: Option<usize>) {
+        let follower = self.next_right_word.take().filter(|&len| self.mfc_met && len > 0);
+        let right = match follower {
+            Some(len) if right.unwrap_or(self.right.max(self.number_room)) == 6 => Some(len + 1),
+            _ => right,
+        };
+        self.settle();
+        self.begin();
         let word_break = std::mem::take(&mut self.word_break);
         let mut cells: Vec<(char, Option<usize>)> = cells.to_vec();
         let mut flags = vec![false; cells.len()];
-        for &k in &self.word_breaks {
+        for k in std::mem::take(&mut self.word_breaks) {
             if k < flags.len() {
                 flags[k] = true;
             }
         }
-        self.word_breaks.clear();
-        self.last_word = cells.iter().map(|c| c.0).collect();
+        // A space at the start of a word is not carried to a runover line.
+        if self.run_on && !self.text && cells.first().is_some_and(|c| c.0 == ' ') {
+            self.mark_dropped(cells[0].1);
+            cells.remove(0);
+            flags.remove(0);
+            for m in &mut self.word_marks {
+                m.1 = m.1.saturating_sub(1);
+            }
+        }
         // Without the document's table the None table applies: marked breaks only.
         let table = self.layout.hyphen.clone().unwrap_or_else(crate::hyphen::HyphenTable::none);
-        // The word is placed (spec 36 section 4): whole when it fits after the pending
-        // space; else the first piece up to a break point the hyphenation table finds (a marked break, a dash, an
-        // internal hyphen, or an automaton break with a hyphen inserted); else, for a word longer than a whole
-        // line, cut at the line end with no mark when at least one cell is free; else the whole word goes to the
-        // next line. The remainder goes on from the runover margin, searched and cut again while it is longer than
-        // a line. [wb-no] searches for no break; [wb-cb] breaks a computer-braille word after punctuation (or at
-        // the room less the continuation string) and writes the continuation string after the first part.
-        let n = cells.len();
-        let width = self.width();
-        let used = self.line.text.chars().count();
-        let has_text = self.line_has_text();
-        let gap = usize::from(has_text && !self.touching);
-        let col = if has_text { used } else { self.start_col.max(used).max(self.rooms().0) };
-        let mut placed = 0usize;
-        let mut k = 0usize;
         // A [wb-cb] word goes through the look-ahead before the fit test (0xdd4235).
         if word_break == 2 {
-            self.computer_braille_word(cells, gap, used, col);
+            self.computer_braille_word(cells, right);
             return;
         }
         self.cb_ahead = None;
-        if col + gap + n <= width {
-            self.put_piece(&cells, 0, n, &mut k, gap, used, col);
-            self.place_word_marks(k, self.line.text.chars().count());
-            self.touching = false;
-            return;
-        }
-        if word_break == 0 {
-            let room = width as i64 - col as i64 - gap as i64;
+        let n = cells.len();
+        let width = self.width(right);
+        let from = self.pen + usize::from(self.space);
+        let mut placed = 0usize;
+        let mut k = 0usize;
+        if from + n <= width {
+            self.put_piece(&cells, 0, n, &mut k);
+            placed = n;
+        } else if word_break == 0 {
             let before = cells.len();
             // The fourth value is the whole room (spec 36 section 14): a word longer than a whole line with no break
             // point gets a hyphen after its last cell that is not a prefix indicator.
-            let bp = crate::hyphen::break_point(&table, crate::hyphen::Word { cells: &mut cells, flags: &mut flags }, 0, room, width as i64, self.wb_min, self.hyphen_override);
+            let word = crate::hyphen::Word { cells: &mut cells, flags: &mut flags };
+            let bp = crate::hyphen::break_point(&table, word, 0, width as i64 - from as i64, width as i64, self.wb_min, self.hyphen_override);
             if cells.len() > before {
                 self.shift_word_marks(bp.saturating_sub(1));
             }
             if bp > 0 {
-                placed = bp.min(width.saturating_sub(col + gap));
-                self.put_piece(&cells, 0, placed, &mut k, gap, used, col);
+                placed = bp.min(width.saturating_sub(from));
+                self.put_piece(&cells, 0, placed, &mut k);
             }
         }
-        if placed == 0 && cells.len() > width && col + gap < width {
-            placed = width - col - gap;
-            self.put_piece(&cells, 0, placed, &mut k, gap, used, col);
+        if placed == 0 && n > 0 && cells.len() > width && from < width {
+            placed = width - from;
+            self.put_piece(&cells, 0, placed, &mut k);
         }
         while placed < cells.len() {
-            self.touching = false;
-            self.end_line(self.runover());
-            if cells[placed].0 == ' ' {
+            let dropped = cells[placed].0 == ' ';
+            if dropped {
+                self.mark_dropped(cells[placed].1);
+            }
+            self.run_on = true;
+            self.end_line();
+            self.begin();
+            if dropped {
                 placed += 1;
                 k += 1;
                 if placed >= cells.len() {
                     break;
                 }
             }
-            let width = self.width();
-            let used = self.line.text.chars().count();
-            let col = self.start_col.max(used).max(self.rooms().0);
+            let width = self.width(right);
             let left = cells.len() - placed;
-            let mut piece = width.saturating_sub(col).min(left);
+            let mut piece = width.saturating_sub(self.pen).min(left);
             // Every remainder longer than the line is searched again, in [wb-no] too (the mode is
             // tested only before the first piece, spec 36 section 14).
-            if width < col + left {
+            if width < self.pen + left {
                 let before = cells.len();
-                let bp = crate::hyphen::break_point(&table, crate::hyphen::Word { cells: &mut cells, flags: &mut flags }, placed, (width as i64 - col as i64).max(0), width as i64, self.wb_min, self.hyphen_override);
+                let word = crate::hyphen::Word { cells: &mut cells, flags: &mut flags };
+                let bp = crate::hyphen::break_point(&table, word, placed, (width as i64 - self.pen as i64).max(0), width as i64, self.wb_min, self.hyphen_override);
                 if cells.len() > before {
                     self.shift_word_marks(bp.saturating_sub(1));
                 }
                 if bp > placed {
-                    piece = bp - placed;
+                    piece = (bp - placed).min(width.saturating_sub(self.pen).max(1));
                 }
             }
             if piece == 0 {
                 piece = left.min(1);
             }
-            self.put_piece(&cells, placed, piece, &mut k, 0, used, col);
+            self.put_piece(&cells, placed, piece, &mut k);
             placed += piece;
         }
-        let col = self.line.text.chars().count();
-        self.place_word_marks(k, col);
-        self.touching = false;
+        self.word_laid(k);
     }
 
-    /// Puts `count` cells of `cells` from `from` on the line: after a space when `gap` is 1, else from column `col`
-    /// of an empty line (spaces up to it from the `used` cells).
-    fn put_piece(&mut self, cells: &[(char, Option<usize>)], from: usize, count: usize, k: &mut usize, gap: usize, used: usize, col: usize) {
-        if self.line_has_text() {
-            if gap == 1 {
-                self.put(' ', None);
-            }
-        } else {
-            for _ in used..col {
-                self.put(' ', None);
-            }
+    /// The word whose cells up to index `k` are on the line is laid.
+    fn word_laid(&mut self, k: usize) {
+        self.place_word_marks(k, self.pen);
+        self.word_marks.clear();
+        self.text = true;
+        self.run_on = false;
+        self.space = false;
+    }
+
+    /// The place of a space that a line end takes away stands at the pen.
+    fn mark_dropped(&mut self, source: Option<usize>) {
+        if let Some(place) = source.filter(|_| !self.taking()) {
+            self.line.marks.push((place, self.pen));
         }
+    }
+
+    /// Puts `count` cells of `cells` from `from` at the pen, after the space due.
+    fn put_piece(&mut self, cells: &[(char, Option<usize>)], from: usize, count: usize, k: &mut usize) {
+        if count == 0 {
+            return;
+        }
+        self.write_space();
+        self.begin_text(cells[from].1);
         for &(c, s) in &cells[from..from + count] {
-            let at = self.line.text.chars().count();
-            self.place_word_marks(*k, at);
-            self.put(c, s);
+            self.place_word_marks(*k, self.pen);
+            self.write(c, s);
             *k += 1;
         }
+        self.text = true;
     }
 
     /// A hyphen was inserted into the word after cell index `at`: the marks of the cells after it move up one.
@@ -2693,65 +3108,63 @@ impl Formatter {
     /// A [wb-cb] word (spec 36 sections 6, 14, 15): the look-ahead decides whether it goes whole on this line, whole
     /// with a space and the continuation string after it (the next computer-braille word then starts the next
     /// line), on the next line, or split with the continuation string after the first part.
-    fn computer_braille_word(&mut self, cells: Vec<(char, Option<usize>)>, gap: usize, used: usize, col: usize) {
+    fn computer_braille_word(&mut self, cells: Vec<(char, Option<usize>)>, right: Option<usize>) {
         let ahead = self.cb_ahead.take().unwrap_or_default();
         let cont = self.cb_cont.clone();
         let c = cont.chars().count() as i64;
         let mut rest: &[(char, Option<usize>)] = &cells;
         let mut k = 0usize;
-        let (mut gap, mut used, mut col) = (gap, used, col);
         loop {
-            let width = self.width();
+            let width = self.width(right);
             let n = rest.len();
-            let (room, pen) = if gap > 0 { (width as i64 + 1, col as i64 + 1) } else { (width as i64 - col as i64, 0) };
+            let from = self.pen + usize::from(self.space);
+            let (room, pen) = if self.space { (width as i64 + 1, from as i64) } else { (width as i64 - from as i64, 0) };
             let next_room = self.next_line_room() as i64;
             let cur = CbItem { word: true, start_mode: 2, end_mode: ahead.end_mode, ended_space: ahead.ended_space, cells: rest.to_vec() };
             let (r, split) = cb_look(&cur, &ahead.items, 0, room, pen, next_room, c, &mut std::collections::HashMap::new());
             match r {
-                1 | 2 => {
-                    self.put_piece(rest, 0, n, &mut k, gap, used, col);
+                1 | 2 if from + n <= width => {
+                    self.put_piece(rest, 0, n, &mut k);
                     if r == 2 {
                         // The space that ended the word, then the continuation string; the line goes on.
-                        for ch in std::iter::once(' ').chain(cont.chars()) {
-                            if self.line.text.chars().count() < self.layout.cells {
-                                self.put(ch, None);
-                            }
-                        }
+                        self.write_continuation(&format!(" {cont}"));
                     }
                     break;
                 }
-                3 | 5 if self.line_has_text() => {
-                    self.touching = false;
-                    self.end_line(self.runover());
+                3 | 5 if self.text => {
+                    self.run_on = true;
+                    self.end_line();
+                    self.begin();
                 }
                 _ => {
-                    let most = (width as i64 - c - col as i64).clamp(0, n as i64);
+                    let most = (width as i64 - c - self.pen as i64).clamp(0, n as i64);
                     let mut count = if split > 0 && split < most { split } else { most } as usize;
-                    if count == 0 && !self.line_has_text() {
+                    if count == 0 && !self.text {
                         count = 1;
                     }
                     let count = count.min(n);
-                    self.put_piece(rest, 0, count, &mut k, gap, used, col);
-                    for ch in cont.chars() {
-                        if self.line.text.chars().count() < self.layout.cells {
-                            self.put(ch, None);
-                        }
-                    }
+                    self.put_piece(rest, 0, count, &mut k);
+                    self.write_continuation(&cont);
                     rest = &rest[count..];
-                    self.touching = false;
-                    self.end_line(self.runover());
+                    self.run_on = true;
+                    self.end_line();
+                    self.begin();
                     if rest.is_empty() {
                         break;
                     }
                 }
             }
-            used = self.line.text.chars().count();
-            col = self.start_col.max(used).max(self.rooms().0);
-            gap = 0;
         }
-        let at = self.line.text.chars().count();
-        self.place_word_marks(k, at);
-        self.touching = false;
+        self.word_laid(k);
+    }
+
+    /// Writes the computer-braille continuation string, as far as the line goes.
+    fn write_continuation(&mut self, cont: &str) {
+        for ch in cont.chars() {
+            if self.pen < self.layout.cells {
+                self.write(ch, None);
+            }
+        }
     }
 
     /// The room of the next line as foreseen (spec 36 section 15.3): the line
@@ -2797,164 +3210,179 @@ impl Formatter {
         self.layout.cells.saturating_sub(right).saturating_sub(left).max(1)
     }
 
-    fn code(&mut self, code: &str) {
+    /// Runs a layout code: `text` its text in the document, `code` the same read.
+    fn code(&mut self, text: &str, code: &Code) {
         if std::mem::take(&mut self.skip_next) {
             return;
         }
-        // [ifprt] keeps the next item only in a print document, [ifbrl] only in a braille one.
-        if code == "ifprt" || code == "ifbrl" {
-            self.skip_next = (code == "ifprt") == self.layout.braille;
-            return;
-        }
-        // [htbfmtN:FFF] the options pair N and the automatic layout letters FFF of the next table (spec 35 1.1);
-        // [htbs...] starts a table; [htbe] outside a table is nothing.
-        if let Some(rest) = code.strip_prefix("htbfmt") {
-            let (n, letters) = rest.split_once(':').unwrap_or((rest, ""));
-            self.htbfmt = (n.trim().parse().unwrap_or(0), letters.replace(':', ""));
-            return;
-        }
-        if code.starts_with("htbs") {
-            self.start_table(code);
-            return;
-        }
-        if code.starts_with("gd~") || code.starts_with("lg~") {
-            self.picture(code);
-            return;
-        }
-        if code == "htbe" {
-            return;
-        }
-        // [wbP] the cells before an automaton hyphenation break (P - 1); [wb] alone the table's (spec 36 section 3).
-        if let Some(rest) = code.strip_prefix("wb") {
-            if rest.is_empty() || rest.chars().all(|c| c.is_ascii_digit()) {
-                self.wb_min = rest.parse::<i64>().map_or(-1, |p| p - 1);
-            }
-            return;
-        }
-        // [svcbhN]: 0 or 2 the last word's cells (up to ten) become the computer-braille continuation string; 1 or
-        // 2 its first cell the hyphen for inserted breaks; 3 resets that to the table's.
-        if let Some(rest) = code.strip_prefix("svcbh") {
-            let n: i64 = rest.trim().parse().unwrap_or(0);
-            if n == 0 || n == 2 {
-                self.cb_cont = self.last_word.iter().take(10).collect();
-            }
-            if n == 1 || n == 2 {
-                if let Some(&c) = self.last_word.first().filter(|c| (0x20..0x80).contains(&(**c as u32))) {
-                    self.hyphen_override = Some(c);
-                }
-            }
-            if n == 3 {
-                self.hyphen_override = None;
-            }
-            return;
-        }
-        // [fr;F~X] the next word flush right (before a page number's room), with fill F ('p' partial) of the first
-        // character of X (the second in a print document).
-        if code == "fr" || code.starts_with("fr;") || code.starts_with("fr~") {
-            let rest = code[2..].trim_start_matches(';');
-            let (kind, x) = rest.split_once('~').map_or((rest, None), |(a, b)| (a, Some(b)));
-            let fill = x.and_then(|x| x.chars().nth(if self.layout.braille { 0 } else { 1 }).or_else(|| x.chars().next()));
-            self.place = Some(Place {
-                col: None,
-                just: 'R',
-                fill,
-                partial: kind.trim().chars().next().is_some_and(|k| k.eq_ignore_ascii_case(&'p')),
-                may_wrap: true,
-                spacing: None,
-                overwrite: false,
-            });
-            return;
-        }
-        // [stbS:A:P:F~X] tab stop S (1 to 9, 1 when not given) justified A (L) at cell P (1; -1 the middle of the
-        // line), clamped to the line, with fill kind F (none) and fill character X (the second character in a print
-        // document, as [fr]); pgifmt case 0x5d.
-        if let Some(rest) = code.strip_prefix("stb") {
-            let (params, x) = rest.split_once('~').map_or((rest, None), |(a, b)| (a, Some(b)));
-            let parts: Vec<&str> = params.split(':').collect();
-            let number = |k: usize| parts.get(k).and_then(|p| p.trim().parse::<i64>().ok());
-            let letter = |k: usize| parts.get(k).and_then(|p| p.trim().chars().next()).map(|c| c.to_ascii_uppercase());
-            let s = number(0).unwrap_or(1).clamp(1, 9) as usize;
-            let width = self.layout.cells as i64;
-            let col = match number(2).unwrap_or(1) {
-                -1 => (width + 1) / 2,
-                c => c,
-            };
-            let fill = x.and_then(|x| {
-                let second = if self.layout.braille { None } else { x.chars().nth(1) };
-                second.or_else(|| x.chars().next())
-            });
-            self.stops[s - 1] = Stop {
-                col: col.clamp(1, width.max(1)),
-                just: letter(1).unwrap_or('L'),
-                kind: letter(3).unwrap_or(' '),
-                fill: fill.unwrap_or(' '),
-            };
-            return;
-        }
-        // [#S:F~X] the next word at stop S (1 to 9), with fill kind F and character X in place of the stop's (case
-        // 0x48).
-        if let Some(rest) = code.strip_prefix('#') {
-            let (params, x) = rest.split_once('~').map_or((rest, None), |(a, b)| (a, Some(b)));
-            let parts: Vec<&str> = params.split(':').collect();
-            let s = parts.first().and_then(|p| p.trim().parse::<i64>().ok()).unwrap_or(0).clamp(1, 9) as usize;
-            let mut stop = self.stops[s - 1];
-            if let Some(k) = parts.get(1).and_then(|p| p.trim().chars().next()) {
-                stop.kind = k.to_ascii_uppercase();
-            }
-            if let Some(c) = x.and_then(|x| x.chars().next()) {
-                stop.fill = c;
-            }
-            self.place = Some(Place::at_stop(&stop));
-            return;
-        }
-        // [>] the next word at the nearest stop at or past the cell after the pen (and past a tab already pending),
-        // counted with the [svlma] adjustment; with none, flush right at the right margin, no fill (case 0x49).
-        // In a centred heading [>] puts the next word at the next tab stop on the heading's line before it is centred
-        // (the heading's line is built with the positioned word, then centred).
-        if code == ">" {
-            if let Some(h) = &mut self.heading {
-                h.0.push(("	".into(), Vec::new()));
+        let first = code.number(0);
+        let name = code.name.as_str();
+        // These end a running head, a running foot or a heading that is still open, and leave the next word no place.
+        if matches!(name, "svpnp" | "svpfd" | "svrhp" | "svrfp" | "svrhs" | "svrfs" | "svant" | "svsbl" | "svles" | "led" | "tld" | "rfd") {
+            self.place = None;
+            if self.close_capture() {
                 return;
             }
         }
-        if code == ">" && self.fill.is_some() {
-            // In a whole-line fill [>] marks the column after the pen (and the space to come) as a field's edge.
-            let pen = self.line.text.chars().count() as i64 + i64::from(self.line_has_text() && !self.touching);
-            let last = self.layout.cells as i64 - 1;
-            if let Some((_, _, stops)) = &mut self.fill {
-                if stops.len() < 2 {
-                    stops.push(pen.min(last));
+        match name {
+            // [ifprt] keeps the next item only in a print document, [ifbrl] only in a braille one.
+            "ifprt" | "ifbrl" => self.skip_next = (name == "ifprt") == self.layout.braille,
+            // [htbfmtN:FFF] the options pair N and the automatic layout letters FFF of the next table (spec 35 1.1);
+            // [htbs...] starts a table; [htbe] outside a table is nothing.
+            "htbfmt" => self.htbfmt = (first.unwrap_or(0), (0..Code::MOST).filter_map(|k| code.letter(k)).collect::<String>().to_lowercase()),
+            "htbs" => self.start_table(text),
+            "gd" | "lg" => self.picture(text),
+            // [svcbhN~X]: 0 or 2 the first ten characters of X become the computer-braille continuation string; 1 or 2
+            // its first character the hyphen for inserted breaks; 3 resets that to the table's.
+            "svcbh" => {
+                let n = first.unwrap_or(0);
+                if n == 0 || n == 2 {
+                    self.cb_cont = code.text.iter().flat_map(|x| x.chars()).take(10).collect();
+                }
+                if n == 1 || n == 2 {
+                    if let Some(c) = code.first_char().filter(|&c| (0x20..0x80).contains(&(c as u32))) {
+                        self.hyphen_override = Some(c);
+                    }
+                }
+                if n == 3 {
+                    self.hyphen_override = None;
                 }
             }
-            return;
-        }
-        if code == ">" {
-            let pen = self.line.text.chars().count() as i64;
-            let mut from = pen + 1 + self.lma;
-            if let Some(Place { col: Some(c), may_wrap: true, .. }) = self.place {
-                from = from.max(c + self.lma);
+            // [tabP:A:F~X] the next word at cell P (1 when not given; -1 the middle of the line), justified A (L, R,
+            // C or D), with fill kind F of character X; [taaP] at cell P whatever is there; [tasP] at cell P, or the
+            // minimum spacing after the pen.
+            "tab" | "taa" | "tas" => {
+                self.settle();
+                self.begin();
+                self.flush();
+                self.space = false;
+                let put = match name {
+                    "taa" => Put::Over,
+                    "tas" => Put::Spaced,
+                    _ => Put::Normal,
+                };
+                self.place = Some(Place {
+                    col: self.cell(first.unwrap_or(1)),
+                    just: code.letter(1).unwrap_or('L'),
+                    kind: code.letter(2).unwrap_or(' '),
+                    fill: code.first_char().unwrap_or(' '),
+                    put,
+                });
             }
-            let next = self.stops.iter().filter(|st| st.col >= from).min_by_key(|st| st.col);
-            self.place = Some(match next {
-                Some(stop) => Place::at_stop(stop),
-                None => Place {
-                    col: Some(self.layout.cells.saturating_sub(self.right) as i64),
-                    ..Place::at(1, 'R')
-                },
-            });
-            return;
-        }
-        if let Some(x) = code.strip_prefix("svdac~") {
-            if let Some(c) = x.chars().next() {
-                self.decimal = c;
+            // [fr;F~X] the next word flush right (before a page number's room), with fill kind F of the first
+            // character of X (the second in a print document).
+            "fr" => {
+                self.settle();
+                self.begin();
+                self.flush();
+                self.space = false;
+                self.begin();
+                self.place = Some(Place {
+                    kind: code.letter(0).unwrap_or(' '),
+                    fill: self.fill_char(code),
+                    ..Place::at(self.layout.cells.saturating_sub(self.right_room()) as i64, 'R')
+                });
             }
-            return;
-        }
-        // [svgan~X...] the number sign X ("{" none) and the ten digits after it (pgifmt case 0xa1); [svgrnN~X] the
-        // roman indicator X ("{" none) and, N not 0, doubled before a numeral of more than one letter (case 0xa2).
-        if let Some(rest) = code.strip_prefix("svgan") {
-            if let Some((_, x)) = rest.split_once('~') {
-                let mut chars = x.chars();
+            // [run] the next word at the runover margin, on this line.
+            "run" => {
+                self.settle();
+                self.begin();
+                self.flush();
+                self.space = false;
+                let col = (self.left as i64 + 1 + self.runover_offset).min(self.layout.cells as i64);
+                self.place = Some(Place { put: Put::Over, ..Place::at(col, 'L') });
+            }
+            // [stbS:A:P:F~X] tab stop S (1 to 9, 1 when not given) justified A (L) at cell P (1; -1 the middle of the
+            // line), clamped to the line, with fill kind F (none) and fill character X (the second character in a print
+            // document, as [fr]); pgifmt case 0x5d.
+            "stb" => {
+                let s = first.unwrap_or(1).clamp(1, 9) as usize;
+                self.stops[s - 1] = Stop {
+                    col: self.cell(code.number(2).unwrap_or(1)).clamp(1, self.layout.cells.max(1) as i64),
+                    just: code.letter(1).unwrap_or('L'),
+                    kind: code.letter(3).unwrap_or(' '),
+                    fill: self.fill_char(code),
+                };
+            }
+            // [ctb] every stop at the line end, justified right, no fill (case 0x4c).
+            "ctb" => {
+                let col = self.layout.cells as i64;
+                self.stops = [Stop { col, just: 'R', kind: ' ', fill: ' ' }; 9];
+            }
+            // [#S:F~X] the next word at stop S (1 to 9), with fill kind F and character X in place of the stop's (case
+            // 0x48).
+            "#" => {
+                self.settle();
+                self.begin();
+                self.flush();
+                self.space = false;
+                let mut stop = self.stops[first.unwrap_or(0).clamp(1, 9) as usize - 1];
+                if let Some(k) = code.letter(1) {
+                    stop.kind = k;
+                }
+                if let Some(c) = code.first_char() {
+                    stop.fill = c;
+                }
+                self.place = Some(Place::at_stop(&stop));
+            }
+            // [>] the next word at the nearest stop at or past the cell after the pen and the minimum spacing (and past
+            // a tab already pending); with none, flush right at the right margin, no fill (case 0x49). In a whole-line
+            // fill it marks the column after the pen (and the space to come) as a field's edge.
+            ">" => {
+                self.settle();
+                self.begin();
+                self.flush();
+                self.begin();
+                let pen = self.pen as i64;
+                let edge = (pen + i64::from(self.space)).min(self.layout.cells as i64 - 1);
+                self.space = false;
+                if let Some((_, _, stops)) = &mut self.fill {
+                    if stops.len() < 2 {
+                        stops.push(edge);
+                    }
+                    return;
+                }
+                let spacing = self.min_spacing as i64;
+                let mut from = pen + 1 + spacing;
+                if let Some(Place { col, put: Put::Normal, .. }) = self.place {
+                    from = from.max(col + spacing);
+                }
+                let next = self.stops.iter().rev().filter(|st| st.col >= from).min_by_key(|st| st.col);
+                self.place = Some(match next {
+                    Some(stop) => Place::at_stop(stop),
+                    None => {
+                        let margin = self.right.max(self.number_room).max(self.right_room());
+                        Place::at(self.layout.cells.saturating_sub(margin) as i64, 'R')
+                    }
+                });
+            }
+            // [svmtsN] the least cells between the pen and a tabbed word; [svdac~X] the decimal character of 'D'.
+            "svmts" => self.min_spacing = first.unwrap_or(1).clamp(0, self.layout.cells as i64 - 1) as usize,
+            "svdac" => {
+                self.place = None;
+                if let Some(c) = code.first_char() {
+                    self.decimal = c;
+                }
+            }
+            // [lps] saves the pen; [lpr] moves it back there, so what follows is written over what is there (cases 0x74,
+            // 0x75: the pen, not a positioned word; the saved column is 0 again at every line end).
+            "lps" | "lpr" => {
+                self.settle();
+                self.begin();
+                self.flush();
+                self.begin();
+                self.place = None;
+                if name == "lps" {
+                    self.saved = (self.pen, self.text, self.space);
+                } else {
+                    (self.pen, self.text, self.space) = self.saved;
+                }
+            }
+            // [svganN~X...] the number sign X ("{" none) and the ten digits after it (pgifmt case 0xa1); [svgrnN~X] the
+            // roman indicator X ("{" none) and, N not 0, doubled before a numeral of more than one letter (case 0xa2).
+            "svgan" => {
+                self.place = None;
+                let mut chars = code.text.iter().flat_map(|x| x.chars());
                 if let Some(sign) = chars.next() {
                     self.number_sign = (sign != '{').then_some(sign);
                 }
@@ -2962,114 +3390,93 @@ impl Formatter {
                     self.digits[k] = c;
                 }
             }
-            return;
-        }
-        if let Some(rest) = code.strip_prefix("svgrn") {
-            let (params, x) = rest.split_once('~').map_or((rest, None), |(a, b)| (a, Some(b)));
-            self.roman_double = params.trim().parse::<i64>().unwrap_or(0) != 0;
-            if let Some(sign) = x.and_then(|x| x.chars().next()) {
-                self.roman_sign = (sign != '{').then_some(sign);
+            "svgrn" => {
+                self.place = None;
+                self.roman_double = first.unwrap_or(0) != 0;
+                if let Some(sign) = code.first_char() {
+                    self.roman_sign = (sign != '{').then_some(sign);
+                }
             }
-            return;
-        }
-        if code.starts_with("kdtx") {
-            self.deferred_text(code);
-            return;
-        }
-        // [leaF~X] the next word is the print page number (pgifmt case 99): F the fill kind (a letter, 'F' when not
-        // given), X the fill character (dots 3-6 when not given).
-        if let Some(rest) = code.strip_prefix("lea") {
-            if rest.is_empty() || rest.starts_with(|c: char| c.is_ascii_alphabetic() || c == '~' || c == ':') {
+            "kdtxs" | "kdtxe" | "kdtxp" => self.deferred_text(text),
+            // [lea;F:I:S~X] the next word is the print page number (pgifmt case 99): F the fill kind (a letter, 'F' when
+            // not given), X the fill character (dots 3-6 when not given). With I not 0 no word is taken: the number is the
+            // last one and I more, S 'R' reading it as a roman numeral when it is one.
+            "lea" => {
                 // The notes of the first collection [kdtxpN~X] put on the list go before the print page number.
-                if self.placing.is_none() && self.place_notes_at_lea(code) {
+                if self.placing.is_none() && self.place_notes_at_lea(text) {
                     return;
                 }
-                let (params, x) = rest.split_once('~').map_or((rest, None), |(a, b)| (a, Some(b)));
-                let kind = params.trim_start_matches(':').chars().next().map_or('F', |c| c.to_ascii_uppercase());
-                let fill = x.and_then(|x| x.chars().next()).unwrap_or('-');
-                self.lea_fill = (kind, fill);
-                self.lea = true;
-                return;
+                self.settle();
+                self.flush();
+                self.space = false;
+                self.place = None;
+                if self.capture >= Capture::Head && self.close_capture() {
+                    return;
+                }
+                self.lea_fill = (code.letter(0).unwrap_or('F'), code.first_char().unwrap_or('-'));
+                match code.number(1).filter(|&n| n != 0) {
+                    Some(more) => {
+                        let place = Some(self.last_place);
+                        let number: Vec<_> = self.next_print_number(more, code.letter(2) == Some('R')).chars().map(|c| (c, place)).collect();
+                        self.print_page(&number);
+                    }
+                    None => self.lea = true,
+                }
             }
-        }
-        // [pvN~X] the page number N (the page being filled when it has not opened, else the next), with X before it
-        // ("{" or a space none) when a text is given (case 0x89).
-        if let Some(rest) = code.strip_prefix("pv") {
-            if rest.is_empty() || rest.starts_with(|c: char| c.is_ascii_digit() || c == '~') {
-                let (params, x) = rest.split_once('~').map_or((rest, None), |(a, b)| (a, Some(b)));
-                if let Ok(n) = params.trim().parse::<usize>() {
+            // [pvN~X] the page number N (the page being filled when it has not opened, else the next), with X before it
+            // ("{" or a space none) when a text is given (case 0x89).
+            "pv" => {
+                if let Some(n) = first {
                     if self.opened {
-                        self.next_counter = Some(n);
+                        self.next_counter = Some(n.max(0) as usize);
                     } else {
-                        self.counter = n;
+                        self.counter = n.max(0) as usize;
                     }
                 }
-                if let Some(x) = x {
-                    self.prefix = x.chars().next().filter(|&c| c != ' ' && c != '{');
+                if code.text.is_some() {
+                    self.prefix = code.first_char().filter(|&c| c != ' ' && c != '{');
                 }
-                return;
             }
-        }
-        let (name, n) = split_code(code);
-        let name = if name.starts_with("tab~") {
-            "tab"
-        } else if name.starts_with("mfcs~") {
-            "mfcs"
-        } else if name.starts_with("wlf~") {
-            "wlf"
-        } else {
-            name
-        };
-        let first = n.first().copied();
-        match name {
-            // [ctb] every stop at the line end, justified right, no fill (case 0x4c).
-            "ctb" => {
-                let col = self.layout.cells as i64;
-                self.stops = [Stop { col, just: 'R', kind: ' ', fill: ' ' }; 9];
+            // [svlmaN:F], added to later margins ([ind], [hi], [hl]); F 1 adds N to what is there.
+            "svlma" => {
+                let base = if code.number(1) == Some(1) { self.lma } else { 0 };
+                self.lma = base + first.unwrap_or(0);
             }
-            // [tasP] the next word at cell P, or its minimum spacing after the pen; [taaP] at cell P whatever is
-            // there; [svmtsN] that spacing.
-            "tas" => self.place = Some(Place { spacing: Some(self.min_spacing), ..Place::at(first.unwrap_or(1), 'L') }),
-            "taa" => self.place = Some(Place { may_wrap: false, overwrite: true, ..Place::at(first.unwrap_or(1), 'L') }),
-            "svmts" => self.min_spacing = first.unwrap_or(1).max(0) as usize,
-            // [lps] saves the pen column; [lpr] moves the pen back there, so what follows is written over what is there
-            // (pgifmt cases 0x74, 0x75: the pen, not a positioned word; the saved column is 0 again at every line end).
-            "lps" => self.saved_col = Some(self.line.text.chars().count()),
-            "lpr" => {
-                let col = self.saved_col.unwrap_or(0);
-                self.place = Some(Place { may_wrap: false, overwrite: true, ..Place::at(col as i64 + 1, 'L') });
-            }
-            "svlma" => self.lma = first.unwrap_or(0),
-            // [sknL:M] takes back L of the lines the last skip left (M more cancel lines of the next skip).
+            // [sknL:M] takes back L (1) of the lines still to be skipped; M more leave out lines of the next skip too.
             "skn" => {
-                let l = first.unwrap_or(1).max(0) as usize;
-                let m = n.get(1).copied().unwrap_or(0).max(0) as usize;
-                let back = l.min(self.pending_blank);
-                let more = m.min(self.pending_blank - back);
-                for _ in 0..back + more {
-                    self.page.pop();
-                }
-                self.pending_blank -= back + more;
-                self.skip_debt += (m - more) as i64;
+                self.place = None;
+                self.pending = (self.pending - first.unwrap_or(1)).max(0) - code.number(1).unwrap_or(0);
             }
-            // [sdN] the next page is odd (1) or even (0).
-            "sd" => self.wanted_odd = Some(first.unwrap_or(1) != 0),
+            // [sdN] goes on on an odd page (N 1) or an even one (0, or not given).
+            "sd" => {
+                self.begin();
+                self.flush();
+                self.clear();
+                if self.capture >= Capture::Head && self.close_capture() {
+                    return;
+                }
+                if self.end_if_text() || (first.unwrap_or(0) != 0) == self.odd {
+                    return;
+                }
+                self.break_page();
+            }
             // [pmN:C]: N 3 when not given (case 0x71).
-            "pm" => self.magazine = Some((first.unwrap_or(3), n.get(1).copied())),
+            "pm" => {
+                self.magazine(first.unwrap_or(3), code.number(1).unwrap_or(-1));
+            }
             // [linenumC:A] (case 0xaa) and [svpalS:N] (case 0xb7).
             "linenum" => {
-                let just = code.split(':').nth(1).and_then(|a| a.chars().next()).filter(|c| c.is_ascii_alphabetic());
-                self.line_number = Some((first.unwrap_or(-1), just.map_or('R', |c| c.to_ascii_uppercase())));
+                self.settle();
+                self.line_number = Some((first.unwrap_or(-1), code.letter(1).unwrap_or('R')));
             }
-            "svpal" => self.svpal = (first.unwrap_or(3), n.get(1).copied().unwrap_or(-3)),
+            "svpal" => self.svpal = (first.unwrap_or(3), code.number(1).unwrap_or(-3)),
             // [mfcs~X] (case 0xb1) sets the level margins as [hi] would for the levels to its [mfce]: first cell 1,
             // runover two cells past the last level ("exercisenemeth" at most 2 levels, "contents" its own third
             // and seventh values); [mfce] (0xb2) sets them back to [hi1:1] (spec 19 section 10.8).
             "mfcs" => {
                 self.mfc_met = true;
-                let kind = code.split_once('~').map_or("", |(_, x)| x);
                 let mut levels = self.mfc_levels;
-                let (third, seventh) = match kind {
+                let (third, seventh) = match code.text.as_deref().unwrap_or("") {
                     "contents" => (6, 6),
                     "exercisenemeth" => {
                         levels = levels.min(2);
@@ -3077,33 +3484,42 @@ impl Formatter {
                     }
                     _ => (0, 6),
                 };
-                self.code(&format!("hi1:{}:{third}:2:0:0:{seventh}:-1:-1:-1:0", levels * 2 + 1));
+                self.level_margins(&Code::read(&format!("hi1:{}:{third}:2:0:0:{seventh}:-1:-1:-1:0", levels * 2 + 1)));
             }
-            "mfce" => self.code("hi1:1:0:0:0:0:-1:-1:-1:-1:0"),
+            "mfce" => self.level_margins(&Code::read("hi1:1:0:0:0:0:-1:-1:-1:-1:0")),
             // [wlf~X] (case 0xba): the line is filled at its end with style X of the line fill styles (the default
             // style when X is not one of them); [>] marks its fields instead of tabbing.
             "wlf" => {
-                let name: String = code.split_once('~').map_or(String::new(), |(_, x)| x.chars().take(19).collect());
+                self.end_if_text();
+                self.flush();
+                self.begin();
+                let name: String = code.text.iter().flat_map(|x| x.chars()).take(19).collect();
                 let (_, cell, fields) = LINE_FILLS.iter().find(|f| f.0 == name).unwrap_or(&LINE_FILLS[0]);
                 let c = match *cell as u32 {
                     0x2800..=0x28ff => crate::emboss::NA_CELLS[(*cell as u32 & 0x3f) as usize].to_ascii_lowercase() as char,
                     _ => *cell,
                 };
+                self.mode = Mode::Left;
+                self.next_mode = None;
                 self.fill = Some((c, *fields, Vec::new()));
             }
-            // [foldsN:W:P...~X] (case 0xa5): N 2 when not given, 0 to (lines - 4) / 2; W 1, 0 to (lines - 4) / N.
+            // [foldsN:W:P...~X] (case 0xa5): N 2 when not given, 0 to (lines - 4) / 2; W 1, 0 to (lines - 4) / N; the
+            // fold positions up to the first one not given.
             "folds" => {
                 let most = (self.layout.lines as i64 - 4).max(0) / 2;
                 let folds = first.unwrap_or(2).clamp(0, most);
                 let mut w = self.folds.1 as i64;
                 if folds != 0 {
-                    w = n.get(1).copied().unwrap_or(1).clamp(0, (self.layout.lines as i64 - 4).max(0) / folds);
+                    w = code.number(1).unwrap_or(1).clamp(0, (self.layout.lines as i64 - 4).max(0) / folds);
                 }
                 let mut at = [0; 9];
-                for (k, &p) in n.iter().skip(2).take(9).enumerate() {
-                    at[k] = p;
+                for (k, p) in at.iter_mut().enumerate() {
+                    match code.number(k + 2) {
+                        Some(n) => *p = n,
+                        None => break,
+                    }
                 }
-                let marker = code.split_once('~').map_or(Vec::new(), |(_, x)| x.chars().take(9).collect());
+                let marker = code.text.iter().flat_map(|x| x.chars()).take(9).collect();
                 self.folds = (folds as usize, w as usize, at, marker);
             }
             // [rpsN] (case 0x9b) opens a reference point when none is open; [rpe] (0x9c) keeps it when a word came in
@@ -3123,152 +3539,157 @@ impl Formatter {
                 }
             }
             "svant" => self.anticipatory = first.unwrap_or(0).clamp(0, 3),
+            // [<] ends the line, blank or not.
             "<" => {
-                self.interrupt_keep(|f| {
-                    let next = f.left;
-                    f.end_line(next);
-                });
+                self.settle();
+                self.begin();
+                self.flush();
+                self.clear();
+                self.interrupt_keep(Formatter::end_line);
             }
+            // [l] ends the line before the next word, unless it is at the start of one.
             "l" => {
                 self.line_ended = false;
-                if self.line_has_text() {
-                    self.end_line(self.left);
-                }
+                self.clear();
+                self.end_next = true;
             }
+            // [p]: the lines a paragraph skips (print 1, braille 0, or [svprg]), at the top of a page too, and its first
+            // cell: braille the third, print the first, counted from the edge of the page (or from the left
+            // margin when [svprg] says so). A page that fills on the way ends the skip.
             "p" => {
                 self.line_ended = false;
-                if self.line_has_text() {
-                    self.end_line(self.left);
+                self.begin();
+                self.flush();
+                self.clear();
+                if self.close_capture() {
+                    return;
                 }
-                // The lines a paragraph skips (print 1, braille 0, or [svprg]), at the top of a page too, and its first
-                // cell: braille the third, print the first, counted from the edge of the page (or from the left
-                // margin when [svprg] says so).
                 let (col, skip, from_margin) = self.paragraph;
-                self.skip_lines(skip);
-                let col = (col - 1).max(0) as usize + if from_margin { self.left } else { 0 };
-                self.start_col = col.min(self.layout.cells.saturating_sub(1));
+                self.place = Some(Place::at(col + if from_margin { self.left as i64 } else { 0 }, 'L'));
+                if self.end_if_text() {
+                    return;
+                }
+                for _ in 0..skip {
+                    if self.end_line() {
+                        return;
+                    }
+                }
             }
+            // [cpN:L]: a new page if fewer than N + 1 lines remain, else a new line and L blank lines (braille 1 and 0,
+            // print 2 and 1).
             "cp" => {
-                // New page if fewer than N + 1 lines remain, else a new line and L blank lines (braille 1 and 0,
-                // print 2 and 1).
+                self.begin();
+                self.flush();
+                self.clear();
+                if (self.capture >= Capture::Head && self.close_capture()) || self.end_if_text() {
+                    return;
+                }
                 let (need, skip) = if self.layout.braille { (1, 0) } else { (2, 1) };
-                let need = first.unwrap_or(need);
-                let skip = n.get(1).copied().unwrap_or(skip);
-                if self.line_has_text() {
-                    self.end_line(self.left);
-                }
-                let remaining = self.capacity().saturating_sub(self.page.len()) as i64;
-                if remaining < need + 1 && !self.page.is_empty() && self.keep_depth == 0 {
-                    self.finish_page();
-                } else if !self.page.is_empty() {
-                    self.skip_lines(skip);
-                }
-            }
-            "sk" => {
-                // [skN]: [l], then N lines (0 when not given, at most three pages' lines); a negative N goes to the
-                // line -N from the page end.
-                if self.line_has_text() {
-                    self.end_line(self.left);
-                }
-                let n = first.unwrap_or(0);
-                let count = if n < 0 { self.capacity() as i64 - self.page.len() as i64 + n } else { n };
-                self.skip_lines(count);
-            }
-            "ind" => {
-                if self.line_has_text() {
-                    self.end_line(self.left);
-                }
-                self.left = self.margin(first, n.get(1).copied());
-                self.start_col = self.left;
-            }
-            "inm" => {
-                self.left = self.margin(first, n.get(1).copied());
-                if !self.line_has_text() {
-                    self.start_col = self.left;
-                }
-            }
-            // [ptys] alone is a runover two cells in.
-            "ptys" => self.runover_offset = first.unwrap_or(2).max(0),
-            "ptye" => self.runover_offset = 0,
-            // [hiL:V:R:I:J:K:M:N:O:P:Q:S:T:U] level margins, level 1 at once (spec 19 7.3): L and V the first cells
-            // (1-based) of a level-1 first line and runover line, R its right margin, I J K the increments per level,
-            // M the most levels, N O P limits; with Q not 0, L and V are added to the cell of the first character of
-            // the line above (Q 1: the nearest line with text; else the line just above, 0 when blank) and the
-            // [svlma] adjustment is left out; S, T and U replace the [p] settings (start cell, lines skipped, from the
-            // margin).
-            "hi" => {
-                if self.line_has_text() {
-                    self.end_line(self.left);
-                }
-                let get = |k: usize, default: i64| n.get(k).copied().unwrap_or(default);
-                let relative = get(10, 0) != 0;
-                let (l, v) = if relative {
-                    let base = self.above_cell(get(10, 0) == 1);
-                    (base + get(0, 1) + 1, base + get(1, 1) + 1)
+                if self.fits(first.unwrap_or(need)) {
+                    self.pending = self.pending.max(0) + code.number(1).unwrap_or(skip).max(0);
                 } else {
-                    (get(0, 1) + self.lma, get(1, 1))
-                };
-                if n.len() > 11 {
-                    self.paragraph = (get(11, self.paragraph.0), get(12, self.paragraph.1), get(13, 0) != 0);
+                    self.break_page();
                 }
-                self.levels = Some([
-                    l,
-                    v,
-                    get(2, 0),
-                    get(3, 0),
-                    get(4, 0),
-                    get(5, 0),
-                    get(6, -1),
-                    get(7, -1),
-                    get(8, -1),
-                    get(9, -1),
-                ]);
-                self.set_level(Some(1));
-                self.start_col = self.left;
             }
+            // [skN]: [l], then N lines (none when not given, at most three pages' lines); a negative N goes to the
+            // line -N from the page end. [slN]: N lines, the first ending a line with text.
+            "sk" | "sl" => {
+                self.settle();
+                if self.pending > 0 {
+                    self.flush();
+                }
+                self.clear();
+                let n = first.unwrap_or(0);
+                if name == "sl" {
+                    self.line_ended = false;
+                } else if self.end_if_text() {
+                    self.pending += n.max(0);
+                    return;
+                }
+                let count = if n < 0 { self.page_room() as i64 - self.page.len() as i64 + n } else { n };
+                self.pending = (self.pending + count.min(3 * self.layout.lines as i64)).max(0);
+            }
+            // [stL] to line L of the page.
+            "st" => {
+                self.line_ended = false;
+                self.begin();
+                self.flush();
+                self.clear();
+                self.end_if_text();
+                self.pending = first.unwrap_or(1).clamp(1, self.layout.lines as i64) - 1 - self.page.len() as i64;
+            }
+            // [indP:F:J] a new line at left margin P; J centres the lines from there (C), moves them to the right (R) or
+            // lays them at the left (L). [inmP:F:J] the same from the next line on, without ending this one.
+            "ind" | "inm" => {
+                if name == "ind" {
+                    self.begin();
+                }
+                self.flush();
+                self.clear();
+                if self.close_capture() {
+                    return;
+                }
+                self.left = self.margin(first, code.number(1));
+                self.next_mode = match code.letter(2) {
+                    Some('C') => Some(Mode::Centre),
+                    Some('L') => Some(Mode::Left),
+                    Some('R') => Some(Mode::Right),
+                    _ => self.next_mode,
+                };
+                if name == "ind" {
+                    self.reopen = true;
+                    self.end_next = true;
+                }
+            }
+            // [ptysN] a new line, runover lines N cells further in (2 when not given); [ptye] a new line, no further in.
+            "ptys" | "ptye" => {
+                self.begin();
+                self.flush();
+                self.clear();
+                if self.close_capture() {
+                    return;
+                }
+                self.runover_offset = if name == "ptys" { first.unwrap_or(2) } else { 0 };
+                self.end_next = true;
+            }
+            "hi" => self.level_margins(code),
             // [hlN] level N: acts as [l], then the level's margins.
             "hl" => {
                 self.line_ended = false;
-                self.interrupt_keep(|f| {
-                    if f.line_has_text() {
-                        f.end_line(f.left);
-                    }
-                });
+                self.flush();
+                self.clear();
                 self.set_level(first);
-                self.start_col = self.left;
+                self.interrupt_keep(Formatter::end_if_text);
+                if self.opened {
+                    self.open_line();
+                }
             }
             // [svrlbN] keep N lines blank at the bottom of the page.
-            "svrlb" => self.reserve = first.unwrap_or(0).clamp(0, self.layout.lines as i64 - 1) as usize,
-            // [svprgN:L:M] where paragraphs start and the lines they skip; alone, the document kind's.
-            "svprg" => {
-                let default = if self.layout.braille { (3, 0) } else { (1, 1) };
-                self.paragraph = (
-                    first.unwrap_or(default.0),
-                    n.get(1).copied().unwrap_or(default.1),
-                    n.get(2).copied().unwrap_or(0) != 0,
-                );
-            }
-            // [slN] N lines, the first ending a line with text; [stL] to line L of the page.
-            "sl" | "st" => {
-                self.line_ended = false;
-                let target = first.unwrap_or(if name == "st" { 1 } else { 0 });
-                let mut count = if name == "st" {
-                    target.clamp(1, self.layout.lines as i64) - 1 - self.page.len() as i64
-                } else {
-                    target
-                };
-                if self.line_has_text() {
-                    self.end_line(self.left);
-                    count -= 1;
+            "svrlb" => {
+                let most = self.layout.lines as i64 - self.head.len() as i64 - i64::from(self.foot.is_some()) - 1;
+                self.reserve = first.unwrap_or(0).min(most).max(0) as usize;
+                if self.opened && self.page.len() >= self.usable() {
+                    self.finish_page();
                 }
-                self.skip_lines(count);
+            }
+            // [svprgN:L:M] where paragraphs start and the lines they skip; alone, the document kind's; what is left out
+            // stays as it is.
+            "svprg" => {
+                self.place = None;
+                self.paragraph = if code.bare() {
+                    paragraph_of(&self.layout)
+                } else {
+                    let (col, skip, margin) = self.paragraph;
+                    (first.unwrap_or(col).max(1), code.number(1).unwrap_or(skip).clamp(0, 50), code.number(2).map_or(margin, |m| m != 0))
+                };
+                self.paragraph_default = self.paragraph;
             }
             "ki" => self.keep_interrupt = first.unwrap_or(0) != 0,
             // [rmN:O] (case 0x66): O at least 0 is an override margin (at most the line less 4) the line number
             // reserve does not go below, and starts a section of the page for that reserve.
             "rm" => {
                 self.right = first.unwrap_or(0).clamp(0, 159) as usize;
-                if let Some(&o) = n.get(1).filter(|&&o| o >= 0) {
+                if let Some(o) = code.number(1).filter(|&o| o >= 0) {
                     let o = o.min(self.layout.cells as i64 - 4).max(0) as usize;
                     self.override_margin = o;
                     self.room_section += 1;
@@ -3280,51 +3701,54 @@ impl Formatter {
                 let most = (self.layout.lines as i64 - 4).max(0) / 2;
                 self.blank_between = first.unwrap_or(1).clamp(0, most) as usize;
             }
-            "pg" => {
+            // [pgN~X] ends the page, a page with nothing on it too; the next one is numbered N, with X before its number.
+            // [top] does so once the page has been started.
+            "pg" | "top" => {
                 self.line_ended = false;
-                // [pgN~X]: the next page is numbered N, with X before its number.
-                if let Some(n) = first.filter(|&n| n > 0) {
-                    self.next_counter = Some(n as usize);
+                if name == "top" && !self.opened {
+                    return;
                 }
-                if self.after_page_code && !self.page_has_text() {
-                    // Two page codes in a row: a blank page (with its head and number).
-                    self.open_page();
-                    self.finish_page();
-                } else {
-                    self.new_page();
+                self.begin();
+                self.flush();
+                self.begin();
+                self.clear();
+                self.keep_depth = 0;
+                if self.capture >= Capture::Head && self.close_capture() {
+                    return;
                 }
-                if let Some((_, x)) = code.split_once('~') {
-                    self.prefix = x.chars().next().filter(|&c| c != ' ');
+                if name == "pg" {
+                    if let Some(n) = first {
+                        self.next_counter = Some(n.max(0) as usize);
+                    }
                 }
-                self.after_page_code = true;
+                self.break_page();
+                if name == "pg" && code.text.is_some() {
+                    self.prefix = code.first_char().filter(|&c| c != ' ' && c != '{');
+                }
             }
-            // [svpnpA:B] where page numbers go from the next page, A on odd and B on even pages (0 none, 1 upper left,
-            // 2 upper right, 3 lower left, 4 lower right); alone, lower right on both.
+            // [svpnpA:B:C:D] where page numbers go, A on odd and B on even pages (0 none, 1 upper left, 2 upper right,
+            // 3 lower left, 4 lower right), and print page numbers, C and D; alone, lower right on both and upper right.
+            // A page keeps the corners it opened with.
             "svpnp" => {
-                let (odd, even, p_odd, p_even) = if n.is_empty() {
-                    (4, 4, 2, 2)
-                } else {
-                    let get = |k: usize| n.get(k).copied().unwrap_or(0);
-                    (get(0), get(1), get(2), get(3))
-                };
-                let corner = |v: i64| Corner::from_code(v.clamp(0, 4) as u32);
-                self.next_numbers = Some((corner(odd), corner(even)));
+                let value = |k: usize| code.number(k).unwrap_or(0).clamp(0, 4);
+                let (odd, even, p_odd, p_even) = if first.is_none() { (4, 4, 2, 2) } else { (value(0), value(1), value(2), value(3)) };
+                let corner = |v: i64| Corner::from_code(v as u32);
+                self.numbers_odd = corner(odd);
+                self.numbers_even = corner(even);
                 // A print position equal to the braille one on the same pages is off.
-                let p_odd = if p_odd == odd { 0 } else { p_odd };
-                let p_even = if p_even == even { 0 } else { p_even };
-                self.next_print = Some((corner(p_odd), corner(p_even)));
+                self.print_odd = corner(if p_odd == odd { 0 } else { p_odd });
+                self.print_even = corner(if p_even == even { 0 } else { p_even });
             }
-            // [lea] the next word is the print page number.
+            // [svpfdN] the first page whose number is shown.
+            "svpfd" => self.first_number_shown = first.unwrap_or(1).max(1) as usize,
             // [pntr] roman and [pnta] arabic page numbers, from the next number taken (case 0x76, 0x77).
             "pntr" => self.roman = true,
             "pnta" => self.roman = false,
             // [remw] drops the next word; [lec], [mec], [meg], [med] take it (cases 100, 0x78, 0x82, 0x83, 0xb8).
-            "remw" => {
-                self.next_word = Some('r');
-                self.place = None;
-            }
-            "lec" | "mec" | "meg" | "med" => {
+            "remw" | "lec" | "mec" | "meg" | "med" => {
+                self.settle();
                 self.next_word = Some(match name {
+                    "remw" => 'r',
                     "lec" => 'l',
                     "mec" => 'c',
                     "meg" => 'g',
@@ -3337,8 +3761,8 @@ impl Formatter {
             // [vcsD:N] vertical centering, N of D parts of a page's free lines above its text (D 2, N 1, N at most
             // D); [vce] ends it (cases 0xa8, 0xa7).
             "vcs" => {
-                let den = n.first().copied().unwrap_or(2).max(1) as usize;
-                let num = (n.get(1).copied().unwrap_or(1).max(1) as usize).min(den);
+                let den = first.unwrap_or(2).max(1) as usize;
+                let num = (code.number(1).unwrap_or(1).max(1) as usize).min(den);
                 self.vcenter = Some((num, den));
             }
             "vce" => self.vcenter = None,
@@ -3346,158 +3770,132 @@ impl Formatter {
             // tolerance L and where the text after the line starts (P 0, 1, 2); alone, the file's values 0:0:2:0
             // (case 0x8a: N and M 0..1, L 0..4, P 0..2; a value not given stays).
             "svles" => {
-                if n.is_empty() {
+                if code.bare() {
                     self.leaf = (false, false, 2, 0);
-                } else {
-                    let get = |k: usize| n.get(k).copied();
-                    if let Some(v) = get(0) {
-                        self.leaf.0 = v.clamp(0, 1) == 1;
-                    }
-                    if let Some(v) = get(1) {
-                        self.leaf.1 = v.clamp(0, 1) == 1;
-                    }
-                    if let Some(v) = get(2) {
-                        self.leaf.2 = v.clamp(0, 4) as usize;
-                    }
-                    if let Some(v) = get(3) {
-                        self.leaf.3 = v.clamp(0, 2);
-                    }
                 }
-            }
-            // [svpfdN] the first page whose number is shown, from the next page.
-            "svpfd" => self.next_first_shown = Some(first.unwrap_or(1).max(1) as usize),
-            // [top] a new page once the page has been started (blank lines start it too).
-            "top" => {
-                if !self.page.is_empty() || self.line_has_text() {
-                    self.new_page();
+                if let Some(v) = first {
+                    self.leaf.0 = v >= 1;
                 }
-            }
-            // [tabP:A:F~X] the next word at cell P (1 when not given; -1 the middle of the line), justified A (L, R,
-            // C or D), with fill F ('p' partial) of character X.
-            "tab" => {
-                let body = &code[3..];
-                let (params, x) = body.split_once('~').map_or((body, None), |(a, b)| (a, Some(b)));
-                let parts: Vec<&str> = params.split(':').collect();
-                let mut col = parts.first().and_then(|p| p.trim().parse::<i64>().ok()).unwrap_or(1);
-                if col == -1 {
-                    col = (self.layout.cells as i64 + 1) / 2;
+                if let Some(v) = code.number(1) {
+                    self.leaf.1 = v >= 1;
                 }
-                let just = parts.get(1).and_then(|p| p.trim().chars().next()).map_or('L', |c| c.to_ascii_uppercase());
-                let kind = parts.get(2).and_then(|p| p.trim().chars().next());
-                self.place = Some(Place {
-                    fill: x.and_then(|x| x.chars().next()),
-                    partial: kind.is_some_and(|k| k.eq_ignore_ascii_case(&'p')),
-                    ..Place::at(col, just)
-                });
-            }
-            // [run] the next word at the runover margin, on this line.
-            "run" => {
-                self.place = Some(Place { may_wrap: false, ..Place::at(self.runover() as i64 + 1, 'L') });
+                if let Some(v) = code.number(2) {
+                    self.leaf.2 = v.clamp(0, 4) as usize;
+                }
+                if let Some(v) = code.number(3) {
+                    self.leaf.3 = v.clamp(0, 2);
+                }
             }
             // [kps] ... [kpe] keep a block together on a page (new lines at both ends); [kbs] ... [kbe] the same within
-            // a line (spec 19 7.4). A block at the top of a page's body is not counted.
+            // a line, [kbs1] with the whole of the line it starts on (spec 19 7.4).
             "kps" | "kbs" => {
-                if name == "kps" && self.line_has_text() {
-                    self.end_line(self.left);
+                self.flush();
+                self.place = None;
+                if name == "kps" {
+                    self.space = false;
                 }
-                let at_top = self.page.len() == self.head_rows && !self.line_has_text();
-                if !at_top {
-                    self.keep_depth += 1;
-                    if self.keep_depth == 1 {
-                        // Opened within the lines the last block keeps after it: kept with that one.
-                        let attached = self.attach_until.is_some_and(|u| self.page.len() <= u);
-                        self.keep_opened = !attached;
-                        self.attach_until = None;
-                    }
+                if self.capture >= Capture::Head && self.close_capture() {
+                    return;
                 }
+                if name == "kps" && self.end_if_text() {
+                    return;
+                }
+                self.open_keep(name == "kbs" && first == Some(1));
             }
-            // [kpeL:M] (or [kbe], [kpf] closing every block): the block keeps L lines after it on its page, and a
+            // [kpeL:M] (or [kbe]; [kpf] closing every block): the block keeps L lines after it on its page, and a
             // block opened within M lines is kept with it.
             "kpe" | "kbe" | "kpf" => {
-                if self.keep_depth > 0 {
-                    if self.keep_depth == 1 || name == "kpf" {
-                        let (mut l, mut m) = (first.unwrap_or(0), n.get(1).copied().unwrap_or(0));
-                        if !self.line_has_text() {
-                            l -= 1;
-                            m -= 1;
-                        }
-                        let m = m.min(l);
-                        let remaining = self.capacity() as i64 - self.page.len() as i64;
-                        if remaining < l {
-                            if self.line_has_text() {
-                                self.end_line(self.left);
-                            }
-                            if !self.page.is_empty() {
-                                self.finish_page();
-                            }
-                        } else if m >= 1 {
-                            self.attach_until = Some(self.page.len() + m as usize);
-                        }
-                        self.keep_depth = 0;
-                    } else {
-                        self.keep_depth -= 1;
+                self.begin();
+                self.flush();
+                self.begin();
+                if name != "kbe" {
+                    self.clear();
+                    if self.capture >= Capture::Head && self.close_capture() {
+                        return;
                     }
                 }
-                if name != "kbe" && self.line_has_text() {
-                    self.end_line(self.left);
+                if name == "kpf" {
+                    self.keep_depth = self.keep_depth.min(1);
+                }
+                if self.keep_depth == 1 {
+                    let (mut l, mut m) = (first.unwrap_or(0), code.number(1).unwrap_or(0));
+                    if !self.text && l > 0 {
+                        l -= 1;
+                        m -= 1;
+                    }
+                    let m = m.min(l);
+                    if l > 0 && self.lines_after() < l {
+                        self.break_page();
+                        return;
+                    }
+                    self.attach = if m < 1 { 0 } else { self.page.len() + 1 + m as usize };
+                }
+                self.keep_depth = self.keep_depth.saturating_sub(1);
+                if name != "kbe" || self.end_next {
+                    self.end_if_text();
                 }
             }
-            // [scL] skip L lines (1 when not given), only after a line that is not blank (spec 19, Lines).
-            // [scL:M:N:P]: L lines (1 when not given) after a line with text; M (L when not given) after a print page
-            // change line; N (L when not given) after a running head or at the top of a page that carries one; P (0
-            // when not given) after a blank line or at the top of a page.
+            // [scL:M:N:P] skips lines by what is above, when none are to be skipped already: L (1 when not given) after a
+            // line with text; M (L when not given) after a print page change line; N (L when not given) after a running
+            // head or at the top of a page that carries one; P (0 when not given) after a blank line or at the top of a
+            // page. A negative number goes to that line from the page end.
             "sc" => {
-                if self.line_has_text() {
-                    self.end_line(self.left);
+                self.clear();
+                self.end_next = true;
+                if self.pending > 0 {
+                    return;
                 }
                 let l = first.unwrap_or(1);
-                let after_head = n.get(2).copied().unwrap_or(l);
-                let after_blank = n.get(3).copied().unwrap_or(0);
-                let after_text = self.page.last().is_some_and(|l| l.sources.any());
-                let count = if !self.opened {
-                    // The top of a page: N when it will carry a head, else P.
-                    if !self.head.is_empty() && self.on_this_page(self.head_pages) { after_head } else { after_blank }
-                } else if self.change_line.is_some_and(|c| c + 1 == self.page.len()) {
-                    n.get(1).copied().unwrap_or(l)
-                } else if self.head_rows > 0 && self.page.len() == self.head_rows {
-                    after_head
-                } else if after_text {
-                    l
+                let (leaf, after_head, after_blank) = (code.number(1).unwrap_or(l), code.number(2).unwrap_or(l), code.number(3).unwrap_or(0));
+                let has_head = |pages: i64| !self.head.is_empty() && pages != 0;
+                let next_pages = [2, 1][usize::from(!self.odd)];
+                let mut count = if !self.opened {
+                    if has_head(1) && self.on_this_page(self.head_pages) { after_head } else { after_blank }
+                } else if !self.text {
+                    match self.above {
+                        Above::Leaf => leaf,
+                        Above::Head => after_head,
+                        Above::Blank => after_blank,
+                        Above::Text => l,
+                    }
+                } else if self.lines_after() < 1 {
+                    if has_head(1) && (self.head_pages == 3 || self.head_pages == next_pages) { after_head } else { after_blank }
+                } else if self.leaf_line {
+                    leaf
                 } else {
-                    after_blank
+                    l
                 };
-                self.skip_lines(count);
+                if count > 0 {
+                    count = (count + i64::from(self.text)).min(3 * self.layout.lines as i64);
+                } else if count < 0 {
+                    count += self.lines_after() + i64::from(!self.text);
+                }
+                self.pending = (self.pending + count).max(0);
             }
             // [tls] ... [tle] the running head, [rfs] ... [rfe] the running foot: the line ends, the old one is
             // cleared and the words are captured (spec 19 7.1, 7.2).
             "tls" | "rfs" => {
-                if self.line_has_text() {
-                    self.end_line(self.left);
-                }
+                self.close_capture();
+                self.clear();
+                self.end_if_text();
                 if name == "tls" {
                     self.head.clear();
+                    self.take_running(Capture::Head, Mode::Head);
                 } else {
                     self.foot = None;
+                    self.take_running(Capture::Foot, Mode::Foot);
                 }
-                self.running = Some((name == "tls", Vec::new()));
             }
             "tle" | "rfe" => {
-                if let Some((is_head, words)) = self.running.take() {
-                    let cells = self.layout.cells;
-                    let lines = self.usable();
-                    if is_head {
-                        // At most two head lines, and head and foot lines fewer than the page's.
-                        let width = self.head_side.width(cells);
-                        let feet = usize::from(self.foot.is_some());
-                        self.head = wrap_words(&words, width).into_iter().take(2).take(lines.saturating_sub(feet + 1)).collect();
-                    } else {
-                        let width = self.foot_side.width(cells);
-                        self.foot = wrap_words(&words, width).into_iter().next().filter(|_| self.head.len() + 1 < lines);
-                        // On this page too, when its text has not come to the foot's line.
-                        if self.opened && self.on_this_page(self.foot_pages) && self.page.len() + 2 < lines {
-                            self.page_foot = self.foot.clone();
-                        }
-                    }
+                self.clear();
+                let foot = self.capture == Capture::Foot;
+                if self.capture < Capture::Head {
+                    return;
+                }
+                self.close_capture();
+                // On this page too, when its text has not come to the foot's line.
+                if foot && self.foot.is_some() && self.opened && self.on_this_page(self.foot_pages) && self.page.len() + 2 < self.usable() {
+                    self.page_foot = self.foot.clone();
                 }
             }
             "tld" => self.head.clear(),
@@ -3510,151 +3908,227 @@ impl Formatter {
             }
             "svrhp" => self.head_pages = first.unwrap_or(3).clamp(0, 3),
             "svrfp" => self.foot_pages = first.unwrap_or(3).clamp(0, 3),
-            "svrhs" => self.head_side = Side::parse(&code[5..], self.layout.cells),
-            "svrfs" => self.foot_side = Side::parse(&code[5..], self.layout.cells),
+            "svrhs" => self.head_side = Side::read(code, self.layout.cells),
+            "svrfs" => self.foot_side = Side::read(code, self.layout.cells),
+            // [hdsN:L] ... [hde] a centred heading: on a new page when fewer than N + 1 lines remain (braille 1, print 2),
+            // else after L blank lines (braille 0, print 1).
             "hds" => {
-                let (need, skip) = if self.layout.braille { (1, 0) } else { (2, 1) };
-                let need = first.unwrap_or(need);
-                let skip = n.get(1).copied().unwrap_or(skip);
-                if self.line_has_text() {
-                    self.end_line(self.left);
+                self.begin();
+                if self.pending > 0 {
+                    self.flush();
                 }
-                self.heading = Some((Vec::new(), need, skip));
-            }
-            // A music file (bc_core::music), which is not translated: only the line ends (engine case 0xa6).
-            "music" => {
-                if self.line_has_text() {
-                    self.end_line(self.left);
+                self.clear();
+                if self.close_capture() {
+                    return;
+                }
+                self.capture = Capture::Heading;
+                let full = self.end_if_text();
+                self.mode = Mode::Centre;
+                self.next_mode = None;
+                if full {
+                    return;
+                }
+                self.open_line();
+                let (need, skip) = if self.layout.braille { (1, 0) } else { (2, 1) };
+                if self.fits(first.unwrap_or(need)) {
+                    self.pending += code.number(1).unwrap_or(skip);
+                } else {
+                    self.break_page();
                 }
             }
             "hde" => {
-                if let Some((words, need, skip)) = self.heading.take() {
-                    self.heading_lines(&words, need, skip);
-                }
+                self.clear();
+                self.close_capture();
+            }
+            // A music file (bc_core::music), which is not translated: only the line ends (engine case 0xa6).
+            "music" => {
+                self.end_if_text();
             }
             _ => {}
         }
     }
 
-    fn heading_lines(&mut self, words: &[(String, Vec<Option<usize>>)], need: i64, skip: i64) {
-        self.open_page();
-        // On a page number's line a centred line keeps twice the number's room, so it stays centred on the line.
-        let (l, r) = self.rooms();
-        let width = self.layout.cells.saturating_sub(self.right.max(2 * l.max(r))).max(1);
-        let mut lines: Vec<Line> = Vec::new();
-        let mut line = Line::default();
-        let mut tab = false;
-        for (w, s) in words {
-            if w == "	" {
-                tab = true;
+    /// Whether `need` lines are left after the pen's, or the text is in a keep block, which moves whole.
+    fn fits(&self, need: i64) -> bool {
+        need == 0 || need <= self.lines_after() || self.keep_depth > 0
+    }
+
+    /// The cell a tab code names: -1 is the middle of the line.
+    fn cell(&self, n: i64) -> i64 {
+        if n == -1 {
+            (self.layout.cells as i64 + 1) / 2
+        } else {
+            n
+        }
+    }
+
+    /// The fill character of a code's text: the first, or the second of two in a print document.
+    fn fill_char(&self, code: &Code) -> char {
+        let second = if self.layout.braille { None } else { code.text.as_ref().and_then(|x| x.chars().nth(1)) };
+        second.or(code.first_char()).unwrap_or(' ')
+    }
+
+    /// [hiL:V:R:I:J:K:M:N:O:P:Q:S:T:U] level margins, level 1 at once (spec 19 7.3): L and V the first cells
+    /// (1-based) of a level-1 first line and runover line, R its right margin, I J K the increments per level,
+    /// M the most levels, N O P limits; with Q not 0, L and V are added to the cell of the first character of
+    /// the line above (Q 1: the nearest line with text; else the line just above, 0 when blank) and the
+    /// [svlma] adjustment is left out; S, T and U are the [p] settings (start cell, lines skipped, from the
+    /// margin), those of [svprg] when not given.
+    fn level_margins(&mut self, code: &Code) {
+        self.line_ended = false;
+        if self.fill.is_some() {
+            self.end_line();
+        }
+        self.settle();
+        self.begin();
+        self.flush();
+        self.clear();
+        if self.close_capture() {
+            return;
+        }
+        let get = |k: usize, default: i64| code.number(k).unwrap_or(default);
+        let cells = self.layout.cells.saturating_sub(1) as i64;
+        let relative = get(10, 0);
+        let base = if relative != 0 { self.above_cell(relative == 1) } else { -1 };
+        let l = (get(0, 1) + base).clamp(0, cells);
+        let v = (get(1, 1) + base).clamp(0, cells);
+        let right = get(2, 0).clamp(0, 159);
+        self.levels = [l, v, right, get(3, 0), get(4, 0), get(5, 0), get(6, -1), get(7, -1), get(8, -1), get(9, -1)];
+        self.level = 1;
+        self.left = if relative != 0 { l } else { (l + self.lma).clamp(0, cells) } as usize;
+        self.runover_offset = v - l;
+        self.right = right as usize;
+        let (col, skip, margin) = self.paragraph_default;
+        self.paragraph = (get(11, col), get(12, skip), code.number(13).map_or(margin, |m| m != 0));
+        self.reopen = true;
+        self.end_next = true;
+    }
+
+    /// The print page number `more` after the last one ([lea] with an increment): a roman numeral when `roman` and the
+    /// number ends in one, else the digits it ends in (ordinary digits; in braille the letters j a ... i, or the
+    /// lower-cell signs); "2" when there is no last one.
+    fn next_print_number(&self, more: i64, roman: bool) -> String {
+        let last: Vec<char> = self.print_number.iter().flat_map(|n| n.trim().chars()).collect();
+        if last.is_empty() {
+            return if self.layout.braille { "#b" } else { "2" }.to_string();
+        }
+        if roman {
+            for at in 0..last.len() {
+                let numeral: String = last[at..].iter().collect();
+                let lower = numeral.to_lowercase();
+                if let Some(n) = (1..=3999).find(|&n| roman_numeral(n) == lower) {
+                    let next = roman_numeral((n as i64 + more).max(0) as usize);
+                    let next = if last[at].is_uppercase() { next.to_uppercase() } else { next };
+                    return last[..at].iter().collect::<String>() + &next;
+                }
+            }
+        }
+        let sets: &[&str] = if self.layout.braille { &["0123456789", "jabcdefghi", "#*<%?:$]\\["] } else { &["0123456789"] };
+        for digits in sets {
+            let digits: Vec<char> = digits.chars().collect();
+            let value = |c: &char| digits.iter().position(|d| d == c);
+            let from = last.iter().rposition(|c| value(c).is_none()).map_or(0, |k| k + 1);
+            if from == last.len() {
                 continue;
             }
-            let len = w.chars().count();
-            if std::mem::take(&mut tab) && !line.text.is_empty() {
-                let pen = line.text.chars().count() as i64;
-                let from = pen + 1 + self.lma;
-                let stop = self.stops.iter().filter(|st| st.col >= from).min_by_key(|st| st.col).copied();
-                let (start, fill) = match stop {
-                    Some(st) => (if st.just == 'R' { st.col - len as i64 } else { st.col - 1 }, if st.kind != ' ' { st.fill } else { ' ' }),
-                    None => (width as i64 - len as i64, ' '),
-                };
-                if start >= pen && start as usize + len <= width {
-                    for _ in pen..start {
-                        line.text.push(fill);
-                        line.sources.push(None);
-                    }
-                    line.text.push_str(w);
-                    line.sources.extend(s.iter().copied());
-                    continue;
-                }
-            }
-            if !line.text.is_empty() && line.text.chars().count() + 1 + len > width {
-                lines.push(std::mem::take(&mut line));
-            }
-            if !line.text.is_empty() {
-                line.text.push(' ');
-                line.sources.push(None);
-            }
-            line.text.push_str(w);
-            line.sources.extend(s.iter().copied());
+            let n = last[from..].iter().fold(0i64, |n, c| n.saturating_mul(10).saturating_add(value(c).unwrap_or(0) as i64));
+            let next = (n + more).max(0).to_string();
+            let next = next.chars().map(|d| digits[d.to_digit(10).unwrap_or(0) as usize]);
+            return last[..from].iter().copied().chain(next).collect();
         }
-        if !line.text.is_empty() {
-            lines.push(line);
-        }
-        // A new page when fewer than need + 1 lines remain; else the skip lines, at the top of a page too.
-        let remaining = self.capacity().saturating_sub(self.page.len()) as i64;
-        if remaining < need + 1 && !self.page.is_empty() && self.keep_depth == 0 {
-            self.finish_page();
-        } else {
-            for _ in 0..skip.max(0) {
-                self.push_line(Line::default());
-            }
-        }
-        for l in lines {
-            let len = l.text.chars().count();
-            // A centred line is centred on the whole line, rounding down; the right margin only narrows where its
-            // words wrap.
-            let pad = self.layout.cells.saturating_sub(len) / 2;
-            let mut centred = Line { text: " ".repeat(pad), sources: Sources::none(pad), marks: Marks::default(), graphic: None };
-            centred.text.push_str(&l.text);
-            centred.sources.extend(l.sources.iter());
-            if let Some(s) = centred.sources.first() {
-                if self.page_start.is_none() {
-                    self.page_start = Some(s);
-                }
-            }
-            self.push_line(centred);
-        }
-        self.start_col = self.left;
+        last.into_iter().collect()
     }
 
     /// Lays out one piece; `word` is the word being collected.
     fn step(&mut self, p: &Piece, word: &mut Vec<(char, Option<usize>)>) {
         if self.table.is_some() {
-            self.table_step(p);
+            match p {
+                Piece::Char(..) | Piece::Space if self.hidden => {}
+                Piece::Space if self.group => self.table_step(&Piece::Char(' ', self.last_place)),
+                _ => {
+                    if let Piece::Code(code) = p {
+                        match &code[..name_end(code)] {
+                            "vss" => self.hidden = true,
+                            "vse" => self.hidden = false,
+                            _ if ends_word(code) => {
+                                self.group = false;
+                                self.hidden = false;
+                            }
+                            _ => self.group |= code.starts_with(':'),
+                        }
+                    }
+                    self.table_step(p);
+                }
+            }
             return;
         }
         match p {
             Piece::Char(c, at) => {
+                if self.hidden {
+                    return;
+                }
                 // A word takes the word-break mode in force at its first cell.
                 if word.is_empty() {
                     self.word_break = self.wb_running;
                 }
                 word.push((if *c == '\u{a0}' { ' ' } else { *c }, Some(*at)))
             }
+            // A space ends a word; before the word's first letter, and between [:] and [;], it is a cell of it.
             Piece::Space => {
-                if !word.is_empty() {
-                    self.word(&std::mem::take(word));
+                if self.hidden {
+                } else if word.iter().all(|c| c.0 == ' ') || (self.group && word.len() < 160) {
+                    if word.is_empty() {
+                        self.word_break = self.wb_running;
+                    }
+                    word.push((' ', Some(self.last_place)));
+                    // The place is the cell's, not the pen's.
+                    let at = self.last_place;
+                    self.word_marks.retain(|m| m.0 != at);
+                    self.waiting.retain(|&m| m != at);
+                    self.line.marks = self.line.marks.iter().filter(|m| m.0 != at).collect();
+                } else {
+                    // A word a code took, or a line number, leaves the space due before the next word as it was.
+                    if self.word(&std::mem::take(word)) {
+                        self.space = true;
+                    }
                 }
-                self.touching = false;
             }
-            Piece::Code(code) => {
-                // A code in a word ends the word, and what follows it is placed against it, except the codes that
-                // belong to a word (grouping, word break, verse and font marks). Codes the formatter does not lay
-                // out take no room.
-                let in_word = matches!(code.as_str(), ":" | ";")
-                    || ["wb", "vss", "vse", "fts~", "fte~"].iter().any(|w| code.starts_with(w));
-                if !in_word && !word.is_empty() {
-                    self.word(&std::mem::take(word));
-                    self.touching = true;
+            Piece::Code(text) => {
+                let code = Code::read(text);
+                match code.name.as_str() {
+                    _ if text.starts_with(':') => self.group = true,
+                    "vss" => self.hidden = true,
+                    "vse" => self.hidden = false,
+                    _ => {}
                 }
                 // The word-break mode in force from here: [wb-no] none, [wb-cb] computer braille (as [wb-no] on a
                 // line narrower than five cells), [wb] normal; before a word's first cell it is that word's mode too.
-                if let Some(m) = wb_mode(code, self.layout.cells) {
+                // [wbP] is also the cells before an automaton hyphenation break (P - 1; the table's when not given).
+                if let Some(m) = wb_mode(&code.name, self.layout.cells) {
                     self.wb_running = m;
                     if word.is_empty() {
                         self.word_break = m;
                     }
+                    if code.name == "wb" {
+                        self.wb_min = code.number(0).map_or(-1, |p| p - 1);
+                    }
                 }
-                if is_layout(code) {
-                    self.code(code);
+                // A code that is the translator's, or none, does nothing here: the word goes on over it.
+                if !ends_word(text) {
+                    return;
                 }
+                self.group = false;
+                self.hidden = false;
+                if !word.is_empty() {
+                    self.word(&std::mem::take(word));
+                }
+                self.code(text, &code);
             }
             Piece::Mark(pos) => {
                 self.last_place = *pos;
                 if !word.is_empty() {
                     self.word_marks.push((*pos, word.len()));
-                } else if self.heading.is_none() && self.running.is_none() {
+                } else {
                     self.mark(*pos);
                 }
             }
@@ -3670,14 +4144,19 @@ impl Formatter {
 
     /// The formatter as it stands with every document place in it moved by `map`; None when a place has nowhere to
     /// go (it was in the text an edit replaced).
-    fn moved(&self, map: &impl Fn(usize) -> Option<usize>) -> Option<Formatter> {
-        // A state holding deferred notes keeps piece numbers an edit shifts: it is not reused, the layout goes on afresh.
-        if !self.notes.is_empty() || self.placing.is_some() {
-            return None;
-        }
+    fn moved(&self, map: &impl Fn(usize) -> Option<usize>, piece: &impl Fn(usize) -> Option<usize>) -> Option<Formatter> {
         // Kept states have no pages, so the copy is small.
         let mut f = self.clone();
         f.pages = Vec::new();
+        // Deferred notes hold piece numbers.
+        for n in &mut f.notes {
+            n.start = piece(n.start)?;
+            n.end = piece(n.end)?;
+        }
+        if let Some((_, _, hi, back, _)) = &mut f.placing {
+            *hi = piece(*hi)?;
+            *back = piece(*back)?;
+        }
         for line in f.page.iter_mut().chain(std::iter::once(&mut f.line)) {
             move_line(line, map)?;
         }
@@ -3693,13 +4172,13 @@ impl Formatter {
             r.start = map(r.start)?;
             r.end = map(r.end)?;
         }
-        if let Some(h) = &mut f.heading {
-            for (_, sources) in &mut h.0 {
-                for s in sources.iter_mut().flatten() {
-                    *s = map(*s)?;
-                }
-            }
+        for t in &mut f.page_tables {
+            t.move_places(map)?;
         }
+        for p in &mut f.waiting {
+            *p = map(*p)?;
+        }
+        f.body_marks.map_places(map)?;
         for l in &mut f.labels {
             l.1 = map(l.1)?;
         }
@@ -3712,7 +4191,7 @@ impl Formatter {
     /// The formatter with no pages, to keep beside the pages it has made.
     fn snapshot(&mut self) -> Formatter {
         let pages = std::mem::take(&mut self.pages);
-        let copy = self.clone();
+        let copy = Formatter { piece_at: 0, note_end: 0, ..self.clone() };
         self.pages = pages;
         copy
     }
@@ -3731,7 +4210,9 @@ impl Formatter {
         let mut made = self.pages.len();
         // Where the page being filled started, to lay it out again when it fills inside a keep block.
         let mut page_from = (from, self.snapshot(), word.clone(), made);
+        let mut retry = Retry::default();
         let mut i = from;
+        loop {
         while i < pieces.len() {
             if self.keep_stop == Some(i) {
                 // The second pass of a page ends it before its keep block, which goes to the next page (after the word
@@ -3740,11 +4221,12 @@ impl Formatter {
                 if !word.is_empty() {
                     self.word(&std::mem::take(&mut word));
                 }
-                self.new_page();
+                self.flush();
+                self.break_page();
             }
             let piece = pieces.get(i);
             if let Piece::Code(c) = &piece {
-                if split_code(c).0.split('~').next() == Some("mfcs") {
+                if &c[..name_end(c)] == "mfcs" {
                     self.mfc_levels = mfc_levels(pieces, i + 1);
                 }
                 if c.starts_with("kdtxs") {
@@ -3758,7 +4240,7 @@ impl Formatter {
             if self.word_break == 2 && !word.is_empty() {
                 let ends = match &piece {
                     Piece::Space => true,
-                    Piece::Code(c) => !(c == ":" || c == ";" || ["wb", "vss", "vse", "fts~", "fte~"].iter().any(|w| c.starts_with(w))),
+                    Piece::Code(c) => ends_word(c),
                     _ => false,
                 };
                 if ends {
@@ -3777,61 +4259,33 @@ impl Formatter {
                 }
                 i = to;
             }
-            if std::mem::take(&mut self.room_restart) {
-                let (at, state, w, n) = page_from.clone();
-                let rooms = std::mem::take(&mut self.room_table);
-                let mut pages = std::mem::take(&mut self.pages);
-                pages.truncate(n);
-                self = Formatter { pages, room_table: rooms, ..state };
-                word = w;
-                i = at;
-                made = n;
+            let restart = if std::mem::take(&mut self.room_restart) {
+                retry.rooms = Some(std::mem::take(&mut self.room_table));
+                true
+            } else if self.pages.len() == made {
+                continue;
+            } else if let Some((block, need)) = self.keep_overflow.take() {
+                // A [kbs1] block takes the line it starts on with it; another begins where its code stands.
+                retry.keep = Some((need, (need == 0).then_some(block)));
+                true
+            } else if std::mem::take(&mut self.head_overflow) {
+                retry.head = Some(self.head.len());
+                true
+            } else if let Some(skip) = self.center_overflow.take() {
+                retry.center = Some(skip);
+                true
+            } else {
+                false
+            };
+            if restart && retry.again() {
+                (i, self, word, made) = retry.start(&page_from, std::mem::take(&mut self.pages));
                 continue;
             }
-            if self.pages.len() == made {
-                continue;
-            }
-            if let Some(block) = self.keep_overflow.take() {
-                let (at, state, w, n) = page_from.clone();
-                let mut pages = std::mem::take(&mut self.pages);
-                pages.truncate(n);
-                self = Formatter { pages, ..state };
-                self.retried = true;
-                self.keep_stop = Some(block);
-                word = w;
-                i = at;
-                made = n;
-                continue;
-            }
-            if std::mem::take(&mut self.head_overflow) {
-                let rows = self.head.len();
-                let (at, state, w, n) = page_from.clone();
-                let mut pages = std::mem::take(&mut self.pages);
-                pages.truncate(n);
-                self = Formatter { pages, ..state };
-                self.head_reserve = Some(rows);
-                self.head_retried = true;
-                word = w;
-                i = at;
-                made = n;
-                continue;
-            }
-            if let Some(skip) = self.center_overflow.take() {
-                let (at, state, w, n) = page_from.clone();
-                let mut pages = std::mem::take(&mut self.pages);
-                pages.truncate(n);
-                self = Formatter { pages, ..state };
-                self.center_top = Some(skip);
-                self.center_done = true;
-                word = w;
-                i = at;
-                made = n;
-                continue;
-            }
+            retry = Retry::default();
             made = self.pages.len();
             let at = i;
             page_from = (at, self.snapshot(), word.clone(), made);
-            checkpoints.push(Checkpoint { piece: at, pages: made, state: self.snapshot(), word: word.clone() });
+            checkpoints.push(Checkpoint { piece: at, read: pieces.furthest.get(), pages: made, state: self.snapshot(), word: word.clone() });
             if let Some(j) = &mut join {
                 if let Some(tail) = j.try_join(at, made, &self.snapshot(), &word) {
                     let mut pages = self.pages;
@@ -3842,21 +4296,18 @@ impl Formatter {
             }
         }
         // The last page closes in `end`: when its anticipatory head changed its line count, it is laid out again.
-        let (at, state, w, n) = page_from;
-        let (mut pages, head_change, center) = self.end(word);
-        if head_change.is_some() || center.is_some() {
-            pages.truncate(n);
-            let mut again = Formatter { pages, ..state };
-            if let Some(rows) = head_change {
-                again.head_reserve = Some(rows);
-                again.head_retried = true;
-            } else if let Some(skip) = center {
-                again.center_top = Some(skip);
-                again.center_done = true;
-            }
-            return again.run_from(pieces, at, w, checkpoints, None);
+        let (pages, head, center) = self.end(word);
+        if head.is_none() && center.is_none() || !retry.again() {
+            return pages;
         }
-        pages
+        if head.is_some() {
+            retry.head = head;
+        } else {
+            retry.center = center;
+        }
+        (i, self, word, made) = retry.start(&page_from, pages);
+        join = None;
+        }
     }
 
     /// Lays out the last word and what is still open, and gives the pages, with the head's line count when the last
@@ -3869,12 +4320,18 @@ impl Formatter {
         if !word.is_empty() {
             self.word(&word);
         }
-        if let Some((words, need, skip)) = self.heading.take() {
-            self.heading_lines(&words, need, skip);
+        self.close_capture();
+        // Lines still to be skipped are not written; the places that wait for a line end stand on the next line.
+        self.pending = 0;
+        if !self.waiting.is_empty() {
+            self.settle();
         }
+        self.release();
         // A line holding only marks is kept too (the end of a document whose last line is empty), but never so as to
         // start a page: marks do not change the pages. On a page not yet started they go on the last line before it.
-        if !self.line_has_text() && self.line.text.is_empty() && self.page.is_empty() && !self.pages.is_empty() {
+        let started = self.opened && self.page.len() > self.head_rows;
+        if !self.text && self.fill.is_none() && !started && !self.pages.is_empty() {
+            self.page.clear();
             let marks = std::mem::take(&mut self.line.marks);
             // The last line of the last page that has text (or the page's first line).
             if let Some(page) = self.pages.last_mut() {
@@ -3885,8 +4342,8 @@ impl Formatter {
                 }
             }
         }
-        if self.line_has_text() || !self.line.text.is_empty() || !self.line.marks.is_empty() {
-            self.end_line(self.left);
+        if self.text || self.fill.is_some() || !self.line.marks.is_empty() {
+            self.end_line();
         }
         if !self.page.is_empty() || self.pages.is_empty() {
             self.finish_page();
@@ -3897,40 +4354,71 @@ impl Formatter {
     }
 }
 
-fn is_layout(code: &str) -> bool {
-    code.starts_with("gd~")
-        || code.starts_with("lg~")
-        || code.starts_with("htbs")
-        || code == "htbe"
-        || code.starts_with("htbfmt")
-        || code.starts_with("svcbh")
-        || (code.starts_with("wb") && code[2..].chars().all(|c| c.is_ascii_digit()))
-        || code.starts_with("fr;")
-        || code.starts_with("fr~")
-        || code.starts_with("tab~")
-        || code.starts_with("stb")
-        || code.starts_with('#')
-        || code.starts_with("svdac~")
-        || code.starts_with("svgan")
-        || code.starts_with("mfcs~")
-        || code.starts_with("wlf~")
-        || code.starts_with("kdtx")
-        || code.starts_with("svgrn")
-        || (code.starts_with("pv") && code[2..].starts_with(|c: char| c.is_ascii_digit() || c == '~'))
-        || code == "pv"
-        || code == "ifprt"
-        || code == "ifbrl"
-        || (code.starts_with("lea") && code[3..].starts_with(|c: char| c.is_ascii_alphabetic() || c == '~' || c == ':'))
-        || code == ">"
-        || matches!(
-            split_code(code).0,
-            "<" | "l" | "p" | "sk" | "ind" | "inm" | "ptys" | "ptye" | "rm" | "svsbl" | "pg" | "top" | "cp" | "fr" | "hds" | "hde" | "music"
-                | "kbs" | "kbe" | "kpf" | "tab" | "run"
-                | "svpnp" | "svpfd" | "hi" | "hl" | "lea" | "svrlb" | "svprg" | "sl" | "st" | "ki"
-                | "tls" | "tle" | "tld" | "rfs" | "rfe" | "rfd" | "svrhp" | "svrfp" | "svrhs" | "svrfs" | "kps" | "kpe" | "sc"
-                | "ctb" | "tas" | "taa" | "svmts" | "lps" | "lpr" | "svlma" | "skn" | "sd" | "pm" | "svant" | "pntr" | "pnta" | "svles" | "vcs" | "vce" | "remw" | "lec" | "led" | "mec" | "meg" | "med"
-                | "linenum" | "svpal" | "rps" | "rpe" | "folds" | "mfcs" | "mfce" | "wlf"
-        )
+/// What the passes over a page so far found out for the next one: a page is laid out again when it fills inside a keep
+/// block (the lines to keep free at its end, or the piece it stops before), when its anticipatory head changed its
+/// line count, when its text is centred down the page (the blank lines on top), and when a line number needs more room.
+#[derive(Debug, Default)]
+struct Retry {
+    keep: Option<(usize, Option<usize>)>,
+    head: Option<usize>,
+    center: Option<usize>,
+    rooms: Option<Vec<((usize, usize), usize)>>,
+    passes: usize,
+}
+
+impl Retry {
+    /// Counts one more pass; false when the page has had enough and stays as it is (a section of line numbers may ask
+    /// for more room again and again as wider ones come).
+    fn again(&mut self) -> bool {
+        self.passes += 1;
+        self.passes <= 100
+    }
+
+    /// The piece, state, word and page count to start the page from again, `pages` being those made.
+    fn start(&self, from: &PageStart, mut pages: Vec<Page>) -> PageStart {
+        let (at, state, word, made) = from.clone();
+        pages.truncate(made);
+        let mut f = Formatter { pages, ..state };
+        if let Some((need, stop)) = self.keep {
+            f.retried = true;
+            f.keep_reserve = need;
+            f.keep_stop = stop;
+        }
+        if self.head.is_some() {
+            f.head_reserve = self.head;
+            f.head_retried = true;
+        }
+        if self.center.is_some() {
+            f.center_top = self.center;
+            f.center_done = true;
+        }
+        if let Some(rooms) = &self.rooms {
+            f.room_table = rooms.clone();
+        }
+        (at, f, word, made)
+    }
+}
+
+/// The piece, state, word being collected and count of pages made where a page starts.
+type PageStart = (usize, Formatter, Vec<(char, Option<usize>)>, usize);
+
+/// The codes with a formatter number in the code list (dolcn.xml): each ends the word before it. The others are the
+/// translator's, and a word goes on over them.
+const LAYOUT_CODES: [&str; 92] = [
+    "#", "<", ">", "byw", "cp", "ctb", "folds", "fr", "gd", "hde", "hds", "hi", "hl", "htbce", "htbcs", "htbe", "htbfmt",
+    "htbs", "ifbrl", "ifprt", "ind", "inm", "kbe", "kbs", "kdtxe", "kdtxp", "kdtxs", "ki", "kpe", "kpf", "kps", "l", "lea",
+    "lec", "led", "lg", "linenum", "lpr", "lps", "mec", "med", "meg", "mfce", "mfcs", "music", "p", "pg", "pi", "pm",
+    "pnta", "pntr", "ptye", "ptys", "pv", "remw", "rfd", "rfe", "rfs", "rm", "rpe", "rps", "run", "sc", "sd", "sk", "skn",
+    "sl", "st", "stb", "svant", "svcbh", "svdac", "svgan", "svgrn", "svles", "svlma", "svmts", "svpal", "svpfd", "svpnp",
+    "svprg", "svrfp", "svrfs", "svrhp", "svrhs", "svrlb", "svrpt", "svsbl", "taa", "tab", "tas", "tld",
+];
+
+/// Whether a code ends the word before it: a formatter code, and [;], the end of a group.
+fn ends_word(code: &str) -> bool {
+    let name = &code[..name_end(code)];
+    LAYOUT_CODES.contains(&name) || matches!(name, ";" | "tle" | "tls" | "top" | "vce" | "vcs" | "wlf")
+        // ";" and ":" are where a name ends.
+        || code.starts_with(';')
 }
 
 /// Lays out a document (in the editor's form) into pages, with the document's styles.
@@ -3944,11 +4432,13 @@ fn move_line(line: &mut Line, map: &impl Fn(usize) -> Option<usize>) -> Option<(
     line.marks.map_places(map)
 }
 
-/// The formatter's state after the piece that finished a page: the piece to go on from, the pages made, the state
-/// and the word being collected.
+/// The formatter's state after the piece that finished a page: the piece to go on from, the furthest piece read so far
+/// (a page can end early for a block further on that does not fit), the pages made, the state and the word being
+/// collected.
 #[derive(Debug, Clone)]
 struct Checkpoint {
     piece: usize,
+    read: usize,
     pages: usize,
     state: Formatter,
     word: Vec<(char, Option<usize>)>,
@@ -3966,7 +4456,9 @@ pub struct Trail {
 /// The old layout's pages and states after the edit, to take over once the new layout comes to the same state at
 /// the same page.
 struct Join {
-    /// Where the pieces after the edit start, in the new pieces; the new index less the old one.
+    /// The first piece the edit changed; where the pieces after the edit start, in the new pieces; the new index less the
+    /// old one.
+    same_before: usize,
     same_from: usize,
     shift: isize,
     /// The old pages from `base` on, and the old checkpoints after the restart.
@@ -3991,13 +4483,23 @@ impl Join {
         if at < self.same_from || made >= self.total_pages {
             return None;
         }
+        // A deferred note the edit is in may still be laid on a later page.
+        if state.notes.iter().any(|n| n.start < self.same_from && n.end > self.same_before) {
+            return None;
+        }
         let k = self.checkpoints.iter().position(|c| c.pages == made)?;
         let old = &self.checkpoints[k];
         if old.piece as isize + self.shift != at as isize {
             return None;
         }
         let map = &self.map;
-        if old.state.moved(map).as_ref() != Some(state) {
+        let (before, from, shift) = (self.same_before, self.same_from as isize - self.shift, self.shift);
+        let piece = |i: usize| match i as isize {
+            _ if i <= before => Some(i),
+            k if k >= from => Some((k + shift) as usize),
+            _ => None,
+        };
+        if old.state.moved(map, &piece).as_ref() != Some(state) {
             return None;
         }
         let old_word: Option<Vec<_>> = old.word.iter().map(|&(c, s)| Some((c, match s {
@@ -4007,6 +4509,8 @@ impl Join {
         if old_word.as_deref() != Some(word) {
             return None;
         }
+        // The old pages are used up from here: when a place in them has nowhere to go, there is no second try.
+        self.total_pages = 0;
         let mut pages: Vec<Page> = self.pages.split_off(made - self.base);
         for page in &mut pages {
             page.start = map(page.start)?;
@@ -4016,6 +4520,9 @@ impl Join {
             for l in &mut page.print_labels {
                 l.1 = map(l.1)?;
             }
+            for t in &mut page.tables {
+                t.move_places(map)?;
+            }
             for r in &mut page.references {
                 r.start = map(r.start)?;
                 r.end = map(r.end)?;
@@ -4024,7 +4531,8 @@ impl Join {
         let mut later = self.checkpoints.split_off(k + 1);
         for c in &mut later {
             c.piece = (c.piece as isize + self.shift) as usize;
-            c.state = c.state.moved(map)?;
+            c.read = (c.read as isize + self.shift) as usize;
+            c.state = c.state.moved(map, &piece)?;
             for w in c.word.iter_mut() {
                 if let Some(s) = w.1 {
                     w.1 = Some(map(s)?);
@@ -4065,7 +4573,7 @@ fn first_at(pieces: &Pieces, pos: usize) -> usize {
 
 /// Lays out a document and keeps what lets it be laid out again quickly after an edit (reformat).
 pub fn format_traced(doc: &Shown, layout: &Layout, styles: Option<&StyleTable>) -> (Vec<Page>, Trail) {
-    let pieces = pieces(doc, styles);
+    let pieces = pieces(doc, styles, initial(styles), false);
     let mut checkpoints = Vec::new();
     let pages = Formatter::new(layout).run_from(&pieces, 0, Vec::new(), &mut checkpoints, None);
     (pages, Trail { pieces, checkpoints, layout: Some(layout.clone()) })
@@ -4104,7 +4612,15 @@ pub fn reformat(
     let mut old = trail.pieces;
     let cut_from = if start == 0 { 0 } else { first_at(&old, start) };
     let cut_to = if end == len { old.len() } else { first_at(&old, (end as isize - delta) as usize) };
-    let mut mid = pieces(&doc.slice(start, end), styles);
+    let in_table = ["htb", "HTB"].iter().any(|t| doc.text.contains(t))
+        && doc.codes.iter().zip(doc.code_names()).take_while(|(c, _)| c.1 <= start).filter_map(|(_, name)| table_edge(&name.to_lowercase())).last().unwrap_or(false);
+    let before = if start == 0 { initial(styles) } else { Pieces::default() };
+    let mut mid = pieces(&doc.slice(start, end), styles, before, in_table);
+    // A table begun or ended by the edit changes the pieces after it.
+    let edge = |p: Piece| matches!(p, Piece::Code(c) if table_edge(&c).is_some());
+    if mid.iter().any(edge) || (cut_from..cut_to).any(|k| edge(old.get(k))) {
+        return format_traced(doc, layout, styles);
+    }
     if end < len {
         mid.pop();
     }
@@ -4127,11 +4643,11 @@ pub fn reformat(
             None
         }
     };
-    // The last state kept before the first changed piece, never at the last page (the end of a layout changes it).
+    // The last state kept that has read nothing from the first changed piece on, never at the last page (the end of a layout changes it).
     let restart = trail
         .checkpoints
         .iter()
-        .rposition(|c| c.piece <= same_before && c.pages < pages.len());
+        .rposition(|c| c.piece <= same_before && c.read < same_before && c.pages < pages.len());
     let mut checkpoints = trail.checkpoints;
     let later = match restart {
         Some(k) => checkpoints.split_off(k + 1),
@@ -4140,11 +4656,13 @@ pub fn reformat(
     let total_pages = pages.len();
     let (formatter, start, word, base) = match restart.map(|k| checkpoints[k].clone()) {
         Some(c) => {
+            new.furthest.set(c.read);
             let mut f = c.state;
             f.pages = pages;
             (f, c.piece, c.word, c.pages)
         }
         None => {
+            new.furthest.set(0);
             let mut f = Formatter::new(layout);
             f.pages = pages;
             (f, 0, Vec::new(), 0)
@@ -4153,6 +4671,7 @@ pub fn reformat(
     let mut formatter = formatter;
     let old_pages = formatter.pages.split_off(base);
     let join = Join {
+        same_before,
         same_from,
         shift,
         base,
@@ -4382,6 +4901,277 @@ mod tests {
         assert!(formatted_text(&pages).is_ascii());
     }
 
+    /// How many the test below makes.
+    const RANDOM_DOCUMENTS: usize = 400;
+
+    /// The page's lines that have text, the page's end left out.
+    fn shown(text: &str, layout: &Layout) -> Vec<Vec<String>> {
+        let page = |p: &Page| {
+            let mut lines: Vec<String> = texts(p).iter().map(|t| t.to_string()).collect();
+            while lines.last().is_some_and(|t| t.is_empty()) {
+                lines.pop();
+            }
+            lines
+        };
+        format(&m(text), layout, None).iter().map(page).collect()
+    }
+
+    fn first_page(text: &str, cells: usize, lines: usize) -> Vec<String> {
+        shown(text, &Layout::braille(cells, lines)).swap_remove(0)
+    }
+
+    #[test]
+    fn tables_keep_the_page_s_end_lines_free_and_turn_only_when_that_helps() {
+        // Rows on the lines but the first and the last of each further page.
+        let rows: String = (0..12).map(|k| format!("r{k}[>]x[<]")).collect();
+        let pages = shown(&format!("[htbs;r:0:0:b:n:c]{rows}[htbe]"), &Layout::braille(20, 6));
+        for page in &pages[1..] {
+            assert!(page[0].is_empty() && page.len() <= 5, "{pages:?}");
+        }
+        assert_eq!(pages.iter().flatten().filter(|l| l.starts_with('r')).count(), 12);
+        // Fits both ways: left as it is written ("a" allows turning). ":" may stand after the name.
+        for code in ["[htbs;r:0:0:b:a:c]", "[htbs:r:0:0:b:a:c]"] {
+            let table = first_page(&format!("{code}a[>]b[>]c[>]d[>]e[<]f[>]g[>]h[>]i[>]j[htbe]"), 38, 25);
+            assert_eq!(table.iter().filter(|l| l.contains('a') && l.contains('e')).count(), 1, "{table:?}");
+        }
+        // The space beside a code in a cell stays.
+        let table = first_page("[htbs;r:0:0:b:n:c]a [fts~b]bold[fte~b] word[>]b[htbe]", 38, 25);
+        assert!(table.iter().any(|l| l.starts_with("a bold word")), "{table:?}");
+    }
+
+    /// Documents made of any codes and words, on pages of many sizes: every one is laid out to its end, no line is
+    /// longer than a page of eight cells or more is wide, and after an edit the quick layout is the same as a new one.
+    #[test]
+    fn any_mix_of_codes_is_laid_out_and_laid_out_again_the_same() {
+        const CODES: &str = "[<] [l] [p] [sk1] [sk2] [sk-2] [sl1] [sl2] [sl-1] [st3] [sc1:2:0:3] [sc-2] [cp2:1] [cp] [pg] [top] [pg7~a] \
+            [tab5] [tab-1c] [tab12rf~-] [taa3] [tas4] [fr] [fr;f~g] [fr:p~\"] [run] [stb1:l:7] [#1] [>] [ctb] [svmts0] \
+            [ind3] [ind1:1:c] [ind1:1:r] [inm2:4] [ptys2] [ptye] [hi1:3] [hi1:5:0:2:2:0:3] [hl1] [hl2] [hds] [hde] \
+            [tls] [tle] [tld] [rfs] [rfe] [rfd] [svrhp1] [svrhs2:2:l] [svant1] [svant3] [svsbl1] [svsbl0] [svrlb2] [svrlb0] [rm4] [rm0] \
+            [svpnp4:3:2:1] [svpnp1:1:0:0] [svpfd2] [pnta] [pntr] [pv5] [lea] [lea;f1] [lea;p~=] [svles1:1:1:2] [svles] [led] [lec] \
+            [kps] [kpe2:2] [kpe] [kbs] [kbs1] [kbe] [kpf] [ki1] [ki0] [lps] [lpr] [pm] [sd] [sd1] [linenum] [linenum1:l] [svpal2:3] \
+            [skn1] [skn2:1] [svprg5:1] [svprg] [svlma2] [svlma-1:1] [:] [;] [vss] [vse] [remw] [mec] [meg] [med] [wb-no] [wb] [wb-cb] \
+            [vcs2] [vce] [folds1] [folds0] [rps1] [rpe] [kdtxs~footnote] [kdtxe] [kdtxp~footnote] [kdtxp1~footnote] [wlf] [mfcs] [mfce] \
+            [htbs;r:0:0:b:a:c] [htbe] [svcbh2~\"] [ifprt] [ifbrl] [g1] [es~x] [ee~x] [es~list.] [ee~list.] [es~boxtop.] [ee~boxtop.] [q~&] [d~!]";
+        let codes: Vec<&str> = CODES.split_whitespace().collect();
+        let words = ["a", "of", "the", "word", "another", "over-long", "abcdefghijklmnopqrstuvwxyz", "12"];
+        let mut seed = 7u32;
+        let mut pick = move |n: usize| {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (seed >> 8) as usize % n
+        };
+        let sizes = [(40, 25), (12, 6), (8, 4), (30, 3), (4, 2), (1, 1), (20, 9)];
+        for turn in 0..RANDOM_DOCUMENTS {
+            let mut piece = |out: &mut String| match pick(10) {
+                0..=2 => out.push_str(codes[pick(codes.len())]),
+                3 => out.push('\n'),
+                4..=6 => out.push(' '),
+                _ => out.push_str(words[pick(words.len())]),
+            };
+            let mut parts: Vec<String> = Vec::new();
+            for _ in 0..60 + turn % 200 {
+                let mut s = String::new();
+                piece(&mut s);
+                parts.push(s);
+            }
+            let (cells, lines) = sizes[turn % sizes.len()];
+            let mut layout = if turn % 5 == 4 { Layout::print(cells, lines) } else { Layout::braille(cells, lines) };
+            layout.numbers_odd = Corner::from_code((turn % 5) as u32);
+            layout.numbers_even = Corner::from_code((turn % 3) as u32);
+            layout.print_numbers_odd = Corner::from_code((turn / 2 % 5) as u32);
+            layout.print_numbers_even = Corner::from_code((turn / 3 % 5) as u32);
+            let mut at = pick(parts.len());
+            let now = ["", "x", "y z", "[sk1]", "\n"][pick(5)];
+            if laid_out_wrong(&parts, at, now, &layout).is_some() {
+                // The least document that shows it.
+                let mut k = 0;
+                while k < parts.len() {
+                    let mut fewer = parts.clone();
+                    fewer.remove(k);
+                    if k != at && laid_out_wrong(&fewer, at - usize::from(k < at), now, &layout).is_some() {
+                        parts = fewer;
+                        at -= usize::from(k < at);
+                        k = 0;
+                    } else {
+                        k += 1;
+                    }
+                }
+                panic!("{cells} by {lines}, {parts:?} with {at} now {now:?}: {}", laid_out_wrong(&parts, at, now, &layout).unwrap_or_default());
+            }
+        }
+    }
+
+    /// What is wrong with the layout of a document, or with laying it out again after its part `at` became `now`.
+    fn laid_out_wrong(parts: &[String], at: usize, now: &str, layout: &Layout) -> Option<String> {
+        let styles = StyleTable::from_text([
+            ("initial", "[svles0:0:1:2][kdtxs1~footnote][l][q~\"333][l][kdtxe]", ""),
+            ("x", "[fr;f~g]", "[l]"),
+            ("list.", "[sc1:1:1][skn1:0~bana.after.box.top][mfcs~list]", "[mfce][sc1:0:0]"),
+            ("boxtop.", "[l][kps]", "[l][kpe1:2]"),
+        ]);
+        let styles = Some(&styles);
+        let (pages, trail) = format_traced(&m(&parts.concat()), layout, styles);
+        for line in pages.iter().flat_map(|p| &p.lines).filter(|l| l.graphic.is_none()) {
+            let len = line.text.chars().count();
+            if (layout.cells >= 8 && len > layout.cells) || len != line.sources.len() {
+                return Some(format!("the line {:?}", line.text));
+            }
+        }
+        let mut new = parts.to_vec();
+        new[at] = now.to_string();
+        let len = |s: &str| m(s).text.chars().count();
+        // A new line after a code that ends the line anyway is the code's own: the parts are not places then.
+        if [parts, &new].iter().any(|p| len(&p.concat()) != p.iter().map(|s| len(s)).sum::<usize>()) {
+            return None;
+        }
+        let from = len(&parts[..at].concat());
+        let new_doc = m(&new.concat());
+        let (again, _) = reformat(pages, trail, &new_doc, layout, styles, from, from + len(&parts[at]), from + len(now));
+        let (fresh, _) = format_traced(&new_doc, layout, styles);
+        (again != fresh).then(|| {
+            let Some(p) = again.iter().zip(&fresh).position(|(a, b)| a != b) else {
+                return format!("{} pages and not {}", again.len(), fresh.len());
+            };
+            let (a, b) = (&again[p], &fresh[p]);
+            let brief = |l: &Line| format!("{:?} from {:?} marks {:?}", l.text, l.sources.iter().flatten().collect::<Vec<_>>(), l.marks);
+            match a.lines.iter().zip(&b.lines).position(|(a, b)| a != b) {
+                Some(l) => format!("page {p} line {l}: {} and not {}", brief(&a.lines[l]), brief(&b.lines[l])),
+                None => format!("page {p}: {:?} and not {:?}", Page { lines: Vec::new(), ..a.clone() }, Page { lines: Vec::new(), ..b.clone() }),
+            }
+        })
+    }
+
+    #[test]
+    fn code_parameters_are_read_one_by_one() {
+        let code = Code::read("tab-1c");
+        assert_eq!((code.name.as_str(), code.number(0), code.letter(1)), ("tab", Some(-1), Some('C')));
+        let code = Code::read("sc1::2");
+        assert_eq!((code.number(0), code.number(1), code.number(2)), (Some(1), None, Some(2)));
+        let code = Code::read("fr:p~\"");
+        assert_eq!((code.name.as_str(), code.letter(0), code.first_char()), ("fr", Some('P'), Some('"')));
+        let code = Code::read("tab38lp~'.");
+        assert_eq!((code.number(0), code.letter(1), code.letter(2), code.text.as_deref()), (Some(38), Some('L'), Some('P'), Some("'.")));
+        // A place counted from the middle, and names in capitals.
+        assert_eq!(first_page("[tab-1c]abc", 11, 2), ["    abc"]);
+        assert_eq!(first_page("a[SK1]b", 11, 4), ["a", "", "b"]);
+    }
+
+    #[test]
+    fn fills_run_from_the_pen_and_need_a_kind() {
+        // The line of a box: a full line of the character.
+        assert_eq!(first_page("[fr;f~g][q~g]g[l]ab", 8, 3), ["gggggggg", "ab"]);
+        assert_eq!(first_page("[fr;f~g]g[l]ab", 8, 3), ["gggggggg", "ab"]);
+        // The page number of a contents line, with its leader; no kind, no fill.
+        assert_eq!(first_page("one[fr:p~\"]12", 12, 2), ["one \"\"\"\"\" 12"]);
+        assert_eq!(first_page("one[fr~\"]12", 12, 2), ["one       12"]);
+        // Kind R: dots 5 and 2-5 before the word.
+        assert_eq!(first_page("one[fr;r]12", 12, 2), ["one     \"312"]);
+    }
+
+    #[test]
+    fn a_group_is_one_word_and_spaces_at_a_word_start_are_kept() {
+        assert_eq!(first_page("a[fr][:]two words[;]", 16, 3), ["a      two words"]);
+        assert_eq!(first_page("one  two", 16, 3), ["one  two"]);
+        assert_eq!(first_page("a[vss]b c[vse]d e", 16, 3), ["ad e"]);
+    }
+
+    #[test]
+    fn the_next_stop_is_past_the_least_space() {
+        assert_eq!(first_page("ab[>]c", 16, 3), ["ab  c"]);
+        assert_eq!(first_page("[svmts0]ab[>]c", 16, 3), ["abc"]);
+    }
+
+    #[test]
+    fn a_heading_takes_codes_and_ends_at_a_new_paragraph() {
+        assert_eq!(first_page("[hds]One[l]Two[hde]x", 11, 5), ["    One", "    Two", "x"]);
+        assert_eq!(first_page("[hds]One[p]Two three", 11, 5), ["    One", "  Two three"]);
+        // A word longer than the line is divided.
+        assert_eq!(first_page("[hds]abcdefgh[hde]", 6, 5), ["abcde-", " fgh"]);
+    }
+
+    #[test]
+    fn codes_act_where_they_stand() {
+        // [sd1]: on to an odd page, at once.
+        let layout = Layout::braille(10, 3);
+        assert_eq!(shown("a[sd1]b", &layout), [vec!["a", "b"]]);
+        assert_eq!(shown("a[pg]b[sd1]c", &layout), [vec!["a"], vec!["b"], vec!["c"]]);
+        assert_eq!(first_page("a[ptys2]b", 10, 3), ["a", "b"]);
+        assert_eq!(first_page("[ind1:1:r]ab", 10, 3), ["        ab"]);
+        assert_eq!(first_page("[ind1:1:c]ab", 10, 3), ["    ab"]);
+        // [lpr] moves the pen; [taa] lays over what is there.
+        assert_eq!(first_page("ab[lps]cdef[lpr]x y", 10, 3), ["abxdyf"]);
+        assert_eq!(first_page("abcdef[taa3]x", 10, 3), ["abxdef"]);
+        // [sl] ends no line by itself; a negative number counts from the page end.
+        assert_eq!(first_page("a[sl]b", 10, 3), ["ab"]);
+        assert_eq!(first_page("a[sl2]b", 10, 4), ["a", "", "b"]);
+        assert_eq!(first_page("a[sl-1]b", 10, 5), ["a", "", "", "", "b"]);
+        // The [p] settings of an earlier [hi] are not kept; the missing ones of [svprg] are.
+        assert_eq!(first_page("[hi1:3:0:0:0:0:-1:-1:-1:-1:0:5:0:0]a[hi1:3][p]b", 10, 4), ["a", "  b"]);
+        assert_eq!(first_page("[svprg5:1]a[svprg3][p]b", 10, 4), ["a", "", "  b"]);
+        // [pm] adds no blank line.
+        let print = Layout { braille: false, ..Layout::braille(10, 5) };
+        assert_eq!(shown("abcdefg[pm]hij", &print)[0], ["abcdefg", "hij"]);
+        // [svlmaN:1] adds to the margin there is.
+        assert_eq!(first_page("[svlma2][svlma1:1][ind1]a", 10, 3), ["   a"]);
+        // [sc]: lines already due stay as they are; [cp] skips at the top of a page too.
+        assert_eq!(first_page("a[sk1][sc3]b", 10, 6), ["a", "", "b"]);
+        assert_eq!(shown("a[pg][cp]x", &print)[1], ["", "x"]);
+    }
+
+    #[test]
+    fn a_page_corner_set_before_the_page_opens_is_that_page_s() {
+        let pages = shown("[svpnp3:3]a[svpnp4:4]b", &Layout::braille(10, 3));
+        assert_eq!(pages[0], ["ab", "", "#a"]);
+    }
+
+    #[test]
+    fn a_block_moves_when_the_lines_it_keeps_do_not_fit() {
+        let layout = Layout::braille(10, 5);
+        let pages = shown("a\nb\nc\n[kps]H[kpe2:2]d", &layout);
+        assert_eq!(pages[0][..3], ["a", "b", "c"]);
+        assert_eq!(pages[1][..2], ["H", "d"]);
+    }
+
+    #[test]
+    fn a_print_page_code_makes_the_next_number() {
+        let l = Layout::braille(20, 8);
+        let last = |text: &str| first_page(text, 20, 8).iter().filter_map(|t| t.rsplit('-').next().filter(|_| t.starts_with("--")).map(str::to_string)).last();
+        assert_eq!(shown("x[lea;f0a]12 y", &l)[0], ["x", "------------------12", "y"]);
+        assert_eq!(last("x[lea]12 y[lea;f1]z").as_deref(), Some("13"));
+        assert_eq!(last("x[lea]ac y[lea;f1]z").as_deref(), Some("ad"));
+        assert_eq!(last("x[lea]xi y[lea;f1r]z").as_deref(), Some("xii"));
+        assert_eq!(last("x[lea;f1]z").as_deref(), Some("#b"));
+    }
+
+    #[test]
+    fn a_style_takes_back_a_line_only_after_the_style_it_names() {
+        let styles = StyleTable::from_text([
+            ("h1.", "[l][sk1]", "[l]"),
+            ("boxtop.", "[l]", "[l]"),
+            ("list.", "[sc2:2:2][skn1:0~bana.after.box.top]", "[l]"),
+        ]);
+        let laid = |text: &str| format(&m(text), &Layout::braille(12, 8), Some(&styles))[0].lines.iter().rposition(|l| !l.text.is_empty());
+        assert_eq!(laid("a[es~h1.]H[ee~h1.][es~list.]x[ee~list.]"), Some(5));
+        assert_eq!(laid("a[es~boxtop.]H[ee~boxtop.][es~list.]x[ee~list.]"), Some(3));
+    }
+
+    #[test]
+    fn the_initial_style_s_codes_act_first() {
+        let mut layout = Layout::braille(20, 6);
+        let page = |text: &str, layout: &Layout, codes: &str| {
+            let styles = StyleTable::from_text([("Initial", codes, "")]);
+            texts(&format(&m(text), layout, Some(&styles))[0]).iter().map(|t| t.to_string()).collect::<Vec<_>>()
+        };
+        assert_eq!(page("a[lea]12 b", &layout, "[svles1:1][svprg3:0:1][lng~fra]")[..3], ["a", "        \"312", "b"]);
+        // A note kept there is laid where a note is placed, not at the start of the document.
+        let note = "[kdtxs1~n][l][q~\"333][l][kdtxe]";
+        assert_eq!(page("a b", &layout, note)[..2], ["a b", ""]);
+        assert_eq!(page("a[kdtxs~n]c[l][kdtxe] b[l][kdtxp~n]", &layout, note)[..3], ["a b", "\"333", "c"]);
+        layout.numbers_odd = Corner::LowerRight;
+        // A bracket in a code's text does not end it.
+        let styles = StyleTable::new(vec![("initial".to_string(), b"\x1csvgan2~]abcdefghi\x1f".to_vec(), Vec::new())]);
+        assert_eq!(texts(&format(&m("a"), &layout, Some(&styles))[0]).last(), Some(&"                  ]b"));
+    }
+
     #[test]
     fn places_with_no_cell_stand_where_the_pen_was() {
         // A space at the end of a line (the line does not show it) stands after the line's last letter; so does a
@@ -4487,7 +5277,8 @@ mod tests {
         let pages = format(&Shown::plain("d[n by] \"[hds2]\" x"), &Layout::braille(20, 2), None);
         assert_eq!(texts(&pages[0])[0], "d[n by] \"[hds2]\" x");
         let pages = format(&m("[ind4][p]\nab"), &Layout::braille(10, 2), None);
-        assert_eq!(texts(&pages[0])[0], "  ab");
+        // The paragraph's cell is left of the pen, so the line ends first.
+        assert_eq!(texts(&pages[0]), ["", "  ab"]);
         let pages = format(&m("[hds]abc[hde]"), &Layout::braille(6, 2), None);
         assert_eq!(texts(&pages[0])[0], " abc");
         // Centred on the whole line, not inside the right margin.
@@ -4511,14 +5302,14 @@ mod tests {
             let doc = Shown::from_running(&doc.text);
             // Every character of the text, except a running head's or foot's, which is not body text.
             let mut running = false;
-            let expected: Vec<usize> = pieces(&doc, None)
+            let expected: Vec<usize> = pieces(&doc, None, Pieces::default(), false)
                 .iter()
                 .filter_map(|piece| match piece {
-                    Piece::Code(c) if matches!(split_code(&c).0, "tls" | "rfs") => {
+                    Piece::Code(c) if matches!(&c[..name_end(&c)], "tls" | "rfs") => {
                         running = true;
                         None
                     }
-                    Piece::Code(c) if matches!(split_code(&c).0, "tle" | "rfe") => {
+                    Piece::Code(c) if matches!(&c[..name_end(&c)], "tle" | "rfe") => {
                         running = false;
                         None
                     }
@@ -4616,7 +5407,7 @@ mod tests {
             let new_to = from + put.text.chars().count();
             let (p, t) = reformat(pages, trail, &next, layout, None, from, to, new_to);
             let whole = format(&next, layout, None);
-            assert_eq!(t.pieces, pieces(&next, None), "edit {k}: {from}..{to} -> {:?}", put.text);
+            assert_eq!(t.pieces, pieces(&next, None, Pieces::default(), false), "edit {k}: {from}..{to} -> {:?}", put.text);
             assert_eq!(p, whole, "edit {k}: {from}..{to} -> {:?}", put.text);
             pages = p;
             trail = t;
@@ -4724,11 +5515,11 @@ mod tests {
         // [q~X] is cells of its word, [d~X] cells that end the word.
         let pages = format(&m("aa [q~,']b [d~xx]yy"), &Layout::braille(20, 2), None);
         assert_eq!(texts(&pages[0])[0], "aa ,'b xx yy");
-        // The two parts of a word a code ends touch, but a line may end between them.
+        // A code that is none does not end the word.
         let pages = format(&m("abc[x]de"), &Layout::braille(10, 2), None);
         assert_eq!(texts(&pages[0])[0], "abcde");
         let pages = format(&m("abc[x]de"), &Layout::braille(4, 3), None);
-        assert_eq!(texts(&pages[0])[..2], ["abc", "de"]);
+        assert_eq!(texts(&pages[0])[..2], ["abc-", "de"]);
     }
 
     #[test]
@@ -4854,8 +5645,8 @@ mod tests {
         let pages = format(&m("xy [wb-no]ab-cd"), &layout, None);
         assert_eq!(texts(&pages[0])[..2], ["xy", "ab-cd"]);
         // An anticipatory head shows as it stands when the page closes.
-        let pages = format(&m("[tls]one[tle][svant1]a[tls]two[tle]b"), &Layout::braille(10, 4), None);
-        assert_eq!(texts(&pages[0])[0], "   two");
+        let pages = format(&m("[tls]one[tle][svant1]a[tls]two[tle]b"), &Layout::braille(20, 4), None);
+        assert_eq!(texts(&pages[0])[0], "        two");
     }
 
     #[test]
@@ -4982,9 +5773,9 @@ mod tests {
         // abc, then de at the stop at cell 5 (the first past the cell after the pen): "abc de" centred on 20 cells.
         let pages = format(&m("[hds]abc[>]de[hde]ef"), &Layout::braille(20, 4), None);
         assert_eq!(texts(&pages[0])[..2], ["       abc de", "ef"]);
-        // ab, then cd at the stop at cell 3, right after it; the word after the heading is not moved.
+        // ab, then cd at the stop past it and the least space between; the word after the heading is not moved.
         let pages = format(&m("[hds]ab[>]cd[hde]ef"), &Layout::braille(20, 4), None);
-        assert_eq!(texts(&pages[0])[..2], ["        abcd", "ef"]);
+        assert_eq!(texts(&pages[0])[..2], ["       ab  cd", "ef"]);
     }
 
     #[test]
@@ -4995,10 +5786,10 @@ mod tests {
             texts(&pages[0]).iter().take_while(|t| !t.is_empty()).map(|t| t.to_string()).collect::<Vec<_>>()
         };
         // The note is skipped where it is written and laid where [kdtxp] stands.
-        assert_eq!(lines("Text one[kdtxs~footnote][l]note A[l][kdtxe] more.[kdtxp~footnote] after."), ["Text one more.", "note A", "after."]);
+        assert_eq!(lines("Text one[kdtxs~footnote][l]note A[l][kdtxe] more.[kdtxp~footnote] after."), ["Text one more.", "note A", " after."]);
         // A second placement lays only the notes since the first.
         let doc = "a[kdtxs~footnote][l]n1[l][kdtxe] b[kdtxs~footnote][l]n2[l][kdtxe] c[kdtxp~footnote] d[kdtxs~footnote][l]n3[l][kdtxe] e[kdtxp~footnote] f";
-        assert_eq!(lines(doc), ["a b c", "n1", "n2", "d e", "n3", "f"]);
+        assert_eq!(lines(doc), ["a b c", "n1", "n2", " d e", "n3", " f"]);
         // [kdtxp1~X]: the notes go before the next print page number.
         let doc = "[kdtxp1~footnote]a[kdtxs~footnote][l]n1[l][kdtxe] b[lea]12 c";
         assert_eq!(lines(doc)[..2], ["a b", "n1"]);
@@ -5176,9 +5967,9 @@ mod tests {
         let mut layout = Layout::braille(12, 6);
         layout.print_numbers_odd = Corner::UpperRight;
         layout.print_numbers_even = Corner::UpperRight;
-        let pages = format(&m("a [lean]5 b"), &layout, None);
+        let pages = format(&m("a [lea;n]5 b"), &layout, None);
         assert_eq!(texts(&pages[0])[1], format!("{}5", " ".repeat(11)));
-        let pages = format(&m("a [leap~=]5 b"), &layout, None);
+        let pages = format(&m("a [lea;p~=]5 b"), &layout, None);
         assert_eq!(texts(&pages[0])[1], format!(" {} 5", "=".repeat(9)));
         let pages = format(&m("a [lea~*]5 b"), &layout, None);
         assert_eq!(texts(&pages[0])[1], format!("{}5", "*".repeat(11)));
@@ -5192,10 +5983,10 @@ mod tests {
     fn an_anticipatory_head_that_changes_its_line_count_lays_the_page_out_again() {
         // The head set in the middle of the page: the page is laid out again with a row for it.
         let pages = format(&m("[svant1]a[tls]H[tle] b"), &Layout::braille(10, 4), None);
-        assert_eq!(texts(&pages[0]), ["    H", "a", "b", ""]);
+        assert_eq!(texts(&pages[0]), ["    H", "a", " b", ""]);
         // Without [svant] the head starts on the next page.
         let pages = format(&m("a[tls]H[tle] b[pg]c"), &Layout::braille(10, 4), None);
-        assert_eq!(texts(&pages[0]), ["a", "b", "", ""]);
+        assert_eq!(texts(&pages[0]), ["a", " b", "", ""]);
         assert_eq!(texts(&pages[1])[0], "    H");
     }
 }
