@@ -65,6 +65,12 @@ fn break_of(name: &str) -> Break {
     }
 }
 
+/// Whether the code named `name` ends a line or a paragraph, for the moves by paragraph (spec 27 5a): those the coded
+/// view starts a row at only after text, or after.
+pub(crate) fn ends_line(name: &str) -> bool {
+    matches!(break_of(name), Break::BeforeIfText | Break::AfterIfText | Break::AfterAlways)
+}
+
 /// The coded view's display form of the code `code` (its text with the brackets), spec 27 4a: a style begin
 /// [es~name] is shown as "<name>", a style end [ee~name] as "</name>", a [gd~...] code cut to "[gd]"; any other code
 /// as it is.

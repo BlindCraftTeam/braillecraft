@@ -1707,7 +1707,7 @@
 {
 "page": "menus/document/modify-style.htm",
 "title": "Document, Modify Style",
-"text": "document modify style choose to change the codes of one this s styles or rename it when has no braillecraft says so and points you add show which list holds only recommended in use all beginning ending puts before after its text opens a dialog enter new name for with replace existing instances checked as is at first take too already characters cannot hold refused ok are asked confirm see also delete"
+"text": "document modify style choose to change the codes of one this s styles or rename it when has no braillecraft says so and points you add show which list holds only recommended in use all beginning ending puts before after its text opens a dialog enter new name for with replace existing instances checked as is at first take too already characters cannot hold refused ok are asked confirm outside not started ended properly double click on same see also delete"
 },
 {
 "page": "menus/document/page-numbering.htm",
@@ -1732,17 +1732,17 @@
 {
 "page": "menus/edit/clear.htm",
 "title": "Edit, Clear",
-"text": "edit clear del deletes the selected text it is not put on clipboard use undo to bring back with nothing does what delete key character at caret a code there deleted whole related cut"
+"text": "edit clear del deletes the selected text it is not put on clipboard use undo to bring back with nothing does what delete key character at caret a code there deleted whole and when belongs pair such as start end of style both are related cut"
 },
 {
 "page": "menus/edit/copy.htm",
 "title": "Edit, Copy",
-"text": "edit copy ctrl c puts a of the selected text on clipboard document does not change codes in selection are copied too written square brackets when you paste back into braillecraft it keeps its another program show as related cut"
+"text": "edit copy ctrl c puts a of the selected text on clipboard document does not change when you paste back into braillecraft it keeps its codes another program gets without them with line break where paragraph or starts and tab for code that belongs to pair such as start style is copied only other half too command grey while nothing related cut"
 },
 {
 "page": "menus/edit/cut.htm",
 "title": "Edit, Cut",
-"text": "edit cut ctrl x removes the selected text from document and puts it on clipboard with nothing is removed codes in selection go written square brackets you or copy braillecraft keeps its when paste back another program show as cutting also turns off highlight related clear"
+"text": "edit cut ctrl x removes the selected text from document and puts it on clipboard command is grey while nothing you or copy in braillecraft keeps its codes when paste back another program gets without them a code that belongs to pair such as start of style stays other half not cutting also turns off highlight related clear"
 },
 {
 "page": "menus/edit/find-again.htm",
@@ -1767,7 +1767,7 @@
 {
 "page": "menus/edit/highlight.htm",
 "title": "Edit, Highlight",
-"text": "edit highlight ctrl h lets you select text by moving the caret without holding shift it is an on and off command menu shows a check mark while arrow keys home end page up down from place where turned to field of status line for example 1h pressing with move starts selection again choosing turns cutting cut too each document has its own setting"
+"text": "edit highlight ctrl h lets you select text by moving the caret without holding shift it is an on and off command menu shows a check mark while arrow keys home end page up down from place where turned to field of status line for example 1h pressing with move starts selection again choosing turns typing deleting or pasting so does cutting cut each document has its own setting"
 },
 {
 "page": "menus/edit/index.htm",
@@ -1782,7 +1782,7 @@
 {
 "page": "menus/edit/paste.htm",
 "title": "Edit, Paste",
-"text": "edit paste ctrl v puts the text on clipboard into document at caret if is selected pasted takes its place you cut or copied in braillecraft keeps codes from another program comes as plain square brackets it stay and do not become web version browser may let page read then says so pastes instead related copy"
+"text": "edit paste ctrl v puts the text on clipboard into document at caret if is selected pasted takes its place you cut or copied in braillecraft keeps codes from another program comes as plain square brackets it stay and do not become a tab becomes code page break pg line end new braille patterns characters web version browser may let read then says so pastes instead related copy"
 },
 {
 "page": "menus/edit/redo.htm",
@@ -1972,7 +1972,7 @@
 {
 "page": "menus/global/view-preferences.htm",
 "title": "Global, View Preferences",
-"text": "global view preferences choose to set how the editing window behaves margin bell position a short tone sounds when typing brings caret this many cells before end of line 0 turns off use verbose labels for non ansi characters in coded status shows character at with its unicode value show numbers formatted braille documents each s number on page and again after width none web version whose rows are as wide stands beside row where that begins several begin one first cursor locator draws rectangle closing check it document opened or translated switching views shift is pushed pressed let go own codes which hide all idle six key keys used entry dots 1 6 order starts fdsjkl must be different letter ok keeps settings later runs redraws open needed"
+"text": "global view preferences choose to set how the editing window behaves margin bell position in a braille document short tone sounds when typing brings caret this many cells before end of line 0 turns off use verbose labels for non ansi characters coded status shows character at with its unicode value show numbers formatted documents each s number on page and again after width none web version whose rows are as wide stands beside row where that begins several begin one first cursor locator draws rectangle closing check it opened or translated switching views shift is pushed pressed let go own codes which hide all idle six key keys used entry dots 1 6 order starts fdsjkl must be different letter ok keeps settings later runs redraws open needed"
 },
 {
 "page": "menus/global/word-importer.htm",
@@ -2217,7 +2217,7 @@
 {
 "page": "menus/layout/style-level.htm",
 "title": "Layout, Style Level +",
-"text": "layout style level alt right and left change the of a paragraph is held in code hl with number inside at caret raises by one lowers it text selected every selection changed same step when cannot for example below 1 or above highest allowed that place braillecraft beeps table two commands move instead to next cell row previous either end see also apply menu"
+"text": "layout style level alt right and left change the of a paragraph is held in code hl with number inside at caret raises by one lowers it text selected every selection changed same step when cannot for example below 1 or above highest allowed that place braillecraft beeps table two commands move instead to next cell row previous either end desktop program up down go way see also apply menu"
 },
 {
 "page": "menus/layout/suppress-skipped-line.htm",

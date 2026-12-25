@@ -66,6 +66,11 @@ impl Encoding {
         })
     }
 
+    /// The character of each cell, by its dots.
+    pub fn cell_chars(&self) -> [char; 64] {
+        std::array::from_fn(|p| self.cell_char(p))
+    }
+
     /// The characters that stand for the blank cell.
     pub fn blanks(&self) -> Vec<char> {
         self.cells.first().map(|e| e.chars()).unwrap_or_default()

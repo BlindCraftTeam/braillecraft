@@ -865,6 +865,8 @@ function showStatus() {
     }
   }
   showPicture();
+  // Cut, Copy, Join Styles and Join Lines work on a selection. (Clear without one is the Delete key.)
+  for (const id of [1203, 1204, 1406, 1407]) menubar.querySelector(`[data-id="${id}"]`)?.setAttribute("aria-disabled", String(editor.selectionStart === editor.selectionEnd));
   // Spell Check and Find Misspelling work on a print document only (spec 37 7).
   for (const id of [1220, 1221]) menubar.querySelector(`[data-id="${id}"]`)?.setAttribute("aria-disabled", String(doc.kind !== "print"));
   // Layout, Generate Table of Contents: braille documents only.
@@ -1092,7 +1094,54 @@ editor.addEventListener("beforeinput", (e) => {
   // A key while a command still runs (a save waiting for the browser): what the command changed is a step already.
   if (held.depth > 0) keepHeld();
   keyPlaces = places();
+  if (!core || e.isComposing) return;
+  // Any of these edits ends Highlight.
+  doc.highlight = null;
+  const key = DELETE_KEYS[e.inputType];
+  const line = e.inputType === "insertLineBreak" || e.inputType === "insertParagraph" ? "\n" : "";
+  const typed = line || (e.inputType === "insertText" && e.data) ? (line || (doc.kind === "braille" ? core.cell_text(e.data, shownCells()) : e.data)) : "";
+  if (key === undefined && !typed) return;
+  // The codes go by the core's rules; what the browser would do the same is left to it.
+  const [from, to] = [editor.selectionStart, editor.selectionEnd];
+  const plan = core.editor_taken(from, to, key ?? "");
+  const n = plan.length;
+  const own =
+    from !== to || typed
+      ? n > 3 || (n === 3 && (plan[1] !== from || plan[2] !== to))
+      : key !== "back" && key !== "forward" ? n > 1 : n > 1 && plan[2] - plan[1] > 1;
+  if (!own && typed === (line || (e.data ?? ""))) return;
+  e.preventDefault();
+  takeOut(plan, typed, e.inputType);
 });
+const DELETE_KEYS = { deleteContentBackward: "back", deleteWordBackward: "back-word", deleteContentForward: "forward", deleteWordForward: "forward-word", deleteByCut: "" };
+// The cells of the encoding braille is shown in, for the core.
+function shownCells() {
+  const e = encodingNow();
+  return JSON.stringify(e.cells.length ? e.cells : naCells());
+}
+// The parts of the text that core.editor_taken names taken out, last first so the codes left between them stay codes,
+// and `text` put in at the caret: one edit, of a key when `inputType` names one.
+function takeOut(plan, text, inputType) {
+  keyPlaces = places();
+  for (let k = plan.length - 2; k > 0; k -= 2) {
+    editor.setRangeText("", plan[k], plan[k + 1], "end");
+    takeEdit();
+    core.editor_edit(editorText());
+  }
+  editor.setRangeText(text, plan[0], plan[0], "end");
+  editor.dispatchEvent(new InputEvent("input", { inputType, bubbles: true }));
+}
+// Edit, Clear and the text of a Cut out; Paste's text in place of the selection.
+function deleteSelection(key = "") {
+  doc.highlight = null;
+  takeOut(core.editor_taken(editor.selectionStart, editor.selectionEnd, key), "", "");
+}
+function pasteText(text) {
+  if (!core) return insertText(text);
+  doc.highlight = null;
+  const put = core.editor_paste(text, doc.kind === "braille" ? shownCells() : "");
+  takeOut(core.editor_taken(editor.selectionStart, editor.selectionEnd, ""), put, "");
+}
 // The keys that move the caret end a run of typing.
 editor.addEventListener("keydown", (e) => {
   if (/^(Arrow|Home$|End$|Page)/.test(e.key)) core?.editor_run_ends();
@@ -1152,10 +1201,22 @@ editor.addEventListener("input", (e) => {
   showStatus();
   showTranslatedLine();
 });
-// Copy and cut keep the selection with its codes, so pasting the same text brings them back.
+// The clipboard gets the selection's text without its codes; they are kept, and pasting that text brings them back.
 for (const kind of ["copy", "cut"]) {
-  editor.addEventListener(kind, () => core?.editor_remember(editor.selectionStart, editor.selectionEnd));
+  editor.addEventListener(kind, (e) => {
+    const [from, to] = [editor.selectionStart, editor.selectionEnd];
+    if (!core || !e.clipboardData || from === to) return;
+    e.preventDefault();
+    e.clipboardData.setData("text/plain", core.editor_copy(from, to));
+    if (kind === "cut") deleteSelection();
+  });
 }
+editor.addEventListener("paste", (e) => {
+  const text = e.clipboardData?.getData("text/plain");
+  if (!core || text === undefined) return;
+  e.preventDefault();
+  if (text) pasteText(text);
+});
 // Leaving the page with changes not saved: the browser asks, as the desktop program does at Exit.
 // A file dropped on the page would take the place of the program in the tab; nothing is done with it, as in the desktop
 // program. Text can be dropped.
@@ -3027,6 +3088,7 @@ function brailleKey(data) {
     if (a.key === "ArrowLeft") field.setSelectionRange(Math.max(0, at - 1), Math.max(0, at - 1));
     else if (a.key === "ArrowRight") field.setSelectionRange(at + 1, at + 1);
     else if (a.key === "Backspace") {
+      if (field === editor) return deleteSelection("back");
       const from = field.selectionStart === field.selectionEnd && at > 0 ? at - 1 : at;
       keyEdit(field, "deleteContentBackward", "", from, field.selectionEnd);
     }
@@ -5958,10 +6020,13 @@ function addPicture() {
     if (editor.selectionStart !== editor.selectionEnd && !(await yesNo("Are you sure you want to delete the selected text and replace it with the picture you've just chosen?"))) return;
     const alt = await askText("Describe the picture for readers who cannot see it:", file.name.replace(/\.[^.]*$/, ""), 1000);
     if (alt === null) return;
-    if (drawn) return insertRunningCode(drawn(alt));
+    // The caret stays before the picture, where the Align items work on it.
+    const at = Math.min(editor.selectionStart, editor.selectionEnd);
     beginStep();
-    for (const code of JSON.parse(core.picture_file(file.name, bytes, alt)).codes) insertRunningCode(code);
+    for (const code of drawn ? [drawn(alt)] : JSON.parse(core.picture_file(file.name, bytes, alt)).codes) insertRunningCode(code);
     endStep();
+    editor.setSelectionRange(at, at);
+    showStatus();
   });
   input.click();
 }
@@ -6046,34 +6111,24 @@ async function editStandard(id) {
       break;
     case 1203:
     case 1204:
-      // The selection, codes and all, goes to the clipboard; its codes are kept, so pasting it brings them back.
-      core?.editor_remember(from, to);
+      if (!core || from === to) break;
       try {
-        await navigator.clipboard.writeText(editorText().slice(from, to));
+        await navigator.clipboard.writeText(core.editor_copy(from, to));
       } catch {
         document.execCommand("copy");
       }
-      if (id === 1203 && from !== to) {
-        insertText("");
-        // Cut ends Highlight.
-        doc.highlight = null;
-      }
+      if (id === 1203) deleteSelection();
       break;
     case 1205:
       try {
-        insertText(await navigator.clipboard.readText());
+        pasteText(await navigator.clipboard.readText());
       } catch {
         await message("The browser did not allow reading the clipboard; use Ctrl+V to paste.");
       }
       break;
     case 1206:
-      // With no selection Clear is the Delete key: the character after the caret goes (a code
-      // with it goes whole, as the editor takes codes out).
-      if (from === to && to < editorText().length) {
-        const next = editorText().codePointAt(to) > 0xffff ? 2 : 1;
-        editor.setSelectionRange(to, to + next);
-      }
-      insertText("");
+      // With no selection Clear is the Delete key.
+      if (core) deleteSelection("forward");
       break;
     case 1207:
       editor.select();
@@ -6083,7 +6138,10 @@ async function editStandard(id) {
 }
 
 function toggleHighlight() {
-  doc.highlight = doc.highlight === null || doc.highlight === undefined ? editor.selectionStart : null;
+  // On, the selection starts anew at the caret; off, nothing is selected.
+  const [caret] = places();
+  doc.highlight = doc.highlight === null || doc.highlight === undefined ? caret : null;
+  editor.setSelectionRange(caret, caret);
   // The Keys field shows highlighting ("H"), rewritten on this command.
   showStatus();
 }
@@ -6802,6 +6860,7 @@ async function modifyStyle() {
       styleShow(d, file, 8, 10);
       load(d);
       d.get(8)?.addEventListener("change", () => load(d));
+      d.get(8)?.addEventListener("dblclick", () => d.get(8)?.closest("form")?.requestSubmit());
       d.get(6)?.addEventListener("click", async () => {
         const old = d.selected(8);
         if (!old) return;
@@ -6844,6 +6903,17 @@ async function modifyStyle() {
         load(d);
         d.get(8)?.focus();
       });
+    },
+    // Codes that cannot be a style's are refused as Add Style refuses them.
+    async onOk(d) {
+      for (const f of [12, 14]) {
+        const problem = core.style_codes_problem(d.text(f));
+        if (!problem) continue;
+        await message(problem);
+        d.get(f)?.focus();
+        return false;
+      }
+      return true;
     },
   });
   if (result !== "ok" || !d.selected(8)) return;
@@ -7577,13 +7647,14 @@ editor.addEventListener("keyup", (e) => {
 });
 
 // The margin bell: after a character typed, a short tone (100 ms at 4000 Hz, as the desktop program builds it) when
-// the caret has come to the bell position, that many cells before the end of the line; not in the coded view, and
+// the caret has come to the bell position, that many cells before the end of the line; only in a braille document, not in the coded view, and
 // not with a bell position of 0 or less.
 let bellAudio = null;
 function marginBell() {
-  if (settings.bellPosition <= 0 || doc.view.codes || !core) return;
-  const [, , column] = core.locate(editorText(), doc.cells, doc.lines, doc.kind === "braille", editor.selectionStart);
-  if (column !== doc.cells - settings.bellPosition) return;
+  if (settings.bellPosition <= 0 || doc.view.codes || doc.kind !== "braille" || !core) return;
+  // The column is counted from 1.
+  const [, , column] = core.locate(editorText(), doc.cells, doc.lines, true, editor.selectionStart);
+  if (column - 1 !== doc.cells - settings.bellPosition) return;
   try {
     bellAudio ??= new AudioContext();
     const tone = bellAudio.createOscillator();

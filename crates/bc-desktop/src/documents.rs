@@ -123,6 +123,7 @@ pub fn new_document(kind: DocKind, name: Option<String>, shown: &Shown) -> u64 {
         file_settings: Vec::new(),
         file_styles: Vec::new(),
         highlight_anchor: None,
+        page_place: None,
         find: Default::default(),
         replace: Default::default(),
         replace_with: String::new(),
@@ -560,9 +561,27 @@ pub fn area_key(key: u64, code: i32, _unicode: i32, mods: i32) -> bool {
             done = true;
             return;
         }
-        // Alt with a key belongs to the menus; Alt with the arrows moves between table cells (handled with the
-        // arrows below).
+        // Alt with a key belongs to the menus (Alt+Left and Alt+Right are Style Level's); in a table Alt+Up and
+        // Alt+Down go to the cell above or below.
         if alt && !control {
+            if matches!(code, UP | DOWN | NUMPAD_UP | NUMPAD_DOWN) {
+                let ed = &mut a.docs[i].ed;
+                let running = ed.doc.to_running();
+                let at = ed.doc.running_place(ed.caret);
+                if let Some(to) = bc_core::style_level::row_move(&running, at, matches!(code, DOWN | NUMPAD_DOWN)) {
+                    match to {
+                        Some(r) => {
+                            let p = Shown::shown_place(&running, r);
+                            let anchor = if shift || a.docs[i].highlight_anchor.is_some() { a.docs[i].ed.anchor } else { p };
+                            a.docs[i].ed.select(anchor, p);
+                            a.docs[i].history.close();
+                            caret_moved(a, i);
+                        }
+                        None => crate::bell::ring(),
+                    }
+                    done = true;
+                }
+            }
             return;
         }
         let highlight = a.docs[i].highlight_anchor.is_some();
@@ -596,11 +615,17 @@ pub fn area_key(key: u64, code: i32, _unicode: i32, mods: i32) -> bool {
                 page_move(a, i, matches!(code, PAGE_DOWN | NUMPAD_PAGE_DOWN), control, extend);
                 true
             }
+            BACK if a.docs[i].ed.backspace_refused() => {
+                crate::bell::ring();
+                true
+            }
             BACK => {
+                a.docs[i].highlight_anchor = None;
                 a.edit_as(i, Kind::Backspace, |e| e.backspace(control));
                 true
             }
             DELETE | NUMPAD_DELETE => {
+                a.docs[i].highlight_anchor = None;
                 a.edit_by(i, |e| e.delete(control));
                 true
             }
@@ -652,6 +677,8 @@ pub fn area_char(key: u64, unicode: i32, _mods: i32) {
     SHIFT_ALONE.with(|s| s.set(false));
     app::try_with(|a| {
         if let Some(i) = a.index_of(key) {
+            // In a braille document a capital is its cell's letter.
+            let c = if a.docs[i].kind == DocKind::Braille { bc_core::edit_rules::cell_character(c, &a.encoding().cell_chars()) } else { c };
             type_in(a, i, &Shown::plain(&c.to_string()));
         }
     });
@@ -771,6 +798,8 @@ pub fn type_in(a: &mut app::App, i: usize, s: &Shown) {
     let typed = s.codes.is_empty() && s.text.chars().count() == 1;
     // Tab is a step of its own (spec B46 1.3).
     let kind = if typed && s.text != "\t" { Kind::Typed } else { Kind::Other };
+    // An edit that takes the selection ends Highlight.
+    a.docs[i].highlight_anchor = None;
     a.edit_as(i, kind, move |e| e.insert(&s));
     if typed {
         a.margin_bell(i);
@@ -787,13 +816,18 @@ fn page_move(a: &mut app::App, i: usize, down: bool, control: bool, extend: bool
     // was on screen (spec 27 section 9, unknown 7).
     let keep = if mode != 0 && !a.docs[i].ed.coded { a.kept_caret_row(i) } else { None };
     let area = a.docs[i].area;
+    let kept = a.docs[i].page_place.take();
     let ed = &mut a.docs[i].ed;
     let (row, col) = ed.caret_place();
+    let mut place = None;
     let target = match ed.row(row) {
         Some(Row::Line { page, line }) if mode != 0 && !ed.coded => {
             let last = ed.pages.len().saturating_sub(1);
             let p = if down { (page + 1).min(last) } else { page.saturating_sub(1) };
             if mode == 1 {
+                // The line and column the first of these keys was pressed at, past a page that is too short for them.
+                let (line, col) = kept.filter(|k| k.0 == ed.caret).map_or((line, col), |k| (k.1, k.2));
+                place = Some((line, col));
                 let lines = ed.pages[p].lines.len();
                 Some(ed.pos_at(ed.page_row(p) + line.min(lines.saturating_sub(1)), col))
             } else {
@@ -810,6 +844,8 @@ fn page_move(a: &mut app::App, i: usize, down: bool, control: bool, extend: bool
             } else {
                 ed.set_caret(pos);
             }
+            let caret = ed.caret;
+            a.docs[i].page_place = place.map(|(line, col)| (caret, line, col));
         }
         None => {
             let rows = area.visible_rows().saturating_sub(1).max(1);
@@ -829,31 +865,41 @@ fn page_move(a: &mut app::App, i: usize, down: bool, control: bool, extend: bool
 }
 
 /// Edit, Undo, Redo, Cut, Copy, Paste, Clear and Select All, on the document (their keys reach them through the Edit
-/// menu). Copy and Cut keep the selection with its codes, so pasting it brings them back. True when done.
+/// menu). The clipboard gets the text of a Cut or Copy without its codes; they are kept, and pasting that text brings them
+/// back. Other text is pasted by bc_core::edit_rules::pasted. True when done.
 pub fn edit_command(a: &mut app::App, i: usize, id: i32) -> bool {
     let model = a.docs[i].shown();
     let (from, to) = a.docs[i].selection();
     match id {
+        1203 | 1204 if from == to => {}
         1203 | 1204 => {
-            let part = model.slice(from, to);
-            Clipboard::get().set_text(&part.text);
-            a.remember(part);
-            if id == 1203 && from != to {
-                a.edit(i, from, to, &Shown::default());
-                // Cut ends Highlight.
-                if a.docs[i].highlight_anchor.take().is_some() {
-                    a.update_status();
-                }
+            let part = bc_core::edit_rules::copied(&model, from, to);
+            let plain = bc_core::edit_rules::plain_copy(&part);
+            Clipboard::get().set_text(&plain);
+            a.copied = Some((plain, part));
+            if id == 1203 {
+                a.docs[i].highlight_anchor = None;
+                a.edit_by(i, |e| e.delete(false));
             }
         }
         1205 => {
             let Some(text) = Clipboard::get().get_text() else { return true };
-            let s = a.known.iter().find(|k| k.text == text).cloned().unwrap_or_else(|| Shown::plain(&text));
-            a.edit(i, from, to, &s);
+            let same = |t: &str| t.replace("\r\n", "\n") == text.replace("\r\n", "\n");
+            let s = match &a.copied {
+                Some((plain, part)) if same(plain) => part.clone(),
+                _ => {
+                    let cells = (a.docs[i].kind == DocKind::Braille).then(|| a.encoding().cell_chars());
+                    bc_core::edit_rules::pasted(&text, cells.as_ref())
+                }
+            };
+            a.docs[i].highlight_anchor = None;
+            a.edit_by(i, |e| e.replace_text(from, to, &s));
         }
-        1206 if from != to => a.edit(i, from, to, &Shown::default()),
         // With no selection Clear is the Delete key.
-        1206 => a.edit_by(i, |e| e.delete(false)),
+        1206 => {
+            a.docs[i].highlight_anchor = None;
+            a.edit_by(i, |e| e.delete(false));
+        }
         1201 | 1202 => {
             a.undo(i, id == 1202);
         }

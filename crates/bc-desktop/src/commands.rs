@@ -793,6 +793,15 @@ fn add_picture() {
         put.push(&p.shown());
     }
     insert_shown(&put);
+    // The caret goes back before the picture, where the Align items work on it.
+    let n = put.text.chars().count();
+    app::with(|a| {
+        if let Some(i) = a.active {
+            let at = a.docs[i].caret().saturating_sub(n);
+            a.docs[i].ed.set_caret(at);
+            documents::caret_moved(a, i);
+        }
+    });
 }
 
 /// Layout, Picture, Align (2503 to 2505) and dot resolution (2507 to 2511) on the [gd~] picture at the caret: its
@@ -3786,10 +3795,13 @@ fn edit_standard(id: i32) {
 fn toggle_highlight() {
     app::with(|a| {
         if let Some(d) = a.doc_mut() {
-            d.highlight_anchor = match d.highlight_anchor {
-                None => Some(d.caret()),
-                Some(_) => None,
-            };
+            // On, the selection starts anew at the caret; off, nothing is selected.
+            let caret = d.caret();
+            d.highlight_anchor = if d.highlight_anchor.is_none() { Some(caret) } else { None };
+            d.ed.set_caret(caret);
+        }
+        if let Some(i) = a.active {
+            a.show_area(i, None);
         }
         // The Keys field shows highlighting ("H"), rewritten on this command.
         a.update_status();
@@ -5534,8 +5546,18 @@ fn modify_style() {
     load(&d);
     let dialog_id = d.id;
     let dialog = d.dialog;
+    // Codes that cannot be a style's are refused as Add Style refuses them; a double click on a style is OK.
+    let problem = |d: &Dlg| [12, 14].into_iter().find_map(|f| style_codes_problem(&d.text(f)).map(|p| (f, p)));
+    d.check_on_ok(problem);
     if let Some(list) = d.win(8).and_then(|w| w.as_widget::<ListBox>()) {
-        list.on_selection_changed(move |_| load(&Dlg { id: dialog_id, dialog, page: None }));
+        let me = move || Dlg { id: dialog_id, dialog, page: None };
+        list.on_selection_changed(move |_| load(&me()));
+        list.on_item_double_clicked(move |_| {
+            match problem(&me()) {
+                Some((_, text)) => message(&text),
+                None => dialog.end_modal(wxdragon::id::ID_OK),
+            }
+        });
     }
     d.on_button(6, move || {
         let outer = Dlg { id: dialog_id, dialog, page: None };

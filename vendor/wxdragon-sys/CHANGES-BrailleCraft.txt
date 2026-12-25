@@ -141,3 +141,5 @@ Changed in build.rs: a Linux machine with MinGW builds the Windows (gnu) target,
 Changed in build.rs (patch_wayland_seat), in the wxWidgets source it downloads:
 - src/gtk/wayland.cpp binds wl_seat at version 5 and takes its pointer events, as wxWidgets does after 3.3.3. At version 2
   the compositor ended the program when a mouse, keyboard or touch screen was plugged in.
+- cpp/src/core/sound.cpp: wxd_Sound_Play answers false on a computer with no sound device without wxWidgets' error
+  box, so the caller can fall back to the system bell.

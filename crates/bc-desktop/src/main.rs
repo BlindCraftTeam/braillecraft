@@ -309,7 +309,7 @@ fn main() {
             settings,
             memory: dlg::Memory::default(),
             busy: false,
-            known: Vec::new(),
+            copied: None,
         });
         // What the macro scripts logged while they were read, in one box.
         macros::show_log();

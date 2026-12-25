@@ -22,6 +22,7 @@ pub mod word;
 pub mod wp_import;
 pub mod xml_import;
 pub mod braide;
+pub mod edit_rules;
 pub mod editor;
 pub mod dxfile;
 pub mod emboss;

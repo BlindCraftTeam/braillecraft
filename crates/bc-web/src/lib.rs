@@ -1165,14 +1165,82 @@ pub fn marked_text(codes: &str) -> String {
     Shown::marked(codes).text
 }
 
-/// Copy or cut of UTF-16 `from` to `to`: the part is kept with its codes, so pasting it brings them back.
+thread_local! {
+    /// What Cut or Copy last took: the text the clipboard got, and the same with its codes, which Paste puts in.
+    static COPIED: std::cell::RefCell<Option<(String, Shown)>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Copy or cut of UTF-16 `from` to `to`: the text for the clipboard, without its codes (bc_core::edit_rules). The part is
+/// kept with its codes, so pasting that text brings them back.
 #[wasm_bindgen]
-pub fn editor_remember(from: u32, to: u32) {
+pub fn editor_copy(from: u32, to: u32) -> String {
+    let part = EDITOR.with(|e| {
+        let e = e.borrow();
+        bc_core::edit_rules::copied(&e.shown, char_pos(&e.shown.text, from), char_pos(&e.shown.text, to))
+    });
+    let plain = bc_core::edit_rules::plain_copy(&part);
+    COPIED.with(|c| *c.borrow_mut() = Some((plain.clone(), part)));
+    plain
+}
+
+/// The characters of an encoding's 64 cells, from what each is written as.
+fn cell_chars(cells: &str) -> Option<[char; 64]> {
+    let cells: Vec<String> = serde_json::from_str(cells).ok()?;
+    (cells.len() >= 64).then(|| std::array::from_fn(|p| cells[p].chars().next().unwrap_or(' ')))
+}
+
+/// The clipboard's `text` as the editor gets it: what was last copied, with its codes, when it is that text; else
+/// bc_core::edit_rules::pasted, with `cells` the shown encoding's for a braille document (empty for a print one). Its
+/// codes are codes once the editor has it.
+#[wasm_bindgen]
+pub fn editor_paste(text: &str, cells: &str) -> String {
+    let same = |t: &str| t.replace("\r\n", "\n") == text.replace("\r\n", "\n");
+    let put = COPIED
+        .with(|c| c.borrow().as_ref().filter(|c| same(&c.0)).map(|c| c.1.clone()))
+        .unwrap_or_else(|| bc_core::edit_rules::pasted(text, cell_chars(cells).as_ref()));
+    let shown = put.text.clone();
+    EDITOR.with(|e| remember(&mut e.borrow_mut(), put));
+    shown
+}
+
+/// Typed text as a braille document takes it (`cells`: the shown encoding's): a capital is its cell's letter.
+#[wasm_bindgen]
+pub fn cell_text(text: &str, cells: &str) -> String {
+    match cell_chars(cells) {
+        Some(cells) => text.chars().map(|c| bc_core::edit_rules::cell_character(c, &cells)).collect(),
+        None => text.to_string(),
+    }
+}
+
+/// What an editing key takes out of the editor's text, as UTF-16 places [from, to, ...] in order (bc_core::edit_rules):
+/// the selection `from` to `to`, or with none, for `key` "back", "back-word", "forward" or "forward-word", what that key
+/// deletes at the caret. The first number is the place the caret goes to, once they are out.
+#[wasm_bindgen]
+pub fn editor_taken(from: u32, to: u32, key: &str) -> Vec<u32> {
+    use bc_core::edit_rules as rules;
     EDITOR.with(|e| {
-        let mut e = e.borrow_mut();
-        let (f, t) = (char_pos(&e.shown.text, from), char_pos(&e.shown.text, to));
-        let part = e.shown.slice(f, t);
-        remember(&mut e, part);
+        let doc = &e.borrow().shown;
+        let (mut from, mut to) = (char_pos(&doc.text, from), char_pos(&doc.text, to));
+        if from == to {
+            match key {
+                "back" | "back-word" => from = rules::back_to(doc, to, key == "back-word"),
+                "forward" | "forward-word" => to = rules::on_to(doc, from, key == "forward-word"),
+                _ => {}
+            }
+        }
+        let from = rules::whole_codes(doc, from, to).0;
+        let taken = rules::taken(doc, from, to);
+        let before: usize = taken.iter().filter(|t| t.1 <= from).map(|t| t.1 - t.0).sum();
+        // The caret's place is after what went before it, so it is counted in the text left there.
+        let left: u32 = doc
+            .text
+            .chars()
+            .enumerate()
+            .take(from)
+            .filter(|&(i, _)| before == 0 || !taken.iter().any(|t| t.0 <= i && i < t.1))
+            .map(|(_, c)| c.len_utf16() as u32)
+            .sum();
+        std::iter::once(left).chain(taken.iter().flat_map(|&(s, e)| [utf16_pos(&doc.text, s), utf16_pos(&doc.text, e)])).collect()
     })
 }
 
@@ -4084,11 +4152,20 @@ mod tests {
         assert_eq!(editor_edit("a [b] c"), Vec::<u32>::new());
         assert!(editor_codes().is_empty());
         // Cut and paste bring the codes back.
-        editor_load(&format!("x{OPEN}hds2{CLOSE}y"));
-        editor_remember(0, 8);
+        editor_load(&format!("x{OPEN}hds2{CLOSE}a{OPEN}hde{CLOSE}y"));
+        let plain = editor_copy(0, 14);
+        assert_eq!(plain, "xa\ny");
+        // The start alone stays when a cut leaves its end; Delete at it takes both.
+        assert_eq!(editor_taken(0, 8, ""), vec![0, 0, 1, 7, 8]);
+        assert_eq!(editor_taken(1, 1, "forward"), vec![1, 1, 7, 8, 13]);
+        assert_eq!(editor_taken(13, 13, "back"), vec![2, 1, 7, 8, 13]);
         assert!(editor_edit("").is_empty());
-        assert!(editor_edit("x[hds2]y").is_empty());
-        assert_eq!(editor_codes(), vec![1, 7]);
+        let put = editor_paste("xa\r\ny", "");
+        assert_eq!(put, "x[hds2]a[hde]y");
+        assert!(editor_edit(&put).is_empty());
+        assert_eq!(editor_codes(), vec![1, 7, 8, 13]);
+        assert_eq!(editor_paste("a\tb", ""), "a[>]b");
+        editor_load(&format!("x{OPEN}hds2{CLOSE}y"));
         // A conversion declared cell for cell reads the same codes.
         assert!(editor_alias("X[hds2]Y"));
         assert_eq!(shown_of("X[hds2]Y").codes, vec![(1, 7)]);

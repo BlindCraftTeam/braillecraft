@@ -444,26 +444,8 @@ impl Editor {
                 let (row, _) = self.caret_place();
                 self.pos_at(row, self.row_text(row).chars().count())
             }
-            Move::WordRight => {
-                let mut p = self.caret;
-                while p < self.len && !self.char_at(p).is_some_and(char::is_whitespace) {
-                    p = self.step_right(p);
-                }
-                while p < self.len && (self.char_at(p).is_some_and(char::is_whitespace) || self.is_code(p)) {
-                    p = self.step_right(p);
-                }
-                p
-            }
-            Move::WordLeft => {
-                let mut p = self.caret;
-                while p > 0 && (self.char_at(p - 1).is_some_and(char::is_whitespace) || self.unit_to(p).is_some()) {
-                    p = self.step_left(p);
-                }
-                while p > 0 && !self.char_at(p - 1).is_some_and(char::is_whitespace) && self.unit_to(p).is_none() {
-                    p = self.step_left(p);
-                }
-                p
-            }
+            Move::WordRight => self.word_right(self.caret),
+            Move::WordLeft => self.word_left(self.caret),
             Move::DocStart => {
                 let mut p = 0;
                 while let Some((_, e)) = self.unit_from(p) {
@@ -472,12 +454,8 @@ impl Editor {
                 p
             }
             Move::DocEnd => self.len,
-            Move::ParagraphDown => self.paragraph_codes().into_iter().find(|&(s, _)| s >= self.caret).map_or(self.len, |(_, e)| e),
-            Move::ParagraphUp => {
-                // The paragraph code before the one the caret is just after.
-                let before: Vec<(usize, usize)> = self.paragraph_codes().into_iter().filter(|&(_, e)| e < self.caret).collect();
-                before.last().map_or(0, |&(_, e)| e)
-            }
+            Move::ParagraphDown => self.paragraph_down(),
+            Move::ParagraphUp => self.paragraph_up(),
         };
         self.caret = to.min(self.len);
         if !extend {
@@ -548,36 +526,120 @@ impl Editor {
         Some(self.replace(pos, pos + 1, &Shown::plain(&replacement)))
     }
 
-    /// The paragraph codes ([p], and style begin codes), each as the unit the caret goes over. INFERENCE (spec 27
-    /// 5a: which codes count as paragraph codes is not given).
-    fn paragraph_codes(&self) -> Vec<(usize, usize)> {
-        self.doc
-            .codes
-            .iter()
-            .filter(|c| self.doc.code_at(c.0).is_some_and(|n| n == "p" || n.starts_with("es~")))
-            .filter_map(|c| self.unit_from(c.0))
-            .collect()
+    /// Whether a word move stops at `p`, just after a move by one: after white space; in the formatted view at the first
+    /// place of a line; in the coded view at a code and after one that no space follows.
+    fn word_stop(&self, p: usize) -> bool {
+        let space = |at: usize| self.char_at(at).is_some_and(char::is_whitespace);
+        if p == 0 || p >= self.len {
+            return true;
+        }
+        if self.coded {
+            let after_code = self.unit_to(p).is_some();
+            return self.is_code(p) || (after_code && !space(p)) || (!after_code && space(p - 1));
+        }
+        if space(p - 1) {
+            return true;
+        }
+        let first = match self.row(self.place(p).0) {
+            Some(Row::Line { page, line }) => self.pages[page].lines[line].sources.first(),
+            _ => None,
+        };
+        first == Some(p)
+    }
+
+    /// Ctrl+Right: the start of the next word (00d9d7e0).
+    fn word_right(&self, from: usize) -> usize {
+        let mut p = from;
+        while p < self.len {
+            p = self.step_right(p);
+            while !self.word_stop(p) {
+                p = self.step_right(p);
+            }
+            if !self.char_at(p).is_some_and(char::is_whitespace) {
+                break;
+            }
+        }
+        self.past_codes(p)
+    }
+
+    /// Ctrl+Left: the start of the word before.
+    fn word_left(&self, from: usize) -> usize {
+        // Where only codes are between the caret and the word it stands at, the word is the one before.
+        let mut p = from;
+        while !self.coded && self.unit_to(p).is_some() {
+            p = self.step_left(p);
+        }
+        while p > 0 {
+            p = self.step_left(p);
+            while !self.word_stop(p) {
+                p = self.step_left(p);
+            }
+            if !self.char_at(p).is_some_and(char::is_whitespace) {
+                break;
+            }
+        }
+        self.past_codes(p)
+    }
+
+    /// In the formatted view, the place after the codes at `p`, which show nothing there.
+    fn past_codes(&self, p: usize) -> usize {
+        let mut p = p;
+        while !self.coded && p < self.len && self.is_code(p) {
+            p = self.step_right(p);
+        }
+        p
+    }
+
+    /// Whether the code or new line that starts at `p` ends a line or a paragraph. A [p] counts here too (PORT CHOICE:
+    /// the reference passes over it, but its manual calls these the moves by paragraph).
+    fn paragraph_ends(&self, p: usize) -> bool {
+        match self.doc.code_at(p) {
+            Some(name) => name == "p" || crate::fview::ends_line(&name),
+            None => self.char_at(p) == Some('\n'),
+        }
+    }
+
+    /// Whether a code, or a new line (which is one), starts at `p`.
+    fn code_or_line(&self, p: usize) -> bool {
+        self.is_code(p) || self.char_at(p) == Some('\n')
+    }
+
+    /// Ctrl+Down (00810d00): past the next code that ends a line or paragraph, and the codes that follow it.
+    fn paragraph_down(&self) -> usize {
+        let mut p = self.caret;
+        while p < self.len && !self.paragraph_ends(p) {
+            p = self.step_right(p);
+        }
+        while p < self.len && self.code_or_line(p) {
+            p = self.step_right(p);
+        }
+        p
+    }
+
+    /// Ctrl+Up (00810e10): back over text to a code that ends a line or paragraph, then past it and the codes after it.
+    fn paragraph_up(&self) -> usize {
+        let mut p = self.caret;
+        let mut text = false;
+        while p > 0 {
+            p = self.step_left(p);
+            if self.code_or_line(p) {
+                if text && self.paragraph_ends(p) {
+                    break;
+                }
+            } else {
+                text = true;
+            }
+        }
+        while p < self.len && self.code_or_line(p) {
+            p = self.step_right(p);
+        }
+        p
     }
 
     /// Replaces document places `from` to `to` with `put`; a code the range cuts into goes as a whole, with its own
     /// line break. The caret goes after `put`. Returns what was taken out.
     pub fn replace(&mut self, from: usize, to: usize, put: &Shown) -> Shown {
-        let (mut from, mut to) = (from.min(self.len), to.min(self.len));
-        for &(s, e) in &self.doc.codes {
-            if s < from && e > from {
-                from = s;
-            }
-            if s < to && e > to {
-                to = e;
-            }
-        }
-        // A code's own line break goes with it, and the code with its own line break.
-        if to > 0 && self.doc.is_own_break(to) {
-            to += 1;
-        }
-        if let Some((s, _)) = self.unit_to(from + 1).filter(|_| self.doc.is_own_break(from)) {
-            from = s;
-        }
+        let (from, to) = crate::edit_rules::whole_codes(&self.doc, from.min(self.len), to.min(self.len));
         let removed = self.doc.slice(from, to);
         self.change(&[Hunk { at: from, len: to.saturating_sub(from), put: put.clone() }]);
         self.caret = from + put.text.chars().count();
@@ -586,59 +648,85 @@ impl Editor {
         removed
     }
 
+    /// Deletes the text from `from` to `to` as the editing keys do, and puts `put` in its place: a code of a pair whose
+    /// other one is not in it stays, and one such code alone takes the other one with it (edit_rules). The caret goes
+    /// after `put`. Returns what was taken out.
+    pub fn replace_text(&mut self, from: usize, to: usize, put: &Shown) -> Shown {
+        let (from, to) = (from.min(self.len), to.min(self.len));
+        let taken = crate::edit_rules::taken(&self.doc, from, to);
+        let from = crate::edit_rules::whole_codes(&self.doc, from, to).0;
+        let mut removed = Shown::default();
+        let mut hunks: Vec<Hunk> = Vec::with_capacity(taken.len() + 1);
+        for &(s, e) in &taken {
+            removed.push(&self.doc.slice(s, e));
+            hunks.push(Hunk { at: s, len: e - s, put: Shown::default() });
+        }
+        match hunks.iter_mut().find(|h| h.at == from) {
+            Some(h) => h.put = put.clone(),
+            None if put.text.is_empty() => {}
+            None => {
+                hunks.push(Hunk { at: from, len: 0, put: put.clone() });
+                hunks.sort_by_key(|h| h.at);
+            }
+        }
+        // The other code of the pair, when it stood before.
+        let before: usize = taken.iter().filter(|t| t.1 <= from).map(|t| t.1 - t.0).sum();
+        self.change(&hunks);
+        self.caret = from - before + put.text.chars().count();
+        self.anchor = self.caret;
+        self.want = None;
+        removed
+    }
+
     /// Types `put` at the caret, over the selection.
     pub fn insert(&mut self, put: &Shown) -> Shown {
         let (from, to) = self.selection();
-        self.replace(from, to, put)
+        self.replace_text(from, to, put)
     }
 
-    /// Backspace (spec 27 5a): the selection; else the code ending at the caret, whole; else the character before
-    /// it; with `word`, back to the start of the word.
+    /// Whether Backspace does nothing here but sound the bell: in the formatted view, right after a code of a table
+    /// that is not shown, its cell, row or start code (00810900).
+    pub fn backspace_refused(&self) -> bool {
+        if self.coded || self.caret == 0 || self.caret != self.anchor {
+            return false;
+        }
+        let of_table = match self.unit_to(self.caret) {
+            Some((s, _)) => self.doc.code_at(s).is_some_and(|n| {
+                let n = n.to_ascii_lowercase();
+                n == ">" || n.strip_prefix("htbs").is_some_and(|r| !r.starts_with(|c: char| c.is_ascii_alphabetic()))
+            }),
+            None => self.char_at(self.caret - 1) == Some('\n'),
+        };
+        let at = |p: usize| self.doc.running_place(p);
+        of_table && crate::table_cmd::table_at(&self.doc.to_running(), at(self.caret)).is_some()
+    }
+
+    /// Backspace (spec 27 5a): the selection; else the code ending at the caret, whole, and the other one of its pair;
+    /// else the character before it; with `word`, the word before the caret.
     pub fn backspace(&mut self, word: bool) -> Shown {
         let (from, to) = self.selection();
         if from != to {
-            return self.replace(from, to, &Shown::default());
+            return self.replace_text(from, to, &Shown::default());
         }
         if self.caret == 0 {
             return Shown::default();
         }
-        let start = if word {
-            let at = self.caret;
-            self.move_caret(Move::WordLeft, false);
-            let s = self.caret;
-            self.caret = at;
-            s
-        } else {
-            self.step_left(self.caret)
-        };
-        self.replace(start, self.caret, &Shown::default())
+        let start = crate::edit_rules::back_to(&self.doc, self.caret, word);
+        self.replace_text(start, self.caret, &Shown::default())
     }
 
-    /// Delete (spec 27 5a): the selection; else the code starting at the caret, whole; else the character there;
-    /// with `word`, to the start of the next word.
+    /// Delete (spec 27 5a): the selection; else the code starting at the caret, whole, and the other one of its pair;
+    /// else the character there; with `word`, the word from the caret on.
     pub fn delete(&mut self, word: bool) -> Shown {
         let (from, to) = self.selection();
         if from != to {
-            return self.replace(from, to, &Shown::default());
+            return self.replace_text(from, to, &Shown::default());
         }
         if self.caret >= self.len {
             return Shown::default();
         }
-        let end = if word {
-            let at = self.caret;
-            self.move_caret(Move::WordRight, false);
-            let e = self.caret;
-            self.caret = at;
-            self.anchor = at;
-            e
-        } else {
-            self.step_right(self.caret)
-        };
-        let at = self.caret;
-        let removed = self.replace(at, end, &Shown::default());
-        self.caret = at.min(self.len);
-        self.anchor = self.caret;
-        removed
+        let end = crate::edit_rules::on_to(&self.doc, self.caret, word);
+        self.replace_text(self.caret, end, &Shown::default())
     }
 }
 
@@ -719,6 +807,77 @@ mod tests {
         let mut e = ed("a[hds]b", 10, 3);
         e.replace(0, 3, &Shown::plain("x"));
         assert_eq!(e.doc.text, "xb");
+    }
+
+    #[test]
+    fn word_moves_stop_at_line_starts_and_at_codes() {
+        let moves = |e: &mut Editor, m: Move| -> Vec<usize> {
+            let mut out = Vec::new();
+            loop {
+                let was = e.caret;
+                e.move_caret(m, false);
+                if e.caret == was {
+                    return out;
+                }
+                out.push(e.caret);
+            }
+        };
+        let text = "one two[es~x]three[ee~x] four[es~p.]five six";
+        let mut e = ed(text, 20, 5);
+        let at = |s: &str| text.find(s).unwrap();
+        e.set_caret(0);
+        assert_eq!(moves(&mut e, Move::WordRight), [at("two"), at("four"), at("five"), at("six"), text.len()]);
+        assert_eq!(moves(&mut e, Move::WordLeft), [at("six"), at("five"), at("four"), at("two"), 0]);
+        e.coded = true;
+        e.relayout();
+        e.set_caret(0);
+        assert_eq!(moves(&mut e, Move::WordRight)[..4], [at("two"), at("[es~x]"), at("three"), at("[ee~x]")]);
+        // A deleted word leaves the paragraph after it.
+        let mut e = ed("one[p]\ntwo three", 20, 5);
+        e.set_caret(0);
+        e.delete(true);
+        assert_eq!(e.doc.text, "[p]\ntwo three");
+    }
+
+    #[test]
+    fn paragraph_moves_stop_at_paragraph_and_line_codes() {
+        let text = "[es~para.]One [es~italic]two[ee~italic] three[ee~para.][es~para.]Four\nfive[p]\nsix";
+        let mut e = ed(text, 40, 9);
+        let at = |s: &str| text.find(s).unwrap();
+        e.set_caret(at("One"));
+        for to in ["Four", "five", "six"] {
+            e.move_caret(Move::ParagraphDown, false);
+            assert_eq!(e.caret, at(to));
+        }
+        e.move_caret(Move::Right, false);
+        for to in ["six", "five", "Four", "One"] {
+            e.move_caret(Move::ParagraphUp, false);
+            assert_eq!(e.caret, at(to));
+        }
+    }
+
+    #[test]
+    fn backspace_leaves_the_codes_of_a_table() {
+        let text = "[htbs]a[>]b\nc[>]d[htbe]x[>]y";
+        let mut e = ed(text, 40, 9);
+        for (s, refused) in [("a[", true), ("b\n", true), ("c[", true), ("d[", true), ("[>]b", false), ("y", false)] {
+            e.set_caret(text.find(s).unwrap());
+            assert_eq!(e.backspace_refused(), refused, "{s}");
+        }
+    }
+
+    #[test]
+    fn typing_over_a_selection_keeps_a_code_whose_pair_stays() {
+        let text = "[es~h.]Title[ee~h.][es~p.]Body[ee~p.]";
+        let mut e = ed(text, 40, 9);
+        e.select(text.find("tle").unwrap(), text.find("dy").unwrap());
+        e.insert(&Shown::plain("x"));
+        assert_eq!((e.doc.text.as_str(), e.caret), ("[es~h.]Tix[ee~h.][es~p.]dy[ee~p.]", 10));
+        assert_eq!(e.doc.codes.len(), 4);
+        // A code before the caret goes with the one deleted.
+        e.set_caret("[es~h.]Tix".len());
+        e.delete(false);
+        assert_eq!((e.doc.text.as_str(), e.caret), ("Tix[es~p.]dy[ee~p.]", 3));
     }
 
     #[test]

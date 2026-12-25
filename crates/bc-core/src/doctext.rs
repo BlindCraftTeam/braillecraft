@@ -247,6 +247,32 @@ impl Shown {
         self.slice(0, pos.min(self.text.chars().count())).to_running().chars().count()
     }
 
+    /// The running place of every place, the end's included (`running_place` for all of them in one pass).
+    pub fn running_places(&self) -> Vec<usize> {
+        let mut spans = self.codes.iter().peekable();
+        let (mut out, mut at, mut code_end, mut own_break) = (Vec::with_capacity(self.text.len() + 1), 0, 0, false);
+        for (i, c) in self.text.chars().enumerate() {
+            out.push(at);
+            if let Some(&&(s, e)) = spans.peek().filter(|s| s.0 == i) {
+                spans.next();
+                let name: String = self.text.chars().skip(s + 1).take(e - s - 2).collect();
+                (code_end, own_break) = (e, breaks_line(&name));
+            }
+            if i < code_end {
+                at += 1;
+            } else {
+                at += match c {
+                    '\n' if own_break => 0,
+                    '\n' => 3,
+                    _ => 1,
+                };
+                own_break = false;
+            }
+        }
+        out.push(at);
+        out
+    }
+
     /// The editor's place for the place `place` in `running` (the reverse of running_place; a place inside a code
     /// goes to the code's end).
     pub fn shown_place(running: &str, place: usize) -> usize {

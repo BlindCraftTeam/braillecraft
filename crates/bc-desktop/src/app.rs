@@ -143,6 +143,8 @@ pub struct Doc {
     pub file_styles: Vec<(String, u16)>,
     /// Edit, Highlight: while on, caret moves extend the selection from where it was turned on.
     pub highlight_anchor: Option<usize>,
+    /// The line and column Page Up and Page Down go on with, kept while the caret stands where the last one put it.
+    pub page_place: Option<(usize, usize, usize)>,
     /// Edit, Find and Edit, Replace as last used in this window, with the search state kept there
     /// (spec 32 0.2): the find spec, and the replace spec with its replacement text.
     pub find: bc_core::find::Search,
@@ -421,9 +423,8 @@ pub struct App {
     pub settings: Settings,
     pub memory: Memory,
     pub busy: bool,
-    /// Text taken out of a document or copied, with its codes, newest last: putting the same text back (paste,
-    /// undo) puts its codes back.
-    pub known: Vec<Shown>,
+    /// What Cut or Copy last took: the text the clipboard got, and the same with its codes, which Paste puts in.
+    pub copied: Option<(String, Shown)>,
 }
 
 thread_local! {
@@ -691,6 +692,9 @@ impl App {
             self.menus.enable(1220, false);
             self.menus.enable(1221, false);
             self.menus.enable(1413, false);
+            for id in [1203, 1204, 1406, 1407] {
+                self.menus.enable(id, false);
+            }
             self.enable_undo();
             return;
         };
@@ -769,6 +773,11 @@ impl App {
         if self.docs[i].area_stale || self.docs[i].ed_layout != self.page_layout(i).0 {
             self.show_area(i, None);
         }
+        // Cut, Copy, Join Styles and Join Lines work on a selection. (Clear without one is the Delete key.)
+        let (from, to) = self.docs[i].selection();
+        for id in [1203, 1204, 1406, 1407] {
+            self.menus.enable(id, from != to);
+        }
         let shown = self.docs[i].shown();
         let pos = self.docs[i].caret() as i64;
         // In the formatted view, the caret's page, line on the page and column (spec 27 1b; spec 19 section 4); the
@@ -815,15 +824,15 @@ impl App {
     }
 
     /// After a character was typed in document `i`: the margin bell rings when the caret has come to the bell
-    /// position, that many cells before the end of the line (spec 24 2d.2: not in coded view, a bell
-    /// position above 0, the caret's column equal to the cells per line less the bell position).
+    /// position, that many cells before the end of the line (spec 24 2d.2: a braille document, not in coded view, a bell
+    /// position above 0, and the caret's column, counted from 0, equal to the cells per line less the bell position).
     pub fn margin_bell(&mut self, i: usize) {
         let bell = self.settings.view_prefs.bell_position;
-        if bell <= 0 || self.docs[i].view.codes {
+        if bell <= 0 || self.docs[i].view.codes || self.docs[i].kind != DocKind::Braille {
             return;
         }
         let (_, col) = self.docs[i].ed.caret_place();
-        if col as i64 + 1 == i64::from(self.docs[i].cells) - bell {
+        if col as i64 == i64::from(self.docs[i].cells) - bell {
             crate::bell::ring();
         }
     }
@@ -941,18 +950,6 @@ impl App {
         text
     }
 
-    /// Keeps text taken out or copied, with its codes (the last few).
-    pub fn remember(&mut self, s: Shown) {
-        if s.codes.is_empty() {
-            return;
-        }
-        self.known.retain(|k| k.text != s.text);
-        self.known.push(s);
-        if self.known.len() > 32 {
-            self.known.remove(0);
-        }
-    }
-
     /// Document `i` laid out into pages: its cells per line and lines per page, its styles, and for a braille
     /// document its braille page numbers. Kept until the text, its codes or any of those changes.
     pub fn laid_out(&mut self, i: usize, value: &Shown) -> std::rc::Rc<Vec<bc_core::format::Page>> {
@@ -1037,7 +1034,7 @@ impl App {
     pub fn edit_as(&mut self, i: usize, kind: Kind, change: impl FnOnce(&mut bc_core::editor::Editor) -> Shown) {
         let d = &mut self.docs[i];
         let (caret, anchor) = (d.ed.caret, d.ed.anchor);
-        let removed = change(&mut d.ed);
+        change(&mut d.ed);
         let log = std::mem::take(&mut d.ed.log);
         if log.is_empty() {
             self.show_area(i, None);
@@ -1046,7 +1043,6 @@ impl App {
         d.history.record(kind, log, caret, anchor);
         d.dirty = true;
         d.last_line_key.clear();
-        self.remember(removed);
         self.show_area(i, None);
         if self.active == Some(i) {
             self.enable_undo();

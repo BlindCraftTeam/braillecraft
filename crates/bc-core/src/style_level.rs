@@ -250,8 +250,7 @@ pub fn change(running: &str, anchor: usize, caret: usize, has_selection: bool, s
 /// the cells are the table's [>] codes and the rows its [<] codes, as the table regions collect them (spec 33).
 pub fn cell_move(running: &str, caret: usize, forward: bool) -> Option<usize> {
     let (start, _, _, _) = crate::table_cmd::table_at(running, caret)?;
-    let doc = crate::doctext::Shown::from_running(running);
-    let first = crate::format::table_regions(&doc).into_iter().find(|t| t.holds(caret))?.first_cell_start()?;
+    let first = crate::table_cmd::regions(running).into_iter().find(|t| t.holds(caret))?.first_cell_start()?;
     if caret < first {
         return None;
     }
@@ -294,6 +293,19 @@ pub fn cell_move(running: &str, caret: usize, forward: bool) -> Option<usize> {
     } else {
         current.checked_sub(1).map(|k| cells[k])
     }
+}
+
+/// Alt+Up and Alt+Down in a table: the start of the cell above or below the caret's (the row's last one when it has
+/// fewer). None outside a table, Some(None) for the first or last row: a beep (00d9f680, modes 2 and 3).
+pub fn row_move(running: &str, caret: usize, down: bool) -> Option<Option<usize>> {
+    let t = crate::table_cmd::regions(running).into_iter().find(|t| t.holds(caret))?;
+    if caret < t.first_cell_start()? {
+        return None;
+    }
+    let (_, Some((row, col))) = t.place(caret) else { return Some(None) };
+    let Some(row) = (if down { row.checked_add(1) } else { row.checked_sub(1) }) else { return Some(None) };
+    let start = |&(s, e): &(isize, usize)| if s >= 0 { s as usize } else { e };
+    Some(t.rows.get(row).and_then(|r| r.get(col).or(r.last())).map(start))
 }
 
 #[cfg(test)]
@@ -387,5 +399,10 @@ mod tests {
         assert_eq!(cell_move(t, 6, false), None);
         assert_eq!(cell_move(t, 15, true), Some(18));
         assert_eq!(cell_move(t, 14, false), None);
+        assert_eq!(row_move(t, 11, true), Some(Some(18)));
+        assert_eq!(row_move(t, 18, false), Some(Some(10)));
+        assert_eq!(row_move(t, 11, false), Some(None));
+        assert_eq!(row_move(t, 15, true), Some(None));
+        assert_eq!(row_move("abc", 1, true), None);
     }
 }

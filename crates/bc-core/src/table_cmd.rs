@@ -222,12 +222,31 @@ pub fn selection_has_table_code(running: &str, a: usize, b: usize) -> bool {
     })
 }
 
+/// The table regions of running text, their places counted in it (the formatter counts them in the text as the editor
+/// shows it, where a new-line code takes one place and a [p] two more).
+pub fn regions(running: &str) -> Vec<crate::format::TableRegion> {
+    let doc = crate::doctext::Shown::from_running(running);
+    let mut tables = crate::format::table_regions(&doc);
+    if tables.is_empty() {
+        return tables;
+    }
+    let places = doc.running_places();
+    let last = places.len() - 1;
+    let at = |p: usize| places[p.min(last)] + p.saturating_sub(last);
+    let cell = |c: &mut (isize, usize)| *c = (if c.0 >= 0 { at(c.0 as usize) as isize } else { c.0 }, at(c.1));
+    for t in &mut tables {
+        (t.start, t.end) = (at(t.start), at(t.end));
+        t.rows.iter_mut().flatten().for_each(cell);
+        t.left_fence.iter_mut().chain(t.right_fence.iter_mut()).for_each(cell);
+    }
+    tables
+}
+
 /// Whether the caret counts as in a table for the Table menu (spec 33 unknown 6): a table region holds it and it is
 /// at or after the start of the table's first cell. Create is enabled when this is false, Table Properties when it
 /// is true; both are greyed with no document.
 pub fn in_table_for_menu(running: &str, caret: usize) -> bool {
-    let doc = crate::doctext::Shown::from_running(running);
-    crate::format::table_regions(&doc)
+    regions(running)
         .iter()
         .find(|t| t.holds(caret))
         .and_then(|t| t.first_cell_start())
@@ -239,8 +258,7 @@ pub fn in_table_for_menu(running: &str, caret: usize) -> bool {
 /// end code (tables do not nest), its rows are the rows collected and its columns the most cells in a row (a
 /// matrix without its fence cells).
 pub fn table_at(running: &str, caret: usize) -> Option<(usize, usize, u32, u32)> {
-    let doc = crate::doctext::Shown::from_running(running);
-    let regions = crate::format::table_regions(&doc);
+    let regions = regions(running);
     let t = regions.iter().find(|t| t.holds(caret))?;
     let r: Vec<char> = running.chars().collect();
     let after = r[t.start..].iter().position(|&c| c == CLOSE).map_or(t.start + 1, |p| t.start + p + 1);
@@ -265,6 +283,21 @@ mod tests {
 
     fn run(s: &str) -> String {
         s.replace('[', "\u{1c}").replace(']', "\u{1f}")
+    }
+
+    #[test]
+    fn a_table_is_found_after_new_lines_and_paragraphs() {
+        for before in ["", "a\x1c<\x1fb\x1c<\x1f", "a\x1cp\x1fb\x1cp\x1f\x1cl\x1f", "\x1ces~x.\x1fa\x1c<\x1f\x1cp\x1f"] {
+            let n = before.chars().count();
+            let t = format!("{before}\x1chtbs\x1fa\x1c>\x1fb\x1c<\x1fc\x1c>\x1fd\x1chtbe\x1f");
+            let doc = crate::doctext::Shown::from_running(&t);
+            let places: Vec<usize> = (0..=doc.text.chars().count()).map(|p| doc.running_place(p)).collect();
+            // A place between a [p] and the editor's line break after it is the same either way.
+            assert_eq!(doc.running_places(), places);
+            assert_eq!(table_at(&t, n + 7), Some((n, n + 6, 2, 2)), "{before:?}");
+            assert_eq!(regions(&t)[0].rows[1], [(n as isize + 14, n + 15), (n as isize + 18, n + 19)]);
+            assert!(in_table_for_menu(&t, n + 6) && !in_table_for_menu(&t, n.saturating_sub(1)));
+        }
     }
 
     #[test]

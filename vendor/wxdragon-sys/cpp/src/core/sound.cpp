@@ -1,3 +1,4 @@
+#include <wx/log.h>
 #include <wx/sound.h>
 #include "../../include/core/wxd_sound.h"
 #include "../wxd_utils.h"
@@ -34,6 +35,8 @@ wxd_Sound_IsOk(wxd_Sound_t* self) {
 bool
 wxd_Sound_Play(wxd_Sound_t* self, unsigned int flags) {
     if (self) {
+        // A computer with no sound: the caller is told, not the user in an error box.
+        wxLogNull quiet;
         return ((wxSound*)self)->Play(flags);
     }
     return false;
