@@ -48,7 +48,10 @@ public:
 #endif
           m_data(data), m_changed(changed), m_close(close), m_moved(moved), m_free(free_data) {
 #if defined(__WXMSW__)
-        Create(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxNB_TOP);
+        // An id of its own: the tab control asks for its drawing (WM_DRAWITEM) with the id cut to 16 bits, so the
+        // negative ones wxID_ANY gives come back as another number, the control is not found by it, and the tabs stay
+        // without names.
+        Create(parent, 32600, wxDefaultPosition, wxDefaultSize, wxNB_TOP);
         // Each tab is as wide as its text, spaced as a browser's tabs, with room after the text for the close sign:
         // a blank image the size of the sign, which the tab control counts in the tab's width and never draws.
         SetSpacing();
