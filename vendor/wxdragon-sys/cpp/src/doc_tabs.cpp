@@ -215,6 +215,14 @@ private:
         if (index < 0 || index >= TabCount()) return false;
         wxDCTemp dc((WXHDC)d->hDC);
         const wxRect r(d->rcItem.left, d->rcItem.top, d->rcItem.right - d->rcItem.left, d->rcItem.bottom - d->rcItem.top);
+        // The control does not always clear a tab before asking for its inside again: what is there is painted over, in
+        // the tab's own colour, which differs between Windows versions and is read left of the text.
+        const wxRect text = TextRectIn(r), close = CloseRectIn(r);
+        wxColour back;
+        if (!dc.GetPixel(r.x + FromDIP(4), r.y + r.height / 2, &back)) back = GetBackgroundColour();
+        dc.SetPen(*wxTRANSPARENT_PEN);
+        dc.SetBrush(wxBrush(back));
+        dc.DrawRectangle(text.x, r.y + 2, close.x + close.width - text.x, r.height - 4);
         DrawTabContent(dc, r, index);
         return true;
     }
