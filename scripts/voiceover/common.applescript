@@ -30,7 +30,7 @@ end speak
 on uiWord(english)
 	try
 		set f to (POSIX path of (path to home folder)) & "Library/Application Support/BrailleCraft/ui-words.ini"
-		set t to do shell script "sed -n " & quoted form of ("s/^" & english & "=//p") & " " & quoted form of f
+		set t to do shell script "sed -n " & quoted form of ("s/^" & english & "=//p") & " " & quoted form of f & " | tr -d '\\r'"
 		if t is not "" then return t
 	end try
 	return english
@@ -148,7 +148,7 @@ end docTitle
 
 on isBrailleDoc(w)
 	set t to my docTitle(w)
-	return t contains (my uiWord("Braille Document")) or t contains (my uiWord("New Braille Document"))
+	return t contains (my uiWord("Braille Document")) or t contains (my uiWord("New Braille Document")) or t contains (my uiWord("Untitled Braille Document"))
 end isBrailleDoc
 
 -- The status line text, "" when there is none.
@@ -178,8 +178,28 @@ on isCodedView(s)
 end isCodedView
 
 on inTable(s)
-	return s contains (my uiWord("Row") & " ")
+	return (my tableNumbers(s, "Row") is not {}) or s contains (my uiWord("Matrix")) or s contains (my uiWord("Matrix Left Fence")) or s contains (my uiWord("Matrix Right Fence"))
 end inTable
+
+-- "Row 2/5" or "Col 1/3" on the status line: {the number, the total}, {} when it is not there. The word is taken only
+-- with its numbers after it ("Col" is in "Columnar" too).
+on tableNumbers(s, lab)
+	try
+		set t to do shell script "printf ' %s' " & quoted form of s & " | W=" & quoted form of (" " & my uiWord(lab)) & " perl -ne 'print \"$1 $2\" if /\\Q$ENV{W}\\E\\s*(\\d+)\\/(\\d+)/'"
+		if t is "" then return {}
+		return {(word 1 of t) as integer, (word 2 of t) as integer}
+	end try
+	return {}
+end tableNumbers
+
+-- The table's name on the status line: what stands before the row.
+on tableName(s)
+	set p to offset of (" " & (my uiWord("Row")) & " ") in s
+	if p > 1 then return text 1 thru (p - 1) of s
+	set p to offset of "  " in s
+	if p > 1 then return text 1 thru (p - 1) of s
+	return s
+end tableName
 
 -- The translated line text, "" while hidden.
 on transText(trans)

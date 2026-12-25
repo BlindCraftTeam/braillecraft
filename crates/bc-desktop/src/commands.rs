@@ -816,8 +816,8 @@ fn add_picture() {
         return;
     };
     let pictures = if bc_core::picture::is_image(&bytes) {
-        let page = app::with(|a| a.doc().map(|d| if d.kind == DocKind::Braille { (d.cells, d.lines) } else { d.emb_page }));
-        let Some(made) = page.and_then(|p| crate::image_picture::dialog(&bytes, p)) else { return };
+        let page = app::with(|a| a.doc().map(|d| (if d.kind == DocKind::Braille { (d.cells, d.lines) } else { d.emb_page }, d.embosser.clone())));
+        let Some(made) = page.and_then(|(page, setup)| crate::image_picture::dialog(&bytes, page, &setup)) else { return };
         vec![made]
     } else if let Some(m) = bc_core::picture::refusal(&path) {
         message(&m);
@@ -1292,13 +1292,7 @@ pub(crate) fn apply_template(key: u64, name: &str) {
     let styles = translation::template_style_list(name);
     let numbers = translation::template_page_numbers(name);
     let contents = translation::template_contents(name);
-    let hyphen = match translation::template_hyphenation(name) {
-        0 => app::Hyphen::None,
-        1 => app::Hyphen::Dashes,
-        3 => app::Hyphen::French,
-        4 => app::Hyphen::French113,
-        _ => app::Hyphen::DashesHyphens,
-    };
+    let hyphen = app::Hyphen::from_code(translation::template_hyphenation(name));
     let mut undefined_setup = None;
     app::with(|a| {
         let global_page = (a.settings.printer.lines, a.settings.printer.chars);
@@ -1532,13 +1526,7 @@ pub(crate) fn open_dx_document(path: &Path) -> Option<u64> {
                     _ => {}
                 }
             }
-            d.hyphen = match doc.hyphenation {
-                0 => app::Hyphen::None,
-                1 => app::Hyphen::Dashes,
-                3 => app::Hyphen::French,
-                4 => app::Hyphen::French113,
-                _ => app::Hyphen::DashesHyphens,
-            };
+            d.hyphen = app::Hyphen::from_code(doc.hyphenation);
             d.page_numbers = doc.page_numbering;
             // The caret where the document was saved (settings +22, spec 05 section A10), when the view is taken.
             let at = if restore { Shown::shown_place(&doc.text, doc.caret as usize) } else { 0 };
@@ -2573,13 +2561,7 @@ pub(crate) fn document_bytes(key: u64, version: u16) -> Option<Vec<u8>> {
             styles,
             // The view it is saved in: coded or formatted, its view font, its hyphenation.
             coded_view: d.view.codes,
-            hyphenation: match d.hyphen {
-                app::Hyphen::None => 0,
-                app::Hyphen::Dashes => 1,
-                app::Hyphen::DashesHyphens => 2,
-                app::Hyphen::French => 3,
-                app::Hyphen::French113 => 4,
-            },
+            hyphenation: d.hyphen.code(),
             view_font: match d.view.font {
                 app::ViewFont::Print => 1201,
                 app::ViewFont::Braille => 1202,
@@ -3901,6 +3883,14 @@ pub struct TranslateInput {
     numbers: [u32; 5],
     name: String,
     untitled: bool,
+    /// What the translation keeps besides: the embosser setup with its layout and page (cells, lines), the printer page
+    /// (lines, characters), the hyphenation, and the settings as the file keeps them (the contents settings).
+    embosser: String,
+    layout: crate::embosser::Layout,
+    emb_page: (u32, u32),
+    print_page: (u32, u32),
+    hyphen: app::Hyphen,
+    settings: Vec<u8>,
 }
 
 /// The translation inputs of the document with this key.
@@ -3918,6 +3908,12 @@ pub fn translate_input(key: u64) -> Option<TranslateInput> {
             numbers: d.page_numbers,
             name: d.name.clone(),
             untitled: d.untitled,
+            embosser: d.embosser.clone(),
+            layout: d.layout.clone(),
+            emb_page: if d.kind == DocKind::Braille { (d.cells, d.lines) } else { d.emb_page },
+            print_page: if d.kind == DocKind::Braille { d.print_page } else { (d.lines, d.cells) },
+            hyphen: d.hyphen,
+            settings: d.file_settings.clone(),
         })
     })
 }
@@ -3939,7 +3935,7 @@ fn translating(title: &str, len: usize, make: impl FnOnce() -> Result<Shown, Str
 
 /// File, Translate from a document's inputs: the new document's key, or the message saying why none was made.
 pub fn translate_from(input: TranslateInput) -> Result<u64, String> {
-    let TranslateInput { text, kind, tables, initial, template, styles, music, numbers, name, untitled } = input;
+    let TranslateInput { text, kind, tables, initial, template, styles, music, numbers, name, untitled, embosser, layout, emb_page, print_page, hyphen, settings } = input;
     let style_table = translation::style_table(&styles);
     if text.text.trim().is_empty() {
         return Err(bc_core::mark!("The file that you are trying to translate is empty.").into());
@@ -3956,11 +3952,9 @@ pub fn translate_from(input: TranslateInput) -> Result<u64, String> {
     };
     let out = translating("BrailleCraft", text.text.len(), make).map_err(|e| bc_core::tr!("Translation failed: {e}", e))?;
     let new_name = (!untitled).then(|| {
-        let stem = ["dxp", "dxb", "txt", "brf", "brl", "bru", "prf"]
-            .iter()
-            .find_map(|ext| name.strip_suffix(&format!(".{ext}")).or_else(|| name.strip_suffix(&format!(".{}", ext.to_uppercase()))))
-            .unwrap_or(&name)
-            .to_string();
+        // Without its file type: what stands after the last dot, when it looks like one.
+        let file_type = |ext: &str| (1..=5).contains(&ext.len()) && ext.bytes().all(|b| b.is_ascii_alphanumeric());
+        let stem = name.rsplit_once('.').filter(|(stem, ext)| !stem.is_empty() && file_type(ext)).map_or(name.as_str(), |(stem, _)| stem);
         format!("{stem}{}", if to_braille { ".brf" } else { ".txt" })
     });
     let key = documents::new_document(if to_braille { DocKind::Braille } else { DocKind::Print }, new_name, &out);
@@ -3972,10 +3966,14 @@ pub fn translate_from(input: TranslateInput) -> Result<u64, String> {
             a.docs[i].styles = styles.clone();
             a.docs[i].page_numbers = numbers;
             a.docs[i].file_sections = music;
+            a.docs[i].file_settings = settings;
+            a.docs[i].embosser = embosser;
+            a.docs[i].layout = layout;
+            a.docs[i].emb_page = emb_page;
+            a.docs[i].print_page = print_page;
+            a.docs[i].hyphen = hyphen;
+            (a.docs[i].cells, a.docs[i].lines) = if to_braille { emb_page } else { (print_page.1, print_page.0) };
             a.docs[i].dirty = true;
-            if to_braille {
-                a.docs[i].cells = 40;
-            }
         }
     });
     locator_after_open(key);
@@ -5630,13 +5628,7 @@ fn choose_learning_step(course: usize) {
 fn set_hyphen(id: i32) {
     app::with(|a| {
         if let Some(d) = a.doc_mut() {
-            let chosen = match id {
-                2901 => Hyphen::None,
-                2902 => Hyphen::Dashes,
-                2903 => Hyphen::DashesHyphens,
-                2904 => Hyphen::French,
-                _ => Hyphen::French113,
-            };
+            let chosen = Hyphen::from_code((id - 2901) as u16);
             // The document is laid out again with the table chosen and is not marked as
             // changed (spec 36 section 12).
             if d.hyphen != chosen {
@@ -6079,8 +6071,8 @@ fn table_of_contents() {
     }
     toc_rp_check();
     let Some(t) = toc_dialog() else { return };
-    let Some((shown, caret, cells, lines, numbers, styles, hyphen)) =
-        app::with(|a| a.doc().map(|d| (d.shown(), d.caret(), d.cells, d.lines, d.page_numbers, d.styles.clone(), d.hyphen)))
+    let Some((shown, caret, cells, lines, numbers, styles, hyphen, embosser)) =
+        app::with(|a| a.doc().map(|d| (d.shown(), d.caret(), d.cells, d.lines, d.page_numbers, d.styles.clone(), d.hyphen, d.embosser.clone())))
     else {
         return;
     };
@@ -6092,7 +6084,7 @@ fn table_of_contents() {
         left: style_end(bc_core::toc::LEFT_STYLE).unwrap_or_default(),
         right: style_end(bc_core::toc::RIGHT_STYLE).unwrap_or_default(),
     };
-    let (_, layout, table) = app::layout_for(cells, lines, numbers, true, &styles, hyphen);
+    let (_, layout, table) = app::layout_for(cells, lines, numbers, true, &styles, hyphen, &embosser);
     let g = bc_core::toc::generate(&shown, caret, &t, &headings, cells as usize, &mut |s| bc_core::format::format(s, &layout, Some(&table)));
     if g.missing_print {
         message(bc_core::toc::NO_PRINT_NUMBERS);

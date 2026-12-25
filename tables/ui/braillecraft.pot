@@ -2898,6 +2898,7 @@ msgstr ""
 
 #: ui-native/dialogs.xrc
 #: crates/bc-desktop/src/commands.rs
+#: crates/bc-desktop/src/ui_language.rs
 #: ui-web/app.js
 msgid "Error"
 msgstr ""
@@ -3784,6 +3785,8 @@ msgid "Columnar Table"
 msgstr ""
 
 #: crates/bc-core/src/format/table.rs
+#: crates/bc-desktop/src/ui_language.rs
+#: ui-web/app.js
 msgid "Two-Page Table"
 msgstr ""
 
@@ -3792,10 +3795,14 @@ msgid "Stairstep Table"
 msgstr ""
 
 #: crates/bc-core/src/format/table.rs
+#: crates/bc-desktop/src/ui_language.rs
+#: ui-web/app.js
 msgid "Listed Table"
 msgstr ""
 
 #: crates/bc-core/src/format/table.rs
+#: crates/bc-desktop/src/ui_language.rs
+#: ui-web/app.js
 msgid "Linear Table"
 msgstr ""
 
@@ -5467,15 +5474,20 @@ msgid "Braille Document"
 msgstr ""
 
 #: crates/bc-desktop/src/app.rs
+#: crates/bc-desktop/src/ui_language.rs
+#: ui-web/app.js
 msgid "New Print Document"
 msgstr ""
 
 #: crates/bc-desktop/src/app.rs
 #: crates/bc-desktop/src/ui_language.rs
+#: ui-web/app.js
 msgid "New Braille Document"
 msgstr ""
 
 #: crates/bc-desktop/src/app.rs
+#: crates/bc-desktop/src/ui_language.rs
+#: ui-web/app.js
 msgid "Error message 0"
 msgstr ""
 
@@ -5938,6 +5950,7 @@ msgid "{file} already exists. Do you want to replace it?"
 msgstr ""
 
 #: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
 msgid "A document with that name is currently open.  You must close it, or choose another name."
 msgstr ""
 
@@ -6909,6 +6922,14 @@ msgstr ""
 
 #: ui-web/app.js
 msgid "{} total characters."
+msgstr ""
+
+#: ui-web/app.js
+msgid "{} needs Ctrl or Alt with it to be a shortcut."
+msgstr ""
+
+#: ui-web/app.js
+msgid "{} is the key of a menu command ({}); choose another."
 msgstr ""
 
 #: ui-web/app.js

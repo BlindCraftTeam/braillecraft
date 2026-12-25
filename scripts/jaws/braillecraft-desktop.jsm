@@ -4,9 +4,16 @@ const
 
 ;string compares
 	scBrailleDocument = "Braille Document",
-scBrailleDocumentNew = "Braille Document",
+scBrailleDocumentNew = "New Braille Document",
+	scBrailleDocumentUntitled = "Untitled Braille Document",
 		scPrintDocument = "Print Document",
-	scDocument = "Document",
+	scPrintDocumentNew = "New Print Document",
+	scPrintDocumentUntitled = "Untitled Print Document",
+	scError = "Error",
+	scLinearTable = "Linear Table",
+	scListedTable = "Listed Table",
+	scTwoPageTable = "Two-Page Table",
+	scMatrix = "Matrix",
 	scPage = "Page:",
 	scLine = "Line:",
 	scColumn = "Column:",
@@ -404,18 +411,6 @@ entering table
 @@
 @msgExitingTable
 exiting table
-@@
-@msgLinear
-Linear
-@@
-@msgListed
-Listed
-@@
-@msgTwoPage
-Two-Page
-@@
-@msgMatrix
-Matrix
 @@
 @msgOf
 of

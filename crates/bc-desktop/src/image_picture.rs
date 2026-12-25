@@ -95,9 +95,9 @@ fn fit(field: &TextCtrl, row: &str, rows: i32) {
     }
 }
 
-/// The picture made of the image `bytes`, for a braille page of `page` cells and lines; None when the image cannot be
+/// The picture made of the image `bytes`, for a braille page of `page` cells and lines and the embosser setup `setup`; None when the image cannot be
 /// read (a message says why) or the dialog is cancelled.
-pub fn dialog(bytes: &[u8], page: (u32, u32)) -> Option<GdPicture> {
+pub fn dialog(bytes: &[u8], page: (u32, u32), setup: &str) -> Option<GdPicture> {
     let (grey, width, height) = match bc_ocr::picture::greys(bytes) {
         Ok(g) => g,
         Err(e) => {
@@ -105,7 +105,7 @@ pub fn dialog(bytes: &[u8], page: (u32, u32)) -> Option<GdPicture> {
             return None;
         }
     };
-    let resolutions = crate::embosser::picture_caps().usable();
+    let resolutions = crate::embosser::picture_caps(setup).usable();
     let state = Rc::new(State {
         grey,
         width,

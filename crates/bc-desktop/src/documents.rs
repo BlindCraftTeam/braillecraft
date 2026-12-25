@@ -84,8 +84,10 @@ pub fn new_document(kind: DocKind, name: Option<String>, shown: &Shown) -> u64 {
     let (default_layout, default_cells, default_lines) = crate::embosser::default_layout();
     let print_page = app::with(|a| (a.settings.printer.lines, a.settings.printer.chars));
     let (cells, lines) = if braille { (default_cells, default_lines) } else { (print_page.1, print_page.0) };
+    let hyphen = Hyphen::from_code(crate::translation::template_hyphenation(&template));
+    let embosser = crate::embosser::default_setup().unwrap_or_default();
     // Laid out once, with the document's own layout, so a book is not laid out again at its first show (L1).
-    let (ed_layout, layout, style_table) = app::layout_for(cells, lines, page_numbers, braille, &styles, Hyphen::Dashes);
+    let (ed_layout, layout, style_table) = app::layout_for(cells, lines, page_numbers, braille, &styles, hyphen, &embosser);
     let ed = Editor::new(shown.clone(), layout, Some(style_table), view.codes, if braille { 42 } else { 65 });
     let doc = Doc {
         key,
@@ -120,7 +122,7 @@ pub fn new_document(kind: DocKind, name: Option<String>, shown: &Shown) -> u64 {
         area_rows: editor_view::ShownRows::default(),
         area_stale: true,
         view,
-        hyphen: Hyphen::Dashes,
+        hyphen,
         styles,
         file_settings: Vec::new(),
         file_styles: Vec::new(),
@@ -135,7 +137,7 @@ pub fn new_document(kind: DocKind, name: Option<String>, shown: &Shown) -> u64 {
         chord: Default::default(),
         last_applied: String::new(),
         printer: None,
-        embosser: crate::embosser::default_setup().unwrap_or_default(),
+        embosser,
         layout: default_layout,
         file_sections: Vec::new(),
         ebraille: Default::default(),

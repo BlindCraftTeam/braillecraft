@@ -4,14 +4,14 @@ on run
 	if parts is missing value then return
 	set {w, area, statusLine, trans} to parts
 	set s to my statusText(statusLine)
-	if my pressedTwice("style") and my inTable(s) then
-		set r to my afterLabel(s, my uiWord("Row"))
-		set c to my afterLabel(s, my uiWord("Col"))
-		my speak("Row " & r & " Column " & c)
+	set r to my tableNumbers(s, "Row")
+	set c to my tableNumbers(s, "Col")
+	if my pressedTwice("style") and r is not {} and c is not {} then
+		my speak("Row " & (item 1 of r) & " Column " & (item 1 of c))
 		return
 	end if
 	if my inTable(s) then
-		my speak(s)
+		my speak(my tableName(s))
 	else
 		set style to my afterLabel(s, my uiWord("Current Style:"))
 		if style is "" then set style to "not in document window"

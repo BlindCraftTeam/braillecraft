@@ -91,11 +91,13 @@ fn tell_scripts() {
         let _ = std::fs::remove_file(file);
         return;
     }
-    let mut text = String::from("[Words]\r\n");
+    let end = if cfg!(windows) { "\r\n" } else { "\n" };
+    let mut text = format!("[Words]{end}");
     for word in [
         bc_core::mark!("Braille Document"),
         bc_core::mark!("New Braille Document"),
         bc_core::mark!("Print Document"),
+        bc_core::mark!("New Print Document"),
         bc_core::mark!("Document Editing Window"),
         bc_core::mark!("Translated line"),
         bc_core::mark!("Current Style:"),
@@ -108,6 +110,11 @@ fn tell_scripts() {
         bc_core::mark!("Matrix"),
         bc_core::mark!("Matrix Left Fence"),
         bc_core::mark!("Matrix Right Fence"),
+        bc_core::mark!("Linear Table"),
+        bc_core::mark!("Listed Table"),
+        bc_core::mark!("Two-Page Table"),
+        bc_core::mark!("Error message 0"),
+        bc_core::mark!("Error"),
         // In dialogs and menus.
         "&View",
         "&Translated Line",
@@ -120,7 +127,12 @@ fn tell_scripts() {
         bc_core::mark!("Confirm Replacement"),
         bc_core::mark!("OK"),
     ] {
-        text += &format!("{}={}\r\n", word.replace('&', ""), ui_text::tr(word).replace('&', ""));
+        text += &format!("{}={}{end}", word.replace('&', ""), ui_text::tr(word).replace('&', ""));
+    }
+    // A new document's title is its name alone: what stands before its number.
+    for (braille, word) in [(true, "Untitled Braille Document"), (false, "Untitled Print Document")] {
+        let name = bc_core::autosave::untitled_name(braille, 1);
+        text += &format!("{word}={}{end}", name.trim_end_matches('1').trim_end());
     }
     // UTF-16 on Windows, which its own functions for such files, and so JAWS, read.
     let bytes = if cfg!(windows) { [0xfeff].into_iter().chain(text.encode_utf16()).flat_map(u16::to_le_bytes).collect() } else { text.into_bytes() };

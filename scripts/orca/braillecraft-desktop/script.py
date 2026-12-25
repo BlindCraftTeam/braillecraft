@@ -4,9 +4,10 @@
 # location (page, line, column); 0 the document name and the status line; comma the position on the line (twice: the
 # characters to the end); period the characters on the line (twice: the left spaces); End the last word on the line;
 # semicolon the review cursor to the translated line and back; U the speaking level for up and down in a braille
-# document (silent, braille characters, the translated line); I the style change and skipped line announcements; P
-# the echo for entry in a braille document; W the reading of a completed braille word at a space; C whether a braille
-# keyboard is connected; Up, Down, Left and Right the table entry moves with the entry spoken; H the key list. In a
+# document (silent, braille characters, the translated line); I the style change and skipped line announcements; C
+# whether a braille keyboard is connected; Up and Down in a table the entry above and below, spoken; with
+# the Orca key too, Up the current table entry and H the key list. The new state is spoken after F2, Alt+F3, Control+F8
+# and Control+H. In a
 # braille document the characters, words and lines the caret moves over are spoken as braille cell names (the
 # tables of the JAWS scripts), and contracted braille is turned off while the editing area has focus so a braille
 # display shows the document's cells themselves (the JAWS scripts turn Grade 2 translation off there).
@@ -21,11 +22,13 @@
 # message 0" when the document has no translation).
 #
 # Orca 48 and 49 give an application script handlers (setup_input_event_handlers, get_app_key_bindings) and the
-# messages presentMessage/speakMessage (48) or present_message/speak_message (49); Orca 50 registers commands
+# messages presentMessage/speakMessage (48) or present_message/speak_message (49); Orca 50.0 registers commands
 # through command_manager in set_up_commands. This script works with each of them.
 
 import os
 import re
+
+from gi.repository import Atspi, GLib
 
 from orca import braille, debug, focus_manager, keybindings, settings
 from orca.ax_object import AXObject
@@ -179,7 +182,7 @@ class Status:
         self.col = (int(m.group(1)), int(m.group(2))) if m else None
         self.in_table = bool(self.row and self.col) or any(ui_word(w) in t for w in ("Matrix", "Matrix Left Fence", "Matrix Right Fence"))
         if self.in_table and not self.style:
-            self.style = t.split("  ")[0].strip()
+            self.style = re.sub(r"\s+" + re.escape(ui_word("Row")) + r"\s*\d+/\d+.*$", "", t.split("  ")[0]).strip()
         m = re.search(re.escape(ui_word("Keys:")) + r"(\d)([Hh+]?)", t)
         self.six_key = bool(m and m.group(1) == "6")
         self.highlight = bool(m and m.group(2).upper() == "H")
@@ -223,6 +226,71 @@ def unknown_word(obj):
 
 # --- the document window ---
 
+def table_entry(line, status, cells):
+    """The entry of the table column the caret is in, from its line as the page shows it; a listed table's line is one
+    entry; the translated line keeps the marks between entries. In a line of braille `cells` the guide dots are dot 5."""
+    if status.coded or "[>]" in line or "[<]" in line:
+        pattern = r"\[<\]|\[>\]"
+    elif ui_word("Linear Table") in status.style:
+        pattern = "; |: "
+    elif ui_word("Listed Table") in status.style:
+        return line.strip()
+    else:
+        pattern = r' ?"{2,}|  ' if cells else r" ?\.{2,}|  "
+    parts = [p.strip() for p in re.split(pattern, line) if p.strip()]
+    col = status.col[0] if status.col else 1
+    # The right-hand page of a two-page table counts its columns from the end of the line.
+    if ui_word("Two-Page Table") in status.style and status.page and status.page[-1] in "13579" and status.col:
+        col -= status.col[1] + 1
+    place = col - 1 if col > 0 else col
+    return parts[place] if col and -len(parts) <= place < len(parts) else ""
+
+
+def table_place(status, last):
+    """What is said of a table after a caret move: the row and the column when they changed (`last`: the two before, None
+    outside a table), and that the first or last cell is the table's end."""
+    place = (status.row, status.col)
+    if not (status.row and status.col) or place == last:
+        return []
+    said = []
+    for name, now, before in (("Row", status.row, last and last[0]), ("Column", status.col, last and last[1])):
+        if now != before:
+            said.append("%s %d of %d" % (name, now[0], now[1]))
+    if status.row[0] == 1 and status.col[0] == 1:
+        said.append("Pressing Shift+Tab here will exit the table.")
+    elif status.row[0] == status.row[1] and status.col[0] == status.col[1]:
+        said.append("Pressing tab here will exit the table.")
+    return said
+
+
+def decipher(rest):
+    """A code of the coded view at the start of `rest`: ("code", its letters), or ("begin style h1", "") for a style's
+    start or end; None when no code stands there."""
+    m = re.match(r"\[([^\[\]]+)\]", rest)
+    if m:
+        return "code", m.group(1)
+    m = re.match(r"<(/?)([^<>]+)>", rest)
+    if m:
+        return ("end style " if m.group(1) else "begin style ") + m.group(2), ""
+    return None
+
+
+def spoken_codes(text, cells):
+    """Text of the coded view with its codes in words (see decipher), the rest as print or as braille `cells`; "" when
+    there is no code in it."""
+    parts = re.split(r"(\[[^\[\]]+\]|<[^<>]+>)", text.strip("\n"))
+    if len(parts) == 1:
+        return ""
+    said = []
+    for i, part in enumerate(parts):
+        if i % 2:
+            code, letters = decipher(part)
+            said.append(", ".join([code, *letters]))
+        elif part.strip():
+            said.append(cells_of(part) if cells else part.strip())
+    return ", ".join(said)
+
+
 class DocParts:
     """The parts of the document whose editing area is `editor`: the frame, the status label, the translated line."""
 
@@ -256,7 +324,7 @@ class DocParts:
 
     @property
     def is_braille(self):
-        return any(ui_word(w) in self.title for w in ("Braille Document", "New Braille Document"))
+        return any(ui_word(w) in self.title for w in ("Braille Document", "New Braille Document", "Untitled Braille Document"))
 
     @property
     def status_text(self):
@@ -272,7 +340,7 @@ class DocParts:
                 return 0
         except Exception:
             pass
-        return -1 if self.trans_text == "Error message 0" else 1
+        return -1 if self.trans_text == ui_word("Error message 0") else 1
 
     @property
     def trans_text(self):
@@ -284,6 +352,26 @@ class DocParts:
             return ""
 
 
+def _toggle_translated_line(editor):
+    """Carries out View, Translated Line through the program's own menu; False when it cannot be reached."""
+    try:
+        app = editor.get_application()
+        for f in range(app.get_child_count()):
+            todo = [(app.get_child_at_index(f), 0)]
+            while todo:
+                obj, depth = todo.pop()
+                if obj is None:
+                    continue
+                if obj.get_role() == Atspi.Role.CHECK_MENU_ITEM:
+                    if (obj.get_name() or "") == ui_word("Translated Line"):
+                        return obj.get_action_iface().do_action(0)
+                elif depth < 5 and obj.get_role() in (Atspi.Role.FRAME, Atspi.Role.FILLER, Atspi.Role.MENU_BAR, Atspi.Role.MENU):
+                    todo += [(obj.get_child_at_index(i), depth + 1) for i in range(obj.get_child_count())]
+    except Exception:
+        pass
+    return False
+
+
 class Script(gtk.Script):
     """The BrailleCraft script."""
 
@@ -291,7 +379,6 @@ class Script(gtk.Script):
         super().__init__(app)
         # The JAWS scripts' Quick Settings choices, kept for the session.
         self.line_level = 2          # 0 silent, 1 braille characters, 2 the translated line (up and down in braille)
-        self.input_echo = 4          # 0 as Orca, 1 silent, 2 characters, 3 words, 4 both (entry in braille)
         self.speak_cells = True      # braille characters spoken as cell names
         self.announce_styles = False
         self.announce_skips = False
@@ -299,7 +386,9 @@ class Script(gtk.Script):
         self.last_line = None
         self.last_style = None
         self.in_table = False
-        self.last_trans = ""
+        self.last_place = None
+        self._watched = None
+        self._states = None
         self.review_on_trans = False
         self.contracted_saved = None
         self._last_key = None
@@ -375,11 +464,20 @@ class Script(gtk.Script):
             return True
         docs = DocParts(ed)
         if docs.trans_showing == 0:
-            self._say("translated line not shown; press Control F8 to show it")
+            # Turned on for the reading, as the JAWS script does.
+            if _toggle_translated_line(ed):
+                GLib.timeout_add(700, self._read_trans_line, ed)
+            else:
+                self._say("translated line not shown; press Control F8 to show it")
             return True
+        self._read_trans_line(ed)
+        return True
+
+    def _read_trans_line(self, ed):
+        docs = DocParts(ed)
         if docs.trans_showing == -1:
             self._say("translation not available")
-            return True
+            return False
         text = docs.trans_text
         if not text.strip():
             self._say("blank")
@@ -387,7 +485,7 @@ class Script(gtk.Script):
             self._say(text)
         else:
             self._say(cells_of(text))
-        return True
+        return False
 
     def say_style_name(self, script=None, event=None):
         ed = self._editor()
@@ -504,23 +602,6 @@ class Script(gtk.Script):
             + " " + ("Skipped lines on." if skips else "Skipped lines off."))
         return True
 
-    def braille_doc_input_echo_toggle(self, script=None, event=None):
-        if self._editor(say=False) is None:
-            return False
-        self.input_echo = (self.input_echo + 1) % 5
-        self._say("Echo for Braille entry is " + ["same as Orca key echo", "silent", "characters", "words",
-            "characters and words"][self.input_echo])
-        return True
-
-    def speak_completed_words_toggle(self, script=None, event=None):
-        if self.input_echo in (3, 4):
-            self.input_echo = 1 if self.input_echo == 3 else 2
-            self._say("echo completed braille words off")
-        else:
-            self.input_echo = 4 if self.input_echo == 2 else 3
-            self._say("echo completed braille words on")
-        return True
-
     def check_braille_keyboard(self, script=None, event=None):
         ed = self._editor()
         if ed is None:
@@ -531,20 +612,49 @@ class Script(gtk.Script):
 
     def _table_entry(self, ed, docs, status):
         line, _col = self._line(ed)
-        col = status.col[0] if status.col else 1
-        if status.coded:
-            parts = [p for p in re.split(r"\[<\]|\[>\]", line) if p.strip()]
-        elif "Linear" in status.style:
-            parts = [p for p in re.split(r"; |: ", line) if p.strip()]
-        elif "Listed" in status.style:
-            self._say(line)
-            return
-        else:
-            parts = [p for p in re.split(r" \.\.|\.\.|  ", line) if p.strip()]
-        if "Two-Page" in status.style and status.page and status.page[-1:] in "13579" and status.col:
-            col = col - status.col[1] - 1
-        entry = parts[col - 1] if 0 < col <= len(parts) else ""
-        self._say(cells_of(entry.strip()) if docs.is_braille else (entry.strip() or "blank"))
+        # A braille document's entry is read from the translated line when that is shown, as print.
+        cells = docs.is_braille
+        if cells and not status.coded and docs.trans_showing == 1 and docs.trans_text.strip():
+            line, cells = docs.trans_text, False
+        entry = table_entry(line, status, cells)
+        self._say((cells_of(entry) if cells else entry) or "blank")
+
+    def _braille_line(self, docs, line):
+        """A braille document's line as up and down speak it: the translated line, or its cells when that is chosen or
+        there is no translated line."""
+        text = docs.trans_text if self.line_level != 1 and docs.trans_showing == 1 else ""
+        return text if text.strip() else cells_of(line.rstrip())
+
+    # --- the states the program's own keys change (F2, Alt+F3, Control+F8, Control+H) ---
+
+    def _watch_states(self, editor):
+        """Says a change of six-key entry, the coded view, the translated line or highlighting while `editor` is the
+        place. The program says nothing itself, and Orca passes its keys on."""
+        first = self._watched is None
+        if self._watched != editor:
+            self._watched, self._states = editor, None
+        if first:
+            GLib.timeout_add(400, self._look_at_states)
+
+    def _look_at_states(self):
+        editor = self._watched
+        if editor is None or focus_manager.get_manager().get_locus_of_focus() != editor:
+            self._watched = None
+            return False
+        docs = DocParts(editor)
+        status = Status(docs.status_text)
+        if not status.text:
+            return True
+        now = (status.six_key, status.highlight, status.coded, docs.trans_showing)
+        if self._states is not None:
+            names = (("6 key off", "6 key on"), ("highlighting off", "highlighting on"), ("formatted view", "coded view"))
+            for name, old, new in zip(names, self._states, now):
+                if old != new:
+                    self._say(name[new])
+            if self._states[3] != now[3]:
+                self._say({1: "translated line on", 0: "translated line off", -1: "translation not available"}[now[3]])
+        self._states = now
+        return True
 
     def say_table_entry(self, script=None, event=None):
         ed = self._editor()
@@ -557,42 +667,6 @@ class Script(gtk.Script):
         else:
             self._say("not in a table")
         return True
-
-    def _table_move(self, keysym, speak_line):
-        """Passes the arrow to the program and speaks the entry the caret lands on."""
-        ed = self._editor(say=False)
-        if ed is None:
-            return False
-        from gi.repository import GLib
-        try:
-            import subprocess
-            subprocess.Popen(["xdotool", "key", "--clearmodifiers", "alt+" + keysym])
-        except Exception:
-            return False
-
-        def after():
-            docs = DocParts(ed)
-            status = Status(docs.status_text)
-            if status.in_table:
-                self._table_entry(ed, docs, status)
-            elif speak_line:
-                line, _col = self._line(ed)
-                self._say(cells_of(line.rstrip()) if docs.is_braille and self.line_level == 1 else (line or "blank"))
-            return False
-        GLib.timeout_add(150, after)
-        return True
-
-    def next_row_entry(self, script=None, event=None):
-        return self._table_move("Down", True)
-
-    def prior_row_entry(self, script=None, event=None):
-        return self._table_move("Up", True)
-
-    def next_column_entry(self, script=None, event=None):
-        return self._table_move("Right", False)
-
-    def prior_column_entry(self, script=None, event=None):
-        return self._table_move("Left", False)
 
     def hot_key_help(self, script=None, event=None):
         self._say(HELP)
@@ -611,16 +685,17 @@ class Script(gtk.Script):
         ("braillecraft_translated_line_cursor", "trans_line_cursor_toggle", "Reads the translated line as the review place, and back", "semicolon"),
         ("braillecraft_line_level", "read_line_in_braille_toggle", "Cycles the speaking level for up and down in a braille document", "u"),
         ("braillecraft_announcements", "read_style_change_toggle", "Cycles the style change and skipped line announcements", "i"),
-        ("braillecraft_input_echo", "braille_doc_input_echo_toggle", "Cycles the echo for entry in a braille document", "p"),
-        ("braillecraft_completed_words", "speak_completed_words_toggle", "Toggles reading the completed braille word at a space", "w"),
         ("braillecraft_braille_keyboard", "check_braille_keyboard", "Says whether a braille keyboard is connected", "c"),
-        ("braillecraft_next_row", "next_row_entry", "Moves down one table row and speaks the entry", "Down"),
-        ("braillecraft_prior_row", "prior_row_entry", "Moves up one table row and speaks the entry", "Up"),
-        ("braillecraft_next_column", "next_column_entry", "Moves right one table column and speaks the entry", "Right"),
-        ("braillecraft_prior_column", "prior_column_entry", "Moves left one table column and speaks the entry", "Left"),
-        ("braillecraft_table_entry", "say_table_entry", "Speaks the current table entry", "t"),
-        ("braillecraft_help", "hot_key_help", "Lists the BrailleCraft keys", "h"),
+        # With the Orca key too: Alt+T and Alt+H open the program's Table and Help menus.
+        ("braillecraft_table_entry", "say_table_entry", "Speaks the current table entry", "Orca+Up"),
+        ("braillecraft_help", "hot_key_help", "Lists the BrailleCraft keys", "Orca+h"),
     ]
+
+    @staticmethod
+    def _keys(key):
+        """The key and its modifiers: Alt, and the Orca key when `key` says so."""
+        name = key.removeprefix("Orca+")
+        return name, keybindings.ALT_MODIFIER_MASK if name == key else keybindings.ORCA_ALT_MODIFIER_MASK
 
     # Orca 48 and 49.
     def setup_input_event_handlers(self):
@@ -631,8 +706,9 @@ class Script(gtk.Script):
     def get_app_key_bindings(self):
         bindings = keybindings.KeyBindings()
         for name, _method, _description, key in self.COMMANDS:
-            bindings.add(keybindings.KeyBinding(key, keybindings.DEFAULT_MODIFIER_MASK,
-                keybindings.ALT_MODIFIER_MASK, self.input_event_handlers[name]))
+            keysym, modifiers = self._keys(key)
+            bindings.add(keybindings.KeyBinding(keysym, keybindings.DEFAULT_MODIFIER_MASK,
+                modifiers, self.input_event_handlers[name]))
         return bindings
 
     # Orca 50.
@@ -643,15 +719,32 @@ class Script(gtk.Script):
         manager = command_manager.get_manager()
         for name, method, description, key in self.COMMANDS:
             try:
-                manager.register_command(name, getattr(self, method), description, key,
-                    keybindings.ALT_MODIFIER_MASK, 1, GROUP)
+                manager.register_command(name, getattr(self, method), description, *self._keys(key), 1, GROUP)
             except Exception as e:
                 debug.print_message(debug.LEVEL_WARNING, "BRAILLECRAFT: command %s: %s" % (name, e), True)
 
     # --- braille documents: cells spoken, contraction off, announcements ---
 
+    def _is_editor(self, obj):
+        return obj is not None and (AXObject.get_name(obj) or "") == ui_word(EDITOR_NAME)
+
     def _in_braille_doc(self, obj):
-        return obj is not None and (AXObject.get_name(obj) or "") == ui_word(EDITOR_NAME) and DocParts(obj).is_braille
+        return self._is_editor(obj) and DocParts(obj).is_braille
+
+    def _moved_to(self, obj):
+        """After a move by a character or a word: what changed is said, and True when the caret came to a code of the
+        coded view, which was spoken."""
+        if not self._is_editor(obj):
+            return False
+        status = Status(DocParts(obj).status_text)
+        self._announce_moves(status)
+        if not status.coded:
+            return False
+        line, column = self._line(obj)
+        code = decipher(line[column - 1:])
+        if code:
+            self._speak(", ".join([code[0], *code[1]]))
+        return bool(code)
 
     def _set_contracted(self, on):
         try:
@@ -675,6 +768,8 @@ class Script(gtk.Script):
             if self.contracted_saved:
                 self._set_contracted(True)
             self.contracted_saved = None
+        if self._is_editor(new_focus):
+            self._watch_states(new_focus)
         super().locus_of_focus_changed(event, old_focus, new_focus)
 
     def deactivate(self):
@@ -696,6 +791,9 @@ class Script(gtk.Script):
             self._speak("entering table")
         elif self.in_table and not status.in_table:
             self._speak("exiting table")
+        for text in table_place(status, self.last_place if self.in_table else None):
+            self._speak(text)
+        self.last_place = (status.row, status.col)
         self.last_page = status.page
         self.last_line = status.line
         self.last_style = status.style
@@ -703,9 +801,14 @@ class Script(gtk.Script):
 
     def _say_character_cells(self, obj):
         """True when the character at the caret was spoken: as a cell name (a braille document) or "hard hyphen"."""
+        if self._moved_to(obj):
+            return True
         offset = AXText.get_caret_offset(obj)
         ch = AXText.get_character_at_offset(obj, offset)[0]
         if not self._in_braille_doc(obj):
+            if ch == "\u00a0" and self._is_editor(obj):
+                self._speak("hard space")
+                return True
             # A hard hyphen is shown as a hyphen; the status line's character field tells them apart.
             if ch == "-" and (AXObject.get_name(obj) or "") == ui_word(EDITOR_NAME):
                 status = DocParts(obj).status_text
@@ -721,6 +824,8 @@ class Script(gtk.Script):
         return True
 
     def _say_word_cells(self, obj):
+        if self._moved_to(obj):
+            return True
         if not self.speak_cells or not self._in_braille_doc(obj):
             return False
         word = AXText.get_word_at_offset(obj)[0].strip("\r\n")
@@ -731,19 +836,36 @@ class Script(gtk.Script):
 
     def _say_line_cells(self, obj):
         """True when the caret line was spoken per the speaking level (a braille document)."""
-        if not self._in_braille_doc(obj):
+        if not self._is_editor(obj):
             return False
         docs = DocParts(obj)
-        self._announce_moves(Status(docs.status_text))
+        status = Status(docs.status_text)
+        self._announce_moves(status)
+        if status.in_table and self._table_key():
+            self._table_entry(obj, docs, status)
+            return True
         line, _col = self._line(obj)
-        if self.line_level == 1:
-            self._speak("blank" if not line.strip() else cells_of(line.rstrip()))
+        said = spoken_codes(line, docs.is_braille) if status.coded and (self.line_level or not docs.is_braille) else ""
+        if said:
+            self._speak(said)
             return True
-        if self.line_level == 2:
-            text = docs.trans_text if docs.trans_showing == 1 else ""
-            self._speak(text if text.strip() else ("blank" if not line.strip() else cells_of(line.rstrip())))
-            return True
-        return True  # silent
+        if not docs.is_braille:
+            return False
+        if self.line_level:
+            self._speak(self._braille_line(docs, line) or "blank")
+        return True
+
+    @staticmethod
+    def _table_key():
+        """True when the last key was one of the program's keys that go from entry to entry: Alt with an arrow, Tab and
+        Shift+Tab."""
+        try:
+            from orca import input_event_manager
+            manager = input_event_manager.get_manager()
+            arrow = manager.last_event_was_left_or_right() or manager.last_event_was_up_or_down()
+            return manager.last_event_was_tab_navigation() or bool(arrow and manager.last_event_was_alt_modified())
+        except (ImportError, AttributeError):  # Orca 45
+            return False
 
     # Orca 50 names.
     def say_character(self, obj):
@@ -777,6 +899,5 @@ HELP = ("BrailleCraft keys, each with Alt. 7, the translated line. 8, the curren
     "position on the line; twice quickly, the characters to the end of the line. Period, the number of characters on "
     "the line; twice quickly, the left spaces. End, the last word on the line. Semicolon, the translated line as the "
     "review place and back. U, the speaking level for up and down in a braille document. I, the style change and "
-    "skipped line announcements. P, the echo for entry in a braille document. W, the reading of the completed braille "
-    "word at a space. C, whether a braille keyboard is connected. Up, Down, Left and Right, the table entry moves. T, "
-    "the current table entry. H, this list.")
+    "skipped line announcements. C, whether a braille keyboard is connected. In a table the program's "
+    "Up and Down go to the entry above and below. With the Orca key and Alt: Up, the current table entry; H, this list.")

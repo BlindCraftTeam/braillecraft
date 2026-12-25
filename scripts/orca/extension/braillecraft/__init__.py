@@ -6,14 +6,16 @@ orca --approve-extension braillecraft). This extension gives Orca, in BrailleCra
 JAWS scripts give JAWS, through the extension interface Orca documents (docs/user-extensions.md): commands with
 Alt key bindings, the controller for speech, and the speech output and region hooks for braille documents.
 
-The keys, each with Alt: 7 the translated line (in the Spell Check dialog the unknown word, spelled); 8 the current style (twice quickly: the table row and column); 9
-the location; 0 the document name and the status line; comma the position on the line (twice: the characters to
-the end); period the characters on the line (twice: the left spaces); End the last word on the line; semicolon
-the translated line read; U the speaking level for up and down in a braille document; I the style change and
-skipped line announcements; C whether a braille keyboard is connected; Up, Down, Left and Right the table entry
-moves with the entry spoken; T the current table entry; H the key list. In a braille document what Orca speaks of
-the editing area is spoken as braille cell names (the speech output hook), and contracted braille is turned off
-while its editing area has focus and put back on leaving (the region changed hook and the braille presenter).
+The keys, each with Alt: 7 the translated line (in the Spell Check dialog the unknown word, spelled); 8 the current
+style (twice quickly: the table row and column); 9 the location; 0 the document name and the status line; comma the
+position on the line (twice: the characters to the end); period the characters on the line (twice: the left spaces);
+End the last word on the line; semicolon the translated line read; U the speaking level for up and down in a braille
+document; I the style change and skipped line announcements; C whether a braille keyboard is connected; with the Orca
+key too, Up the current table entry and H the key list. The keys are taken in BrailleCraft only. Alt with an arrow,
+Tab and Shift+Tab stay the program's own, and the table entry they come to is spoken. The new state is spoken after
+F2, Alt+F3, Control+F8 and Control+H. In a braille document what Orca speaks of the editing area is spoken as braille
+cell names (the speech output hook), and contracted braille is turned off while its editing area has focus and put
+back on leaving (the region changed hook and the braille presenter).
 
 The document window as AT-SPI gives it: the frame "BrailleCraft - [name -- Print Document]" (Braille Document for a
 braille document); a page tab per document holding a panel with the editing area (a text named Document Editing
@@ -23,7 +25,6 @@ table; Page, Line and Column left out in the coded view) and the translated line
 
 import os
 import re
-import subprocess
 import time
 
 import gi
@@ -31,7 +32,7 @@ import gi
 gi.require_version("Atspi", "2.0")
 from gi.repository import Atspi, GLib
 
-from orca import input_event_manager, keybindings
+from orca import command_manager, input_event_manager, keybindings
 from orca.command import Command, KeyboardCommand
 from orca.extension import (
     ActivePresentationMode,
@@ -175,14 +176,15 @@ def _text_of(obj):
         return ""
 
 
-def _is_editor(obj):
-    if obj is None or _name(obj) != ui_word(EDITOR_NAME):
-        return False
+def _in_program(obj):
     try:
-        app = obj.get_application()
-        return _name(app) == APP_NAME
+        return obj is not None and _name(obj.get_application()) == APP_NAME
     except Exception:
         return False
+
+
+def _is_editor(obj):
+    return obj is not None and _name(obj) == ui_word(EDITOR_NAME) and _in_program(obj)
 
 
 def _spell_dialog(obj):
@@ -247,14 +249,80 @@ class Status:
         self.col = (int(m.group(1)), int(m.group(2))) if m else None
         self.in_table = bool(self.row and self.col) or any(ui_word(w) in t for w in ("Matrix", "Matrix Left Fence", "Matrix Right Fence"))
         if self.in_table and not self.style:
-            self.style = t.split("  ")[0].strip()
+            self.style = re.sub(r"\s+" + re.escape(ui_word("Row")) + r"\s*\d+/\d+.*$", "", t.split("  ")[0]).strip()
         m = re.search(re.escape(ui_word("Keys:")) + r"(\d)([Hh+]?)", t)
         self.six_key = bool(m and m.group(1) == "6")
+        self.highlight = bool(m and m.group(2).upper() == "H")
         self.keyboard = bool(m and m.group(2) == "+")
 
     @property
     def coded(self):
         return self.page is None and bool(self.text)
+
+
+def table_entry(line, status, cells):
+    """The entry of the table column the caret is in, from its line as the page shows it; a listed table's line is one
+    entry; the translated line keeps the marks between entries. In a line of braille `cells` the guide dots are dot 5."""
+    if status.coded or "[>]" in line or "[<]" in line:
+        pattern = r"\[<\]|\[>\]"
+    elif ui_word("Linear Table") in status.style:
+        pattern = "; |: "
+    elif ui_word("Listed Table") in status.style:
+        return line.strip()
+    else:
+        pattern = r' ?"{2,}|  ' if cells else r" ?\.{2,}|  "
+    parts = [p.strip() for p in re.split(pattern, line) if p.strip()]
+    col = status.col[0] if status.col else 1
+    # The right-hand page of a two-page table counts its columns from the end of the line.
+    if ui_word("Two-Page Table") in status.style and status.page and status.page[-1] in "13579" and status.col:
+        col -= status.col[1] + 1
+    place = col - 1 if col > 0 else col
+    return parts[place] if col and -len(parts) <= place < len(parts) else ""
+
+
+def table_place(status, last):
+    """What is said of a table after a caret move: the row and the column when they changed (`last`: the two before, None
+    outside a table), and that the first or last cell is the table's end."""
+    place = (status.row, status.col)
+    if not (status.row and status.col) or place == last:
+        return []
+    said = []
+    for name, now, before in (("Row", status.row, last and last[0]), ("Column", status.col, last and last[1])):
+        if now != before:
+            said.append("%s %d of %d" % (name, now[0], now[1]))
+    if status.row[0] == 1 and status.col[0] == 1:
+        said.append("Pressing Shift+Tab here will exit the table.")
+    elif status.row[0] == status.row[1] and status.col[0] == status.col[1]:
+        said.append("Pressing tab here will exit the table.")
+    return said
+
+
+def decipher(rest):
+    """A code of the coded view at the start of `rest`: ("code", its letters), or ("begin style h1", "") for a style's
+    start or end; None when no code stands there."""
+    m = re.match(r"\[([^\[\]]+)\]", rest)
+    if m:
+        return "code", m.group(1)
+    m = re.match(r"<(/?)([^<>]+)>", rest)
+    if m:
+        return ("end style " if m.group(1) else "begin style ") + m.group(2), ""
+    return None
+
+
+def spoken_codes(text, cells):
+    """Text of the coded view with its codes in words (see decipher), the rest as print or as braille `cells`; "" when
+    there is no code in it."""
+    parts = re.split(r"(\[[^\[\]]+\]|<[^<>]+>)", text.strip("\n"))
+    if len(parts) == 1:
+        return ""
+    said = []
+    for i, part in enumerate(parts):
+        if i % 2:
+            code, letters = decipher(part)
+            said.append(", ".join([code, *letters]))
+        elif part.strip():
+            said.append(cells_of(part) if cells else part.strip())
+    return ", ".join(said)
 
 
 class DocParts:
@@ -302,7 +370,7 @@ class DocParts:
 
     @property
     def is_braille(self):
-        return any(ui_word(w) in self.title for w in ("Braille Document", "New Braille Document"))
+        return any(ui_word(w) in self.title for w in ("Braille Document", "New Braille Document", "Untitled Braille Document"))
 
     @property
     def status_text(self):
@@ -318,7 +386,7 @@ class DocParts:
                 return 0
         except Exception:
             pass
-        return -1 if self.trans_text == "Error message 0" else 1
+        return -1 if self.trans_text == ui_word("Error message 0") else 1
 
     @property
     def trans_text(self):
@@ -353,6 +421,26 @@ def word_moved_over(editor):
     return (parts[-1] if forward else parts[0]) if parts else ""
 
 
+def _toggle_translated_line(editor):
+    """Carries out View, Translated Line through the program's own menu; False when it cannot be reached."""
+    try:
+        app = editor.get_application()
+        for f in range(app.get_child_count()):
+            todo = [(app.get_child_at_index(f), 0)]
+            while todo:
+                obj, depth = todo.pop()
+                if obj is None:
+                    continue
+                if obj.get_role() == Atspi.Role.CHECK_MENU_ITEM:
+                    if (obj.get_name() or "") == ui_word("Translated Line"):
+                        return obj.get_action_iface().do_action(0)
+                elif depth < 5 and obj.get_role() in (Atspi.Role.FRAME, Atspi.Role.FILLER, Atspi.Role.MENU_BAR, Atspi.Role.MENU):
+                    todo += [(obj.get_child_at_index(i), depth + 1) for i in range(obj.get_child_count())]
+    except Exception:
+        pass
+    return False
+
+
 LINE_LEVELS = (("silent", "Silent"), ("cells", "Braille characters"), ("translated", "Translated line"))
 
 HELP = ("BrailleCraft keys, each with Alt. 7, the translated line. 8, the current style; twice quickly in a table, the "
@@ -360,8 +448,8 @@ HELP = ("BrailleCraft keys, each with Alt. 7, the translated line. 8, the curren
     "position on the line; twice quickly, the characters to the end of the line. Period, the number of characters on "
     "the line; twice quickly, the left spaces. End, the last word on the line. Semicolon, the translated line. U, the "
     "speaking level for up and down in a braille document. I, the style change and skipped line announcements. C, "
-    "whether a braille keyboard is connected. Up, Down, Left and Right, the table entry moves. T, the current table "
-    "entry. H, this list. In the Spell Check dialog 7 is the unknown word, spelled.")
+    "whether a braille keyboard is connected. In a table the program's Up and Down go to the entry above and "
+    "below. With the Orca key and Alt: Up, the current table entry; H, this list. In the Spell Check dialog 7 is the unknown word, spelled.")
 
 
 class BrailleCraft(Extension):
@@ -382,6 +470,9 @@ class BrailleCraft(Extension):
         self._last_line = None
         self._last_style = None
         self._in_table = False
+        self._last_place = None
+        self._watched = None
+        self._states = None
         self._contracted_saved = None
         self._braille_editor_seen = False
         self._editor_seen = None
@@ -443,21 +534,38 @@ class BrailleCraft(Extension):
             ("braillecraft_line_level", self.line_level_toggle, "Cycles the speaking level for up and down in a braille document", "u"),
             ("braillecraft_announcements", self.announcements_toggle, "Cycles the style change and skipped line announcements", "i"),
             ("braillecraft_braille_keyboard", self.check_braille_keyboard, "Says whether a braille keyboard is connected", "c"),
-            ("braillecraft_next_row", self.next_row_entry, "Moves down one table row and speaks the entry", "Down"),
-            ("braillecraft_prior_row", self.prior_row_entry, "Moves up one table row and speaks the entry", "Up"),
-            ("braillecraft_next_column", self.next_column_entry, "Moves right one table column and speaks the entry", "Right"),
-            ("braillecraft_prior_column", self.prior_column_entry, "Moves left one table column and speaks the entry", "Left"),
-            ("braillecraft_table_entry", self.say_table_entry, "Speaks the current table entry", "t"),
+        ]
+        # With the Orca key too: Alt+T and Alt+H open the program's Table and Help menus.
+        orca_keys = [
+            ("braillecraft_table_entry", self.say_table_entry, "Speaks the current table entry", "Up"),
             ("braillecraft_help", self.hot_key_help, "Lists the BrailleCraft keys", "h"),
         ]
         commands = []
-        for name, function, description, key in keys:
-            commands.append(KeyboardCommand(
-                name, function, self.GROUP_LABEL, description,
-                desktop_keybinding=keybindings.KeyBinding(key, keybindings.ALT_MODIFIER_MASK),
-                laptop_keybinding=keybindings.KeyBinding(key, keybindings.ALT_MODIFIER_MASK),
-            ))
+        for modifiers, group in ((keybindings.ALT_MODIFIER_MASK, keys), (keybindings.ORCA_ALT_MODIFIER_MASK, orca_keys)):
+            for name, function, description, key in group:
+                commands.append(KeyboardCommand(
+                    name, function, self.GROUP_LABEL, description,
+                    desktop_keybinding=keybindings.KeyBinding(key, modifiers),
+                    laptop_keybinding=keybindings.KeyBinding(key, modifiers),
+                ))
         return commands
+
+    # Orca takes an extension's keys in every program; these are taken in BrailleCraft only, so that Alt+Left and the
+    # others stay the other programs' own.
+    _suspended = False
+
+    def _suspend(self, suspended):
+        self._suspended = suspended
+        command_manager.get_manager().set_group_suspended(self.GROUP_LABEL, suspended)
+
+    def set_up_commands(self):
+        super().set_up_commands()
+        self._suspend(self._suspended)
+
+    def on_ready(self):
+        self._listener = Atspi.EventListener.new(self._on_caret_moved)
+        self._listener.register("object:text-caret-moved")
+        self._suspend(not _in_program(self.controller.get_current_object_internal()))
 
     def speak_trans_line(self):
         # In the Spell Check dialog the unknown word, spelled (Alt+Shift+L of the JAWS scripts, which Orca uses itself).
@@ -470,11 +578,20 @@ class BrailleCraft(Extension):
             return True
         docs = DocParts(ed)
         if docs.trans_showing == 0:
-            self._say("translated line not shown; press Control F8 to show it")
+            # Turned on for the reading, as the JAWS script does.
+            if _toggle_translated_line(ed):
+                GLib.timeout_add(700, self._read_trans_line, ed)
+            else:
+                self._say("translated line not shown; press Control F8 to show it")
             return True
+        self._read_trans_line(ed)
+        return True
+
+    def _read_trans_line(self, ed):
+        docs = DocParts(ed)
         if docs.trans_showing == -1:
             self._say("translation not available")
-            return True
+            return False
         text = docs.trans_text
         if not text.strip():
             self._say("blank")
@@ -482,7 +599,7 @@ class BrailleCraft(Extension):
             self._say(text)
         else:
             self._say(cells_of(text))
-        return True
+        return False
 
     def say_style_name(self):
         ed = self._editor()
@@ -594,20 +711,49 @@ class BrailleCraft(Extension):
 
     def _table_entry(self, ed, docs, status):
         line, _col = caret_line(ed)
-        col = status.col[0] if status.col else 1
-        if status.coded:
-            parts = [p for p in re.split(r"\[<\]|\[>\]", line) if p.strip()]
-        elif "Linear" in status.style:
-            parts = [p for p in re.split(r"; |: ", line) if p.strip()]
-        elif "Listed" in status.style:
-            self._say(line)
-            return
-        else:
-            parts = [p for p in re.split(r" \.\.|\.\.|  ", line) if p.strip()]
-        if "Two-Page" in status.style and status.page and status.page[-1:] in "13579" and status.col:
-            col = col - status.col[1] - 1
-        entry = parts[col - 1] if 0 < col <= len(parts) else ""
-        self._say(cells_of(entry.strip()) if docs.is_braille else (entry.strip() or "blank"))
+        # A braille document's entry is read from the translated line when that is shown, as print.
+        cells = docs.is_braille
+        if cells and not status.coded and docs.trans_showing == 1 and docs.trans_text.strip():
+            line, cells = docs.trans_text, False
+        entry = table_entry(line, status, cells)
+        self._say((cells_of(entry) if cells else entry) or "blank")
+
+    def _braille_line(self, docs, line):
+        """A braille document's line as up and down speak it: the translated line, or its cells when that is chosen or
+        there is no translated line."""
+        text = docs.trans_text if self._line_level() == "translated" and docs.trans_showing == 1 else ""
+        return text if text.strip() else cells_of(line.rstrip())
+
+    # --- the states the program's own keys change (F2, Alt+F3, Control+F8, Control+H) ---
+
+    def _watch_states(self, editor):
+        """Says a change of six-key entry, the coded view, the translated line or highlighting while `editor` is the
+        place. The program says nothing itself, and Orca passes its keys on."""
+        first = self._watched is None
+        if self._watched != editor:
+            self._watched, self._states = editor, None
+        if first:
+            GLib.timeout_add(400, self._look_at_states)
+
+    def _look_at_states(self):
+        editor = self._watched
+        if editor is None or self.controller.get_current_object_internal() != editor:
+            self._watched = None
+            return False
+        docs = DocParts(editor)
+        status = Status(docs.status_text)
+        if not status.text:
+            return True
+        now = (status.six_key, status.highlight, status.coded, docs.trans_showing)
+        if self._states is not None:
+            names = (("6 key off", "6 key on"), ("highlighting off", "highlighting on"), ("formatted view", "coded view"))
+            for name, old, new in zip(names, self._states, now):
+                if old != new:
+                    self._say(name[new])
+            if self._states[3] != now[3]:
+                self._say({1: "translated line on", 0: "translated line off", -1: "translation not available"}[now[3]])
+        self._states = now
+        return True
 
     def say_table_entry(self):
         ed = self._editor()
@@ -620,39 +766,6 @@ class BrailleCraft(Extension):
         else:
             self._say("not in a table")
         return True
-
-    def _table_move(self, keysym, speak_line):
-        """Passes the arrow to the program (xdotool, X11) and speaks the entry the caret lands on."""
-        ed = self._editor(say=False)
-        if ed is None:
-            return False
-        try:
-            subprocess.Popen(["xdotool", "key", "--clearmodifiers", "alt+" + keysym])
-        except Exception:
-            return False
-        def after():
-            docs = DocParts(ed)
-            status = Status(docs.status_text)
-            if status.in_table:
-                self._table_entry(ed, docs, status)
-            elif speak_line:
-                line, _col = caret_line(ed)
-                self._say(cells_of(line.rstrip()) if docs.is_braille and self._line_level() == "cells" else (line or "blank"))
-            return False
-        GLib.timeout_add(150, after)
-        return True
-
-    def next_row_entry(self):
-        return self._table_move("Down", True)
-
-    def prior_row_entry(self):
-        return self._table_move("Up", True)
-
-    def next_column_entry(self):
-        return self._table_move("Right", False)
-
-    def prior_column_entry(self):
-        return self._table_move("Left", False)
 
     def _say_unknown_word(self, word):
         self._say(word)
@@ -706,6 +819,9 @@ class BrailleCraft(Extension):
             self._speak("entering table")
         elif self._in_table and not status.in_table:
             self._speak("exiting table")
+        for text in table_place(status, self._last_place if self._in_table else None):
+            self._speak(text)
+        self._last_place = (status.row, status.col)
         self._last_page = status.page
         self._last_line = status.line
         self._last_style = status.style
@@ -713,13 +829,18 @@ class BrailleCraft(Extension):
 
     def on_region_changed(self, change: RegionChange) -> None:
         obj = change.obj
-        if _is_editor(obj):
+        away = not _in_program(obj)
+        if away != self._suspended:
+            self._suspend(away)
+        editor = _is_editor(obj)
+        if editor:
             self._editor_seen = obj
+            self._watch_states(obj)
         else:
             dialog = _spell_dialog(obj)
             if dialog is not None:
                 self._watch_spelling(dialog)
-        in_braille = _is_editor(obj) and DocParts(obj).is_braille
+        in_braille = editor and DocParts(obj).is_braille
         # Contracted braille off while a braille document's editing area is the place, as the JAWS scripts turn Grade
         # 2 translation off there; the user's choice back on leaving.
         if in_braille and self._contracted_saved is None:
@@ -733,8 +854,12 @@ class BrailleCraft(Extension):
             if self._contracted_saved:
                 self._set_contracted(True)
             self._contracted_saved = None
-        if in_braille and change.mode in (ActivePresentationMode.CARET_TRACKING, ActivePresentationMode.CARET_NAVIGATOR):
-            self._announce_moves(Status(DocParts(obj).status_text))
+        if editor and change.mode in (ActivePresentationMode.CARET_TRACKING, ActivePresentationMode.CARET_NAVIGATOR):
+            docs = DocParts(obj)
+            status = Status(docs.status_text)
+            self._announce_moves(status)
+            if status.in_table and self._table_key():
+                self._table_entry(obj, docs, status)
 
     def on_speech_output(self, output: SpeechOutput) -> SpeechOutputResult | None:
         """In a braille document, what Orca is about to speak of the editing area becomes braille cell names, or the
@@ -744,6 +869,21 @@ class BrailleCraft(Extension):
             return None
         docs = DocParts(obj)
         text = output.text or ""
+        if self._word_ours and input_event_manager.get_manager().last_event_was_next_word_navigation():
+            return SpeechOutputResult.consume_output()  # said already, on a slow computer
+        self._word_said = self._word_said or bool(text.strip())
+        if docs.is_braille:
+            # Orca counts repeated characters before this hook: "4 ⠀ characters".
+            text = re.sub("(\\d+) ([\u2800-\u28ff]) characters", lambda m: m.group(2) * int(m.group(1)), text)
+        status = Status(docs.status_text)
+        if status.in_table and self._table_key():
+            return SpeechOutputResult.consume_output()  # on_region_changed says the entry
+        if status.coded:
+            said = self._code_moved_to(obj, docs, text)
+            if said:
+                return SpeechOutputResult.replace(said)
+        if text == "\u00a0" and not docs.is_braille:
+            return SpeechOutputResult.replace("hard space")
         if not docs.is_braille:
             # A hard hyphen is shown as a hyphen; the status line's character field tells them apart.
             if text == "-" and (HARD_HYPHEN in docs.status_text or "U+2011" in docs.status_text):
@@ -771,10 +911,75 @@ class BrailleCraft(Extension):
             return SpeechOutputResult.replace(cells_of(text.rstrip("\n")))
         return None
 
+    _listener = None
+    _word_said = _word_ours = False
+    _from = _at = 0  # the caret's place before the last move and after it
+
+    def _on_caret_moved(self, event):
+        """The program's own report of a caret move: Orca tells an extension of a move only when it has something to
+        say of it, and after Ctrl+Right to the start of the next line it finds no word."""
+        obj = event.source
+        if not _is_editor(obj):
+            return
+        self._from, self._at = self._at, event.detail1
+        if input_event_manager.get_manager().last_event_was_next_word_navigation():
+            self._word_said = self._word_ours = False
+            GLib.timeout_add(200, self._say_word_over, obj)
+
+    def _say_word_over(self, obj):
+        if not self._word_said:
+            docs = DocParts(obj)
+            self._announce_moves(Status(docs.status_text))
+            try:
+                before = _text_of(obj)[:Atspi.Text.get_caret_offset(obj)].split()
+            except Exception:
+                before = []
+            if before:
+                self._word_ours = True
+                word = plain_cells(before[-1]) if docs.is_braille else before[-1]
+                coded = Status(docs.status_text).coded and spoken_codes(word, docs.is_braille)
+                self._say(coded or (cells_of(word) if docs.is_braille else word))
+        return False
+
+    def _table_key(self):
+        """True when the last key was one of the program's keys that go from entry to entry: Alt with an arrow, Tab and
+        Shift+Tab."""
+        manager = input_event_manager.get_manager()
+        arrow = manager.last_event_was_left_or_right() or manager.last_event_was_up_or_down()
+        return manager.last_event_was_tab_navigation() or bool(arrow and manager.last_event_was_alt_modified())
+
+    def _code_moved_to(self, obj, docs, text):
+        """In the coded view: the code the caret came to by a character, Home or End, or `text` (a word, a line) with
+        its codes in words; "" when there is none."""
+        manager = input_event_manager.get_manager()
+        line, column = caret_line(obj)
+        if manager.last_event_was_character_navigation() or manager.last_event_was_line_boundary_navigation():
+            code = decipher(line[column - 1:])
+            return ", ".join([code[0], *code[1]]) if code else ""
+        if manager.last_event_was_next_word_navigation():
+            over = _text_of(obj)[self._from:self._at].strip()
+            if over:
+                over = plain_cells(over) if docs.is_braille else over
+                return spoken_codes(over, docs.is_braille) or (cells_of(over) if docs.is_braille else over)
+        text = plain_cells(text) if docs.is_braille else text
+        if docs.is_braille and self._line_level() == "silent" and text.strip("\n") == line:
+            return ""
+        return spoken_codes(text, docs.is_braille) if text.strip() and text.strip() in line else ""
+
+    def _stop_listening(self):
+        if self._listener is not None:
+            try:
+                self._listener.deregister("object:text-caret-moved")
+            except Exception:
+                pass  # the accessibility bus is gone already
+            self._listener = None
+
     def on_disabled(self) -> None:
+        self._stop_listening()
         if self._contracted_saved:
             self._set_contracted(True)
         self._contracted_saved = None
 
     def on_shutdown(self) -> None:
+        self._stop_listening()
         self._contracted_saved = None

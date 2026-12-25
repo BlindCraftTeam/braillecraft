@@ -51,6 +51,20 @@ pub enum Hyphen {
     French113,
 }
 
+impl Hyphen {
+    const ALL: [Hyphen; 5] = [Hyphen::None, Hyphen::Dashes, Hyphen::DashesHyphens, Hyphen::French, Hyphen::French113];
+
+    /// The table a document file or a template names by its number (0 to 4); any other number is Dashes and Hyphens.
+    pub fn from_code(code: u16) -> Hyphen {
+        Self::ALL.get(usize::from(code)).copied().unwrap_or(Hyphen::DashesHyphens)
+    }
+
+    /// Its number in a document file.
+    pub fn code(self) -> u16 {
+        self as u16
+    }
+}
+
 #[derive(Clone, Debug, Hash, PartialEq)]
 pub struct Style {
     pub name: String,
@@ -719,13 +733,7 @@ impl App {
         m.enable(1413, !print);
         self.enable_undo();
         m.check(
-            match hyphen {
-                Hyphen::None => 2901,
-                Hyphen::Dashes => 2902,
-                Hyphen::DashesHyphens => 2903,
-                Hyphen::French => 2904,
-                Hyphen::French113 => 2905,
-            },
+            2901 + i32::from(hyphen.code()),
             true,
         );
     }
@@ -802,7 +810,7 @@ impl App {
         self.menus.enable(1503, table.is_some());
         // Layout, Picture's Align and resolution items follow the [gd~] picture at the caret (spec 39 1.6).
         let code = shown.code_at(pos.max(0) as usize);
-        for (id, on, checked) in bc_core::picture::menu_state(code.as_deref(), crate::embosser::picture_caps()) {
+        for (id, on, checked) in bc_core::picture::menu_state(code.as_deref(), crate::embosser::picture_caps(&d.embosser)) {
             self.menus.enable(id, on);
             self.menus.check(id, checked);
         }
@@ -987,7 +995,7 @@ impl App {
     /// document), the first page whose number is shown, and its styles; with a key that changes when any of them does.
     pub fn page_layout(&self, i: usize) -> (u64, bc_core::format::Layout, bc_core::engine::StyleTable) {
         let d = &self.docs[i];
-        layout_for(d.cells, d.lines, d.page_numbers, d.kind == DocKind::Braille, &d.styles, d.hyphen)
+        layout_for(d.cells, d.lines, d.page_numbers, d.kind == DocKind::Braille, &d.styles, d.hyphen, &d.embosser)
     }
 
     /// Gives document `i`'s editing window its rows, line numbers and caret; the document is laid out again first
@@ -1190,7 +1198,7 @@ mod tests {
 }
 
 /// What a document is laid out by, from its cells per line, lines per page, page numbers, kind, styles and
-/// hyphenation; with a key that changes when any of them does. A new document is laid out with this once, so a book
+/// hyphenation, and its embosser setup's name; with a key that changes when any of them does. A new document is laid out with this once, so a book
 /// is not laid out a second time at its first show (plan line L1).
 pub fn layout_for(
     cells: u32,
@@ -1199,11 +1207,12 @@ pub fn layout_for(
     braille: bool,
     styles: &[Style],
     hyphen: Hyphen,
+    embosser: &str,
 ) -> (u64, bc_core::format::Layout, bc_core::engine::StyleTable) {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
-    // A braille document's pictures follow the default embosser setup (spec 39 section 5).
-    let (separate, index) = if braille { crate::embosser::picture_layout() } else { (0, false) };
+    // A braille document's pictures follow its embosser setup (spec 39 section 5).
+    let (separate, index) = if braille { crate::embosser::picture_layout(embosser) } else { (0, false) };
     (cells, lines, page_numbers, braille, styles, hyphen, separate, index).hash(&mut h);
     let (cells, lines) = (cells.max(1) as usize, lines.max(1) as usize);
     let mut layout = if braille {
@@ -1220,13 +1229,6 @@ pub fn layout_for(
     layout.separate_graphics = separate;
     layout.index_graphics = index;
     // The document's hyphenation table (spec 36).
-    let choice = match hyphen {
-        Hyphen::None => 0,
-        Hyphen::Dashes => 1,
-        Hyphen::DashesHyphens => 2,
-        Hyphen::French => 3,
-        Hyphen::French113 => 4,
-    };
-    layout.hyphen = crate::translation::hyphen_table(choice, !braille);
+    layout.hyphen = crate::translation::hyphen_table(hyphen.code() as u8, !braille);
     (h.finish(), layout, crate::translation::style_table(styles))
 }

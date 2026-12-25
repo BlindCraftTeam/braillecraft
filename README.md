@@ -478,14 +478,14 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   the Alt+U, I, P and W choices and the state announcements after F2, Alt+F3, Control+F8 and Control+H have no
   VoiceOver counterpart. On Linux an Orca script comes in the `orca` folder of the program (`/opt/braillecraft/orca`
   from the .deb or .rpm, `~/.local/share/braillecraft/orca` from `packaging/linux/install.sh`): run `sh install.sh` there as the user who runs Orca, restart Orca, and the Alt keys of the
-  JAWS scripts work in BrailleCraft, braille documents are read as braille cell names, and contracted braille is off
-  while a braille document's editing area has focus. The script serves Orca 45 to 50; for Orca 51 and later the same
+  JAWS scripts work in BrailleCraft (the key list and the current table entry with the Orca key too, without P and W), braille documents are read as braille cell names, and contracted braille is off
+  while a braille document's editing area has focus. The script serves Orca 45 to 49.6 and 50.0; for Orca 51 and later the same
   folder holds a BrailleCraft user extension with the same keys and behaviour, which the installer puts in place and
   approves instead. The scripts are for the desktop program. The web build has, after its status line, a Reading
   toolbar with the same functions as buttons (the translated line, the style and table place, the location, the
   document name and status line, the line position and length, the last word, the table entry, the braille
   keyboard), each answered through a live region, so a screen reader on a phone or tablet reaches them by swipe;
-  their keyboard shortcuts (Alt with 7, 8, 9, 0, comma, period, End, T and C) can be turned off and changed in the
+  their keyboard shortcuts (Alt with 6, 7, 8, 9, comma, period, End, T and C) can be turned off and changed in the
   Reading Keys dialog, which the browser keeps.
 - **Braille displays.** A braille document's cells reach a display exactly, not as a translation of the ASCII
   letters. With JAWS the scripts turn Grade 2 translation and 8-dot braille off while a braille document is in

@@ -397,9 +397,34 @@ public:
     {
         if (!out) return E_INVALIDARG;
         VariantInit(out);
-        if (id == UIA_IsReadOnlyAttributeId) {
+        DocEditor* e = Ed();
+        if (!e) return UIA_E_ELEMENTNOTAVAILABLE;
+        out->vt = VT_I4;
+        switch (id) {
+        case UIA_IsReadOnlyAttributeId:
+        case UIA_IsHiddenAttributeId:
             out->vt = VT_BOOL;
             out->boolVal = VARIANT_FALSE;
+            return S_OK;
+        case UIA_IsActiveAttributeId:
+            out->vt = VT_BOOL;
+            out->boolVal = VARIANT_TRUE;
+            return S_OK;
+        case UIA_CultureAttributeId:
+            out->lVal = (LONG)GetThreadLocale();
+            return S_OK;
+        case UIA_SelectionActiveEndAttributeId: {
+            const bool before = e->OffsetOf(e->CaretRow(), e->CaretCol()) < e->OffsetOf(e->AnchorRow(), e->AnchorCol());
+            out->lVal = before ? 1 : 0;  // ActiveEnd_Start, ActiveEnd_None
+            return S_OK;
+        }
+        case UIA_CaretPositionAttributeId: {
+            const int col = e->CaretCol();
+            out->lVal = col == 0 ? 2 : col >= e->RowLength(e->CaretRow()) ? 1 : 0;  // beginning, end of line, neither
+            return S_OK;
+        }
+        case UIA_CaretBidiModeAttributeId:
+            out->lVal = 0;  // left to right
             return S_OK;
         }
         IUnknown* none = nullptr;

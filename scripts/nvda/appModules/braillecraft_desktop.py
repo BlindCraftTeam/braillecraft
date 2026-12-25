@@ -31,6 +31,7 @@
 import ctypes
 import os
 import re
+import time
 from ctypes import wintypes
 
 import api
@@ -272,6 +273,80 @@ def _unknownWord(dialog):
 	return ""
 
 
+def table_entry(line, status, cells):
+	"""The entry of the table column the caret is in, from its line as the page shows it; a listed table's line is one
+	entry; the translated line keeps the marks between entries. In a line of braille `cells` the guide dots are dot 5."""
+	if status.coded or "[>]" in line or "[<]" in line:
+		pattern = r"\[<\]|\[>\]"
+	elif ui_word("Linear Table") in status.style:
+		pattern = "; |: "
+	elif ui_word("Listed Table") in status.style:
+		return line.strip()
+	else:
+		pattern = r' ?"{2,}|  ' if cells else r" ?\.{2,}|  "
+	parts = [p.strip() for p in re.split(pattern, line) if p.strip()]
+	col = status.col[0] if status.col else 1
+	# The right-hand page of a two-page table counts its columns from the end of the line.
+	if ui_word("Two-Page Table") in status.style and status.page and status.page[-1] in "13579" and status.col:
+		col -= status.col[1] + 1
+	place = col - 1 if col > 0 else col
+	return parts[place] if col and -len(parts) <= place < len(parts) else ""
+
+
+def table_place(status, last):
+	"""What is said of a table after a caret move: the row and the column when they changed (`last`: the two before, None
+	outside a table), and that the first or last cell is the table's end."""
+	place = (status.row, status.col)
+	if not (status.row and status.col) or place == last:
+		return []
+	said = []
+	for name, now, before in (("Row", status.row, last and last[0]), ("Column", status.col, last and last[1])):
+		if now != before:
+			said.append("%s %d of %d" % (name, now[0], now[1]))
+	if status.row[0] == 1 and status.col[0] == 1:
+		said.append("Pressing Shift+Tab here will exit the table.")
+	elif status.row[0] == status.row[1] and status.col[0] == status.col[1]:
+		said.append("Pressing tab here will exit the table.")
+	return said
+
+
+def decipher(rest):
+	"""A code of the coded view at the start of `rest`: ("code", its letters), or ("begin style h1", "") for a style's
+	start or end; None when no code stands there."""
+	m = re.match(r"\[([^\[\]]+)\]", rest)
+	if m:
+		return "code", m.group(1)
+	m = re.match(r"<(/?)([^<>]+)>", rest)
+	if m:
+		return ("end style " if m.group(1) else "begin style ") + m.group(2), ""
+	return None
+
+
+def spoken_codes(text, cells):
+	"""Text of the coded view with its codes in words (see decipher), the rest as print or as braille `cells`; "" when
+	there is no code in it."""
+	parts = re.split(r"(\[[^\[\]]+\]|<[^<>]+>)", text.strip("\n"))
+	if len(parts) == 1:
+		return ""
+	said = []
+	for i, part in enumerate(parts):
+		if i % 2:
+			code, letters = decipher(part)
+			said.append(", ".join([code, *letters]))
+		elif part.strip():
+			said.append(cellsOf(part) if cells else part.strip())
+	return ", ".join(said)
+
+
+def _brailleInput():
+	"""NVDA's handler of braille typed on a display, by the name this NVDA has for it."""
+	try:
+		from braille import input as module
+	except ImportError:  # before NVDA 2026.2
+		import brailleInput as module
+	return module.handler
+
+
 class DocWindows:
 	"""The windows of the document whose editing area is `editor`."""
 
@@ -299,7 +374,7 @@ class DocWindows:
 
 	@property
 	def isBraille(self):
-		return any(ui_word(w) in self.title for w in ("Braille Document", "New Braille Document"))
+		return any(ui_word(w) in self.title for w in ("Braille Document", "New Braille Document", "Untitled Braille Document"))
 
 	@property
 	def statusText(self):
@@ -310,7 +385,7 @@ class DocWindows:
 		"""1 when the translated line is shown, -1 when it shows that there is no translation, 0 when hidden."""
 		if not self.trans or not user32.IsWindowVisible(self.trans):
 			return 0
-		return -1 if _windowText(self.trans) == "Error message 0" else 1
+		return -1 if _windowText(self.trans) == ui_word("Error message 0") else 1
 
 	@property
 	def transText(self):
@@ -338,7 +413,7 @@ class Status:
 		self.inTable = bool(self.row and self.col) or any(ui_word(w) in text for w in ("Matrix", "Matrix Left Fence", "Matrix Right Fence"))
 		# In a table the status line carries the table text in place of the style.
 		if self.inTable and not self.style:
-			self.style = text.split("  ")[0].strip()
+			self.style = re.sub(r"\s+" + re.escape(ui_word("Row")) + r"\s*\d+/\d+.*$", "", text.split("  ")[0]).strip()
 		m = re.search(re.escape(ui_word("Keys:")) + r"(\d)([Hh+]?)", text)
 		self.sixKey = bool(m and m.group(1) == "6")
 		self.highlight = bool(m and m.group(2).upper() == "H")
@@ -405,23 +480,14 @@ class EditingWindow(NVDAObject):
 			return ""
 
 	def _decipher(self, info):
-		"""In the coded view: a code at the caret is spoken as "code" and its letters, a style start or end as
-		"begin style" or "end style" and its name. True when something was spoken."""
-		c = self._charAt(info)
-		rest = self._toEndOfLine(info)
-		if c == "[" and "]" in rest:
-			name = rest[1:rest.index("]")]
-			speech.speakMessage("code")
-			speech.speakSpelling(name)
-			return True
-		if c == "<" and ">" in rest:
-			name = rest[1:rest.index(">")]
-			if name.startswith("/"):
-				speech.speakMessage("end style " + name[1:])
-			else:
-				speech.speakMessage("begin style " + name)
-			return True
-		return False
+		"""In the coded view: the code at the caret spoken (see decipher). True when there is one."""
+		code = decipher(self._toEndOfLine(info))
+		if not code:
+			return False
+		speech.speakMessage(code[0])
+		if code[1]:
+			speech.speakSpelling(code[1])
+		return True
 
 	def _brailleLine(self, docs, info=None):
 		"""The caret's line of a braille document as it is spoken: the translated line, or its cells when that is
@@ -429,6 +495,9 @@ class EditingWindow(NVDAObject):
 		line = self._lineText(info).rstrip()
 		if not line:
 			return ""
+		coded = spoken_codes(line, True) if Status(docs.statusText).coded else ""
+		if coded:
+			return coded
 		text = docs.transText if setting("brailleLineSpeakingLevel") != 1 and docs.transShowing == 1 else ""
 		return text if text.strip() else cellsOf(line)
 
@@ -495,9 +564,16 @@ class EditingWindow(NVDAObject):
 				speech.speakMessage(self._brailleLine(docs, info) or "blank")
 			braille.handler.handleCaretMove(self)
 			return
-		if speakUnit == textInfos.UNIT_CHARACTER and status.coded and not braille_doc and info is not None:
+		if speakUnit in (textInfos.UNIT_CHARACTER, textInfos.UNIT_WORD) and status.coded and info is not None:
 			if self._decipher(info):
 				api.setReviewPosition(info.copy(), isCaret=True)
+				braille.handler.handleCaretMove(self)
+				return
+			# The program's words end at a code, NVDA's do not.
+			m = re.match(r"[^\[<\s]+", self._toEndOfLine(info)) if speakUnit == textInfos.UNIT_WORD else None
+			if m:
+				api.setReviewPosition(info.copy(), isCaret=True)
+				speech.speakMessage(cellsOf(m.group(0)) if braille_doc and setting("speakBrailleCharsAsLocalBrailleSigns") else m.group(0))
 				braille.handler.handleCaretMove(self)
 				return
 		if speakUnit == textInfos.UNIT_CHARACTER and braille_doc and setting("speakBrailleCharsAsLocalBrailleSigns"):
@@ -508,6 +584,11 @@ class EditingWindow(NVDAObject):
 				speech.speakMessage(cellName(c))
 				braille.handler.handleCaretMove(self)
 				return
+		if speakUnit == textInfos.UNIT_CHARACTER and not braille_doc and (self._charAt(info) == "\u00a0" or status.bracketed == "[']"):
+			api.setReviewPosition(info.copy(), isCaret=True)
+			speech.speakMessage("hard space")
+			braille.handler.handleCaretMove(self)
+			return
 		if speakUnit == textInfos.UNIT_CHARACTER and not braille_doc and status.hardHyphen and self._charAt(info) in ("-", "\u2011"):
 			api.setReviewPosition(info.copy(), isCaret=True)
 			speech.speakMessage("hard hyphen")
@@ -516,13 +597,12 @@ class EditingWindow(NVDAObject):
 			braille.handler.handleCaretMove(self)
 			return
 		if speakUnit == textInfos.UNIT_CHARACTER and setting("useStatusLineForUnicodeValues"):
-			# The status line's character field: U+XXXX (View Preferences verbose labels), [-] an assisted hyphen, ['] a
-			# hard space, spoken as the JAWS scripts speak them.
-			if status.bracketed == "[']":
-				speech.speakMessage("hard space")
-				return
-			if status.bracketed == "[-]":
+			# The status line's character field: U+XXXX (View Preferences verbose labels), [-] an assisted hyphen, spoken
+			# as the JAWS scripts speak them.
+			if status.bracketed == "[-]" and info is not None:
+				api.setReviewPosition(info.copy(), isCaret=True)
 				speech.speakMessage("assisted hyphen")
+				braille.handler.handleCaretMove(self)
 				return
 			if status.unicode:
 				super()._caretScriptPostMovedHelper(speakUnit, gesture, info)
@@ -544,14 +624,16 @@ class EditingWindow(NVDAObject):
 			line = self._lineText(info)
 			if info is not None:
 				api.setReviewPosition(info.copy(), isCaret=True)
-			speech.speakMessage(re.sub(r"\[([^\]]*)\]", lambda m: " code " + " ".join(m.group(1)) + " ", line) or "blank")
+			words = re.sub(r"\[([^\]]*)\]", lambda m: " code " + " ".join(m.group(1)) + " ", line)
+			words = re.sub(r"<(/?)([^<>]+)>", lambda m: (" end style " if m.group(1) else " begin style ") + m.group(2) + " ", words)
+			speech.speakMessage(words or "blank")
 			braille.handler.handleCaretMove(self)
 			return
 		super()._caretScriptPostMovedHelper(speakUnit, gesture, info)
 
 	# A braille document's cells reach a braille display exactly: while its editing window has focus the braille
-	# output table is 6-dot computer braille (the cells of North American ASCII braille, as the JAWS scripts turn
-	# Grade 2 translation and 8-dot braille off in a braille document), and the user's table comes back when focus
+	# input and output table is 6-dot computer braille (the cells of North American ASCII braille, as the JAWS scripts turn
+	# Grade 2 translation and 8-dot braille off in a braille document), and the user's tables come back when focus
 	# leaves. With Report Braille to Screen Readers as Unicode Braille Patterns on, the text already comes as
 	# patterns, which every table with the braille patterns mapping shows as their dots.
 	def reportFocus(self):
@@ -584,12 +666,74 @@ class EditingWindow(NVDAObject):
 		if echo == 0:
 			super().event_typedCharacter(ch)
 			return
-		if echo in (2, 4) and ch not in "\r\n":
-			speech.speakMessage(cellName(ch))
-		if ch == "\r" or ch == "\n":
-			speech.speakMessage("new line")
-		if echo in (3, 4) and ch in " \t":
-			self.appModule.speakCompletedBrailleWord(docs)
+		if ch in "\r\n":
+			if echo >= 2:
+				speech.speakMessage("new line")
+		elif echo in (2, 4) and ch != "\t":
+			if ch not in " \t" and Status(docs.statusText).sixKey:
+				self._awaitCell()
+			else:
+				speech.speakMessage(cellName(ch))
+		if echo in (3, 4) and ch in " \t" and self._lastTyped not in " \t\r\n":
+			# Once the program has translated the line with the finished word in it.
+			wx.CallLater(150, self._speakCompletedWord)
+		self._lastTyped = ch
+
+	_lastTyped = " "
+
+	def _speakCompletedWord(self):
+		self.appModule.speakCompletedBrailleWord(self._docs())
+
+	# In six-key entry the keys f d s j k l reach NVDA as letters, while the program types one cell for the keys held
+	# together, when they come up. So the cell is read from the text once the caret has gone over it.
+
+	_cellFrom = None
+	_cellUntil = 0
+
+	def _awaitCell(self):
+		self._cellUntil = time.monotonic() + 2
+		if self._cellFrom is None:
+			self._cellFrom = self._beforeCaret()
+			wx.CallLater(30, self._speakCell)
+
+	def _beforeCaret(self):
+		"""The text of the caret's line up to the caret."""
+		try:
+			info = self.makeTextInfo(textInfos.POSITION_CARET)
+			line = info.copy()
+			line.expand(textInfos.UNIT_LINE)
+			line.setEndPoint(info, "endToStart")
+			return line.text
+		except Exception:
+			return ""
+
+	def _speakCell(self):
+		text = self._beforeCaret()
+		if text != self._cellFrom:
+			new = text[len(self._cellFrom):] if text.startswith(self._cellFrom) else text[-1:]
+			if new:
+				speech.speakMessage(cellsOf(plainCells(new)))
+			self._cellFrom = text
+		if time.monotonic() < self._cellUntil and api.getFocusObject() is self:
+			wx.CallLater(30, self._speakCell)
+		else:
+			self._cellFrom = None
+
+	# Tab and Shift+Tab in a table: the entry they come to, as the JAWS scripts read it.
+	@script(gestures=("kb:tab", "kb:shift+tab"))
+	def script_tableTab(self, gesture):
+		gesture.send()
+		wx.CallLater(150, self._sayAfterTab)
+
+	def _sayAfterTab(self):
+		if api.getFocusObject() != self:
+			return
+		docs = self._docs()
+		status = Status(docs.statusText)
+		if status.inTable or self.appModule.inTable:
+			self.appModule.announceMoves(status, None)
+		if status.inTable:
+			self.appModule._speakTableEntry(self, docs, status)
 
 
 class SpellCheckControl(NVDAObject):
@@ -614,6 +758,7 @@ class AppModule(appModuleHandler.AppModule):
 		self.lastLine = None
 		self.lastStyle = None
 		self.inTable = False
+		self.lastPlace = None
 		self.lastTrans = ""
 		self.reviewOnTransLine = False
 		self.savedTable = None
@@ -634,19 +779,25 @@ class AppModule(appModuleHandler.AppModule):
 			import brailleTables
 			# The table setter also writes the table name into the configuration, so the configured name (it may be
 			# "auto") is kept and put back as well.
-			self.savedTable = (braille.handler.table, config.conf["braille"]["translationTable"])
+			# The input table with it: dots typed on the display are the document's cells, not a contracted word's.
+			self.savedTable = (
+				braille.handler.table, config.conf["braille"]["translationTable"],
+				_brailleInput().table, config.conf["braille"]["inputTable"])
 			braille.handler.table = brailleTables.getTable(COMPUTER_BRAILLE_TABLE)
+			_brailleInput().table = brailleTables.getTable(COMPUTER_BRAILLE_TABLE)
 		except Exception:
 			self.savedTable = None
 
 	def leaveBrailleDoc(self):
 		if self.savedTable is None:
 			return
-		table, name = self.savedTable
+		table, name, inputTable, inputName = self.savedTable
 		self.savedTable = None
 		try:
 			braille.handler.table = table
 			config.conf["braille"]["translationTable"] = name
+			_brailleInput().table = inputTable
+			config.conf["braille"]["inputTable"] = inputName
 		except Exception:
 			pass
 
@@ -713,6 +864,9 @@ class AppModule(appModuleHandler.AppModule):
 			speech.speakMessage("entering table")
 		elif self.inTable and not status.inTable:
 			speech.speakMessage("exiting table")
+		for text in table_place(status, self.lastPlace if self.inTable else None):
+			speech.speakMessage(text)
+		self.lastPlace = (status.row, status.col)
 		self.lastPage = status.page
 		self.lastLine = status.line
 		self.lastStyle = status.style
@@ -1038,28 +1192,21 @@ class AppModule(appModuleHandler.AppModule):
 	def _sayAfterTableMove(self, ed, speakLine):
 		docs = DocWindows(ed.windowHandle)
 		status = Status(docs.statusText)
+		self.announceMoves(status, None)
 		if status.inTable:
 			self._speakTableEntry(ed, docs, status)
-		elif speakLine:
-			line = ed._lineText()
-			say(cellsOf(line.rstrip()) if docs.isBraille and setting("brailleLineSpeakingLevel") == 1 else (line or "blank"))
+		elif speakLine and not docs.isBraille:
+			say(ed._lineText() or "blank")
+		elif speakLine and setting("brailleLineSpeakingLevel"):
+			say(ed._brailleLine(docs) or "blank")
 
 	def _speakTableEntry(self, ed, docs, status):
-		line = ed._lineText()
-		col = status.col[0] if status.col else 1
-		if status.coded:
-			parts = [p for p in re.split(r"\[<\]|\[>\]", line) if p.strip()]
-		elif "Linear" in status.style:
-			parts = [p for p in re.split(r"; |: ", line) if p.strip()]
-		elif "Listed" in status.style:
-			say(line)
-			return
-		else:
-			parts = [p for p in re.split(r" \.\.|\.\.|  ", line) if p.strip()]
-		if "Two-Page" in status.style and status.page and status.page[-1:] in "13579" and status.col:
-			col = col - status.col[1] - 1
-		entry = parts[col - 1] if 0 < col <= len(parts) else ""
-		say(cellsOf(entry.strip()) if docs.isBraille else (entry.strip() or "blank"))
+		line, cells = ed._lineText(), docs.isBraille
+		# A braille document's entry is read from the translated line when that is shown, as print.
+		if cells and not status.coded and docs.transShowing == 1 and docs.transText.strip():
+			line, cells = docs.transText, False
+		entry = table_entry(line, status, cells)
+		say((cellsOf(entry) if cells else entry) or "blank")
 
 	@script(description="Moves down one row in a table and speaks the entry", category=CATEGORY, gesture="kb:alt+downArrow")
 	def script_nextRowEntry(self, gesture):

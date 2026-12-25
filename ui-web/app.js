@@ -276,6 +276,8 @@ async function languages() {
 
 // The embosser models (embossers/embossers.txt beside the page).
 let catalog = null;
+// Whether the status line has asked for it, for a document with an embosser setup.
+let catalogAsked = false;
 async function embossers() {
   if (!core) {
     return null;
@@ -517,6 +519,8 @@ const settings = {
 };
 
 // A new document's view, from Global, Default Views.
+// The view fonts, in the order a document file numbers them.
+const VIEW_FONTS = ["print", "braille", "simbraille"];
 function newView(braille) {
   const v = settings.views;
   return {
@@ -583,12 +587,19 @@ function globalPrintPage() {
 }
 embosserDefaults();
 
-function kindName() {
-  return doc.kind === "braille" ? tr("Braille Document") : tr("Print Document");
+// What the window calls document `d`: its name alone while it has none of its own, else with its kind, "New" until it is
+// saved in the program's own format.
+const isUntitled = (d) => !d.saved && untitledNames.has(d.name);
+function docTitle(d = doc) {
+  if (isUntitled(d)) return d.name;
+  const kind = d.documentFile
+    ? d.kind === "braille" ? tr("Braille Document") : tr("Print Document")
+    : d.kind === "braille" ? tr("New Braille Document") : tr("New Print Document");
+  return `${d.name} -- ${kind}`;
 }
 
 function showTitle() {
-  const title = `BrailleCraft - [${doc.name} -- ${kindName()}]`;
+  const title = `BrailleCraft - [${docTitle()}]`;
   $("doc-title").textContent = title;
   document.title = title;
   // The tabs and the View menu's list carry the names too.
@@ -779,6 +790,7 @@ function applyView() {
   showTranslatedLine();
 }
 
+const NOT_IN_CODED_VIEW = [1215, 1301];
 // The menus' check marks follow the document: highlighting, its view, and its hyphenation.
 function refreshMenus() {
   // With no document the commands that need one are greyed; they come back with a document (those greyed for
@@ -807,6 +819,8 @@ function refreshMenus() {
   for (let id = 2901; id <= 2905; id++) marks[id] = (doc.hyphen ?? 2902) === id;
   // Document, Translation and Learning Tables follow the document's tables (filled when the list has loaded).
   refreshTableMenus();
+  // Goto and Full-Page are the formatted view's only.
+  for (const id of NOT_IN_CODED_VIEW) menubar.querySelector(`[data-id="${id}"]`)?.setAttribute("aria-disabled", String(!!v.codes));
   for (const [id, on] of Object.entries(marks)) {
     menubar.querySelector(`[data-id="${id}"]`)?.setAttribute("aria-checked", String(on));
   }
@@ -836,7 +850,9 @@ function syncNumbering() {
   core.clear_layout_styles();
   const d = doc;
   documentFile().then(() => {
-    if (d === doc) showStatus();
+    if (d !== doc) return;
+    refreshMenus();
+    showStatus();
   });
 }
 
@@ -864,6 +880,10 @@ function showStatus() {
       item?.setAttribute("aria-disabled", String(!on));
       item?.setAttribute("aria-checked", String(checked));
     }
+  }
+  else if (doc.embosser && !catalogAsked) {
+    catalogAsked = true;
+    embossers().then((cat) => cat && showStatus());
   }
   showPicture();
   // Cut, Copy, Join Styles and Join Lines work on a selection. (Clear without one is the Delete key.)
@@ -906,7 +926,7 @@ async function showTranslatedLine() {
   // The document's own tables, initial codes and styles, as the desktop program's translated line.
   const { e, file } = await documentEngine();
   if (!e) {
-    translated.textContent = "";
+    translated.textContent = braille ? tr("Error message 0") : "";
     return;
   }
   try {
@@ -928,6 +948,8 @@ async function showTranslatedLine() {
     // A hard hyphen, which the tables write for a minus sign, is shown as the hyphen it is on the page.
     const text = core.running_text(out).replaceAll("\u2011", "-");
     const line = braille ? text : fromNA(text);
+    // Another line, or another document, was asked for while this one was translated.
+    if (lastLine !== key) return;
     translated.textContent = patterns ? linePatterns(line) : line;
   } catch (err) {
     translated.textContent = String(err.message ?? err);
@@ -1239,6 +1261,7 @@ editor.addEventListener("keyup", () => {
 editor.addEventListener("click", () => {
   followHighlight();
   showStatus();
+  showTranslatedLine();
 });
 
 function download(name, bytes, type = "application/octet-stream") {
@@ -1250,8 +1273,9 @@ function download(name, bytes, type = "application/octet-stream") {
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
+// The document's name without its file type: what stands after the last dot, when it looks like one.
 function stem() {
-  return doc.name.replace(/\.[^.]*$/, "");
+  return doc.name.replace(/(?<=.)\.[a-z0-9]{1,5}$/i, "");
 }
 
 // ------------------------------------------------------------------ dialogs
@@ -1635,8 +1659,10 @@ function placeThird(dialog) {
 }
 
 function focusFirst(container) {
+  const radios = [...container.querySelectorAll("input[type=radio]")];
   const first = [...container.querySelectorAll("input:not([type=hidden]), select, textarea, button")].find(
-    (el) => !el.disabled && !el.closest("[hidden]"),
+    // Of a group of radio buttons, the one chosen.
+    (el) => !el.disabled && !el.closest("[hidden]") && !(el.type === "radio" && !el.checked && radios.some((r) => r.name === el.name && r.checked && !r.disabled)),
   );
   first?.focus();
   // A text field a dialog opens on has its text selected, as in the desktop program's dialogs: typing replaces it.
@@ -1940,7 +1966,7 @@ async function editSetup(setup, cat) {
     [10003, tr("TranSend SE")],
     [10004, tr("Advanced")],
   ];
-  const title = tr`Embosser Setup - ${shownName(setup) || "Untitled Configuration"}`;
+  const title = tr`Embosser Setup - ${shownName(setup) || tr("Untitled Configuration")}`;
   const { dialog, form } = newDialog(title, "dlg10000");
   dialog.dataset.rid = "10000";
   const tablist = document.createElement("div");
@@ -2379,8 +2405,25 @@ function fillSetupForms(d, cat, form) {
   const forms = setupForms(cat, name === NO_EMBOSSER ? "" : name);
   const names = forms.map((f) => f.name).sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
   const chosen = forms.find((f) => f.id === form)?.name;
-  d.setItems(13, names, names.length ? Math.max(0, names.indexOf(chosen)) : -1);
-  d.enable(13, names.length > 0);
+  // With no target the page's own form is shown, greyed.
+  if (names.length) d.setItems(13, names, Math.max(0, names.indexOf(chosen)));
+  else d.setItems(13, form ? [core.formName(form)] : [], form ? 0 : -1);
+}
+
+// What applies to the setup chosen (spec 25 section 12): the form and the margins, Modify and Remove (Global) with a
+// target only; Emboss in Interpoint and Interline Print when its embosser can and the setup says so, else cleared.
+function applySetupTarget(d, cat, global) {
+  const name = d.selected(7);
+  const setup = name && name !== NO_EMBOSSER ? loadSetup(name) : null;
+  const flag = (key) => !!setup && cat.flag(setup.model, key);
+  for (const id of [12, 13, 18, 19, 20, 21]) d.enable(id, !!setup);
+  for (const id of [9, 10]) d.enable(id, !!setup && global);
+  const interpoint = flag("CanDoInterpoint") && setup.interpoint_enabled;
+  const interline = flag("Interline") || (flag("TranSend") && !!setup.ink_printer?.trim());
+  for (const [id, on] of [[22, interpoint], [24, interline]]) {
+    d.enable(id, on);
+    if (!on) d.setChecked(id, false);
+  }
 }
 
 // Embosser Setup's page block ({ layout, cells, lines }) as its fields hold it, `form` its paper.
@@ -2433,12 +2476,13 @@ async function embosserSetup(global) {
     : // A braille document shows its own cells and lines; a print document the default layout's.
       [doc.embosser, doc.layout, doc.kind === "braille" ? doc.cells : defCells, doc.kind === "braille" ? doc.lines : defLines];
   let chosen = null;
+  let form = layout.form;
   // The block as the dialog opened, corrected to its setup; the reformatting question compares with it on OK.
   let opened = null;
   const shownFormId = (d) => {
     const name = d.selected(7) === NO_EMBOSSER ? "" : d.selected(7) ?? "";
     // With "(No Target Embosser)" the paper stays the block's own (spec 25 12.1).
-    if (!name) return layout.form;
+    if (!name) return form;
     return setupForms(cat, name).find((f) => f.name === d.selected(13))?.id ?? "";
   };
   const { result } = await showDialog(1032, {
@@ -2448,13 +2492,20 @@ async function embosserSetup(global) {
       fillSetupForms(d, cat, layout.form);
       opened = fitToChoice(d, cat, { layout: { ...layout }, cells, lines });
       showBlock(d, opened);
+      applySetupTarget(d, cat, global);
+      // The page's form: kept from setup to setup while the new one has it, else the new one's first.
+      form = shownFormId(d) || form;
+      d.get(13).addEventListener("change", () => (form = shownFormId(d) || form));
       // A new choice: the block read from the fields, the form box filled for the new setup, the block corrected to
       // it silently and shown.
-      d.get(7).addEventListener("change", () => {
-        const typed = readBlock(d, shownFormId(d), opened);
-        fillSetupForms(d, cat, loadSetup(d.selected(7))?.form ?? "");
-        showBlock(d, fitToChoice(d, cat, { ...typed, layout: { ...typed.layout, form: shownFormId(d) } }));
-      });
+      const chooseSetup = () => {
+        const typed = readBlock(d, form, opened);
+        fillSetupForms(d, cat, form);
+        form = shownFormId(d) || form;
+        showBlock(d, fitToChoice(d, cat, { ...typed, layout: { ...typed.layout, form } }));
+        applySetupTarget(d, cat, global);
+      };
+      d.get(7).addEventListener("change", chooseSetup);
       if (!global) {
         [8, 9, 10].forEach((b) => d.hide(b));
         return;
@@ -2467,7 +2518,7 @@ async function embosserSetup(global) {
         if (changed) {
           saveSetup(changed, modify ? old : null);
           fillSetupList(d, shownName(changed));
-          fillSetupForms(d, cat, changed.form);
+          chooseSetup();
         }
         d.get(modify ? 9 : 8).focus();
       };
@@ -2483,7 +2534,7 @@ async function embosserSetup(global) {
         if (await yesNo(text)) {
           removeSetup(name);
           fillSetupList(d, NO_EMBOSSER);
-          fillSetupForms(d, cat, "");
+          chooseSetup();
         }
         d.get(10).focus();
       });
@@ -2524,6 +2575,9 @@ async function embosserSetup(global) {
   } else {
     doc.embPage = [chosen.cells, chosen.lines];
   }
+  lastLine = null;
+  showStatus();
+  showTranslatedLine();
 }
 
 // At start-up, Global, Embosser Setup when no embosser is set up (spec 25 section 11).
@@ -3204,7 +3258,7 @@ async function emboss() {
     return;
   }
   const setupJson = JSON.stringify(setup);
-  const verdict = cat.check(setupJson, JSON.stringify(doc.layout), doc.cells, doc.lines);
+  const verdict = cat.check(setupJson, JSON.stringify({ ...doc.layout, double_size: !!doc.doubleSize }), doc.cells, doc.lines);
   if (verdict.startsWith("stop:")) {
     await message(verdict.slice(5));
     return;
@@ -3735,7 +3789,7 @@ async function newDocument(braille, template) {
   doc.saved = false;
   doc.documentFile = false;
   doc.printer = null;
-  doc.hyphen = 2902;
+  doc.hyphen = null;
   doc.template = template;
   doc.dirty = false;
   embosserDefaults();
@@ -4019,7 +4073,7 @@ function askOcr(message, transfer = []) {
 // An InDesign file (.indd, .indt) as IDML, which the core reads (plan line D13): by a module of its own (pkg-indesign,
 // bc-web-indesign), loaded for the first such file, so the core every visitor downloads does not carry the converter.
 async function inddToIdml(bytes) {
-  statusLine.textContent = tr("Reading the InDesign file...");
+  sayProgress("Reading the InDesign file...");
   const module = await import("./pkg-indesign/bc_web_indesign.js");
   await module.default();
   return module.indd_to_idml(bytes);
@@ -4093,14 +4147,14 @@ async function readImport(bytes, choice) {
       }
       const options = JSON.stringify(pdfOptionsOf(pdfSettings()));
       const words = await readScannedPages(bytes, JSON.parse(await pdfReader((m) => m.pdf_scanned_pages(bytes, options))));
-      const names = (await styleNames()).join("\n");
+      const names = styleNamesOf(await textOfTemplate(template)).join("\n");
       const got = JSON.parse(await pdfReader((m) => m.import_pdf(bytes, names, options, words)));
       if (got.notice) {
         await messageBox(got.notice);
       }
       return { braille: false, running: got.running, template };
     } catch (err) {
-      statusLine.textContent = String(err.message ?? err);
+      await message(String(err.message ?? err));
       return null;
     }
   }
@@ -4110,13 +4164,13 @@ async function readImport(bytes, choice) {
     let imported;
     try {
       await importFiles();
-      const templateSource = await templateTextNamed(template);
+      const templateSource = await textOfTemplate(template);
       const map = core.word_map_name(templateSource);
       const options = JSON.stringify(wordOptions(forwardTableOf(templateSource), styleNamesOf(templateSource)));
       const run = { Word: core.import_doc, Rtf: core.import_rtf }[choice.kind] ?? core.import_docx;
       imported = run(bytes, options, map, unknownCharacters());
     } catch (err) {
-      statusLine.textContent = String(err.message ?? err);
+      await message(String(err.message ?? err));
       return null;
     }
     if (imported.errors) await message(imported.errors);
@@ -4133,7 +4187,7 @@ async function readImport(bytes, choice) {
     let imported;
     try {
       await importFiles();
-      const templateSource = await templateTextNamed(template);
+      const templateSource = await textOfTemplate(template);
       const options = wordOptions(forwardTableOf(templateSource), styleNamesOf(templateSource));
       if (choice.kind === "InDesign" && bytes[0] !== 0x50) {
         // Not an IDML package (a zip, "PK").
@@ -4151,7 +4205,7 @@ async function readImport(bytes, choice) {
         imported = run(bytes, JSON.stringify(options), unknownCharacters());
       }
     } catch (err) {
-      statusLine.textContent = String(err.message ?? err);
+      await message(String(err.message ?? err));
       return null;
     }
     if (imported.errors) await message(imported.errors);
@@ -4167,7 +4221,7 @@ async function readImport(bytes, choice) {
     let imported;
     try {
       await importFiles();
-      const templateSource = await templateTextNamed(template);
+      const templateSource = await textOfTemplate(template);
       const options = JSON.stringify(wordOptions(forwardTableOf(templateSource), styleNamesOf(templateSource)));
       if (choice.kind === "Pages") {
         imported = core.import_pages(bytes, options, core.word_map_name(templateSource), unknownCharacters());
@@ -4177,7 +4231,7 @@ async function readImport(bytes, choice) {
         imported = core.import_xml(bytes, choice.kind, options, unknownCharacters());
       }
     } catch (err) {
-      statusLine.textContent = String(err.message ?? err);
+      await message(String(err.message ?? err));
       return null;
     }
     if (imported.errors) await message(imported.errors);
@@ -4188,7 +4242,7 @@ async function readImport(bytes, choice) {
     try {
       imported = await importChain(bytes, choice);
     } catch (err) {
-      statusLine.textContent = String(err.message ?? err);
+      await message(String(err.message ?? err));
       return null;
     }
     if (imported.long_page) await message("Page depth exceeded.");
@@ -4200,7 +4254,7 @@ async function readImport(bytes, choice) {
       try {
         const e = await engine(await tableFor(imported.back_table));
         if (!e) throw new Error(`no translation table ${imported.back_table} in tables`);
-        const file = core.new_document(true, "", await templateTextNamed(choice.template));
+        const file = core.new_document(true, "", await textOfTemplate(choice.template));
         await sayWork("Translating the document...", imported.running.length);
         return { braille: false, running: await translateText(e, core.running_text(imported.running), file, true, true), template };
       } catch (err) {
@@ -4223,12 +4277,10 @@ async function importFiles() {
   }
 }
 
-// The text of the template named (an import dialog choice), else the File, New default template's text.
-async function templateTextNamed(name) {
-  if (!name) return templateText();
+// The text of `template` (the import dialog's choice), else the File, New default template's text.
+async function textOfTemplate(template) {
   try {
-    const t = (await templateNames()).find((t) => t.name === name);
-    return t ? await templateFileText(t) : templateText();
+    return template ? await templateFileText(template) : await templateText();
   } catch {
     return templateText();
   }
@@ -4451,7 +4503,7 @@ async function openBytes(name, bytes, recovered = null, choice = null) {
     try {
       d = core.read_document(bytes);
     } catch (err) {
-      statusLine.textContent = String(err.message ?? err);
+      await message(String(err.message ?? err));
       return;
     }
   } else if (core && detected === "Pef") {
@@ -4482,7 +4534,8 @@ async function openBytes(name, bytes, recovered = null, choice = null) {
   }
   embosserDefaults();
   doc.printer = null;
-  doc.hyphen = 2902;
+  // The file's own hyphenation; an imported file takes its template's (documentFile).
+  doc.hyphen = d ? 2901 + d.hyphenation : null;
   doc.template = null;
   doc.dirty = false;
   if (d) {
@@ -4542,6 +4595,8 @@ async function openBytes(name, bytes, recovered = null, choice = null) {
     doc.view.translated = doc.file.translated_line;
     // Six-key entry is kept in the file for both kinds of document.
     doc.view.six_key = doc.file.six_key;
+    doc.view.codes = doc.file.coded_view;
+    doc.view.font = VIEW_FONTS[doc.file.font] ?? doc.view.font;
   }
   inRecentList = false;
   if (recovered) {
@@ -4586,7 +4641,7 @@ async function translateDocument() {
     await message(tr`Translation failed: ${err.message ?? err}`);
     return;
   }
-  const untitled = !doc.saved && untitledNames.has(doc.name);
+  const untitled = isUntitled(doc);
   const name = untitled ? untitledName(toBraille) : `${stem()}${toBraille ? ".brf" : ".txt"}`;
   // The translation is a new document beside this one, which is left as it is; it keeps this one's embosser,
   // layout and settings.
@@ -4596,14 +4651,20 @@ async function translateDocument() {
   const text = core.editor_load(out);
   doc.file = file.as_kind(toBraille, text);
   doc.kind = toBraille ? "braille" : "print";
-  newPage();
+  // Its page: the embosser page of a print document, the printer page of a braille one.
+  if (toBraille) {
+    doc.printPage = [from.lines, from.cells];
+    [doc.cells, doc.lines] = from.embPage;
+  } else {
+    doc.embPage = [from.cells, from.lines];
+    [doc.lines, doc.cells] = from.printPage ?? globalPrintPage();
+  }
   doc.view = newView(toBraille);
   setEditorText(toBraille ? fromNA(text) : text);
   if (toBraille) core.editor_convert(editorText());
   // The caret at its start, as in the desktop program.
   editor.setSelectionRange(0, 0);
   doc.name = name;
-  if (toBraille) doc.cells = 40;
   doc.saved = false;
   doc.dirty = true;
   showTitle();
@@ -4678,6 +4739,9 @@ async function ownDialog(title, fill, check) {
     const wrong = check?.();
     if (!wrong) return dialog.close("ok");
     await message(wrong[1]);
+    // The field may be on a page not shown.
+    const page = wrong[0].closest("[role=tabpanel]");
+    if (page?.hidden) $(page.getAttribute("aria-labelledby")).click();
     wrong[0].focus();
     wrong[0].select?.();
   });
@@ -4788,6 +4852,8 @@ async function documentFile() {
     doc.file = core.new_document(doc.kind === "braille", editorText(), text);
     doc.file.set_template_contents(text, await tocdefText());
   }
+  // A new document takes its template's hyphenation.
+  doc.hyphen ??= 2901 + doc.file.hyphenation;
   return doc.file;
 }
 
@@ -4798,6 +4864,8 @@ async function writeDocument(name, version) {
   const bytes = await documentBytes(version);
   download(name, bytes);
   if (version === 0) return;
+  // Save As onto another name: the document file it was goes into the recent documents.
+  if (doc.documentFile && doc.name && doc.name !== name) recentAdd(doc.name);
   doc.documentFile = true;
   const before = doc.file;
   doc.file = core.read_document(bytes);
@@ -4815,8 +4883,9 @@ async function writeDocument(name, version) {
 // autosave keeps.
 async function documentBytes(version) {
   const file = await documentFile();
-  // The view saved with the document: its translated line and six-key entry.
-  file.set_view(!!doc.view.translated, !!doc.view.six_key);
+  // The view saved with the document, and its hyphenation.
+  file.set_view(!!doc.view.translated, !!doc.view.six_key, !!doc.view.codes, VIEW_FONTS.indexOf(doc.view.font));
+  file.hyphenation = doc.hyphen - 2901;
   // The eBraille metadata, kept in the file's version 2 section.
   file.set_ebraille(doc.ebraille ? JSON.stringify(doc.ebraille) : "");
   const layout = doc.layout.form ? JSON.stringify(doc.layout) : "";
@@ -4896,6 +4965,11 @@ async function saveAs(title = tr("Save as:")) {
   if (typed !== type[1]) {
     name = `${name.replace(/\.[^.]*$/, "")}.${type[1]}`;
   }
+  // Not over the file of another open document.
+  if (docs.some((slot, i) => i !== active && slot.state.documentFile && slot.state.name === name)) {
+    await message("A document with that name is currently open.  You must close it, or choose another name.");
+    return;
+  }
   try {
     let bytes;
     switch (type[2]) {
@@ -4928,9 +5002,9 @@ async function saveAs(title = tr("Save as:")) {
         bytes = await ebraillePackage();
         break;
       case "pef": {
-        // The laid-out pages through the shown encoding, the layout's interpoint, the name as the title.
+        // The laid-out pages through the shown encoding, the layout's interpoint, the document's name as the title.
         const e = encodingNow();
-        const title = name.replace(/\.[^.]*$/, "");
+        const title = stem();
         const now = new Date();
         bytes = core.pef(editorText(), doc.cells, doc.lines, JSON.stringify(e.cells.length ? e.cells : naCells()), !!doc.layout.interpoint, title, `braillecraft-${title}-${Math.floor(now / 1000)}`, now.toISOString().slice(0, 10));
         break;
@@ -5058,7 +5132,7 @@ async function pageFile(name, kind) {
   }
   const language = (await ebrailleDefaults())[0] ?? "";
   const options = {
-    title: name.replace(/\.[^.]*$/, ""),
+    title: stem(),
     view,
     face,
     size: f.print_auto ? 0 : view === 0 ? f.print_output_size : f.braille_output_size,
@@ -5202,11 +5276,15 @@ async function ebrailleMetadata() {
     n.subjects = lines(fields.subjects);
     n.properties = lines(fields.properties).map((l) => {
       const at = l.indexOf("=");
-      return at < 0 ? { name: l, value: "", attributes: [] } : { name: l.slice(0, at), value: l.slice(at + 1), attributes: [] };
+      const [name, value] = at < 0 ? [l, ""] : [l.slice(0, at), l.slice(at + 1)];
+      // A property kept as it was keeps its attributes.
+      return m.properties.find((p) => p.name === name && p.value === value) ?? { name, value, attributes: [] };
     });
     n.edited_xml = null;
     return n;
   };
+  // A date that is not a whole one (a year alone, as in many books) is shown as it is: a date field would drop it.
+  const dateField = (value) => (!value || /^\d{4}-\d\d-\d\d$/.test(value) ? "date" : "text");
   const fromFields = () => (core ? core.ebraille_xml(JSON.stringify(readBack())) : "");
   const ok = await ownDialog("eBraille Metadata", (form) => {
     // The dialog's four pages, as its notebook has them; the XML Preview is made afresh from the fields each time
@@ -5220,10 +5298,10 @@ async function ebrailleMetadata() {
     fields.languages = area(required, "ebr-languages", tr("Languages (1 per line):"), m.languages.join("\n"));
     // A system with no grade is a system text taken as it is (a translation table's, or one read from a file).
     fields.systems = area(required, "ebr-systems", tr("Braille systems (language grade specialization, 1 per line):"), m.braille_systems.map((s) => (s.grade ? `${s.language} ${s.grade} ${s.specialization}` : s.language)).join("\n"));
-    fields.date = input(required, "ebr-date", tr("Date:"), m.date, "date");
+    fields.date = input(required, "ebr-date", tr("Date:"), m.date, dateField(m.date));
     fields.idType = choice(required, "ebr-idtype", tr("ID type:"), ["ISBN", "DOI", "UUID"], m.id_type);
     fields.identifier = input(required, "ebr-id", tr("Identifier:"), m.identifier);
-    fields.copyrighted = input(required, "ebr-copyrighted", tr("Date copyrighted:"), m.date_copyrighted, "date");
+    fields.copyrighted = input(required, "ebr-copyrighted", tr("Date copyrighted:"), m.date_copyrighted, dateField(m.date_copyrighted));
     fields.tactile = input(required, "ebr-tactile", tr("Tactile Graphics"), m.tactile_graphics, "checkbox");
     fields.complete = input(required, "ebr-complete", tr("Complete Transcription"), m.complete_transcription, "checkbox");
     fields.publishers = area(recommended, "ebr-publisher", tr("Publishers (1 per line):"), m.publishers.join("\n"));
@@ -5371,6 +5449,11 @@ async function internationalization() {
       d.setRadio([11, 12], settings.preferPatterns ? 1 : 0);
       d.setChecked(14, settings.uia);
       d.setRadio([15, 16], settings.accessPatterns ? 1 : 0);
+      // How braille is reported is the UI Automation support's.
+      const reports = () => [15, 16].forEach((id) => d.enable(id, d.checked(14)));
+      reports();
+      d.get(14)?.addEventListener("change", reports);
+      for (const id of [7, 10]) d.get(id)?.addEventListener("dblclick", () => d.get(id).form?.requestSubmit());
     },
     // Over the dialog memory: the language in use.
     after: (d) => d.setItems(7, languages.map(([name]) => name), languages.findIndex(([, id]) => id === uiLanguage)),
@@ -5517,33 +5600,25 @@ async function pdfOptions() {
     f.boxes = input(scraping, "pdf-boxes", tr("Boxes Flow"), shownThousandth(s["PDFMiner.BoxesFlow"]));
     f.vertical = input(scraping, "pdf-vertical", tr("Detect Vertical"), s["PDFMiner.DetectVertical"], "checkbox");
     f.allTexts = input(scraping, "pdf-alltexts", tr("All Texts"), s["PDFMiner.AllTexts"], "checkbox");
+  }, () => {
+    // The number fields checked as numbers (a number from 0 to its limit), a wrong one shown with the dialog kept;
+    // Line Overlap is shown and not read back.
+    const checks = [
+      [f.header, tr("Header Height:"), 10],
+      [f.footer, tr("Footer Height:"), 10],
+      [f.charMargin, tr("Character Margin"), 4],
+      [f.wordMargin, tr("Word Margin"), 1],
+      [f.lineMargin, tr("Line Margin"), 1],
+    ];
+    if (f.advanced.checked) checks.push([f.boxes, tr("Boxes Flow"), 1]);
+    for (const [field, label, max] of checks) {
+      const v = Number(field.value.trim());
+      if (field.value.trim() === "" || Number.isNaN(v) || v < 0 || v > max) return [field, tr`${label} must be a number between 0.000000 and ${max.toFixed(6)}`];
+    }
+    return null;
   });
   if (!ok) return;
-  // The number fields checked as numbers (a number from 0 to its limit); Line Overlap is shown and not
-  // read back.
-  const num = (field, label, max, old) => {
-    const v = Number(field.value.trim());
-    if (field.value.trim() === "" || Number.isNaN(v) || v < 0 || v > max) {
-      message(tr`${label} must be a number between 0.000000 and ${max.toFixed(6)}`);
-      return null;
-    }
-    return Math.round(v * 1000);
-  };
-  const header = num(f.header, tr("Header Height:"), 10, s.HeaderHeight);
-  if (header === null) return;
-  const footer = num(f.footer, tr("Footer Height:"), 10, s.FooterHeight);
-  if (footer === null) return;
-  const charMargin = num(f.charMargin, tr("Character Margin"), 4, s["PDFMiner.CharMargin"]);
-  if (charMargin === null) return;
-  const wordMargin = num(f.wordMargin, tr("Word Margin"), 1, s["PDFMiner.WordMargin"]);
-  if (wordMargin === null) return;
-  const lineMargin = num(f.lineMargin, tr("Line Margin"), 1, s["PDFMiner.LineMargin"]);
-  if (lineMargin === null) return;
-  let boxes = s["PDFMiner.BoxesFlow"];
-  if (f.advanced.checked) {
-    boxes = num(f.boxes, tr("Boxes Flow"), 1, s["PDFMiner.BoxesFlow"]);
-    if (boxes === null) return;
-  }
+  const num = (field) => Math.round(Number(field.value.trim()) * 1000);
   savePdfSettings({
     ...s,
     ShowAtImport: f.show.checked,
@@ -5551,17 +5626,17 @@ async function pdfOptions() {
     DetectLedgers: f.ledgers.checked,
     FixLeaderDots: f.leader.checked,
     Script: f.script.value,
-    HeaderHeight: header,
-    FooterHeight: footer,
+    HeaderHeight: num(f.header),
+    FooterHeight: num(f.footer),
     UseHeaderFontHints: f.hints.checked,
     RetainBold: f.bold.checked,
     RetainItalic: f.italic.checked,
     RetainUnderline: f.underline.checked,
     "PDFMiner.Advanced": f.advanced.checked,
-    "PDFMiner.CharMargin": charMargin,
-    "PDFMiner.WordMargin": wordMargin,
-    "PDFMiner.LineMargin": lineMargin,
-    "PDFMiner.BoxesFlow": boxes,
+    "PDFMiner.CharMargin": num(f.charMargin),
+    "PDFMiner.WordMargin": num(f.wordMargin),
+    "PDFMiner.LineMargin": num(f.lineMargin),
+    "PDFMiner.BoxesFlow": f.advanced.checked ? num(f.boxes) : s["PDFMiner.BoxesFlow"],
     "PDFMiner.DetectVertical": f.vertical.checked,
     "PDFMiner.AllTexts": f.allTexts.checked,
   });
@@ -6393,11 +6468,7 @@ async function gotoPosition() {
   });
   if (result !== "ok") return;
   const [page, line, column, reference] = [numberField(d.text(7)), numberField(d.text(10)), numberField(d.text(12)), d.checked(8)];
-  const go = (offset) => {
-    editor.focus();
-    editor.setSelectionRange(Number(offset), Number(offset));
-    showStatus();
-  };
+  const go = (offset) => goTo(Number(offset), Number(offset));
   if (reference) {
     const at = Number(core.reference_page_position(text, doc.cells, doc.lines, braille, page));
     if (at < 0) await message(tr`Unable to go to reference page ${page}.`);
@@ -6479,12 +6550,27 @@ const fieldRefused = async (d, field, problem) => {
   return true;
 };
 
+// The editing area scrolled so the caret is seen, as a browser does only for a key: a place out of sight comes to the
+// middle.
+function showCaret() {
+  const at = editor.selectionDirection === "backward" ? editor.selectionStart : editor.selectionEnd;
+  const { x, y, h } = placeOfCharacter(at);
+  if (y < editor.scrollTop || y + h > editor.scrollTop + editor.clientHeight) editor.scrollTop = y - (editor.clientHeight - h) / 2;
+  if (x < editor.scrollLeft || x + h > editor.scrollLeft + editor.clientWidth) editor.scrollLeft = x - editor.clientWidth / 2;
+}
+// The text from `from` to `to` selected and shown, with the keyboard in the editing area.
+function goTo(from, to) {
+  editor.focus();
+  editor.setSelectionRange(from, to);
+  showCaret();
+  showStatus();
+  showTranslatedLine();
+}
+
 // A match found by Find or Find Again: the caret at its start, past the start code for a style name.
 function showFound(out) {
   const at = out.spec.style ? out.after : out.from;
-  editor.focus();
-  editor.setSelectionRange(at, at);
-  showStatus();
+  goTo(at, at);
 }
 
 async function find(again) {
@@ -6598,9 +6684,7 @@ async function runReplace(spec, withText) {
   let out = await runSearch(spec, { begin: true });
   if (!out.match) await message("Text was not found in the document.");
   while (out.match) {
-    editor.focus();
-    editor.setSelectionRange(out.from, out.to);
-    showStatus();
+    goTo(out.from, out.to);
     const answer = (await showDialog(1024, { closes: [5, 6, 7] })).result;
     // Each single replacement is a step of its own, All one together.
     if (answer === "5" || answer === "7") {
@@ -6630,6 +6714,7 @@ async function runReplace(spec, withText) {
     editor.setSelectionRange(Math.min(anchor, caret), Math.max(anchor, caret), anchor <= caret ? "forward" : "backward");
   } else editor.setSelectionRange(caret, caret);
   editor.focus();
+  showCaret();
   lastLine = null;
   showStatus();
   showTranslatedLine();
@@ -6681,13 +6766,11 @@ async function findMisspelling() {
   if (!(await speller())) return errorBox(SPELL_NOT_READY);
   const caret = editor.selectionDirection === "backward" ? editor.selectionStart : editor.selectionEnd;
   const f = nextMisspelling(caret, editor.value.length);
-  editor.focus();
-  if (f) editor.setSelectionRange(f.from, f.to);
+  if (f) goTo(f.from, f.to);
   else {
-    editor.setSelectionRange(caret, caret);
+    goTo(caret, caret);
     await noteBox(SPELL_END_DOCUMENT);
   }
-  showStatus();
 }
 
 // Edit, Spell Check (Shift+F11, dialog 1050): the selection, or from the caret to the end, word by word: Ignore
@@ -6708,6 +6791,7 @@ async function spellCheck() {
   let done = false;
   const show = (d) => {
     editor.setSelectionRange(word.from, word.to);
+    showCaret();
     d.setText(9, word.text);
     d.setItems(18, core.spelling_suggestions(word.word), -1);
     choose(d, 11);
@@ -7274,6 +7358,7 @@ async function createTemplate() {
   const shared = d.radio([19, 20]) === 1;
   // The map is put in the template only; the document's own word:mws is left as it was (B13.1 item 2).
   const map = d.checked(15) ? d.selected(17) ?? "" : "";
+  file.hyphenation = doc.hyphen - 2901;
   const bytes = file.template_bytes(storedText(), name, flags, await tocdefText(), map);
   const kept = flags === 0x32 ? new TextDecoder("latin1").decode(bytes) : `b64:${bytesToBase64(bytes)}`;
   const list = store.json("UserTemplates", []).filter((t) => !(t.name === name && !!t.shared === shared));
@@ -7426,7 +7511,7 @@ async function addDocument() {
   docs.push(newSlot());
   active = docs.length - 1;
   for (const k of Object.keys(doc)) delete doc[k];
-  Object.assign(doc, { kind: "print", name: "", file: null, view: newView(false), ebraille: null, saved: false, documentFile: false, printer: null, hyphen: 2902, template: null, highlight: null, dirty: false });
+  Object.assign(doc, { kind: "print", name: "", file: null, view: newView(false), ebraille: null, saved: false, documentFile: false, printer: null, hyphen: null, template: null, highlight: null, dirty: false });
   embosserDefaults();
   setEditorText("");
   core?.editor_load_plain("");
@@ -7488,19 +7573,11 @@ async function exitProgram() {
     await bringToFront(i);
     if (!(await confirmDiscard())) return;
   }
-  for (const [i, slot] of docs.entries()) {
-    const d = i === active ? doc : slot.state;
-    if (d.documentFile && d.name) recentAdd(d.name);
-    d.dirty = false;
-  }
+  addOpenToRecent();
+  for (const [i, slot] of docs.entries()) (i === active ? doc : slot.state).dirty = false;
   await autosaveRemoveAll();
   window.close();
   await message("To leave BrailleCraft, close its browser tab or window.");
-}
-
-// A document's title as the window title and the View menu's list give it.
-function docTitle(d = doc) {
-  return `${d.name} -- ${d.kind === "braille" ? "Braille Document" : "Print Document"}`;
 }
 
 // The tab bar (an ARIA tablist, the editing area its tab panel): a tab per document, named by the document and the
@@ -8280,6 +8357,7 @@ async function runCommand(id, menuLabel, itemLabel) {
   lastCommand = `${id} (${menuLabel}, ${itemLabel})`;
   // With no document open only the commands that need none run (their items are greyed, and so are the keys).
   if (active < 0 && !NEEDS_NO_DOCUMENT(id)) return;
+  if (active >= 0 && doc.view.codes && NOT_IN_CODED_VIEW.includes(id)) return;
   // The Layout menu's code items and the pictures items (ranges, as in the desktop program).
   if (id >= WINDOW_FIRST && id < WINDOW_FIRST + WINDOW_MAX) {
     await bringToFront(id - WINDOW_FIRST);
@@ -8630,6 +8708,7 @@ function keepRecent() {
 
 // A document file's name put at the front (the last dropped when the list is full), or every entry of it taken out.
 function recentAdd(name) {
+  if (recent.includes(name)) recent.splice(recent.indexOf(name), 1);
   recent.unshift(name);
   recent.length = Math.min(recent.length, RECENT_MAX);
   keepRecent();
@@ -8637,6 +8716,14 @@ function recentAdd(name) {
 function recentRemove(name) {
   for (let i = recent.length - 1; i >= 0; i--) if (recent[i] === name) recent.splice(i, 1);
   keepRecent();
+}
+
+// Every open document file, as the page ends.
+function addOpenToRecent() {
+  for (const [i, slot] of docs.entries()) {
+    const d = i === active ? doc : slot.state;
+    if (d.documentFile && d.name) recentAdd(d.name);
+  }
 }
 
 async function keepRecentBytes(name, bytes) {
@@ -8664,10 +8751,7 @@ async function openRecent(i) {
 // The page going away ends the run, as Exit does in the desktop program: each open document file goes to the front
 // of the recent documents; the bytes are kept already.
 window.addEventListener("pagehide", () => {
-  for (const [i, slot] of docs.entries()) {
-    const d = i === active ? doc : slot.state;
-    if (d.documentFile && d.name) recentAdd(d.name);
-  }
+  addOpenToRecent();
   store.set("ConfigInUse", "yes");
 });
 
@@ -8691,7 +8775,7 @@ async function autosaveFailed() {
 // What a document is to the recovery wizard: its document file, the file it was imported from, or untitled.
 function autosaveKind(d) {
   if (d.documentFile) return "saved";
-  return !d.saved && untitledNames.has(d.name) ? "untitled" : "unsaved";
+  return isUntitled(d) ? "untitled" : "unsaved";
 }
 
 // The numbers in use: every open document's two and those the wizard left for the next page.
@@ -8948,7 +9032,8 @@ function statusFields() {
     page: field("Page:", "\\s*(\\S+)"),
     line: field("Line:", "\\s*(\\d+)"),
     column: field("Column:", "\\s*(\\d+)"),
-    style: (style ?? (inTable ? t.split("  ")[0] : "")).trim(),
+    // In a table, its name: what stands before the row.
+    style: (style ?? (inTable ? t.split("  ")[0].replace(new RegExp(` ${tr("Row")} \\d+/\\d+.*$`), "") : "")).trim(),
     row: row ? [Number(row[1]), Number(row[2])] : null,
     col: col ? [Number(col[1]), Number(col[2])] : null,
     inTable,
@@ -8983,7 +9068,7 @@ const READING_COMMANDS = [
         text = translated.textContent;
       }
       if (!text.trim()) announce("blank");
-      else if (text === "Error message 0") announce("translation not available");
+      else if (text === tr("Error message 0")) announce("translation not available");
       else announce(doc.kind === "braille" ? text : cellsOf(text));
     },
   },
@@ -9010,7 +9095,7 @@ const READING_COMMANDS = [
   {
     id: "document",
     label: mark("Document and status"),
-    key: "Alt+0",
+    key: "Alt+6",
     run() {
       announce(`${$("doc-title").textContent}: ${statusLine.textContent}`);
     },
@@ -9068,19 +9153,27 @@ const READING_COMMANDS = [
         announce("not in a table");
         return;
       }
-      const line = caretLine().text;
+      // A braille document's entry is read from the translated line when that is shown, as print.
+      const print = doc.kind === "braille" && doc.view.translated && !s.coded && translated.textContent !== tr("Error message 0") ? translated.textContent : "";
+      const line = print || caretLine().text;
+      const say = (entry) => announce(doc.kind === "braille" && !print ? cellsOf(entry) : entry || "blank");
       let col = s.col ? s.col[0] : 1;
-      let parts;
-      if (s.coded) parts = line.split(/\[<\]|\[>\]/);
-      else if (s.style.includes("Linear")) parts = line.split(/; |: /);
-      else if (s.style.includes("Listed")) {
-        announce(line);
+      // The field holds the table's own marks between the entries.
+      const entries = line.split(/\[<\]|\[>\]/);
+      if (entries.length > 1) {
+        say((entries[col - 1] ?? "").replace(/\[[^\]]*\]/g, "").trim());
         return;
-      } else parts = line.split(/ \.\.|\.\.|  /);
-      parts = parts.map((p) => p.trim()).filter((p) => p);
-      if (s.style.includes("Two-Page") && s.page && "13579".includes(s.page.slice(-1)) && s.col) col = col - s.col[1] - 1;
-      const entry = col > 0 && col <= parts.length ? parts[col - 1] : "";
-      announce(doc.kind === "braille" ? cellsOf(entry) : entry || "blank");
+      }
+      if (s.style === tr("Listed Table")) {
+        say(line);
+        return;
+      }
+      // Else the line as the page has it: a linear table's marks, or spaces and the guide dots (dot 5 in cells).
+      const dot = doc.kind === "braille" && !print ? cellChar(16).replace(/[^\w\s]/g, "\\$&") : "\\.";
+      const parts = line.split(s.style === tr("Linear Table") ? /; |: / : new RegExp(` ?${dot}{2,}|  `)).map((p) => p.trim()).filter((p) => p);
+      // The right-hand page of a two-page table counts its columns from the end of the line.
+      if (s.style === tr("Two-Page Table") && s.page && "13579".includes(s.page.slice(-1)) && s.col) col = col - s.col[1] - 1;
+      say((col > 0 ? parts[col - 1] : parts.at(col)) ?? "");
     },
   },
   {
@@ -9100,7 +9193,8 @@ function readingKeysOn() {
 function readingKeys() {
   const kept = store.json("reading.keys", {});
   const keys = {};
-  for (const c of READING_COMMANDS) keys[c.id] = kept[c.id] ?? c.key;
+  // A kept key that is a menu command's (Alt+0, Grade 0, was one's default) gives way to it.
+  for (const c of READING_COMMANDS) keys[c.id] = SHORTCUTS.has(kept[c.id]?.toLowerCase()) ? c.key : kept[c.id] ?? c.key;
   return keys;
 }
 
@@ -9161,6 +9255,13 @@ document.addEventListener("keydown", (e) => {
   e.stopPropagation();
   command.run();
 });
+
+// Why `combo` cannot be a reading key: a key alone types in the document, and a menu command's key is its own.
+function keyProblem(combo) {
+  if (!/^(Ctrl|Alt|Meta)\+/.test(combo)) return tr`${combo} needs Ctrl or Alt with it to be a shortcut.`;
+  const command = SHORTCUTS.get(combo.toLowerCase());
+  return command ? tr`${combo} is the key of a menu command (${plain(tr(command[2]))}); choose another.` : null;
+}
 
 // The Reading Keys dialog: the shortcuts on or off, and a field per command that takes the key pressed in it
 // (Backspace or Delete clears it); Reset puts the defaults back.
@@ -9232,14 +9333,20 @@ async function readingKeysDialog() {
   cancel.addEventListener("click", () => dialog.close("cancel"));
   buttons.append(reset, ok, cancel);
   form.append(buttons);
-  form.addEventListener("submit", (e) => {
+  form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const chosen = {};
     const seen = new Map();
     for (const c of READING_COMMANDS) {
       const v = fields.get(c.id).value.trim();
       if (v && seen.has(v)) {
-        announce(tr`${v} is used by both ${tr(seen.get(v))} and ${tr(c.label)}; change one of them.`);
+        await message(tr`${v} is used by both ${tr(seen.get(v))} and ${tr(c.label)}; change one of them.`);
+        fields.get(c.id).focus();
+        return;
+      }
+      const problem = v ? keyProblem(v) : null;
+      if (problem) {
+        await message(problem);
         fields.get(c.id).focus();
         return;
       }

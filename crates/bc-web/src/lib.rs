@@ -1609,16 +1609,42 @@ impl Document {
         self.0.view_font
     }
 
+    /// The same as `set_view` takes it (0 to 2); -1 when the file holds no valid one.
+    #[wasm_bindgen(getter)]
+    pub fn font(&self) -> i32 {
+        dxfile::view_font_id(self.0.view_font).map_or(-1, |id| i32::from(id) - 1201)
+    }
+
     /// Whether six-key entry was on when the document was saved, for either kind of document, as the file keeps it.
     #[wasm_bindgen(getter)]
     pub fn six_key(&self) -> bool {
         self.0.six_key
     }
 
-    /// The view the document is saved with: its translated line and six-key entry.
-    pub fn set_view(&mut self, translated_line: bool, six_key: bool) {
+    /// Whether the document was saved in the coded view.
+    #[wasm_bindgen(getter)]
+    pub fn coded_view(&self) -> bool {
+        self.0.coded_view
+    }
+
+    /// The document's hyphenation table by its number, 0 to 4 (Document, Hyphen Table); any other is Dashes and Hyphens.
+    #[wasm_bindgen(getter)]
+    pub fn hyphenation(&self) -> u16 {
+        if self.0.hyphenation > 4 { 2 } else { self.0.hyphenation }
+    }
+
+    #[wasm_bindgen(setter)]
+    pub fn set_hyphenation(&mut self, table: u16) {
+        self.0.hyphenation = table;
+    }
+
+    /// The view the document is saved with: its translated line, six-key entry, coded view and view font (0 print, 1
+    /// braille, 2 SimBraille).
+    pub fn set_view(&mut self, translated_line: bool, six_key: bool, codes: bool, font: u16) {
         self.0.translated_line = translated_line;
         self.0.six_key = six_key;
+        self.0.coded_view = codes;
+        self.0.view_font = 1201 + font.min(2);
     }
 
     /// The document's eBraille metadata as the file keeps it (its version 2 section's ebraille/package.opf), as

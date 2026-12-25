@@ -58,22 +58,34 @@ fn set_radio(d: &Dlg, name: &str, n: u8) {
     }
 }
 
-fn date(d: &Dlg, name: &str) -> String {
-    named(d, name)
+/// The date a picker shows. A date it cannot show (`old`: a year alone, as in many books) is kept while the picker still
+/// has today's.
+fn date(d: &Dlg, name: &str, old: &str) -> String {
+    let shown = named(d, name)
         .and_then(|w| w.as_widget::<DatePickerCtrl>())
         .map(|p| {
             let v = p.get_value();
             format!("{:04}-{:02}-{:02}", v.year(), v.month(), v.day())
         })
-        .unwrap_or_default()
+        .unwrap_or_default();
+    if !old.is_empty() && whole_date(old).is_none() && shown == ebraille::today() {
+        return old.to_string();
+    }
+    shown
 }
 
 fn set_date(d: &Dlg, name: &str, value: &str) {
     let Some(p) = named(d, name).and_then(|w| w.as_widget::<DatePickerCtrl>()) else { return };
-    let parts: Vec<i32> = value.split('-').filter_map(|p| p.parse().ok()).collect();
-    if let [y, m, day] = parts[..] {
-        p.set_value(&DateTime::new(y, m as u16, day as i16, 0, 0, 0));
+    if let Some((y, m, day)) = whole_date(value).or_else(|| whole_date(&ebraille::today())) {
+        p.set_value(&DateTime::new(y, m, day, 0, 0, 0));
     }
+}
+
+/// The year, month and day of a date that has all three.
+fn whole_date(value: &str) -> Option<(i32, u16, i16)> {
+    let mut parts = value.split('-');
+    let date = (parts.next()?.parse().ok()?, parts.next()?.parse().ok()?, parts.next()?.parse().ok()?);
+    parts.next().is_none().then_some(date)
 }
 
 fn list_items(d: &Dlg, name: &str) -> Vec<String> {
@@ -353,10 +365,10 @@ fn read_back(d: &Dlg, state: &Metadata) -> Metadata {
     m.titles = lines(&text(d, "tcTitle"));
     m.creators = lines(&text(d, "tcCreator"));
     m.producers = lines(&text(d, "tcProducer"));
-    m.date = date(d, "dpDate");
+    m.date = date(d, "dpDate", &state.date);
     m.id_type = radio(d, "rbIdentifierTypes");
     m.identifier = text(d, "tcIdentifier");
-    m.date_copyrighted = date(d, "dpDateCopyrighted");
+    m.date_copyrighted = date(d, "dpDateCopyrighted", &state.date_copyrighted);
     m.tactile_graphics = checked(d, "chkTactileGraphics");
     m.complete_transcription = checked(d, "chkCompleteTranscription");
     m.publishers = lines(&text(d, "tcPublisher"));

@@ -150,19 +150,19 @@ pub fn remove_setup(name: &str) {
     }
 }
 
-/// What the formatter takes from the default setup for pictures (spec 39 section 5): its SeparateGraphics and
+/// What the formatter takes from a document's setup (its name) for pictures (spec 39 section 5): its SeparateGraphics and
 /// whether its embosser is driven as an Index; (0, false) with no setup.
-pub fn picture_layout() -> (u8, bool) {
-    let Some(s) = default_setup().and_then(|n| load_setup(&n)) else { return (0, false) };
+pub fn picture_layout(setup: &str) -> (u8, bool) {
+    let Some(s) = load_setup(setup) else { return (0, false) };
     CATALOG.with(|c| match c.borrow().as_ref() {
         Some(Ok(cat)) => cat.model(&s.model).map_or((0, false), |m| (s.separate_graphics(m), s.driver(m).contains("Index"))),
         _ => (0, false),
     })
 }
 
-/// The picture resolutions the default setup's embosser can emboss (Layout, Picture's resolution items).
-pub fn picture_caps() -> bc_core::picture::Caps {
-    let Some(s) = default_setup().and_then(|n| load_setup(&n)) else { return bc_core::picture::Caps::default() };
+/// The picture resolutions the embosser of a document's setup (its name) can emboss (Layout, Picture's resolution items).
+pub fn picture_caps(setup: &str) -> bc_core::picture::Caps {
+    let Some(s) = load_setup(setup) else { return bc_core::picture::Caps::default() };
     CATALOG.with(|c| match c.borrow().as_ref() {
         Some(Ok(cat)) => cat.model(&s.model).map(bc_core::picture::Caps::of).unwrap_or_default(),
         _ => bc_core::picture::Caps::default(),

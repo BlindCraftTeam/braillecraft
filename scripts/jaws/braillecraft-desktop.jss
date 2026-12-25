@@ -1135,7 +1135,7 @@ var
 		let iLabelCol = StringContains (GetLine (), UiWord (scCol))
 		if iLabelRow > 0
 		&& iLabelCol > 0
-		|| StringContains (GetLine (), msgMatrix) then
+		|| StringContains (GetLine (), UiWord (scMatrix)) then
 			let InTable = 1
 		else let InTable = 0
 			let iWarning = 0
@@ -1226,7 +1226,6 @@ EndFunction
 Script AltF3Press ()
 
 	if not IsDocumentWindow (GetCurrentWindow ()) then
-	;if not StringContains (GetWindowName (GetRealWindow (GetCurrentWindow ())), scDocument) then
 		SayUsingVoice (VCTX_MESSAGE, msgNotInDocument, OT_USER_REQUESTED_INFORMATION)
 		return
 	endIf
@@ -1278,7 +1277,7 @@ var
 	EndIf	
 	let sLine = GetLine ()
 	let nKeysPos = StringContains (sLine, UiWord (scKeys))
-	if SubString (sLine, nKeysPos+5, 1) == "6" then
+	if SubString (sLine, nKeysPos+StringLength (UiWord (scKeys)), 1) == "6" then
 		return 1
 	else
 		return 0
@@ -1293,7 +1292,7 @@ var
 	handle hndTransLine,
 	int NoBackTrans
 
-	if not StringContains (GetWindowName (GetRealWindow (GetCurrentWindow ())), scDocument) then
+	if not IsDocumentTitle (GetWindowName (GetRealWindow (GetCurrentWindow ()))) then
 		SayUsingVoice (VCTX_MESSAGE, msgNotInDocument, OT_USER_REQUESTED_INFORMATION)
 		return
 	endIf
@@ -2238,7 +2237,7 @@ EndFunction
 Script SayDocNameAndStatusLine ()
 
 ;HandleCustomWindows (GetCurrentWindow ())
-	if not StringContains (GetWindowName (GetRealWindow (GetCurrentWindow())), scDocument) then
+	if not IsDocumentTitle (GetWindowName (GetRealWindow (GetCurrentWindow ()))) then
 		SayUsingVoice (VCTX_MESSAGE, msgNotInDocument, OT_USER_REQUESTED_INFORMATION)
 	else
 		Say (GetWindowName (GetRealWindow (GetCurrentWindow ()))+":", OT_USER_REQUESTED_INFORMATION)
@@ -2266,7 +2265,7 @@ var
 	if StringContains (StringLower (GetWindowType (GetCurrentWindow ())), wtUnknown) then
 		let nTransLineShowing = 0
 		else
-		if GetLine () == scErrorMessage0 then
+		if GetLine () == UiWord (scErrorMessage0) then
 			let nTransLineShowing = -1
 			else let nTranslineShowing = 1
 			FrameSetOnWindow (hndTransLine)
@@ -2796,7 +2795,7 @@ endIf
 	if GetWindowTypeCode (hWnd) == WT_BUTTON
 
 	&& GetWindowName (hWnd) == UiWord (wnOK) then
-			if(GetWindowName (GetRealWindow (hWnd)) == "Error"
+			if(GetWindowName (GetRealWindow (hWnd)) == UiWord (scError)
 			|| GetWindowName (GetRealWindow (hWnd)) == "Warning") then
 				SayWindowTypeAndText (GetParent (hWnd))
 			endIf
@@ -3054,8 +3053,7 @@ int Function IsBrailleDocumentWindow (handle hwnd)
 ;	string sWindowName
 
 	let sWindowName = GetWindowName (GetRealWindow (hwnd))
-	if StringContains (sWindowName, UiWord (scBrailleDocument))
-	|| StringContains (sWindowName, UiWord (scBrailleDocumentNew)) then
+	if IsBrailleTitle (sWindowName) then
 ;		&& IsPCCursor () 	then
 		return 1
 	else
@@ -3243,7 +3241,7 @@ var
 			PriorLine ()
 			let sLine = GetLine ()
 			let nKeysPos = StringContains (sLine, UiWord (scKeys))
-			if SubString (sLine, nKeysPos+6, 1) == "H" then
+			if SubString (sLine, nKeysPos+StringLength (UiWord (scKeys))+1, 1) == "H" then
 				SayMessage (OT_STATUS, msgHighlightingOn, msgHighlightingOn) 
 			else
 				SayMessage (OT_STATUS, msgHighlightingOff, msgHighlightingOff)
@@ -3685,7 +3683,7 @@ var
 	endIf
 	let sLine = GetLine ()
 	let nKeysPos = StringContains (sLine, UiWord (scKeys))
-	if SubString (sLine, nKeysPos+6, 1) == "h" then
+	if SubString (sLine, nKeysPos+StringLength (UiWord (scKeys))+1, 1) == "h" then
 		let nHighlight = 1
 	else
 		let nHighlight = 0
@@ -3753,7 +3751,7 @@ var
 	EndIf	
 	let sLine = GetLine ()
 	let nKeysPos = StringContains (sLine, UiWord (scKeys))
-	if SubString (sLine, nKeysPos+6, 1) == "+" then
+	if SubString (sLine, nKeysPos+StringLength (UiWord (scKeys))+1, 1) == "+" then
 		let nCosmoStick = 1
 	else let nCosmoStick = 0
 	endIf
@@ -3931,9 +3929,9 @@ endIf
 	if sPageNum == -1 then
 		let sColSep = "[>]"
 		let buffer = StringDeleteBlankFields (StringReplaceSubstrings (StringReplaceSubstrings(GetLine (), "[<]", "~"), sColSep, "~"), "~")
-	elIf StringContains (sStyleName, msgLinear) then
+	elIf StringContains (sStyleName, UiWord (scLinearTable)) then
 		let buffer = StringDeleteBlankFields (StringReplaceSubstrings (StringReplaceSubstrings (GetLine (), "; ", "~"), ": ", "~"), "~")
-	elIf StringContains (sStyleName, msgListed) then
+	elIf StringContains (sStyleName, UiWord (scListedTable)) then
 		if BrailleInUse () then
 			BrailleRefresh (0)
 		endIf
@@ -3941,7 +3939,7 @@ endIf
 		let buffer = ""
 	else let buffer = StringDeleteBlankFields (StringReplaceSubstrings (StringReplaceSubstrings (StringReplaceSubstrings (StringReplaceSubstrings (GetLine (), " ..", "~"), "~.", "~"), "..", "~"), "  ", "~"), "~")
 	endIf
-	If StringContains (sStyleName, msgTwoPage)
+	If StringContains (sStyleName, UiWord (scTwoPageTable))
 	&& sPageNum != -1 then
 		let sPN = StringTrimTrailingBlanks (sPageNum)
 		let sLastDigit = SubString (sPN, StringLength(sPN), 1)
@@ -4373,6 +4371,22 @@ EndScript
 
 ; A word of the program's window in the language of its menus. The program writes the words these scripts look for in
 ; the file ui-words.ini of its settings folder while its language is not English.
+; A braille document's window title: "Braille Document" or "New Braille Document" after its name, or a new document's
+; own name.
+int Function IsBrailleTitle (string sTitle)
+return StringContains (sTitle, UiWord (scBrailleDocument))
+|| StringContains (sTitle, UiWord (scBrailleDocumentNew))
+|| StringContains (sTitle, UiWord (scBrailleDocumentUntitled))
+EndFunction
+
+; Any document's window title.
+int Function IsDocumentTitle (string sTitle)
+return IsBrailleTitle (sTitle)
+|| StringContains (sTitle, UiWord (scPrintDocument))
+|| StringContains (sTitle, UiWord (scPrintDocumentNew))
+|| StringContains (sTitle, UiWord (scPrintDocumentUntitled))
+EndFunction
+
 string Function UiWord (string sEnglish)
 var
 	string sFolder,

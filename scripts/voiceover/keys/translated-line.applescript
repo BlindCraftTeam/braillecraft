@@ -12,7 +12,7 @@ on run
 		my speak("translated line on")
 	end if
 	set t to my transText(trans)
-	if t is "Error message 0" then
+	if t is (my uiWord("Error message 0")) then
 		my speak("translation not available")
 	else if my trimRight(t) is "" then
 		my speak("blank")
