@@ -1,6 +1,6 @@
 # BrailleCraft Orca script: what the BrailleCraft JAWS scripts give JAWS, for Orca on Linux.
 #
-# The keys, each with Alt: 7 the translated line; 8 the current style (twice: the table row and column); 9 the
+# The keys, each with Alt: 7 the translated line (in Spell Check the unknown word, spelled); 8 the current style (twice: the table row and column); 9 the
 # location (page, line, column); 0 the document name and the status line; comma the position on the line (twice: the
 # characters to the end); period the characters on the line (twice: the left spaces); End the last word on the line;
 # semicolon the review cursor to the translated line and back; U the speaking level for up and down in a braille
@@ -48,6 +48,9 @@ except ImportError:  # pragma: no cover
 
 EDITOR_NAME = "Document Editing Window"
 TRANS_NAME = "Translated line"
+SPELL_TITLE = "Spell Check..."
+SPELL_WORD_LABEL = "Unknown word:"
+HARD_HYPHEN = "\u2011"
 GROUP = "BrailleCraft"
 
 # Orca 48 and 49 declare key bindings through input event handlers; Orca 50 through the command manager.
@@ -151,6 +154,35 @@ class Status:
         # The coded view leaves Page, Line and Column off the status line; a status line that was not found is not
         # taken for the coded view.
         return self.page is None and bool(self.text)
+
+
+# --- the Spell Check dialog ---
+
+def _labels(obj, depth=0):
+    """The names of the labels under `obj`, in order."""
+    names = []
+    if depth > 12:
+        return names
+    for child in AXObject.iter_children(obj):
+        if AXObject.get_role_name(child) == "label":
+            names.append(AXObject.get_name(child) or "")
+        else:
+            names.extend(_labels(child, depth + 1))
+    return names
+
+
+def unknown_word(obj):
+    """The word shown by the Spell Check dialog that holds `obj`: the label after "Unknown word:"; None when `obj` is
+    not in that dialog."""
+    while obj is not None and AXObject.get_name(obj) != SPELL_TITLE:
+        obj = AXObject.get_parent(obj)
+    if obj is None:
+        return None
+    names = _labels(obj)
+    for i, name in enumerate(names[:-1]):
+        if name == SPELL_WORD_LABEL:
+            return names[i + 1]
+    return ""
 
 
 # --- the document window ---
@@ -292,6 +324,12 @@ class Script(gtk.Script):
     # --- the reading keys ---
 
     def speak_trans_line(self, script=None, event=None):
+        # In the Spell Check dialog the unknown word, spelled (Alt+Shift+L of the JAWS scripts, which Orca uses itself).
+        word = unknown_word(focus_manager.get_manager().get_locus_of_focus())
+        if word is not None:
+            self._say(word)
+            self._speak(", ".join(word))
+            return True
         ed = self._editor()
         if ed is None:
             return True
@@ -624,11 +662,19 @@ class Script(gtk.Script):
         self.in_table = status.in_table
 
     def _say_character_cells(self, obj):
-        """True when the character at the caret was spoken as a cell name (a braille document)."""
-        if not self.speak_cells or not self._in_braille_doc(obj):
-            return False
+        """True when the character at the caret was spoken: as a cell name (a braille document) or "hard hyphen"."""
         offset = AXText.get_caret_offset(obj)
         ch = AXText.get_character_at_offset(obj, offset)[0]
+        if not self._in_braille_doc(obj):
+            # A hard hyphen is shown as a hyphen; the status line's character field tells them apart.
+            if ch == "-" and (AXObject.get_name(obj) or "") == EDITOR_NAME:
+                status = DocParts(obj).status_text
+                if HARD_HYPHEN in status or "U+2011" in status:
+                    self._speak("hard hyphen")
+                    return True
+            return False
+        if not self.speak_cells:
+            return False
         if not ch or ch in "\r\n":
             return False
         self._speak(cell_name(ch))

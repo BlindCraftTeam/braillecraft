@@ -217,7 +217,10 @@ Void Function AutoStartEvent ()
 	let iViewToggle = 0
 	if GetWindowName (GetRealWindow (getCurrentWindow ())) != "Welcome to BrailleCraft" then
 		SendMessage (GetAppMainWindow (GetCurrentWindow ()), 0X0112, /*WM_SYSCOMMAND,*/ 0XF030, 0) /* maximize the window*/
-		SendMessage (GetFirstChild (GetFirstChild (GetAppMainWindow (GetCurrentWindow ()))), 0X0112, /*WM_SYSCOMMAND,*/ 0XF030, 0) /* maximize the window*/
+		; the document windows of an MDI client only: a page of the tab bar is not to be maximized
+		if GetWindowClass (GetFirstChild (GetAppMainWindow (GetCurrentWindow ()))) == wcMDIClient then
+			SendMessage (GetFirstChild (GetFirstChild (GetAppMainWindow (GetCurrentWindow ()))), 0X0112, /*WM_SYSCOMMAND,*/ 0XF030, 0) /* maximize the window*/
+		endIf
 	;else SayString ("curly")
 	endIf
 		let nCustomWindow = 0
@@ -2053,7 +2056,10 @@ var
 		SayMessage (OT_TEXT, msgLocalSpace, msgLocalSpace)
 		return
 	endIf
-	if sUniVal == "2011" then
+	; the editing area shows a hard hyphen as a hyphen; the status line has the character itself or its value
+	if sUniVal == msgUnicodePrefix+"2011"
+	|| (GetCharacter () == "-"
+	&& StringContains (sStatusLine, MakeCharacterFromValue (8209))) then
 		SayMessage (OT_TEXT, msgLocalHardHyphen, msgLocalHardHyphen)
 		return
 	endIf
@@ -2068,8 +2074,8 @@ var
 		SayCharacter ()
 		return
 	endIf
-	if not StringIsBlank (sUniVal) then
-		SpellString (MakeCharacterFromValue (HexToDec (sUniVal)))
+	if StringStartsWith (sUniVal, msgUnicodePrefix) then
+		SpellString (MakeCharacterFromValue (HexToDec (StringChopLeft (sUniVal, StringLength (msgUnicodePrefix)))))
 		return
 	endIf
 	if not nBrailleEdit then
@@ -2714,9 +2720,15 @@ var
 	int wr
 	
 		SendMessage (GetAppMainWindow (GetCurrentWindow ()), 0X0112, /*WM_SYSCOMMAND,*/ 0XF030, 0) /* maximize the window*/
-		SendMessage (GetFirstChild (GetFirstChild (GetAppMainWindow (GetCurrentWindow ()))), 0X0112, /*WM_SYSCOMMAND,*/ 0XF030, 0) /* maximize the window*/
+		; the document windows of an MDI client only: a page of the tab bar is not to be maximized
+		if GetWindowClass (GetFirstChild (GetAppMainWindow (GetCurrentWindow ()))) == wcMDIClient then
+			SendMessage (GetFirstChild (GetFirstChild (GetAppMainWindow (GetCurrentWindow ()))), 0X0112, /*WM_SYSCOMMAND,*/ 0XF030, 0) /* maximize the window*/
+		endIf
 	if GetWindowClass (GetCurrentWindow ()) != wcCodesEdit then
-		SendMessage (GetFirstChild (GetFirstChild (GetAppMainWindow (GetCurrentWindow ()))), 0X0112, /*WM_SYSCOMMAND,*/ 0XF030, 0) /* maximize the window*/
+		; the document windows of an MDI client only: a page of the tab bar is not to be maximized
+		if GetWindowClass (GetFirstChild (GetAppMainWindow (GetCurrentWindow ()))) == wcMDIClient then
+			SendMessage (GetFirstChild (GetFirstChild (GetAppMainWindow (GetCurrentWindow ()))), 0X0112, /*WM_SYSCOMMAND,*/ 0XF030, 0) /* maximize the window*/
+		endIf
 	else Refresh (0)
 		PauseForMovement ()
 		let MotionFlag = 0

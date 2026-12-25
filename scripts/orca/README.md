@@ -26,7 +26,7 @@ speak in a braille document, cell names, announcements) are on Orca's User Exten
 
 | Key | What it does |
 |---|---|
-| 7 | The translated line |
+| 7 | The translated line; in the Spell Check dialog, the unknown word, spelled |
 | 8 | The current style; twice quickly in a table, the row and column |
 | 9 | The location: page, line and column |
 | 0 | The document name and the status line |

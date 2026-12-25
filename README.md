@@ -453,7 +453,8 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   Alt+Comma and Alt+Period the line position and length, Alt+End the last word, Alt+Semicolon the review cursor on
   the translated line, Alt+U, Alt+I, Alt+P and Alt+W the braille document speaking, announcement and echo choices,
   Alt+C the braille keyboard, Alt with the arrows the table entries; F2, Alt+F3, Control+F8 and Control+H announce
-  their new state; in a braille document typed and read characters are spoken as braille cell names; NVDA+H lists
+  their new state; in a braille document typed and read characters are spoken as braille cell names, and NVDA+DownArrow
+  (NVDA+A on a laptop keyboard) reads on from the caret, a line at a time as the translated line; NVDA+H lists
   the keys. The choices are also on the BrailleCraft page of NVDA's settings. On macOS a set of VoiceOver scripts
   comes in the application (`BrailleCraft.app/Contents/Resources/VoiceOver`) with `BrailleCraft.voprefs` beside the
   application in the disk image: put BrailleCraft in Applications, turn on Allow VoiceOver to be controlled with

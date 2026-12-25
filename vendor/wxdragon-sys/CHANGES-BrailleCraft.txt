@@ -59,6 +59,7 @@ listed in cpp/CMakeLists.txt and the header included from cpp/include/wxdragon.h
 - On Windows the window is created under a class of its own, "BrailleCraftEditor" (wxApp::GetRegisteredClassName and
   CreateUsingMSWClass), with the control id 0, so screen reader scripts can tell the editing area from every other
   window by its class.
+- On Windows the editing window has no window text (wxWidgets gives it "panel").
 - A click's column (DocEditor::ClickColumn): the caret goes before the first character whose left edge is right of
   the click less half a character width (spec 27 section 9, unknown 4); ColumnAt stays for the accessible text's
   point-to-place.

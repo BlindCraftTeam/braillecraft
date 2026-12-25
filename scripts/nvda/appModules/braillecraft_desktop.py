@@ -8,7 +8,8 @@
 #   braille document (silent, braille characters, the translated line); Alt+I the style change and skipped line
 #   announcements; Alt+P the echo for entry in a braille document; Alt+W the reading of a completed braille word at
 #   a space; Alt+C whether a braille keyboard is connected; Alt+arrows the table entry moves with the entry spoken;
-#   NVDA+Alt+UpArrow the table entry; F2, Alt+F3, Control+F8 and Control+H passed to the program with the new state
+#   NVDA+Alt+UpArrow the table entry; NVDA+DownArrow (laptop: NVDA+A) reads a braille document from the caret on, a
+#   line at a time as the translated line; F2, Alt+F3, Control+F8 and Control+H passed to the program with the new state
 #   announced (six-key entry, the coded view, the translated line, highlighting); Shift+F3 with the changed text
 #   spoken; NVDA+H the key help and NVDA+Shift+H the troubleshooting notes. In the Spell Check dialog the unknown
 #   word is spoken and spelled when the dialog opens and after Enter (OK) brings the next one, Alt+Shift+L speaks and
@@ -29,12 +30,14 @@
 
 import ctypes
 import re
+from ctypes import wintypes
 
 import api
 import appModuleHandler
 import braille
 import config
 import controlTypes
+import globalCommands
 import speech
 import textInfos
 import ui
@@ -43,7 +46,9 @@ from NVDAObjects import NVDAObject
 from NVDAObjects.IAccessible import getNVDAObjectFromEvent
 from gui import guiHelper
 from gui.settingsDialogs import SettingsPanel as _SettingsPanel
+from keyboardHandler import KeyboardInputGesture
 from scriptHandler import getLastScriptRepeatCount, script
+from speech.commands import CallbackCommand
 import winUser
 
 CATEGORY = "BrailleCraft"
@@ -158,7 +163,23 @@ def cellsOf(text):
 
 # --- the program's windows ---
 
-user32 = ctypes.windll.user32
+# The add-on's own binding, with the types of each call: NVDA is a 64-bit program from 2026.1, and ctypes.windll.user32
+# is shared with NVDA, which sets types of its own on it.
+user32 = ctypes.WinDLL("user32")
+user32.GetClassNameW.argtypes = (wintypes.HWND, wintypes.LPWSTR, ctypes.c_int)
+user32.SendMessageTimeoutW.argtypes = (wintypes.HWND, wintypes.UINT, wintypes.WPARAM, ctypes.c_void_p, wintypes.UINT,
+	wintypes.UINT, ctypes.POINTER(ctypes.c_size_t))
+user32.SendMessageTimeoutW.restype = ctypes.c_ssize_t
+user32.GetWindowTextW.argtypes = (wintypes.HWND, wintypes.LPWSTR, ctypes.c_int)
+user32.GetForegroundWindow.argtypes = ()
+user32.GetForegroundWindow.restype = wintypes.HWND
+user32.GetWindow.argtypes = (wintypes.HWND, wintypes.UINT)
+user32.GetWindow.restype = wintypes.HWND
+user32.GetParent.argtypes = (wintypes.HWND,)
+user32.GetParent.restype = wintypes.HWND
+user32.GetAncestor.argtypes = (wintypes.HWND, wintypes.UINT)
+user32.GetAncestor.restype = wintypes.HWND
+user32.IsWindowVisible.argtypes = (wintypes.HWND,)
 GW_HWNDNEXT = 2
 GW_CHILD = 5
 GA_ROOT = 2
@@ -179,8 +200,8 @@ def _className(hwnd):
 def _windowText(hwnd):
 	"""The text of a window in the program, read through WM_GETTEXT (the title of a frame, the text of a static text
 	or an edit field), with a time limit so a busy program never holds NVDA."""
-	res = ctypes.c_ulong()
-	if not user32.SendMessageTimeoutW(hwnd, WM_GETTEXTLENGTH, 0, 0, SMTO_ABORTIFHUNG, 500, ctypes.byref(res)):
+	res = ctypes.c_size_t()
+	if not user32.SendMessageTimeoutW(hwnd, WM_GETTEXTLENGTH, 0, None, SMTO_ABORTIFHUNG, 500, ctypes.byref(res)):
 		return ""
 	n = int(res.value)
 	buf = ctypes.create_unicode_buffer(n + 1)
@@ -188,10 +209,17 @@ def _windowText(hwnd):
 	return buf.value
 
 
+def _title(hwnd):
+	"""A top-level window's title as Windows keeps it: the program is not asked, so a busy one never holds NVDA."""
+	buf = ctypes.create_unicode_buffer(256)
+	user32.GetWindowTextW(hwnd, buf, 256)
+	return buf.value
+
+
 def _spellDialog():
 	"""The Spell Check dialog when it is the foreground window, else 0."""
 	h = user32.GetForegroundWindow()
-	return h if h and _windowText(h) == SPELL_TITLE else 0
+	return h if h and _title(h) == SPELL_TITLE else 0
 
 
 def _unknownWord(dialog):
@@ -229,7 +257,9 @@ class DocWindows:
 
 	@property
 	def title(self):
-		return _windowText(self.frame) if self.frame else ""
+		# The main window's: "BrailleCraft - [name -- Braille Document]" for the document in front. The page of the tab
+		# bar that holds the document has no title of its own.
+		return _title(user32.GetAncestor(self.editor, GA_ROOT))
 
 	@property
 	def isBraille(self):
@@ -279,6 +309,8 @@ class Status:
 		self.keyboard = bool(m and m.group(2) == "+")
 		m = re.search(r"U\+([0-9A-Fa-f]{4})", text)
 		self.unicode = m.group(1).upper() if m else None
+		# The editing area shows a hard hyphen as a hyphen; the character field holds the character itself.
+		self.hardHyphen = "\u2011" in text
 		m = re.search(r"\s(\[[^\]]*\])(?:\s|$)", text)
 		self.bracketed = m.group(1) if m else None
 
@@ -348,6 +380,60 @@ class EditingWindow(NVDAObject):
 			return True
 		return False
 
+	def _brailleLine(self, docs, info=None):
+		"""The caret's line of a braille document as it is spoken: the translated line, or its cells when that is
+		chosen or there is no translated line; "" for a blank line."""
+		line = self._lineText(info).rstrip()
+		if not line:
+			return ""
+		text = docs.transText if setting("brailleLineSpeakingLevel") != 1 and docs.transShowing == 1 else ""
+		return text if text.strip() else cellsOf(line)
+
+	# --- say all in a braille document (the JAWS scripts' SpecialSayAll) ---
+	# NVDA's own say all reads the document's text, which in a braille document is its cells as letters. Here each
+	# line is spoken as moving to it speaks it, and the caret goes down a line when it has been spoken. Whatever stops
+	# speech stops the reading: the call at the end of a line is dropped with the line.
+
+	_sayAllRun = 0
+
+	@script(description="Reads a braille document from the caret on, a line at a time", category=CATEGORY,
+		gestures=("kb(desktop):NVDA+downArrow", "kb(laptop):NVDA+a"))
+	def script_brailleSayAll(self, gesture):
+		if not self._docs().isBraille:
+			globalCommands.commands.script_sayAll(gesture)
+			return
+		EditingWindow._sayAllRun += 1
+		self._sayAllLine(EditingWindow._sayAllRun)
+
+	def _sayAllGoesOn(self, run):
+		focus = api.getFocusObject()
+		return run == EditingWindow._sayAllRun and getattr(focus, "windowHandle", None) == self.windowHandle
+
+	def _sayAllLine(self, run):
+		text = self._brailleLine(self._docs())
+		if text:
+			speech.speak([text, CallbackCommand(lambda: wx.CallAfter(self._sayAllDown, run), name="braillecraft:line")])
+		else:
+			self._sayAllDown(run)
+
+	def _sayAllDown(self, run):
+		if not self._sayAllGoesOn(run):
+			return
+		status = Status(self._docs().statusText)
+		KeyboardInputGesture.fromName("downArrow").send()
+		wx.CallLater(60, self._sayAllMoved, run, (status.page, status.line), 0)
+
+	def _sayAllMoved(self, run, before, tries):
+		if not self._sayAllGoesOn(run):
+			return
+		status = Status(self._docs().statusText)
+		if (status.page, status.line) != before:
+			self.appModule.announceMoves(status, textInfos.UNIT_LINE)
+			self._sayAllLine(run)
+		elif tries < 8:
+			wx.CallLater(60, self._sayAllMoved, run, before, tries + 1)
+		# Else the caret is on the last line: the reading is over.
+
 	def _caretScriptPostMovedHelper(self, speakUnit, gesture, info=None):
 		app = self.appModule
 		docs = self._docs()
@@ -360,15 +446,10 @@ class EditingWindow(NVDAObject):
 				info = None
 		braille_doc = docs.isBraille
 		if speakUnit == textInfos.UNIT_LINE and braille_doc:
-			level = setting("brailleLineSpeakingLevel")
 			if info is not None:
 				api.setReviewPosition(info.copy(), isCaret=True)
-			line = self._lineText(info)
-			if level == 1:
-				speech.speakMessage("blank" if not line.strip() else cellsOf(line.rstrip()))
-			elif level == 2:
-				text = docs.transText if docs.transShowing == 1 else ""
-				speech.speakMessage(text if text.strip() else ("blank" if not line.strip() else cellsOf(line.rstrip())))
+			if setting("brailleLineSpeakingLevel"):
+				speech.speakMessage(self._brailleLine(docs, info) or "blank")
 			braille.handler.handleCaretMove(self)
 			return
 		if speakUnit == textInfos.UNIT_CHARACTER and status.coded and not braille_doc and info is not None:
@@ -384,8 +465,15 @@ class EditingWindow(NVDAObject):
 				speech.speakMessage(cellName(c))
 				braille.handler.handleCaretMove(self)
 				return
+		if speakUnit == textInfos.UNIT_CHARACTER and not braille_doc and status.hardHyphen and self._charAt(info) in ("-", "\u2011"):
+			api.setReviewPosition(info.copy(), isCaret=True)
+			speech.speakMessage("hard hyphen")
+			if setting("useStatusLineForUnicodeValues"):
+				speech.speakMessage("U+2011 Hex")
+			braille.handler.handleCaretMove(self)
+			return
 		if speakUnit == textInfos.UNIT_CHARACTER and setting("useStatusLineForUnicodeValues"):
-			# The status line's character field: U+XXXX (View Preferences verbose labels), [-] a hard hyphen, ['] a
+			# The status line's character field: U+XXXX (View Preferences verbose labels), [-] an assisted hyphen, ['] a
 			# hard space, spoken as the JAWS scripts speak them.
 			if status.bracketed == "[']":
 				speech.speakMessage("hard space")
@@ -481,7 +569,7 @@ class AppModule(appModuleHandler.AppModule):
 	def chooseNVDAObjectOverlayClasses(self, obj, clsList):
 		if obj.windowClassName == EDITOR_CLASS:
 			clsList.insert(0, EditingWindow)
-		elif obj.windowHandle and _windowText(user32.GetAncestor(obj.windowHandle, GA_ROOT)) == SPELL_TITLE:
+		elif obj.windowHandle and _title(user32.GetAncestor(obj.windowHandle, GA_ROOT)) == SPELL_TITLE:
 			clsList.insert(0, SpellCheckControl)
 
 	# --- the braille display in a braille document (see EditingWindow.event_gainFocus) ---
@@ -604,19 +692,29 @@ class AppModule(appModuleHandler.AppModule):
 		docs = DocWindows(ed.windowHandle)
 		if docs.transShowing == 0:
 			# Turned on for the reading, as the JAWS script does with Control+F8.
-			from keyboardHandler import KeyboardInputGesture
-			KeyboardInputGesture.fromName("control+f8").send()
 			say("translated line on")
-			wx.CallLater(300, self._speakTransLineNow, ed.windowHandle)
+			self._turnOnTransLine(ed.windowHandle)
 			return
-		self._speakTransLineNow(ed.windowHandle)
+		self._speakTransLineNow(ed.windowHandle, 10)
 
-	def _speakTransLineNow(self, hwnd):
+	def _turnOnTransLine(self, hwnd):
+		# Once the Alt of Alt+7 is up: with it still down the program would get Control+Alt+F8.
+		if winUser.getAsyncKeyState(winUser.VK_MENU) & 32768:
+			wx.CallLater(50, self._turnOnTransLine, hwnd)
+			return
+		KeyboardInputGesture.fromName("control+f8").send()
+		wx.CallLater(300, self._speakTransLineNow, hwnd)
+
+	def _speakTransLineNow(self, hwnd, tries=0):
 		docs = DocWindows(hwnd)
 		if docs.transShowing == -1:
 			say("translation not available")
 			return
 		text = docs.transText
+		if not text.strip() and tries < 10:
+			# Just turned on, the line is still being translated.
+			wx.CallLater(150, self._speakTransLineNow, hwnd, tries + 1)
+			return
 		if not text.strip():
 			say("blank")
 			return
@@ -722,7 +820,6 @@ class AppModule(appModuleHandler.AppModule):
 			return
 		docs = DocWindows(ed.windowHandle)
 		if docs.transShowing == 0:
-			from keyboardHandler import KeyboardInputGesture
 			KeyboardInputGesture.fromName("control+f8").send()
 			say("turning on translated line")
 			wx.CallLater(300, self._reviewToTransLine, ed.windowHandle)
@@ -949,6 +1046,7 @@ class AppModule(appModuleHandler.AppModule):
 
 
 HELP = """To hear the translated line press Alt+7.
+To read a braille document from the caret on, press NVDA+DownArrow (NVDA+A on a laptop keyboard); each line is read as the translated line.
 To hear the current style press Alt+8; press it twice quickly for the current row and column numbers in a table.
 To hear the current location press Alt+9.
 To hear the current document name and status line press Alt+0.

@@ -107,7 +107,7 @@ pub fn windows_folder(folder: Folder, app_data: &Path, overrides: &[Option<Strin
 }
 
 /// macOS: the folder in the Office group container of `home`, when Word is installed and the folder exists.
-#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn mac_folder(folder: Folder, home: &Path, word_installed: bool, exists: impl Fn(&Path) -> bool) -> Option<PathBuf> {
     let content = home.join("Library/Group Containers/UBF8T346G9.Office/User Content.localized");
     let p = match folder {

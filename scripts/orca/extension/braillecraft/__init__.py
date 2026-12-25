@@ -6,7 +6,7 @@ orca --approve-extension braillecraft). This extension gives Orca, in BrailleCra
 JAWS scripts give JAWS, through the extension interface Orca documents (docs/user-extensions.md): commands with
 Alt key bindings, the controller for speech, and the speech output and region hooks for braille documents.
 
-The keys, each with Alt: 7 the translated line; 8 the current style (twice quickly: the table row and column); 9
+The keys, each with Alt: 7 the translated line (in the Spell Check dialog the unknown word, spelled); 8 the current style (twice quickly: the table row and column); 9
 the location; 0 the document name and the status line; comma the position on the line (twice: the characters to
 the end); period the characters on the line (twice: the left spaces); End the last word on the line; semicolon
 the translated line read; U the speaking level for up and down in a braille document; I the style change and
@@ -28,7 +28,7 @@ import time
 import gi
 
 gi.require_version("Atspi", "2.0")
-from gi.repository import Atspi
+from gi.repository import Atspi, GLib
 
 from orca import keybindings
 from orca.command import Command, KeyboardCommand
@@ -44,6 +44,9 @@ from orca.extension import (
 APP_NAME = "braillecraft-desktop"
 EDITOR_NAME = "Document Editing Window"
 TRANS_NAME = "Translated line"
+SPELL_TITLE = "Spell Check..."
+SPELL_WORD_LABEL = "Unknown word:"
+HARD_HYPHEN = "\u2011"
 
 # --- braille cell names (the tables of the BrailleCraft JAWS scripts, one name per character value) ---
 
@@ -130,8 +133,8 @@ def _role(obj):
 
 def _text_of(obj):
     try:
-        t = obj.get_text_iface()
-        return t.get_text(0, t.get_character_count())
+        # Accessible has a get_text of its own that hides the text interface's, so it is called by class.
+        return Atspi.Text.get_text(obj, 0, Atspi.Text.get_character_count(obj))
     except Exception:
         return ""
 
@@ -144,6 +147,48 @@ def _is_editor(obj):
         return _name(app) == APP_NAME
     except Exception:
         return False
+
+
+def _spell_dialog(obj):
+    """The Spell Check dialog that holds `obj`, or None."""
+    for _ in range(30):
+        if obj is None:
+            return None
+        if _name(obj) == SPELL_TITLE:
+            return obj
+        try:
+            obj = obj.get_parent()
+        except Exception:
+            return None
+    return None
+
+
+def _labels(obj, depth=0):
+    """The names of the labels under `obj`, in order."""
+    names = []
+    if depth > 12:
+        return names
+    try:
+        children = [obj.get_child_at_index(i) for i in range(obj.get_child_count())]
+    except Exception:
+        return names
+    for child in children:
+        if child is None:
+            continue
+        if _role(child) == Atspi.Role.LABEL:
+            names.append(_name(child))
+        else:
+            names.extend(_labels(child, depth + 1))
+    return names
+
+
+def _unknown_word(dialog):
+    """The word the Spell Check dialog shows: the label after "Unknown word:"."""
+    names = _labels(dialog)
+    for i, name in enumerate(names[:-1]):
+        if name == SPELL_WORD_LABEL:
+            return names[i + 1]
+    return ""
 
 
 class Status:
@@ -264,7 +309,7 @@ HELP = ("BrailleCraft keys, each with Alt. 7, the translated line. 8, the curren
     "the line; twice quickly, the left spaces. End, the last word on the line. Semicolon, the translated line. U, the "
     "speaking level for up and down in a braille document. I, the style change and skipped line announcements. C, "
     "whether a braille keyboard is connected. Up, Down, Left and Right, the table entry moves. T, the current table "
-    "entry. H, this list.")
+    "entry. H, this list. In the Spell Check dialog 7 is the unknown word, spelled.")
 
 
 class BrailleCraft(Extension):
@@ -287,6 +332,8 @@ class BrailleCraft(Extension):
         self._in_table = False
         self._contracted_saved = None
         self._braille_editor_seen = False
+        self._editor_seen = None
+        self._spelling = None
         super().__init__()
 
     # --- settings ---
@@ -333,7 +380,7 @@ class BrailleCraft(Extension):
 
     def _get_commands(self) -> list[Command]:
         keys = [
-            ("braillecraft_translated_line", self.speak_trans_line, "Speaks the translated line", "7"),
+            ("braillecraft_translated_line", self.speak_trans_line, "Speaks the translated line; in Spell Check the unknown word", "7"),
             ("braillecraft_style", self.say_style_name, "Speaks the current style; twice: the table row and column", "8"),
             ("braillecraft_location", self.say_location, "Speaks the location: page, line and column", "9"),
             ("braillecraft_document_name", self.say_doc_name_and_status, "Speaks the document name and the status line", "0"),
@@ -361,6 +408,11 @@ class BrailleCraft(Extension):
         return commands
 
     def speak_trans_line(self):
+        # In the Spell Check dialog the unknown word, spelled (Alt+Shift+L of the JAWS scripts, which Orca uses itself).
+        # The dialog is the one being watched: Orca can still give the document as the current object there.
+        if self._spelling is not None and self._spelling[0]:
+            self._say_unknown_word(self._spelling[0])
+            return True
         ed = self._editor()
         if ed is None:
             return True
@@ -526,8 +578,6 @@ class BrailleCraft(Extension):
             subprocess.Popen(["xdotool", "key", "--clearmodifiers", "alt+" + keysym])
         except Exception:
             return False
-        from gi.repository import GLib
-
         def after():
             docs = DocParts(ed)
             status = Status(docs.status_text)
@@ -551,6 +601,34 @@ class BrailleCraft(Extension):
 
     def prior_column_entry(self):
         return self._table_move("Left", False)
+
+    def _say_unknown_word(self, word):
+        self._say(word)
+        self._speak(", ".join(word))
+
+    def _watch_spelling(self, dialog):
+        """Speaks and spells the unknown word when the Spell Check dialog opens, and the next one after OK: the
+        dialog stays open with the focus where it was, so Orca itself has nothing to say then."""
+        def place():
+            try:
+                return Atspi.Text.get_caret_offset(self._editor_seen)
+            except Exception:
+                return -1
+
+        def look():
+            word = _unknown_word(dialog) if _name(dialog) == SPELL_TITLE else ""
+            if not word:
+                self._spelling = None
+                return False
+            now = (word, place())
+            if now != self._spelling:
+                self._spelling = now
+                self._say_unknown_word(word)
+            return True
+
+        if self._spelling is None:
+            self._spelling = ("", -1)
+            GLib.timeout_add(250, look)
 
     def hot_key_help(self):
         self._say(HELP)
@@ -583,6 +661,12 @@ class BrailleCraft(Extension):
 
     def on_region_changed(self, change: RegionChange) -> None:
         obj = change.obj
+        if _is_editor(obj):
+            self._editor_seen = obj
+        else:
+            dialog = _spell_dialog(obj)
+            if dialog is not None:
+                self._watch_spelling(dialog)
         in_braille = _is_editor(obj) and DocParts(obj).is_braille
         # Contracted braille off while a braille document's editing area is the place, as the JAWS scripts turn Grade
         # 2 translation off there; the user's choice back on leaving.
@@ -607,12 +691,18 @@ class BrailleCraft(Extension):
         if obj is None or not _is_editor(obj):
             return None
         docs = DocParts(obj)
-        if not docs.is_braille:
-            return None
         text = output.text or ""
+        if not docs.is_braille:
+            # A hard hyphen is shown as a hyphen; the status line's character field tells them apart.
+            if text == "-" and (HARD_HYPHEN in docs.status_text or "U+2011" in docs.status_text):
+                return SpeechOutputResult.replace("hard hyphen")
+            return None
         if not text.strip():
             return None
         line, _col = caret_line(obj)
+        # Only the document's own text: the names and roles Orca speaks with it (the tab, the window) stay words.
+        if text.strip("\n") not in line and text.strip("\n") not in _text_of(obj):
+            return None
         if line and text.rstrip("\n") == line:
             level = self._line_level()
             if level == "silent":

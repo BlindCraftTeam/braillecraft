@@ -45,6 +45,10 @@ pub fn new_document(kind: DocKind, name: Option<String>, shown: &Shown) -> u64 {
         Some(w) => Panel::builder(&w).build(),
         None => Panel::builder(&tabs).build(),
     };
+    // No window text of its own (it is made with "panel"): a screen reader script that looks up from the editing area
+    // for the first window with a title finds the main window's, with the document's name.
+    #[cfg(windows)]
+    page.set_label("");
     let area = editor_view::create(&page, key);
     // The status line is made right after the editing area and the translated line after it: screen reader scripts
     // find them as the next window and the one after (spec 17).

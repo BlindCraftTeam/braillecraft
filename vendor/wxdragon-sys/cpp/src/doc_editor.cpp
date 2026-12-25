@@ -55,6 +55,9 @@ DocEditor::DocEditor(wxWindow* parent, void* data, wxd_DocEditor_KeyFn key, wxd_
     m_targetWindow = this;
     CreateUsingMSWClass(wxApp::GetRegisteredClassName(wxT("BrailleCraftEditor")), parent, kEditorId, wxDefaultPosition,
                         wxDefaultSize, kEditorStyle);
+    // No window text of its own (wxWidgets gives it "panel"): a screen reader script that looks up from the editing
+    // window for the first window with a title then finds the main window's.
+    SetLabel(wxString());
 #else
     wxScrolledCanvas::Create(parent, kEditorId, wxDefaultPosition, wxDefaultSize, kEditorStyle);
 #endif
