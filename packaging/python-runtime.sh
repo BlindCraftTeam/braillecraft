@@ -1,7 +1,7 @@
 #!/bin/bash
 # Gets the CPython 3.12 runtime the desktop program carries for its macros (crates/bc-desktop/src/macros.rs):
 # python-build-standalone (PSF licence), pinned here by release and checksum for each system, unpacked into
-# <folder>/python, with <folder>/pyo3.txt beside it for PYO3_CONFIG_FILE (README, Building). A Python installed on the
+# <folder>/python, with <folder>/pyo3.txt beside it for PYO3_CONFIG_FILE (docs/building.md). A Python installed on the
 # computer is never used. On macOS the Apple Silicon and Intel runtimes are joined into one universal runtime
 # (macos/universal-python.sh). A folder that already holds this release is left as it is.
 # Used by the Build workflow and by linux/install.sh.

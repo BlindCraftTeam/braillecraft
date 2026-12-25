@@ -640,59 +640,21 @@ macOS asks too (System Settings, Privacy and Security, "Open Anyway").
 
 ## Building
 
-Requires Rust 1.95 or later, CMake and a C++ compiler; wxWidgets is built from source as part of the build. On Linux
-the GTK 3, WebKitGTK 4.1 (the help window's page), OpenGL and fontconfig development packages are needed as well (the workflow lists the packages it
-installs). Tests that check translation against the full table set read the tables from the folder named by
-`BC_TABLES`.
-
-On Linux, `packaging/linux/install.sh` builds the program from the source folder it is in and installs it for you
-alone, with no administrator: the program in `~/.local/share/braillecraft`, the `braillecraft` and `braillecraft-cli`
-commands in `~/.local/bin`, the menu entry, the .dxp and .dxb document types and the braille fonts. It names what is
-missing before it starts. Run it again after getting a newer source to update (Help, Check for Updates says so when a
-new version is out); `packaging/linux/install.sh --uninstall` removes it, keeping your settings and the templates you
-shared with "Share with Others".
-
-The desktop program embeds the CPython 3.12 runtime it ships with (python-build-standalone; `packaging/python-runtime.sh`
-pins the release and the checksum for each system and gets it), never a Python installed on the build machine: unpack
-the `install_only_stripped` archive outside the tree and point `PYO3_CONFIG_FILE` at a file beside it such as
-
 ```
-implementation=CPython
-version=3.12
-shared=true
-abi3=false
-lib_name=python3.12
-lib_dir=/path/to/python/lib
-executable=/path/to/python/bin/python3
-pointer_width=64
-build_flags=
-suppress_build_script_link_lines=false
+packaging/python-runtime.sh "$HOME/braillecraft-python"
+export PYO3_CONFIG_FILE="$HOME/braillecraft-python/pyo3.txt"
+cargo build --release -p bc-desktop
 ```
 
-(on Windows `lib_name=python312`, `lib_dir=.../python/libs`, and the `python` folder on `PATH` for the tests). The
-desktop program does not build without it. The installers carry the runtime as `python` beside the program.
+builds the desktop program, with Rust 1.95 or later, CMake and a C++ compiler. On Linux, `packaging/linux/install.sh`
+builds it and installs it for you alone, with no administrator.
 
-```
-packaging/ocr-models.sh target/ocr-models   # the text recognition models, for a program run from the build tree and the tests
-cargo build --release -p bc-desktop     # the desktop program: target/release/braillecraft-desktop
-cargo test --workspace
-```
+The guides for contributors:
 
-The web build:
-
-```
-cargo build --profile web -p bc-web --target wasm32-unknown-unknown
-wasm-bindgen --target web --no-typescript --out-dir site/pkg target/wasm32-unknown-unknown/web/bc_web.wasm
-RUSTFLAGS="-C target-feature=+simd128" CARGO_TARGET_DIR=target/ocr-simd cargo build --profile web -p bc-web-ocr --target wasm32-unknown-unknown
-wasm-bindgen --target web --no-typescript --out-dir site/pkg-ocr target/ocr-simd/wasm32-unknown-unknown/web/bc_web_ocr.wasm
-cargo build --profile web -p bc-web-indesign --target wasm32-unknown-unknown
-wasm-bindgen --target web --no-typescript --out-dir site/pkg-indesign target/wasm32-unknown-unknown/web/bc_web_indesign.wasm
-packaging/ocr-models.sh site/models
-```
-
-then copy `ui-web`, the fonts, the tables, the templates, the embosser models and `help` into `site` as the workflow's web
-step does. `packaging/assemble.sh` lays out the built program as one folder that runs as it is; the installers are made from it by the scripts in `packaging` (NSIS 3 on Windows, `build-app.sh` on macOS,
-`build-packages.sh`, `build-arch.sh`, `build-flatpak.sh` and `build-appimage.sh` on Linux).
+- [Building BrailleCraft](docs/building.md): what each system needs, the tests, the installers.
+- [Translation tables](docs/translation-tables.md): how a table is written, and how a language is added.
+- [Adding an embosser](docs/embossers.md).
+- [Hosting the web version](docs/self-hosting.md) on a server of your own.
 
 ## Layout
 
@@ -717,6 +679,7 @@ step does. `packaging/assemble.sh` lays out the built program as one folder that
 | `scripts/voiceover` | The VoiceOver scripts for macOS (compiled, with `BrailleCraft.voprefs`, by `tools/voiceover/build.py`). |
 | `scripts/orca` | The Orca script for Linux, with its installer. |
 | `packaging` | Icons and the installers for Windows, macOS and Linux; `packaging/word` holds the Word add-in's macro source and the script that builds it (`make_dotm.py`). |
+| `docs` | The guides for contributors. |
 | `tools` | The generators for menus, dialogs, fonts, icons, templates, language lists and the web tables. |
 | `vendor/wxdragon-sys` | wxDragon's wxWidgets binding with what BrailleCraft needs added: printing, the drawn editing window with its text for screen readers on each system (UI Automation, the macOS accessibility interface, ATK), the Cursor Locator, About box texts a screen reader reaches by Tab, and F1 and the help page for systems without a browser engine. The list is in `CHANGES-BrailleCraft.txt`. |
 | `vendor/pdf-extract` | The PDF text reader, with marked content, font descent and figures reported for PDF import. The list is in `CHANGES-BrailleCraft.txt`. |

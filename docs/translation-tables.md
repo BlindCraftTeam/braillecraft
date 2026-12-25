@@ -12,6 +12,8 @@ The braille is written as braille ASCII: `&` is the sign for "and", `+` the sign
 ```bmt
 table "A small example"
 default-char " "
+writer 0
+output 4
 
 state in-word numeric
 
@@ -19,6 +21,7 @@ class letter "abcdefghijklmnopqrstuvwxyz"
 class digit "0123456789"
 class space " "
 class punct ".,"
+class code "\x1c\x1d\x1e\x1f"
 set word-end = space | punct
 
 char "bcdefghijklmnopqrstuvwxyz" then set in-word clear numeric
@@ -32,6 +35,20 @@ rule "1" -> "#a" when !numeric then set numeric
 rule "1" -> "a" when numeric
 rule "2" -> "#b" when !numeric then set numeric
 rule "2" -> "b" when numeric
+
+# the document's codes, passed through as they are
+rule "\x1c" -> "\x1c" {word} {copy}
+rule "\x1d" -> "\x1d"
+rule "\x1e" -> "\x1e"
+rule "\x1f" -> {cmd c}
+
+scan flag 28
+scan newline 1
+scan form-feed "\x15"
+scan paragraph "p"
+scan trailing-blanks 1
+scan format-word 28
+scan format-word2 27
 ```
 
 With it:
@@ -72,7 +89,7 @@ character by its number. Characters are those of the program's character table, 
 | `rule "text" -> "output" ...` | A rule; its parts are below. |
 | `default-char " "` | What a character that is in no class is read as. |
 | `scan name value` | A setting of the scanner, which prepares the text before the rules (capitals, spaces, new paragraphs). The names are in `apply_scan` in `compile.rs`. |
-| `writer`, `output`, `raw`, `unknown`, `tail-extra` | How the output is written. Copy them from a table of the same direction: they are the same in nearly all. |
+| `writer`, `output`, `raw`, `unknown`, `tail-extra` | How the output is written. Copy them from a table of the same direction. |
 
 The parts of a rule, after the output, in any order:
 
@@ -87,6 +104,10 @@ The output can also have actions in braces between its texts, such as `{copy}` (
 and `{push name}` / `{pop name}` (keep a state and bring it back). The full list is at the top of `compile.rs`.
 
 The end of the text counts as a space.
+
+A document's codes, such as a new line or the start of a style, are in the text too, between the characters `\x1c` and
+`\x1f`. A table has to pass them on, or they come out as braille. The four rules under "the document's codes" and the
+`scan` lines above do that; every table needs them.
 
 A mistake in a table is reported with its line: a name that was not declared, too many states, a rule for a character
 in no class, or two rules that would always fit at the same place.

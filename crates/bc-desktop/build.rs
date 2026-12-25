@@ -31,7 +31,7 @@ fn main() {
 fn python_runtime() {
     println!("cargo:rerun-if-env-changed=PYO3_CONFIG_FILE");
     let file = std::env::var("PYO3_CONFIG_FILE").unwrap_or_else(|_| {
-        panic!("PYO3_CONFIG_FILE is not set: unpack the bundled CPython 3.12 runtime and write its pyo3 configuration (README, Building); a Python installed on this machine is never used")
+        panic!("PYO3_CONFIG_FILE is not set: unpack the bundled CPython 3.12 runtime and write its pyo3 configuration (docs/building.md); a Python installed on this machine is never used")
     });
     println!("cargo:rerun-if-changed={file}");
     let text = std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("PYO3_CONFIG_FILE {file}: {e}"));

@@ -8,7 +8,7 @@
 #
 # Needs Rust (cargo), CMake, a C++ compiler, curl, Python 3 (for two build steps only; the program carries its own
 # Python, fetched by ../python-runtime.sh), pkg-config and the GTK 3, WebKitGTK 4.1, OpenGL, fontconfig and XTest
-# development files (README, Building). The first build compiles wxWidgets and takes a while.
+# development files (docs/building.md). The first build compiles wxWidgets and takes a while.
 #
 # Usage: packaging/linux/install.sh               build and install (or update)
 #        packaging/linux/install.sh --uninstall   remove it again; your settings (~/.config/BrailleCraft) stay
@@ -91,7 +91,7 @@ if command -v pkg-config > /dev/null; then
 fi
 if [ -n "$missing" ]; then
   echo "Needed to build BrailleCraft and not found:$missing" >&2
-  echo "Install them with your system's package tool (README, Building), then run this again." >&2
+  echo "Install them with your system's package tool (docs/building.md), then run this again." >&2
   exit 1
 fi
 
