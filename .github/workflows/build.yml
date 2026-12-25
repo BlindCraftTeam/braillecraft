@@ -132,6 +132,11 @@ jobs:
           grep -q ',hello _w' mcp-check.txt
           "$cli" --version
 
+      # What each VoiceOver key speaks, its script run on made-up documents.
+      - name: VoiceOver keys
+        if: runner.os == 'macOS'
+        run: python3 tools/voiceover/test.py
+
       - uses: actions/upload-artifact@v7
         with:
           name: braillecraft-desktop-${{ matrix.name }}

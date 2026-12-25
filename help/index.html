@@ -25,6 +25,7 @@ body { display: flex; }
 [role="tabpanel"] ul { margin: 0; padding-left: 1.1rem; }
 [role="tabpanel"] > ul { padding-left: 0; list-style: none; }
 a { color: var(--accent); }
+#side li > a { display: inline-block; min-height: 24px; }
 a[aria-current="page"] { font-weight: 600; }
 label { display: block; margin: .25rem 0; }
 input, select, button { font: inherit; }
@@ -255,6 +256,12 @@ function applyZoom() {
   inPage((w) => { w.document.documentElement.style.fontSize = ZOOMS[zoom]; });
 }
 frame.addEventListener("load", applyZoom);
+// A list of links in a page keeps room to touch each one.
+frame.addEventListener("load", () => inPage((w) => {
+  const style = w.document.createElement("style");
+  style.textContent = "li > a:only-child { display: inline-block; min-height: 24px; }";
+  w.document.head.append(style);
+}));
 $("hide").addEventListener("click", () => {
   const side = $("side");
   side.hidden = !side.hidden;

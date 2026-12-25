@@ -677,7 +677,7 @@ The guides for contributors:
 | `ui/fonts` | The braille and SimBraille screen fonts ("BrailleCraft North American", "BrailleCraft Sim North American"), one pair per braille encoding; encodings that show the same cells share a pair. |
 | `scripts/jaws` | The JAWS scripts. |
 | `scripts/nvda` | The NVDA add-on (packed by `tools/nvda/make_addon.py`). |
-| `scripts/voiceover` | The VoiceOver scripts for macOS (compiled, with `BrailleCraft.voprefs`, by `tools/voiceover/build.py`). |
+| `scripts/voiceover` | The VoiceOver scripts for macOS (compiled, with `BrailleCraft.voprefs`, by `tools/voiceover/build.py`; `test.py` beside it checks on a Mac what each key speaks). |
 | `scripts/orca` | The Orca script for Linux, with its installer. |
 | `packaging` | Icons and the installers for Windows, macOS and Linux; `packaging/word` holds the Word add-in's macro source and the script that builds it (`make_dotm.py`). |
 | `docs` | The guides for contributors. |

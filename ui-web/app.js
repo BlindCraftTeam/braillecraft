@@ -8502,9 +8502,18 @@ function openMenu(item, focusFirst) {
   }
   item.setAttribute("aria-expanded", "true");
   menu.hidden = false;
+  keepInWindow(menu);
   if (focusFirst) {
     itemsOf(menu)[0]?.focus();
   }
+}
+
+// A menu that would go past the window's right edge (a narrow window, or a page enlarged a lot) is moved to the left.
+function keepInWindow(menu) {
+  menu.style.marginLeft = "";
+  const box = menu.getBoundingClientRect();
+  const over = box.right - document.documentElement.clientWidth;
+  if (over > 0) menu.style.marginLeft = `${-Math.min(over, box.left)}px`;
 }
 
 function closeMenu(item) {
