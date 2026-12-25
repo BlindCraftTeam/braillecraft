@@ -349,7 +349,7 @@ pub struct Package {
 impl Package {
     pub fn open(bytes: &[u8]) -> Result<Package, String> {
         let parts = docx::parts(bytes)?;
-        let document = docx::xml_part(&parts, "word/document.xml")?.ok_or("This is not a Word document (no word/document.xml).")?;
+        let document = docx::xml_part(&parts, "word/document.xml")?.ok_or(crate::mark!("This is not a Word document (no word/document.xml)."))?;
         Ok(Package {
             rels: docx::xml_part(&parts, "word/_rels/document.xml.rels")?,
             footnotes: docx::xml_part(&parts, "word/footnotes.xml")?,

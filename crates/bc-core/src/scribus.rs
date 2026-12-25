@@ -23,7 +23,7 @@ fn unpacked(bytes: &[u8], limit: u64) -> Result<Vec<u8>, String> {
     }
     let mut out = Vec::new();
     match flate2::read::GzDecoder::new(bytes).take(limit).read_to_end(&mut out) {
-        Err(e) if out.is_empty() => Err(format!("The Scribus document could not be unpacked: {e}.")),
+        Err(e) if out.is_empty() => Err(crate::tr!("The Scribus document could not be unpacked: {e}.", e)),
         _ => Ok(out),
     }
 }
@@ -36,12 +36,12 @@ pub fn is_scribus(bytes: &[u8]) -> bool {
 /// The document as HTML.
 pub fn read(bytes: &[u8]) -> Result<String, String> {
     let bytes = unpacked(bytes, 1 << 30)?;
-    let root = crate::docx::read_xml(&String::from_utf8_lossy(&bytes)).map_err(|e| format!("The Scribus document could not be read: {e}."))?;
+    let root = crate::docx::read_xml(&String::from_utf8_lossy(&bytes)).map_err(|e| crate::tr!("The Scribus document could not be read: {e}.", e))?;
     let doc = Doc::load(root.element("DOCUMENT").unwrap_or(&root));
     let mut out = String::from("<html><body>\n");
     doc.write(&mut out);
     if crate::epub::strip_tags(&out).trim().is_empty() {
-        return Err("The Scribus document has no text.".into());
+        return Err(crate::mark!("The Scribus document has no text.").into());
     }
     out.push_str("</body></html>\n");
     Ok(out)

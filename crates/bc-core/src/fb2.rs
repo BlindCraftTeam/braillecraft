@@ -10,7 +10,7 @@ use crate::docx::{Element, Node};
 use crate::ebraille::Metadata;
 use crate::epub::{self, Book};
 
-const NOT_A_BOOK: &str = "This file is not a FictionBook file that can be read";
+const NOT_A_BOOK: &str = crate::mark!("This file is not a FictionBook file that can be read");
 
 /// An element or attribute name without its namespace prefix.
 fn local(name: &str) -> &str {

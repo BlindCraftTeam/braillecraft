@@ -29,6 +29,7 @@
 # for a braille document.
 
 import ctypes
+import os
 import re
 from ctypes import wintypes
 
@@ -186,6 +187,30 @@ GA_ROOT = 2
 # The Spell Check dialog (dialog 1050): its title, and the label before the static text that shows the unknown word.
 SPELL_TITLE = "Spell Check..."
 SPELL_WORD_LABEL = "Unknown word:"
+
+
+def _ui_words():
+	"""The program's own words in the language of its menus, by the English ones: the file ui-words.ini of its settings
+	folder, there while its language is not English; read again when it has changed."""
+	global _uiWords
+	path = os.path.join(os.environ.get("APPDATA", ""), "BrailleCraft", "ui-words.ini")
+	try:
+		changed = os.stat(path).st_mtime_ns
+		if changed != _uiWords[0]:
+			with open(path, encoding="utf-16") as f:
+				lines = [line.rstrip("\r\n").split("=", 1) for line in f if "=" in line]
+			_uiWords = (changed, dict(lines))
+	except (OSError, UnicodeError):
+		_uiWords = (0, {})
+	return _uiWords[1]
+
+
+def ui_word(english):
+	"""A word of the program's window in the language of its menus."""
+	return _ui_words().get(english, english)
+
+
+_uiWords = (0, {})
 WM_GETTEXT = 0x000D
 WM_GETTEXTLENGTH = 0x000E
 SMTO_ABORTIFHUNG = 0x0002
@@ -219,7 +244,7 @@ def _title(hwnd):
 def _spellDialog():
 	"""The Spell Check dialog when it is the foreground window, else 0."""
 	h = user32.GetForegroundWindow()
-	return h if h and _title(h) == SPELL_TITLE else 0
+	return h if h and _title(h) == ui_word(SPELL_TITLE) else 0
 
 
 def _unknownWord(dialog):
@@ -231,7 +256,7 @@ def _unknownWord(dialog):
 			text = _windowText(h)
 			if after:
 				return text
-			after = text == SPELL_WORD_LABEL
+			after = text == ui_word(SPELL_WORD_LABEL)
 		h = user32.GetWindow(h, GW_HWNDNEXT)
 	return ""
 
@@ -247,9 +272,9 @@ class DocWindows:
 		h = user32.GetWindow(self.frame, GW_CHILD)
 		while h:
 			cls = _className(h)
-			if cls == "Static" and not self.status and _windowText(h).startswith("Current Style"):
+			if cls == "Static" and not self.status and _windowText(h).startswith(ui_word("Current Style:")):
 				self.status = h
-			elif cls == "Static" and not self.status and "Row" in _windowText(h):
+			elif cls == "Static" and not self.status and ui_word("Row") in _windowText(h):
 				self.status = h
 			elif cls in ("Edit", "RICHEDIT50W") and not self.trans:
 				self.trans = h
@@ -263,7 +288,7 @@ class DocWindows:
 
 	@property
 	def isBraille(self):
-		return "Braille Document" in self.title
+		return any(ui_word(w) in self.title for w in ("Braille Document", "New Braille Document"))
 
 	@property
 	def statusText(self):
@@ -287,23 +312,23 @@ class Status:
 
 	def __init__(self, text):
 		self.text = text
-		m = re.search(r"Page:\s*(\S+)", text)
+		m = re.search(re.escape(ui_word("Page:")) + r"\s*(\S+)", text)
 		self.page = m.group(1) if m else None
-		m = re.search(r"Line:\s*(\d+)", text)
+		m = re.search(re.escape(ui_word("Line:")) + r"\s*(\d+)", text)
 		self.line = int(m.group(1)) if m else None
-		m = re.search(r"Column:\s*(\d+)", text)
+		m = re.search(re.escape(ui_word("Column:")) + r"\s*(\d+)", text)
 		self.column = int(m.group(1)) if m else None
-		m = re.search(r"Current Style:\s*(.*?)(?:\s\s|$)", text)
+		m = re.search(re.escape(ui_word("Current Style:")) + r"\s*(.*?)(?:\s\s|$)", text)
 		self.style = m.group(1).strip() if m else ""
-		m = re.search(r"Row\s*(\d+)/(\d+)", text)
+		m = re.search(re.escape(ui_word("Row")) + r"\s*(\d+)/(\d+)", text)
 		self.row = (int(m.group(1)), int(m.group(2))) if m else None
-		m = re.search(r"Col\s*(\d+)/(\d+)", text)
+		m = re.search(re.escape(ui_word("Col")) + r"\s*(\d+)/(\d+)", text)
 		self.col = (int(m.group(1)), int(m.group(2))) if m else None
-		self.inTable = bool(self.row and self.col) or "Matrix" in text
+		self.inTable = bool(self.row and self.col) or any(ui_word(w) in text for w in ("Matrix", "Matrix Left Fence", "Matrix Right Fence"))
 		# In a table the status line carries the table text in place of the style.
 		if self.inTable and not self.style:
 			self.style = text.split("  ")[0].strip()
-		m = re.search(r"Keys:(\d)([Hh+]?)", text)
+		m = re.search(re.escape(ui_word("Keys:")) + r"(\d)([Hh+]?)", text)
 		self.sixKey = bool(m and m.group(1) == "6")
 		self.highlight = bool(m and m.group(2).upper() == "H")
 		self.keyboard = bool(m and m.group(2) == "+")
@@ -569,7 +594,7 @@ class AppModule(appModuleHandler.AppModule):
 	def chooseNVDAObjectOverlayClasses(self, obj, clsList):
 		if obj.windowClassName == EDITOR_CLASS:
 			clsList.insert(0, EditingWindow)
-		elif obj.windowHandle and _title(user32.GetAncestor(obj.windowHandle, GA_ROOT)) == SPELL_TITLE:
+		elif obj.windowHandle and _title(user32.GetAncestor(obj.windowHandle, GA_ROOT)) == ui_word(SPELL_TITLE):
 			clsList.insert(0, SpellCheckControl)
 
 	# --- the braille display in a braille document (see EditingWindow.event_gainFocus) ---
@@ -620,7 +645,7 @@ class AppModule(appModuleHandler.AppModule):
 	def _speakUnknownWord(self, dialog):
 		word = _unknownWord(dialog)
 		if word:
-			speech.speakMessage(SPELL_WORD_LABEL + " " + word)
+			speech.speakMessage(ui_word(SPELL_WORD_LABEL) + " " + word)
 			speech.speakSpelling(word)
 			braille.handler.message(word)
 

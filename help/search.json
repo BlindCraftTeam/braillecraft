@@ -1932,7 +1932,7 @@
 {
 "page": "menus/global/internationalization.htm",
 "title": "Global, Internationalization",
-"text": "global internationalization choose to set the braille encoding and how is shown reported screen readers language for menus dialogs english only choice local national used type show changing it rewrites open documents in new s characters their cells stay same use all display or prefer unicode patterns whether a font written as print always uses support ui automation editing window answers that while checked report double click either list ok settings are kept later runs"
+"text": "global internationalization choose to set the language of menus and dialogs braille encoding how is shown reported screen readers for english each braillecraft has a translation ok changes messages at once until you one here uses your system s when it otherwise this does not change document or its local national used type show changing rewrites open documents in new characters their cells stay same use all display prefer unicode patterns whether font written as print always support ui automation editing window answers that while checked report double click either list settings are kept later runs"
 },
 {
 "page": "menus/global/mcp-server.htm",

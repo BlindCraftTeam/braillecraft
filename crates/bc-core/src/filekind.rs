@@ -109,48 +109,48 @@ impl FileKind {
     /// The kinds the import dialog lists, in its order, with their names.
     pub fn filters() -> &'static [(FileKind, &'static str)] {
         &[
-            (FileKind::WordPerfect, "WordPerfect 3.x, 5.x, or 6.x"),
-            (FileKind::Word, "Microsoft Word 6-2003"),
-            (FileKind::Pdf, "Portable Document Format (PDF)"),
-            (FileKind::CodedText, "Coded text (Windows)"),
-            (FileKind::CodedBraille, "Coded braille"),
-            (FileKind::Orbit, "Orbit Reader"),
-            (FileKind::FormattedText, "Formatted text"),
-            (FileKind::FormattedBraille, "Formatted braille"),
+            (FileKind::WordPerfect, crate::mark!("WordPerfect 3.x, 5.x, or 6.x")),
+            (FileKind::Word, crate::mark!("Microsoft Word 6-2003")),
+            (FileKind::Pdf, crate::mark!("Portable Document Format (PDF)")),
+            (FileKind::CodedText, crate::mark!("Coded text (Windows)")),
+            (FileKind::CodedBraille, crate::mark!("Coded braille")),
+            (FileKind::Orbit, crate::mark!("Orbit Reader")),
+            (FileKind::FormattedText, crate::mark!("Formatted text")),
+            (FileKind::FormattedBraille, crate::mark!("Formatted braille")),
             (FileKind::Sgml, "SGML/ICADD/HTML"),
             // BrailleCraft names NIMAS too (plan line D8): a NIMAS file is DTBook XML and is imported as one.
             (FileKind::Daisy, "XML-Daisy/Niso/NIMAS"),
-            (FileKind::Tex, "TeX or LaTeX"),
-            (FileKind::Docx, "OpenXML / Word 2007-2019, 365"),
-            (FileKind::Xlsx, "Excel 2007-2019, 365"),
+            (FileKind::Tex, crate::mark!("TeX or LaTeX")),
+            (FileKind::Docx, crate::mark!("OpenXML / Word 2007-2019, 365")),
+            (FileKind::Xlsx, crate::mark!("Excel 2007-2019, 365")),
             (FileKind::OpenDocument, "OpenDocument"),
-            (FileKind::Hangul, "Hangul Word Processor"),
+            (FileKind::Hangul, crate::mark!("Hangul Word Processor")),
             // INFERENCE: listed by the name of its file type (string 3098); the import type list of spec B25 0d has no
             // entry for it, and BrailleCraft lists it so that it can be chosen.
             (FileKind::Pages, "Pages"),
             (FileKind::Markdown, "Markdown"),
-            (FileKind::Rtf, "Rich Text Format (RTF)"),
+            (FileKind::Rtf, crate::mark!("Rich Text Format (RTF)")),
             (FileKind::Epub, "EPUB"),
             (FileKind::Ebraille, "eBraille"),
-            (FileKind::Xls, "Excel 97-2003"),
-            (FileKind::Xlsb, "Excel Binary Workbook (XLSB)"),
-            (FileKind::Ods, "OpenDocument spreadsheet"),
-            (FileKind::Csv, "Comma-separated values (CSV)"),
-            (FileKind::Tsv, "Tab-separated values (TSV)"),
-            (FileKind::Pptx, "PowerPoint 2007-2019, 365"),
-            (FileKind::InDesign, "InDesign (IDML, INDD)"),
-            (FileKind::Picture, "Picture (PNG, JPEG, TIFF, GIF, BMP)"),
+            (FileKind::Xls, crate::mark!("Excel 97-2003")),
+            (FileKind::Xlsb, crate::mark!("Excel Binary Workbook (XLSB)")),
+            (FileKind::Ods, crate::mark!("OpenDocument spreadsheet")),
+            (FileKind::Csv, crate::mark!("Comma-separated values (CSV)")),
+            (FileKind::Tsv, crate::mark!("Tab-separated values (TSV)")),
+            (FileKind::Pptx, crate::mark!("PowerPoint 2007-2019, 365")),
+            (FileKind::InDesign, crate::mark!("InDesign (IDML, INDD)")),
+            (FileKind::Picture, crate::mark!("Picture (PNG, JPEG, TIFF, GIF, BMP)")),
             (FileKind::Bbx, "BrailleBlaster"),
-            (FileKind::BbxBraille, "BrailleBlaster, its braille"),
+            (FileKind::BbxBraille, crate::mark!("BrailleBlaster, its braille")),
             (FileKind::MathMl, "MathML"),
             (FileKind::AsciiMath, "AsciiMath"),
-            (FileKind::Mobi, "Kindle (MOBI, AZW3)"),
-            (FileKind::Fb2, "FictionBook (FB2)"),
-            (FileKind::XmlDoc, "TEI and DocBook"),
+            (FileKind::Mobi, crate::mark!("Kindle (MOBI, AZW3)")),
+            (FileKind::Fb2, crate::mark!("FictionBook (FB2)")),
+            (FileKind::XmlDoc, crate::mark!("TEI and DocBook")),
             (FileKind::Scribus, "Scribus"),
             (FileKind::AsciiDoc, "AsciiDoc"),
             (FileKind::Rst, "reStructuredText"),
-            (FileKind::Unsupported, "Unsupported file format"),
+            (FileKind::Unsupported, crate::mark!("Unsupported file format")),
         ]
     }
 
@@ -513,10 +513,10 @@ pub fn refusal(kind: FileKind) -> Option<String> {
 /// The message for a kind BrailleCraft has no importer for yet (BrailleCraft's own wording).
 pub fn not_yet(kind: FileKind) -> String {
     let name = FileKind::filters().iter().find(|f| f.0 == kind).map_or("", |f| f.1);
-    format!("BrailleCraft cannot import {name} files yet.")
+    crate::tr!("BrailleCraft cannot import {name} files yet.", name)
 }
 
-pub const UNSUPPORTED: &str = "This document cannot be imported into BrailleCraft.  It appears to be in an unsupported file format.";
+pub const UNSUPPORTED: &str = crate::mark!("This document cannot be imported into BrailleCraft.  It appears to be in an unsupported file format.");
 
 /// A text file's kind from its counts, in this order: coded text, coded braille, formatted braille,
 /// formatted text.

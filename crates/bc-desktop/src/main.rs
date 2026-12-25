@@ -44,6 +44,7 @@ mod speech;
 mod spelling;
 mod tabs;
 mod translation;
+mod ui_language;
 mod update_check;
 mod wait;
 mod word_template;
@@ -234,6 +235,7 @@ fn main() {
         }
         set_program_name();
         let fonts = early.unwrap_or_else(load_fonts);
+        ui_language::start();
         // The Excel import's built-in date format follows the system locale's short date (spec B23).
         let locale = wxdragon::translations::Locale::get_language_canonical_name(wxdragon::translations::Locale::get_system_language());
         bc_core::xml_import::set_month_first_date(bc_core::xml_import::month_first_locale(&locale.unwrap_or_default()));

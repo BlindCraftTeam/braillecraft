@@ -27,7 +27,7 @@ pub enum Braille {
 }
 
 /// Said when the braille of a file without any is asked for.
-const NO_BRAILLE: &str = "This BrailleBlaster file holds no braille. Open it again and choose BrailleBlaster as its kind: its print text opens as a print document, which can be translated.";
+const NO_BRAILLE: &str = crate::mark!("This BrailleBlaster file holds no braille. Open it again and choose BrailleBlaster as its kind: its print text opens as a print document, which can be translated.");
 
 /// Whether the text is a .bbx: its root element is bbdoc.
 pub fn is_bbx(bytes: &[u8]) -> bool {
@@ -58,7 +58,7 @@ fn document(parts: &[Part]) -> Option<&Part> {
 
 /// The document's root element, and the zip's entries.
 fn load(bytes: &[u8]) -> Result<(Element, Vec<Part>), String> {
-    let fail = |e: String| format!("This BrailleBlaster file could not be read: {e}.");
+    let fail = |e: String| crate::tr!("This BrailleBlaster file could not be read: {e}.", e);
     let parts = if bytes.starts_with(b"PK") { docx::parts(bytes).map_err(fail)? } else { Vec::new() };
     let xml = if parts.is_empty() { bytes } else { &document(&parts).ok_or_else(|| fail("it holds no .bbx document".into()))?.bytes };
     let text = String::from_utf8_lossy(xml);

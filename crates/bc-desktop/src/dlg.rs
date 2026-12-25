@@ -2,8 +2,10 @@
 //! its controls at their positions in dialog units; this module opens one, sizes it to its client size, and reads
 //! and sets its controls by control id. Values of settings dialogs are kept between openings.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 
+use bc_core::ui_text::tr;
 use wxdragon::prelude::*;
 use wxdragon::window::Window;
 use wxdragon::xrc::XmlResource;
@@ -41,6 +43,14 @@ pub enum Value {
     Flag(bool),
     Choice(Option<u32>),
 }
+
+thread_local! {
+    /// The items of list boxes shown in the interface language: the English one by the box and the text shown.
+    static OWN_ITEMS: RefCell<HashMap<(usize, String), String>> = RefCell::default();
+}
+
+/// The program's own first items of lists that otherwise hold names (setups, embosser models, styles).
+const LEAD_ITEMS: &[&str] = &[crate::commands::NO_EMBOSSER, crate::commands::NO_STYLE, crate::embosser::NO_MODEL];
 
 const XRC: &str = include_str!("../../../ui-native/dialogs.xrc");
 /// BrailleCraft's own dialogs (sizer layouts, controls found by name): Global, MCP Server.
@@ -97,17 +107,19 @@ fn label_lines(w: &dyn WxWidget, text: &str, width: i32) -> i32 {
     }
 }
 
-/// Loads the dialog resources; call once at start.
+/// Loads the dialog resources, at start and when the interface language changes.
 pub fn load_resources() -> Result<(), String> {
     // The static text class the About box's texts use (reached by Tab while a screen reader runs); the call also keeps
     // the class in the program, as only the resource names it.
     if !unsafe { wxdragon_sys::wxd_ReaderStaticText_Registered() } {
         return Err("the WxdReaderStaticText class is not registered".into());
     }
+    unsafe { wxdragon_sys::wxd_XmlResource_Renew() };
     let res = XmlResource::get();
     res.init_all_handlers();
-    res.load_from_string(XRC)?;
-    res.load_from_string(OWN_XRC)
+    // In the interface language; loaded again when that changes.
+    res.load_from_string(&bc_core::ui_text::tr_xrc(XRC))?;
+    res.load_from_string(&bc_core::ui_text::tr_xrc(OWN_XRC))
 }
 
 /// The mnemonic letter of a label: the character after a single &.
@@ -117,7 +129,7 @@ fn mnemonic(label: &str) -> Option<char> {
         if c == '&' {
             match chars.next() {
                 Some('&') => continue,
-                Some(m) if m.is_ascii_alphanumeric() => return Some(m),
+                Some(m) if m.is_alphanumeric() => return Some(m),
                 _ => return None,
             }
         }
@@ -155,7 +167,7 @@ impl Dlg {
             dialog.set_client_size(dialog_units(&dialog, *w, *h));
         }
         if let Some(t) = title {
-            dialog.set_label(t);
+            dialog.set_label(&tr(t));
         }
         let d = Dlg { id, dialog, page: None };
         d.fit_labels();
@@ -191,7 +203,7 @@ impl Dlg {
         let dialog = XmlResource::get()
             .load_dialog(Some(parent), &format!("dlg{shell}"))
             .unwrap_or_else(|| panic!("dialog dlg{shell} is missing from dialogs.xrc"));
-        dialog.set_label(title);
+        dialog.set_label(&tr(title));
         let notebook = Notebook::builder(&dialog).build();
         let mut out = Vec::new();
         for (pid, tab) in pages {
@@ -204,7 +216,7 @@ impl Dlg {
             let d = Dlg { id: *pid, dialog, page: Some(panel) };
             d.fit_labels();
             panel.set_min_size(panel.get_client_size());
-            notebook.add_page(&panel, tab, out.is_empty(), None);
+            notebook.add_page(&panel, &tr(tab), out.is_empty(), None);
             out.push(d);
         }
         // The tabs fill the top; OK and Cancel stand in a row below at the right, the sheet's text at the left.
@@ -264,7 +276,7 @@ impl Dlg {
                 // Shown again first: GTK hides the tab of a page whose window is hidden. Not selected, the notebook
                 // keeps the page out of sight until its tab is chosen.
                 panel.show(true);
-                book.insert_page(before, &panel, tab, false, None);
+                book.insert_page(before, &panel, &tr(tab), false, None);
             }
             _ => {}
         }
@@ -722,11 +734,30 @@ impl Dlg {
     /// Fills a list or combo box with `items` and chooses `items[selected]`. Many of the boxes sort their items,
     /// so the choice is made by its text, not by its place in `items`.
     pub fn set_items(&self, cid: i32, items: &[&str], selected: Option<u32>) {
+        self.set_items_as(cid, items, selected, |i| if LEAD_ITEMS.contains(&i) { tr(i) } else { i.to_string() });
+    }
+
+    /// As set_items, with the program's own words for items: they are shown in the interface language, while
+    /// `selected_text`, `chosen_in` and `select_text` go on with the English ones.
+    pub fn set_own_items(&self, cid: i32, items: &[&str], selected: Option<u32>) {
+        self.set_items_as(cid, items, selected, tr);
+    }
+
+    fn set_items_as(&self, cid: i32, items: &[&str], selected: Option<u32>, shown: impl Fn(&str) -> String) {
+        let Some(w) = self.win(cid) else { return };
+        let box_ = w.handle_ptr() as usize;
+        let english = items;
+        let shown: Vec<String> = items.iter().map(|i| shown(i)).collect();
+        OWN_ITEMS.with_borrow_mut(|own| {
+            own.retain(|(b, _), _| *b != box_);
+            own.extend(shown.iter().zip(english).filter(|(s, e)| s != *e).map(|(s, e)| ((box_, s.clone()), e.to_string())));
+        });
+        let items: Vec<&str> = shown.iter().map(String::as_str).collect();
         let chosen = selected.and_then(|s| items.get(s as usize));
         if let Some(w) = self.win(cid) {
             if let Some(l) = w.as_widget::<ListBox>() {
                 l.clear();
-                for i in items {
+                for i in &items {
                     l.append(i);
                 }
                 if let Some(t) = chosen {
@@ -734,7 +765,7 @@ impl Dlg {
                 }
             } else if let Some(c) = w.as_widget::<Choice>() {
                 c.clear();
-                for i in items {
+                for i in &items {
                     c.append(i);
                 }
                 if let Some(t) = chosen {
@@ -775,13 +806,17 @@ impl Dlg {
         } else {
             w.as_widget::<Choice>()?.get_string_selection()
         };
-        text.filter(|t| !t.is_empty())
+        let text = text.filter(|t| !t.is_empty())?;
+        Some(OWN_ITEMS.with_borrow(|own| own.get(&(w.handle_ptr() as usize, text.clone())).cloned()).unwrap_or(text))
     }
 
     /// Chooses the item with this text (a box may sort its items, so a place in the list given is not its place
     /// in the box).
     pub fn select_text(&self, cid: i32, text: &str) {
         if let Some(w) = self.win(cid) {
+            let box_ = w.handle_ptr() as usize;
+            let shown = OWN_ITEMS.with_borrow(|own| own.iter().find(|((b, _), e)| *b == box_ && *e == text).map(|((_, s), _)| s.clone()));
+            let text = shown.as_deref().unwrap_or(text);
             if let Some(l) = w.as_widget::<ListBox>() {
                 l.set_string_selection(text, true);
             } else if let Some(c) = w.as_widget::<Choice>() {
@@ -873,10 +908,11 @@ impl Dlg {
         self.on_button(1, move || match check(&me) {
             Some((field, text)) => {
                 if !text.is_empty() {
-                    MessageDialog::builder(&dialog, &text, "BrailleCraft")
-                        .with_style(MessageDialogStyle::OK | MessageDialogStyle::IconWarning)
-                        .build()
-                        .show_modal();
+                    crate::ui_language::show_box(
+                        &MessageDialog::builder(&dialog, &tr(&text), "BrailleCraft")
+                            .with_style(MessageDialogStyle::OK | MessageDialogStyle::IconWarning)
+                            .build(),
+                    );
                 }
                 if let Some(w) = me.win(field) {
                     w.set_focus();
@@ -1164,7 +1200,7 @@ fn report_layout(d: &Dlg, name: &str, out: &mut String) {
 /// answers None. INFERENCE: the title is the resource's (empty); whether a title is set as it opens is not known.
 pub fn ask_text(parent: &dyn WxWidget, prompt: &str, default: &str, max: usize) -> Option<String> {
     let d = Dlg::open(parent, 30070, None);
-    d.set_text(4, prompt);
+    d.set_text(4, &tr(prompt));
     d.set_text(5, default);
     let ok = d.show_focused(5) == 1;
     let text: String = d.text(5).chars().take(max).collect();

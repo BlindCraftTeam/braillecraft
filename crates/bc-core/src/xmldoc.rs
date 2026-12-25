@@ -67,7 +67,7 @@ pub fn read(bytes: &[u8]) -> Result<Read, String> {
     let mut missing = Vec::new();
     let source = expanded(&crate::fb2::decoded(bytes), &mut missing)?;
     let (source, undefined) = with_names(&source);
-    let root = crate::docx::read_xml(&source).map_err(|e| format!("The document could not be read: {e}."))?;
+    let root = crate::docx::read_xml(&source).map_err(|e| crate::tr!("The document could not be read: {e}.", e))?;
     let tei = is_tei_root(local(&root.name));
     let mut w = Writer { text: Text::marked(&source), out: String::new(), run: String::new(), titles: titles(&root), tei, missing };
     let mut warnings = Vec::new();
@@ -76,10 +76,10 @@ pub fn read(bytes: &[u8]) -> Result<Read, String> {
     w.end();
     warnings.extend(left_out(std::mem::take(&mut w.missing)));
     if !undefined.is_empty() {
-        warnings.push(format!("The document uses names that are defined in other files, and they stand in the text as they are: {}.", listed(&undefined)));
+        warnings.push(crate::tr!("The document uses names that are defined in other files, and they stand in the text as they are: {}.", listed(&undefined)));
     }
     if epub::strip_tags(&w.out).trim().is_empty() {
-        return Err("The document has no text.".into());
+        return Err(crate::mark!("The document has no text.").into());
     }
     w.text.html = w.out;
     Ok(Read { text: w.text, metadata, warnings })
@@ -89,14 +89,14 @@ pub fn read(bytes: &[u8]) -> Result<Read, String> {
 /// The message that names the files a document takes in, which are not read.
 pub(crate) fn left_out(mut names: Vec<String>) -> Option<String> {
     names.dedup();
-    (!names.is_empty()).then(|| format!("The document takes in parts that are not in its file, and they are left out: {}.", listed(&names)))
+    (!names.is_empty()).then(|| crate::tr!("The document takes in parts that are not in its file, and they are left out: {}.", listed(&names)))
 }
 
 fn listed(names: &[String]) -> String {
     const SHOWN: usize = 20;
     let more = names.len().saturating_sub(SHOWN);
     let shown = names[..names.len() - more].join(", ");
-    if more == 0 { shown } else { format!("{shown} and {more} more") }
+    if more == 0 { shown } else { crate::tr!("{shown} and {more} more", shown, more) }
 }
 
 /// The title of every element that has an id, for the references that show it.
@@ -201,7 +201,7 @@ fn with_entities(text: &str, entities: &HashMap<String, Option<String>>, missing
             }
         }
         if out.len() > limit {
-            return Err("The document's entities write out to more text than a document holds.".into());
+            return Err(crate::mark!("The document's entities write out to more text than a document holds.").into());
         }
     }
     out.push_str(rest);

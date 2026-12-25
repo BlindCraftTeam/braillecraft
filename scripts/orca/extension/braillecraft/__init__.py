@@ -21,6 +21,7 @@ Window), the status line (a label: "Current Style: x  Page:n  Line:n  Column:n  
 table; Page, Line and Column left out in the coded view) and the translated line (a text named Translated line).
 """
 
+import os
 import re
 import subprocess
 import time
@@ -46,6 +47,30 @@ EDITOR_NAME = "Document Editing Window"
 TRANS_NAME = "Translated line"
 SPELL_TITLE = "Spell Check..."
 SPELL_WORD_LABEL = "Unknown word:"
+
+
+def _ui_words():
+    """The program's own words in the language of its menus, by the English ones: the file ui-words.ini of its settings
+    folder, there while its language is not English; read again when it has changed."""
+    global _uiWords
+    path = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "BrailleCraft", "ui-words.ini")
+    try:
+        changed = os.stat(path).st_mtime_ns
+        if changed != _uiWords[0]:
+            with open(path, encoding="utf-8") as f:
+                lines = [line.rstrip("\r\n").split("=", 1) for line in f if "=" in line]
+            _uiWords = (changed, dict(lines))
+    except (OSError, UnicodeError):
+        _uiWords = (0, {})
+    return _uiWords[1]
+
+
+def ui_word(english):
+    """A word of the program's window in the language of its menus."""
+    return _ui_words().get(english, english)
+
+
+_uiWords = (0, {})
 HARD_HYPHEN = "\u2011"
 
 # --- braille cell names (the tables of the BrailleCraft JAWS scripts, one name per character value) ---
@@ -140,7 +165,7 @@ def _text_of(obj):
 
 
 def _is_editor(obj):
-    if obj is None or _name(obj) != EDITOR_NAME:
+    if obj is None or _name(obj) != ui_word(EDITOR_NAME):
         return False
     try:
         app = obj.get_application()
@@ -154,7 +179,7 @@ def _spell_dialog(obj):
     for _ in range(30):
         if obj is None:
             return None
-        if _name(obj) == SPELL_TITLE:
+        if _name(obj) == ui_word(SPELL_TITLE):
             return obj
         try:
             obj = obj.get_parent()
@@ -186,7 +211,7 @@ def _unknown_word(dialog):
     """The word the Spell Check dialog shows: the label after "Unknown word:"."""
     names = _labels(dialog)
     for i, name in enumerate(names[:-1]):
-        if name == SPELL_WORD_LABEL:
+        if name == ui_word(SPELL_WORD_LABEL):
             return names[i + 1]
     return ""
 
@@ -197,22 +222,22 @@ class Status:
     def __init__(self, text):
         self.text = text or ""
         t = self.text
-        m = re.search(r"Page:\s*(\S+)", t)
+        m = re.search(re.escape(ui_word("Page:")) + r"\s*(\S+)", t)
         self.page = m.group(1) if m else None
-        m = re.search(r"Line:\s*(\d+)", t)
+        m = re.search(re.escape(ui_word("Line:")) + r"\s*(\d+)", t)
         self.line = int(m.group(1)) if m else None
-        m = re.search(r"Column:\s*(\d+)", t)
+        m = re.search(re.escape(ui_word("Column:")) + r"\s*(\d+)", t)
         self.column = int(m.group(1)) if m else None
-        m = re.search(r"Current Style:\s*(.*?)(?:\s\s|$)", t)
+        m = re.search(re.escape(ui_word("Current Style:")) + r"\s*(.*?)(?:\s\s|$)", t)
         self.style = m.group(1).strip() if m else ""
-        m = re.search(r"Row\s*(\d+)/(\d+)", t)
+        m = re.search(re.escape(ui_word("Row")) + r"\s*(\d+)/(\d+)", t)
         self.row = (int(m.group(1)), int(m.group(2))) if m else None
-        m = re.search(r"Col\s*(\d+)/(\d+)", t)
+        m = re.search(re.escape(ui_word("Col")) + r"\s*(\d+)/(\d+)", t)
         self.col = (int(m.group(1)), int(m.group(2))) if m else None
-        self.in_table = bool(self.row and self.col) or "Matrix" in t
+        self.in_table = bool(self.row and self.col) or any(ui_word(w) in t for w in ("Matrix", "Matrix Left Fence", "Matrix Right Fence"))
         if self.in_table and not self.style:
             self.style = t.split("  ")[0].strip()
-        m = re.search(r"Keys:(\d)([Hh+]?)", t)
+        m = re.search(re.escape(ui_word("Keys:")) + r"(\d)([Hh+]?)", t)
         self.six_key = bool(m and m.group(1) == "6")
         self.keyboard = bool(m and m.group(2) == "+")
 
@@ -255,9 +280,9 @@ class DocParts:
                 except Exception:
                     continue
                 name = _name(child)
-                if _role(child) == Atspi.Role.LABEL and self.status is None and (name.startswith("Current Style") or "Row " in name):
+                if _role(child) == Atspi.Role.LABEL and self.status is None and (name.startswith(ui_word("Current Style:")) or ui_word("Row") + " " in name):
                     self.status = child
-                elif name == TRANS_NAME and self.trans is None:
+                elif name == ui_word(TRANS_NAME) and self.trans is None:
                     self.trans = child
 
     @property
@@ -266,7 +291,7 @@ class DocParts:
 
     @property
     def is_braille(self):
-        return "Braille Document" in self.title
+        return any(ui_word(w) in self.title for w in ("Braille Document", "New Braille Document"))
 
     @property
     def status_text(self):
@@ -616,7 +641,7 @@ class BrailleCraft(Extension):
                 return -1
 
         def look():
-            word = _unknown_word(dialog) if _name(dialog) == SPELL_TITLE else ""
+            word = _unknown_word(dialog) if _name(dialog) == ui_word(SPELL_TITLE) else ""
             if not word:
                 self._spelling = None
                 return False

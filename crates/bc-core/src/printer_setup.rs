@@ -3,14 +3,14 @@
 
 /// A paper the Printer Setup dialog lists: its name and its size in tenths of a millimetre.
 pub const PAPERS: &[(&str, i32, i32)] = &[
-    ("Letter (8.5 x 11 inches)", 2159, 2794),
-    ("Legal (8.5 x 14 inches)", 2159, 3556),
-    ("Tabloid (11 x 17 inches)", 2794, 4318),
-    ("Executive (7.25 x 10.5 inches)", 1841, 2667),
-    ("A3 (297 x 420 mm)", 2970, 4200),
-    ("A4 (210 x 297 mm)", 2100, 2970),
-    ("A5 (148 x 210 mm)", 1480, 2100),
-    ("B5 (182 x 257 mm)", 1820, 2570),
+    (crate::mark!("Letter (8.5 x 11 inches)"), 2159, 2794),
+    (crate::mark!("Legal (8.5 x 14 inches)"), 2159, 3556),
+    (crate::mark!("Tabloid (11 x 17 inches)"), 2794, 4318),
+    (crate::mark!("Executive (7.25 x 10.5 inches)"), 1841, 2667),
+    (crate::mark!("A3 (297 x 420 mm)"), 2970, 4200),
+    (crate::mark!("A4 (210 x 297 mm)"), 2100, 2970),
+    (crate::mark!("A5 (148 x 210 mm)"), 1480, 2100),
+    (crate::mark!("B5 (182 x 257 mm)"), 1820, 2570),
 ];
 
 /// What Printer Setup keeps: for a document (Document, Printer Setup) or for the program (Global, Printer Setup).
@@ -116,7 +116,7 @@ impl PrinterSetup {
     pub fn paper_name(&self) -> String {
         match PAPERS.iter().find(|p| (p.1, p.2) == self.paper) {
             Some(p) => p.0.to_string(),
-            None => format!("Custom ({} x {} mm)", trim_number(&format!("{:.1}", self.paper.0 as f64 / 10.0)), trim_number(&format!("{:.1}", self.paper.1 as f64 / 10.0))),
+            None => crate::tr!("Custom ({} x {} mm)", trim_number(&format!("{:.1}", self.paper.0 as f64 / 10.0)), trim_number(&format!("{:.1}", self.paper.1 as f64 / 10.0))),
         }
     }
 }
@@ -165,13 +165,13 @@ pub fn page_size_check(lines_text: &str, chars_text: &str) -> (u32, u32, u8) {
 
 /// Question 1000 (OK accepts the corrected size; Cancel keeps the dialog open on the corrected field).
 pub fn page_size_question(lines: u32, chars: u32) -> String {
-    format!("BrailleCraft cannot support the page dimensions you requested.  It can support a page size of {lines} lines by {chars} characters.  Press OK to accept these dimensions or Cancel to alter them.")
+    crate::tr!("BrailleCraft cannot support the page dimensions you requested.  It can support a page size of {lines} lines by {chars} characters.  Press OK to accept these dimensions or Cancel to alter them.", lines, chars)
 }
 
 /// The notices (1054, with a don't-show-again box kept under Mutable by these names) shown before Global, Printer
 /// Setup and Global, Embosser Setup when a document is open; the dialog opens only on OK.
-pub const GLOBAL_PRINTER_WARNING: (&str, &str) = ("GlobalPrinterWarning", "Changes that you make through Global, Printer Setup will not affect this document.  Use Document, Printer Setup instead to change document settings.");
-pub const GLOBAL_EMBOSSER_WARNING: (&str, &str) = ("GlobalEmbosserWarning", "Changes that you make through Global, Embosser Setup will not affect this document.  Use Document, Embosser Setup instead to change document settings.");
+pub const GLOBAL_PRINTER_WARNING: (&str, &str) = ("GlobalPrinterWarning", crate::mark!("Changes that you make through Global, Printer Setup will not affect this document.  Use Document, Printer Setup instead to change document settings."));
+pub const GLOBAL_EMBOSSER_WARNING: (&str, &str) = ("GlobalEmbosserWarning", crate::mark!("Changes that you make through Global, Embosser Setup will not affect this document.  Use Document, Embosser Setup instead to change document settings."));
 
 /// A margin typed in the dialog, in thousandths of an inch: a number, then " or in for inches, mm or cm (without a
 /// unit, the setup's own). None when it is not a number of 0 or more.

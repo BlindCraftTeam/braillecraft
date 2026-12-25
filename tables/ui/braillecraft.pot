@@ -1,0 +1,7206 @@
+# BrailleCraft's menus, dialogs and messages. Written by tools/ui/make_catalog.py; do not edit by hand.
+msgid ""
+msgstr ""
+"Project-Id-Version: BrailleCraft\n"
+"Language: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Native-Name: \n"
+"X-English-Name: \n"
+
+#: ui/fonts/encodings.json
+msgid "North American English"
+msgstr ""
+
+#: ui/fonts/encodings.json
+msgid "North American English Variant"
+msgstr ""
+
+#: ui/fonts/encodings.json
+msgid "British"
+msgstr ""
+
+#: ui/fonts/encodings.json
+msgid "French"
+msgstr ""
+
+#: ui/fonts/encodings.json
+msgid "Norwegian"
+msgstr ""
+
+#: ui/fonts/encodings.json
+msgid "German"
+msgstr ""
+
+#: ui/fonts/encodings.json
+msgid "Spanish"
+msgstr ""
+
+#: ui/fonts/encodings.json
+msgid "Italian"
+msgstr ""
+
+#: ui/fonts/encodings.json
+msgid "Euro"
+msgstr ""
+
+#: ui/fonts/encodings.json
+msgid "Russian"
+msgstr ""
+
+#: ui/fonts/encodings.json
+msgid "Swedish"
+msgstr ""
+
+#: ui/fonts/encodings.json
+msgid "French Chiffres"
+msgstr ""
+
+#: ui/fonts/encodings.json
+msgid "French 6 points"
+msgstr ""
+
+#: ui/fonts/encodings.json
+msgid "Czech-Unicode"
+msgstr ""
+
+#: ui/fonts/encodings.json
+msgid "Icelandic"
+msgstr ""
+
+#: ui/fonts/encodings.json
+msgid "Slovak - unicode"
+msgstr ""
+
+#: ui/fonts/encodings.json
+msgid "Japanese visual proofing"
+msgstr ""
+
+#: ui/fonts/encodings.json
+msgid "Estonian"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&New..."
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Open..."
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Close"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Save"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "S&ave as..."
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "Save eBraille"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Translate"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Print..."
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Emboss..."
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "E&xit"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "Undo"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "Redo"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "Cu&t"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Copy"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Paste"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "C&lear"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "Select &All"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Highlight"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "Change Case"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "Insert File..."
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Goto..."
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Find..."
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "Fi&nd Again"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Replace..."
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Spell Check..."
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "Find &Misspelling"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Full-Page"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Print Font"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Braille Font"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&SimBraille Font"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "Six-&Key Entry"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Codes"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Translated Line"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "Grade &0"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "Grade &1"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "Grade &2"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&CBC"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Spanish Text"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&LIFG Text"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Letter Sign"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Termination Sign"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Hard Space"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Group"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "New &Line"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "S&kip Line"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "Suppress Skipped Line"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Centering"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Flush Right"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "Flush Right &w/Leader"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "Tab to &Runover Point"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Single Spacing"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Double Spacing"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "New &Paragraph"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Technical context"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "Technical &notation"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Base (subscript)"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "Po&wer (superscript)"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "Expression for &direct superscript/subscript"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "S&ubscript (directly under)"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Superscript (directly over)"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Fraction"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "S&quare root"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Indexed root"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Grade 1"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "Grade 1 with &letter sign"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "Bold &verbal passage"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "Italic verbal &passage"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "Numeric equiv&alent"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Omit numeric indicator"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Roman numeral"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Cancellation"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Horizontal bar"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "E&xtended vertical bar"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "Baseline / &multipurpose indicator"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Enclosed list"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "new line indicated only, e.g., in binomial"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "New &Page"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "New &Reference Page"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Block Protect"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Vertical Centering"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Add..."
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "Align &Left"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "Align &Center"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "Align &Right"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "2.5 mm dot resolution"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "2.0 mm dot resolution"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "1.6 mm dot resolution"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "1.3 mm dot resolution"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "1.0 mm dot resolution"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "Apply &Style..."
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "Apply Last Style"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "Style Level +"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "Style Level -"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Join Styles"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "J&oin Lines"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Translation Codes"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Character Codes"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Line Codes"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "L&eft Margin"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "R&ight Margin"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Runover Offset"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Math Codes"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "Pa&ge Codes"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "Set Page &Number..."
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Header..."
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Footer..."
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "Generate Ta&ble of Contents"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Picture"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "Co&de List..."
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "Create..."
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "Table Properties..."
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Western Hemisphere"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Europe"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Asia"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Africa"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Pacific"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "All Regions/All Languages"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Uncontracted"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Fully Contracted"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&None"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Dashes"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "Dashes and &Hyphens"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&French"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "French (11.3 Compatible)"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Embosser Setup..."
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Printer Setup..."
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "Page &Numbering..."
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Translation Tables"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "Lea&rning Tables"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Hyphen Table"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "e&Braille Metadata..."
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Add Style..."
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Modify Style..."
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Delete Style..."
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Create Template..."
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "De&lete Template..."
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "File &Locations..."
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Default Views..."
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Internationalization..."
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Fonts..."
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&View Preferences..."
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Shortcut Preferences..."
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "Python Options..."
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Notification Settings..."
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "Import &Options..."
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&WordPerfect Importer..."
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "Wo&rd Importer..."
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "PDF Importer..."
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "Formatted &Braille Importer..."
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "PowerPoin&t Importer..."
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&MCP Server..."
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Help Topics..."
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Translate Help..."
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Favorite Topics..."
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&New in BrailleCraft 0.2"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "Check for &Updates..."
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&About BrailleCraft..."
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&File"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Edit"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&View"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Layout"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Table"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Document"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+msgid "&Global"
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
+#: ui-native/dialogs.xrc
+msgid "&Help"
+msgstr ""
+
+#: ui-native/braillecraft.xrc
+msgid "MCP Server"
+msgstr ""
+
+#: ui-native/braillecraft.xrc
+msgid "An AI agent works on the open documents through braillecraft-cli mcp --connect PORT. The server listens on this computer only (127.0.0.1) and takes requests that carry the key it writes beside the settings."
+msgstr ""
+
+#: ui-native/braillecraft.xrc
+msgid "&Run the MCP server now"
+msgstr ""
+
+#: ui-native/braillecraft.xrc
+msgid "&Port:"
+msgstr ""
+
+#: ui-native/braillecraft.xrc
+msgid "&Start the server when BrailleCraft starts"
+msgstr ""
+
+#: ui-native/braillecraft.xrc
+msgid "Not running."
+msgstr ""
+
+#: ui-native/braillecraft.xrc
+#: ui-native/dialogs.xrc
+msgid "&OK"
+msgstr ""
+
+#: ui-native/braillecraft.xrc
+#: ui-native/dialogs.xrc
+msgid "&Cancel"
+msgstr ""
+
+#: ui-native/braillecraft.xrc
+#: ui-web/app.js
+msgid "PowerPoint Importer"
+msgstr ""
+
+#: ui-native/braillecraft.xrc
+msgid "Include &speaker notes after each slide"
+msgstr ""
+
+#: ui-native/braillecraft.xrc
+#: ui-web/app.js
+msgid "Picture from Image"
+msgstr ""
+
+#: ui-native/braillecraft.xrc
+msgid "Dot &resolution:"
+msgstr ""
+
+#: ui-native/braillecraft.xrc
+msgid "&Width in cells:"
+msgstr ""
+
+#: ui-native/braillecraft.xrc
+msgid "Raise dots &darker than (percent):"
+msgstr ""
+
+#: ui-native/braillecraft.xrc
+msgid "Raise the &light parts instead"
+msgstr ""
+
+#: ui-native/braillecraft.xrc
+msgid "&Preview:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "About BrailleCraft"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: crates/bc-desktop/src/ui_language.rs
+#: ui-web/app.js
+msgid "OK"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "BrailleCraft for Windows, Linux and Mac"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Version %s"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Designed, implemented, and tested by:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "the BlindCraft Team"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Braille translation:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "the BrailleCraft translation engine and its tables"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Copyright 2026 BlindCraft Team and BrailleCraft contributors"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: crates/bc-desktop/src/ui_language.rs
+msgid "File: New..."
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Document Type:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: crates/bc-desktop/src/ui_language.rs
+#: ui-web/app.js
+msgid "Cancel"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: crates/bc-desktop/src/help.rs
+msgid "&Print"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Braille"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Document Settings Template:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Mark template as default"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Hide Template"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Show Template Always"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Select Region..."
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Show Hidden Templates"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Select Language Region"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Display Templates from which Region:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Edit: Goto..."
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Page Number:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Use reference page number"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Line Number:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Column Number:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: crates/bc-desktop/src/ui_language.rs
+msgid "Edit: Find..."
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Advanced options"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Text to find:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Case sensitive"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Backward search"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Find whole words only"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Find literal"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Find stylename"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Allow wildcard (*) at end of codes"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: crates/bc-desktop/src/ui_language.rs
+msgid "Edit: Replace..."
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Replace with:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Replace literal"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Replace stylename"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Shortcut Preferences"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Page Up and Page Down Navigation"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Page Up and Page Down Navigation (with Control)"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Insert for Grade &0 (Alt-0):"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Insert for Flush &Right with Leader (Alt-F7):"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Insert for &Computer Braille (Alt-3)"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Insert for new &line (Enter)"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Insert for new &page (CTRL-Enter)"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Insert for &new reference page (Alt-Enter)"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Move by One Screen"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Move by One Page"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Move by One Page (to Page Top)"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Notification Settings"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "After you click OK below, any warnings or other notifications previously hidden with a \"Don't show me this again\" or similar control will be shown once more. Use Cancel to leave these notifications hidden."
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: crates/bc-desktop/src/ui_language.rs
+msgid "Confirm Replacement"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Replace?"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: crates/bc-desktop/src/ui_language.rs
+msgid "&Yes"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: crates/bc-desktop/src/ui_language.rs
+msgid "&No"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&All"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Stop"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Document: Add Style..."
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "New Style Name:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Style can be nested within another style"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Choose Style for basis:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Show:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Beginning Codes:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Ending Codes:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Document: Modify Style..."
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Rename style..."
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Style to Modify:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Rename Style..."
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Enter a new name for the style:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Replace existing style instances"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Document: Create Template..."
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Create a template with current document settings"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Create New Template:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Replace Existing Template:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Include printer setup"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Include embosser setup"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Include text and codes"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Set template as default"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Use customized Word style map"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Word style map:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Table of Contents Options"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Save for Me Only"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Share with Others"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "This template will be a text file"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "This template will be a binary file"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Layout: Header..."
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Header Placement:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Header text:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "All Pages"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Odd Pages"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Even Pages"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "No Header"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Layout: Footer..."
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Footer Placement:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Footer text:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "No Footer"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Document: Page Numbering..."
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Page Numbering for Even Pages:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Page Numbering for Odd Pages:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Reference Page Numbering for Even Pages:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Reference Page Numbering for Odd Pages:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: crates/bc-core/src/emboss_setup.rs
+#: crates/bc-core/src/status.rs
+msgid "None"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Upper Left"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Upper Right"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Lower Left"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Lower Right"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "First page number to display:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Document: Embosser Setup"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Brailler &Device:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Desired Braille Document Formatting"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&New"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Modify &Embosser"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: crates/bc-desktop/src/help.rs
+msgid "&Remove"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Form:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Characters per line:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Lines per page:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Top margin in lines:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Binding margin in characters:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Emboss in &Interpoint"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Emboss Banner Page"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Interline &Print"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Global: Default Views..."
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Font for translated braille line:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Default font for braille documents:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Print"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Braille"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "SimBraille"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Show full page in print documents"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Show codes in print documents"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Show translated line in print documents"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Show full page in braille documents"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Show codes in braille documents"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Show translated line in braille documents"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Six-key entry in braille documents"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Global, View Preferences..."
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Show Cursor Locator"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Margin bell position:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "(Set a margin bell position of 0 to disable the margin bell.)"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Use verbose labels for non-ANSI characters in coded view"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Show line &numbers in formatted braille documents"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "When document &opened or translated"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "When document &opened"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "When switching &views"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "When &shift is pushed"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Formatted View Translated Line Codes:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Six-Key &Key Set:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Global: WordPerfect Importer..."
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Paragraph Style:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Units"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Transcribe Courier to CBC"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Preserve hard page breaks"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Compress Skipped Lines"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Mark print page breaks"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Skipped Line"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Newline Tab"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Skipped Line with Tab"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Indent one braille cell per (inches/cm):"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Inches"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Centimeters"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Global: Word Importer..."
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Ignore:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "UEB Typeform Mappings"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Preserve Skipped Lines"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Print Page Breaks:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Treat braille and simbraille fonts as braille"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Allow embedded codes, eg. [[*pg*]]"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "bold"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "italics"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "underline"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "language switches"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Script"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Transcriber-defined #1"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Transcriber-defined #2"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Transcriber-defined #3"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Transcriber-defined #4"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Transcriber-defined #5"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Global: Import Options..."
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Hyperlink Sample 1"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Hyperlink Sample 2"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Default language for Han (Chinese) script:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Import from Hyperlinks:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Remove duplicates"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Original HTML:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Imported as:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "<a href=\"www.example.com\">www.example.com</a>"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Auto-&Tag URLs as Computer Notation"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Add spaces around math signs of comparison"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Remove spaces surrounding dashes"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Unknown characters:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Choose Han (Chinese) script based on template selected for import"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Pinyin (Mandarin)"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Cantonese (Yue)"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Japanese"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Korean"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Zhuyin (Mandarin)"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "File: Emboss..."
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Page range"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Pass Selection"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Copies:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Curr&ent page"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Se&lection"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Braille page number(s)"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Page sequence &number(s)"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Write Ink Print and Braille"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Write Ink Print Only (Skip Braille)"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Write Braille Only (Skip Ink Print)"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Printer Device:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Brailler Device:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Form:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "File: Print..."
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Print page number(s)"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Interline Print"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Layout: Code List..."
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Code categories"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Help"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "All"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Page"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Line"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Tab"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "European"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Greek Letters"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "CBC"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Math"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Miscellaneous"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Codes:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Chosen Code:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Chosen Code"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Code Parameters:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Layout: Set Page Number..."
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Page Numbering Style:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Page number for next page:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Arabic"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Roman"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Import File"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Template"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Set template as default"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Import Filter"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Code Page (Character Set):"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Edit Style Codes"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Name"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Press F5 for a list of codes."
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Press Ctrl-[ to insert a code manually."
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Global: Formatted Braille Importer..."
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Braille Page Numbering for Even Pages of Input File:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Braille Page Numbering for Odd Pages of Input File:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Print Page Numbering for Even Pages of Input File:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Print Page Numbering for Odd Pages of Input File:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Read formatted braille without interpretation"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Maximum lines per input page:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Cells per line on input page:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Apply Style..."
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Choose a style to apply:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Delete Style..."
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Choose a style to delete:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Delete Template..."
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Choose a template to delete:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Global: Fonts..."
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Print font:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Print font point size for screen display:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Braille/SimBraille font point size for screen display:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Auto-determine point size for printed output"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Print font point size for printed output:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Braille/SimBraille font point size for printed output:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Status Line font:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Status Line font size:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: crates/bc-desktop/src/ui_language.rs
+msgid "Spell Check..."
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Options:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Checking:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: crates/bc-desktop/src/ui_language.rs
+msgid "Unknown word:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Current word"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Ignore once"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Ignore &all"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Add to &dictionary"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Replace"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: crates/bc-desktop/src/ui_language.rs
+msgid "Suggested replacements:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Internationalization"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Braille Encoding for Input and Display"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Language for menus and dialogs"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Local/National Encoding:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Use Local/National Encoding for all Braille Display"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Prefer Unicode Braille Patterns for Braille Display"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "(Local/National Encoding will be used for braille displayed in Print Font)"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Support UI Automation"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Report Braille to Screen Readers in Local/National Encoding"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Report Braille to Screen Readers as Unicode Braille Patterns"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Selective Contractions"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Choose a contraction level:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: ui-web/app.js
+msgid "Warning"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "You are attempting to translate a file which appears to have been translated already.  Continue?"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Do not display this warning again"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: crates/bc-desktop/src/commands.rs
+msgid "BrailleCraft"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Do not show this message again"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Table of Contents"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Single Level"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Multi-Level"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Style to Use:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Suspend Reference Numbering for Contents Pages"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Remove Internal Line Breaks within Entries"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Include Levels One Through:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Center Top Level"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Number Top Level"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Left Margin (Single Level):"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Runover Indent (Single Level):"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Right Margin (Single Level):"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Left Margin for Level One:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Left Margin Increment:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Runover Indent:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Always Use Maximum Runover"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Right Margin:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Centered Heading:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Left Column Heading:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Right Column Heading:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Character for Guide Dots:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Place Numbers:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Use:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "End Codes:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Install Word Template"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "This template change will not affect existing Word or BrailleCraft documents."
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Do not ask this again"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Install JAWS Scripts"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "You have one or more JAWS® installations without the most up-to-date script files for BrailleCraft.  Installing the most recent script files (included with BrailleCraft) will help BrailleCraft to work better with JAWS."
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Would you like to install the script files?  (Any existing BrailleCraft script files will be backed up.)"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "File Locations"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "File open location:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "File save location:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Enable autosave"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Autosaved file location:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Autosave every (mm:ss):"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "BrailleCraft Autosave Recovery Wizard"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: crates/bc-desktop/src/commands.rs
+msgid "Open"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Finish"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Exit"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Autosaved documents:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Table Properties"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Table type:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "X/Y (Row/Column) Swap:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Total Rows:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Header rows:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Total Columns:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Header columns:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Row Properties"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Column Properties"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Delete Table"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Delete Row"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Delete Column"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Insert Table Special"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Line selection:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Insert Transcriber's Note"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Note text:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Global: Printer Setup..."
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Paper"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Orientation"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Margins"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Formatted Page Size"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Si&ze"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Source"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "P&ortrait"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "L&andscape"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Left:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Right:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Top"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Bottom"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "L&ines/page"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Characters/line"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Printer..."
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Help..."
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Embossing"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Printing"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Embosser Setup - Untitled Configuration"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Output Options"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Serial"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Embosser Model:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Setup Name:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Configuration location:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Default Form:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Send to Printer:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Write to Port:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Write to File:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Send to Network:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "(BrailleCraft will prompt if this is blank)"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Address:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Port:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Initialize Serial Port"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Baud rate:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Parity:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Data bits:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Stop bits:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Handshaking:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Embosser Version:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Allow escape codes"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Manage ET Speaks"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Leave ET Speaks On"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Send Seek Top of Form"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Force new page before graphics"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Force new page after graphics"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Page 1 facing down"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Emboss Serial Number"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Include separator sheet"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Line space (0 to 16; default=16)"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Line single/double (default=single)"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Divide output into binding signatures"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Binding signature sheet count (target):"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Binding signature sheet count (minimum):"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Legacy Mode"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "These settings show how your embosser is set up."
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Rightmost cell placement:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Top margin setting:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Interpoint Embossing is Enabled"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Note: The following settings are not normally changed, even if your braille work is not in English."
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Output encoding:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "High punctuation:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Letter case:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "PRINT55.EXE Location (do NOT select WPRINT55.EXE):"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Reverse Page Order"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "VSHIFT:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "(Auto-Rotate causes automatic monthly VSHIFT rotation, starting with 0 in January.)"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "0 in January/May/September"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "1 in February/June/October"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "2 in March/July/November"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "3 in April/August/December"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Z-fold"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Font Size:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Ink Placement Adjustment:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Printer:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Font:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Small"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Large Interline (Expanded Braille Gap)"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Large &Overlapped (Normal Braille Gap)"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Horizontal Adjustment:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Vertical Adjustment:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "For complete support for your TranSend SE system contact:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "If you want to add interline Print and Braille capabilities to BrailleCraft using your Enabling Technologies Braille Embosser please contact:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Enabling Technologies"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "support@brailler.com"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "info@brailler.com"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "+1-772-225-3687 or visit us at"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "www.brailler.com"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Job setup"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "End of line and page"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Timing"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Use custom job setup"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Job start codes:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Job end codes:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "End of line indicator:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "End of page indicator:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "EOL on a full line"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "EOP on a full page"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Pad lines"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Prompt for new sheet"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Send one character at a time"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Millisecond delay after text characters:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Extra millisecond after control characters:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "New Braille Embosser(s) Found"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "One or more braille printer drivers have been installed, but the devices are not yet set up for use with BrailleCraft."
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Press OK to set up BrailleCraft for use with the braille printer(s) selected below."
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "You may click on any printer name from the list to deselect it."
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Printers that you de-select will not be set up for use with BrailleCraft, and you will not be prompted again."
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: ui-web/app.js
+msgid "PDF Importer"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: crates/bc-desktop/src/embosser.rs
+#: ui-web/app.js
+msgid "General"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: ui-web/app.js
+msgid "Show This Dialog for Each Import"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: ui-web/app.js
+msgid "Use PDF/A Markup When Possible"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: ui-web/app.js
+msgid "Detect Ledger Format When Scraping"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: ui-web/app.js
+msgid "Fix Leader Dots"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: ui-web/app.js
+msgid "Custom Python Script:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "pdfminer.six"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "PyPDF"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: ui-web/app.js
+msgid "Headers"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: ui-web/app.js
+msgid "Header Height:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "inches"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "centimeters"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: ui-web/app.js
+msgid "Header May Be Shorter"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: ui-web/app.js
+msgid "End Header After Any Text Matching:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: ui-web/app.js
+msgid "Page Has No Header if No Text Matches"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: ui-web/app.js
+msgid "Footers"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: ui-web/app.js
+msgid "Footer Height:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: ui-web/app.js
+msgid "Footer May Be Shorter"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: ui-web/app.js
+msgid "Begin Footer With Any Text Matching:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: ui-web/app.js
+msgid "Page Has No Footer if No Text Matches"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: ui-web/app.js
+msgid "Fonts"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: ui-web/app.js
+msgid "Note: Use of any of these font options can substantially slow down the PDF importer"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: ui-web/app.js
+msgid "Use Font Hints for Headers"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: ui-web/app.js
+msgid "Retain Bold"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: ui-web/app.js
+msgid "Retain Italic"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: ui-web/app.js
+msgid "Retain Underline"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: ui-web/app.js
+msgid "Scraping Setup"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Layout Analysis Parameters"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: ui-web/app.js
+msgid "Advanced Layout Analysis"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: ui-web/app.js
+msgid "Line Overlap"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: ui-web/app.js
+msgid "Character Margin"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: ui-web/app.js
+msgid "Word Margin"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: ui-web/app.js
+msgid "Line Margin"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: ui-web/app.js
+msgid "Boxes Flow"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: ui-web/app.js
+msgid "Detect Vertical"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: ui-web/app.js
+msgid "All Texts"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: ui-web/app.js
+msgid "Python Options"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: ui-web/app.js
+msgid "Custom Library Path:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: ui-web/app.js
+msgid "Include Built-In Library"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: ui-web/app.js
+msgid "Logging Level:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: ui-web/app.js
+msgid "Critical"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Error"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: ui-web/app.js
+msgid "Info"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: ui-web/app.js
+msgid "Debug"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: ui-web/app.js
+msgid "Logging Destination (Leave Blank for Internal Dialog):"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "EBraille Attributes Dialog"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Optional attributes:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Value:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Chosen attributes:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: crates/bc-desktop/src/help.rs
+msgid "&Add"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Update"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Attributes for Braille system:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Braille system &language:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Grade:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "grade0"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "grade1"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "grade2"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "no-grade"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Specialization:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "comp6"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "math"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "music"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "phonetic"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Chosen Braille systems:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Options..."
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Up"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Down"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Language:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Chosen languages:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "EBrailleMetaDialog"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: ui-web/app.js
+msgid "Required"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Titles (1 per line):"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Creators (1 per line):"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Producers (1 per line):"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Language..."
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Braille system..."
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Date:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&ID type:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "ISBN"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "DOI"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "UUID"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: ui-web/app.js
+msgid "Identifier:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Date c&opyrighted:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Tactile &Graphics:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Com&plete Transcription:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: ui-web/app.js
+msgid "Recommended"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Publishers (1 per line):"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Education Levels (1 per line):"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Description"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Rights (1 per line):"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Source &type:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Subjects (1 per line):"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: ui-web/app.js
+msgid "Additional"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "Available &properties:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Options..."
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Defined properties:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: ui-web/app.js
+msgid "XML Preview"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+#: ui-web/app.js
+msgid "XML preview:"
+msgstr ""
+
+#: ui-native/dialogs.xrc
+msgid "&Allow editing"
+msgstr ""
+
+#: crates/bc-core/src/autosave.rs
+#: ui-web/app.js
+msgid "Untitled Braille Document {number}"
+msgstr ""
+
+#: crates/bc-core/src/autosave.rs
+#: ui-web/app.js
+msgid "Untitled Print Document {number}"
+msgstr ""
+
+#: crates/bc-core/src/bbx.rs
+msgid "This BrailleBlaster file holds no braille. Open it again and choose BrailleBlaster as its kind: its print text opens as a print document, which can be translated."
+msgstr ""
+
+#: crates/bc-core/src/bbx.rs
+msgid "This BrailleBlaster file could not be read: {e}."
+msgstr ""
+
+#: crates/bc-core/src/doc_import.rs
+msgid "This Word document is encrypted (password protected) and cannot be imported."
+msgstr ""
+
+#: crates/bc-core/src/doc_import.rs
+msgid "Cannot read this Word file: {e}"
+msgstr ""
+
+#: crates/bc-core/src/doc_import.rs
+msgid "Cannot read this RTF file: {e}"
+msgstr ""
+
+#: crates/bc-core/src/doctext.rs
+msgid "The style name is empty."
+msgstr ""
+
+#: crates/bc-core/src/doctext.rs
+msgid "The style name is too long.  It must not be greater than 31 characters."
+msgstr ""
+
+#: crates/bc-core/src/doctext.rs
+msgid "You must give the style a name other than \"{NEW_STYLE_NAME}\"."
+msgstr ""
+
+#: crates/bc-core/src/doctext.rs
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "The style name contains invalid characters.  Style names may only contain letters (uppercase and lowercase), numbers, the period, the hyphen, and the underscore."
+msgstr ""
+
+#: crates/bc-core/src/doctext.rs
+msgid "The code string for the style is too long."
+msgstr ""
+
+#: crates/bc-core/src/doctext.rs
+msgid "You cannot place text in a style definition.  To include text, use the [d~] or [q~] codes."
+msgstr ""
+
+#: crates/bc-core/src/doctext.rs
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Some codes are not properly started or terminated."
+msgstr ""
+
+#: crates/bc-core/src/doctext.rs
+msgid "Enter code and parameters"
+msgstr ""
+
+#: crates/bc-core/src/doctext.rs
+msgid "Enter style name"
+msgstr ""
+
+#: crates/bc-core/src/doctext.rs
+msgid "Enter Unicode code number"
+msgstr ""
+
+#: crates/bc-core/src/doctext.rs
+#: crates/bc-core/src/menu_codes.rs
+msgid "The parameters to a code must not contain spaces."
+msgstr ""
+
+#: crates/bc-core/src/doctext.rs
+msgid "Value must be either 2 or four hexadecimal digits"
+msgstr ""
+
+#: crates/bc-core/src/doctext.rs
+msgid "Only Recommended Styles"
+msgstr ""
+
+#: crates/bc-core/src/doctext.rs
+msgid "Styles In-Use"
+msgstr ""
+
+#: crates/bc-core/src/doctext.rs
+msgid "Recommended and In-Use Styles"
+msgstr ""
+
+#: crates/bc-core/src/doctext.rs
+msgid "All Styles"
+msgstr ""
+
+#: crates/bc-core/src/dxfile.rs
+#: ui-web/app.js
+msgid "Save as:"
+msgstr ""
+
+#: crates/bc-core/src/dxfile.rs
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Save:"
+msgstr ""
+
+#: crates/bc-core/src/dxfile.rs
+msgid "The file is too short to be a print or braille document."
+msgstr ""
+
+#: crates/bc-core/src/dxfile.rs
+msgid "The file is not a print or braille document (.dxp or .dxb)."
+msgstr ""
+
+#: crates/bc-core/src/dxfile.rs
+msgid "The document was saved in format version {v}; this version of BrailleCraft opens versions 0, 1 and 2."
+msgstr ""
+
+#: crates/bc-core/src/dxfile.rs
+msgid "The document says its text is longer than the file."
+msgstr ""
+
+#: crates/bc-core/src/ebraille.rs
+#: ui-web/app.js
+msgid "eBraille exports should be reliably working to produce readable eBraille files, but the quality is not yet reliable. Any sample files sent to the support team will help us to improve the quality."
+msgstr ""
+
+#: crates/bc-core/src/emboss.rs
+msgid "Starting Document"
+msgstr ""
+
+#: crates/bc-core/src/emboss.rs
+msgid "Embossing Page {}"
+msgstr ""
+
+#: crates/bc-core/src/emboss.rs
+msgid "Cancelling..."
+msgstr ""
+
+#: crates/bc-core/src/emboss_out.rs
+msgid "Embossing failed because the output file cannot be created. Please check to be sure that the path to the file exists and that you have permission to write to it."
+msgstr ""
+
+#: crates/bc-core/src/emboss_out.rs
+msgid "Embossing failed because the port cannot be opened. Please check the the port exists and is not in use by other software."
+msgstr ""
+
+#: crates/bc-core/src/emboss_out.rs
+msgid "BrailleCraft is unable to communicate with your braille embosser. Please check that it is correctly installed. For example, you my be attempting to output to a USB port that is not valid. In the event that there is another cause of this problem, you can report that embossing failed due to an error: {detail}"
+msgstr ""
+
+#: crates/bc-core/src/emboss_out.rs
+msgid "Embossing failed because BrailleCraft could not send to the embosser at {host}, port {port}. Please check that the embosser is turned on and connected to the network, and that the address and port in its embosser setup are correct. The error was: {why}"
+msgstr ""
+
+#: crates/bc-core/src/emboss_out.rs
+msgid "Embossing was cancelled."
+msgstr ""
+
+#: crates/bc-core/src/emboss_p55.rs
+#: ui-web/app.js
+msgid "Auto Rotate"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "Choose a Supported Printer:"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "Choose a Supported or Compatible Printer:"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "Choose any Printer:"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "No parity"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "Even parity"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "Odd parity"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "Mark parity"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "Hardware"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "Software (XON/XOFF)"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "Version 1"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "Version 2"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "Version 3 (ROM 10.24 or older)"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "Version 3 (ROM 10.25 or newer)"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "Version 4"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "Version 5"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "Carriage return, Line feed (PC)"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "Carriage return only (Mac)"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "Line feed only (UNIX)"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "End of Line and Form Feed"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "Form Feed only"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "Pad page with End of Line"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "Control-K (LED-120)"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "Nothing"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "Puma-style (0x83)"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "Lowercase"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "Uppercase"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "8 by 10 inches"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "8.5 by 10 inches"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "11.5 by 10 inches"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "10 by 11 inches"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "Letter (8.5 by 11 inches)"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "Tabloid (17 by 11 inches, folded booklet)"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "Letter (8.5 by 11 inches, landscape)"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "15 by 11 inches"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "11.5 by 11 inches"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "8.5 by 12 inches"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "15 by 12 inches"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "11.5 by 12 inches"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "8.5 by 13 inches"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "11.5 by 13 inches"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "Legal (8.5 by 14 inches)"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "A3 Extended (folded booklet)"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "A3 (folded booklet)"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "A3 (landscape)"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "A4 Extended (250 by 297 mm)"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "A4 (folded booklet)"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "A4 (landscape)"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "A5 (landscape)"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "Canute eReader page size"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "38 by 28 Braille Page used by NBP"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "Puma Zinc Plate 340mm x 285mm"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "Russian bookpage"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "Russian notebook"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "Russian notebook (folded booklet)"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "10 inch length, 34 cells"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "11 inch length, 34 cells"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "11 inch length, 42 cells"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "12 inch length, 34 cells"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "12 inch length, 42 cells"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "13 inch length, 34 cells"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "13 inch length, 42 cells"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+#: ui-web/app.js
+msgid "Current user"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+#: ui-web/app.js
+msgid "All users on this computer"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "Lines per Page"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "Cells per Line"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "Top Margin"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "Binding Margin"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+#: ui-web/app.js
+msgid "BrailleCraft has updated desired document settings to fit the selected page size.{table}"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+#: ui-web/app.js
+msgid "Your document will be reformatted.{table}"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "This document is set to use a paper size (\"{form}\") that is not defined on its assigned embosser (\"{setup}\").  You must fix this in the \"Document: Embosser Settings\" dialogue before embossing the document; you should choose an embosser and paper size capable of fitting {lines} lines of {cells} cells to avoid reformatting the document."
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "This document is set for a braille layout that won't fit properly on its assigned embosser (\"{setup}\") and paper size (\"{form}\").  You should fix this in the \"Document: Embosser Settings\" dialogue before embossing; you should choose an embosser and paper size capable of fitting {lines} lines of {cells} cells to avoid reformatting the document.  Do you want to emboss this anyway?"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "Before embossing this document, you must use Embosser Setup in the Document menu to choose an embosser."
+msgstr ""
+
+#: crates/bc-core/src/epub.rs
+msgid "This book is protected (DRM) and cannot be imported."
+msgstr ""
+
+#: crates/bc-core/src/epub.rs
+msgid "This file is not an EPUB book that can be read: it is not a zip package."
+msgstr ""
+
+#: crates/bc-core/src/epub.rs
+msgid "The EPUB file has no META-INF/container.xml."
+msgstr ""
+
+#: crates/bc-core/src/epub.rs
+msgid "The EPUB file names no package document."
+msgstr ""
+
+#: crates/bc-core/src/epub.rs
+msgid "The EPUB file has no {opf_path}."
+msgstr ""
+
+#: crates/bc-core/src/epub.rs
+msgid "The EPUB package has no spine."
+msgstr ""
+
+#: crates/bc-core/src/fb2.rs
+msgid "This file is not a FictionBook file that can be read"
+msgstr ""
+
+#: crates/bc-core/src/filekind.rs
+msgid "WordPerfect 3.x, 5.x, or 6.x"
+msgstr ""
+
+#: crates/bc-core/src/filekind.rs
+msgid "Microsoft Word 6-2003"
+msgstr ""
+
+#: crates/bc-core/src/filekind.rs
+msgid "Portable Document Format (PDF)"
+msgstr ""
+
+#: crates/bc-core/src/filekind.rs
+msgid "Coded text (Windows)"
+msgstr ""
+
+#: crates/bc-core/src/filekind.rs
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Coded braille"
+msgstr ""
+
+#: crates/bc-core/src/filekind.rs
+msgid "Orbit Reader"
+msgstr ""
+
+#: crates/bc-core/src/filekind.rs
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Formatted text"
+msgstr ""
+
+#: crates/bc-core/src/filekind.rs
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Formatted braille"
+msgstr ""
+
+#: crates/bc-core/src/filekind.rs
+msgid "TeX or LaTeX"
+msgstr ""
+
+#: crates/bc-core/src/filekind.rs
+msgid "OpenXML / Word 2007-2019, 365"
+msgstr ""
+
+#: crates/bc-core/src/filekind.rs
+msgid "Excel 2007-2019, 365"
+msgstr ""
+
+#: crates/bc-core/src/filekind.rs
+msgid "Hangul Word Processor"
+msgstr ""
+
+#: crates/bc-core/src/filekind.rs
+msgid "Rich Text Format (RTF)"
+msgstr ""
+
+#: crates/bc-core/src/filekind.rs
+msgid "Excel 97-2003"
+msgstr ""
+
+#: crates/bc-core/src/filekind.rs
+msgid "Excel Binary Workbook (XLSB)"
+msgstr ""
+
+#: crates/bc-core/src/filekind.rs
+msgid "OpenDocument spreadsheet"
+msgstr ""
+
+#: crates/bc-core/src/filekind.rs
+msgid "Comma-separated values (CSV)"
+msgstr ""
+
+#: crates/bc-core/src/filekind.rs
+msgid "Tab-separated values (TSV)"
+msgstr ""
+
+#: crates/bc-core/src/filekind.rs
+msgid "PowerPoint 2007-2019, 365"
+msgstr ""
+
+#: crates/bc-core/src/filekind.rs
+msgid "InDesign (IDML, INDD)"
+msgstr ""
+
+#: crates/bc-core/src/filekind.rs
+msgid "Picture (PNG, JPEG, TIFF, GIF, BMP)"
+msgstr ""
+
+#: crates/bc-core/src/filekind.rs
+msgid "BrailleBlaster, its braille"
+msgstr ""
+
+#: crates/bc-core/src/filekind.rs
+msgid "Kindle (MOBI, AZW3)"
+msgstr ""
+
+#: crates/bc-core/src/filekind.rs
+msgid "FictionBook (FB2)"
+msgstr ""
+
+#: crates/bc-core/src/filekind.rs
+msgid "TEI and DocBook"
+msgstr ""
+
+#: crates/bc-core/src/filekind.rs
+msgid "Unsupported file format"
+msgstr ""
+
+#: crates/bc-core/src/filekind.rs
+msgid "BrailleCraft cannot import {name} files yet."
+msgstr ""
+
+#: crates/bc-core/src/filekind.rs
+#: ui-web/app.js
+msgid "This document cannot be imported into BrailleCraft.  It appears to be in an unsupported file format."
+msgstr ""
+
+#: crates/bc-core/src/format/table.rs
+#: crates/bc-core/src/table_cmd.rs
+msgid "Unrelated Columns"
+msgstr ""
+
+#: crates/bc-core/src/format/table.rs
+#: crates/bc-desktop/src/ui_language.rs
+msgid "Matrix Left Fence"
+msgstr ""
+
+#: crates/bc-core/src/format/table.rs
+#: crates/bc-desktop/src/ui_language.rs
+msgid "Matrix Right Fence"
+msgstr ""
+
+#: crates/bc-core/src/format/table.rs
+#: crates/bc-desktop/src/ui_language.rs
+msgid "Matrix"
+msgstr ""
+
+#: crates/bc-core/src/format/table.rs
+msgid "Columnar Table"
+msgstr ""
+
+#: crates/bc-core/src/format/table.rs
+msgid "Two-Page Table"
+msgstr ""
+
+#: crates/bc-core/src/format/table.rs
+msgid "Stairstep Table"
+msgstr ""
+
+#: crates/bc-core/src/format/table.rs
+msgid "Listed Table"
+msgstr ""
+
+#: crates/bc-core/src/format/table.rs
+msgid "Linear Table"
+msgstr ""
+
+#: crates/bc-core/src/format/table.rs
+msgid "{name} (Auto)"
+msgstr ""
+
+#: crates/bc-core/src/format/table.rs
+#: crates/bc-desktop/src/ui_language.rs
+msgid "Row"
+msgstr ""
+
+#: crates/bc-core/src/format/table.rs
+#: crates/bc-desktop/src/ui_language.rs
+msgid "Col"
+msgstr ""
+
+#: crates/bc-core/src/format/table.rs
+msgid "Swapped {text}"
+msgstr ""
+
+#: crates/bc-core/src/format/table.rs
+msgid "Failsafe {text} [{t}]"
+msgstr ""
+
+#: crates/bc-core/src/hwp.rs
+msgid "This is not an HWP 5 document that BrailleCraft can read."
+msgstr ""
+
+#: crates/bc-core/src/hwp.rs
+msgid "This HWP document is password protected or a distribution document and cannot be imported."
+msgstr ""
+
+#: crates/bc-core/src/idml.rs
+msgid "This InDesign document could not be read: {e}."
+msgstr ""
+
+#: crates/bc-core/src/import_chain.rs
+msgid "Formula {}: {e}"
+msgstr ""
+
+#: crates/bc-core/src/mathml.rs
+msgid "The file holds no formula."
+msgstr ""
+
+#: crates/bc-core/src/mathml.rs
+msgid "The formula has too many parts inside each other to be read."
+msgstr ""
+
+#: crates/bc-core/src/mathml.rs
+msgid "The formula is in Content MathML only, which BrailleCraft does not read."
+msgstr ""
+
+#: crates/bc-core/src/mavis.rs
+msgid "The LaTeX text could not be read past byte {at} (error {code})."
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Are you sure you want to delete the selected text and replace it with the code you've just chosen?"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "# (Go to tab stop, by number)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "/ (Universal Null Command)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid ": (Word grouping start)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "; (Word grouping end)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "< (Force new line)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "> (Go to next tab stop)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "atx (ASCII is all text)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "be (Base (subscript) end)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "bline (Baseline/multipurpose indicator)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "bs (Base (subscript) start)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "cap-invert (Inverted caps sense)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "cap-normal (Normal caps sense)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "caplv (Set capital letter indication level)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "cb (Switch to CBC)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "cb-& (Continuation indicator)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "cb-de (Down halfline (end))"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "cb-ds (Down halfline (start))"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "cb-ee (Emphasis (end))"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "cb-es (Emphasis (start))"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "cb-ne (Nemeth (end))"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "cb-ns (Nemeth (start))"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "cb-se (Shape (end))"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "cb-ss (Shape (start))"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "cb-t1 (Transcriber's option symbol 1)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "cb-t2 (Transcriber's option symbol 2)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "cb-ue (Halfline Up (end))"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "cb-us (Halfline Up (start))"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "cbi (Switch to CBC with indicator)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "cbn (Switch to CBC without indicator)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "cp (Conditional page)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "cs (Use countable spaces)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "cs-off (Don't use countable spaces)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "ctb (Clear tab stops)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "cz (Switch to computer 'grade 0' braille)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "d~ (Direct braille followed by a space)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "e (Expression modified by directly over/under super/subscript)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "ecane (Cancellation end)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "ecans (Cancellation start)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "ee~ (Style (element) end)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "enclis (Enclosed list prefix)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "eng (English-language)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "eqvn (Equivalent to number prefix)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "es~ (Style (element) start)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "evb (Extended vertical bar)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "fe (Fraction end)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "fl (Fraction line)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "fl-lifg (Foreign language is Latin, Italian, French, or German)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "fl-none (Disable foreign language treatment)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "fl-span (Foreign language is Spanish)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "folds (set number of fold lines for letter format)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "fr (Flush right)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "fr (Flush right with leader)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "fs (Fraction start)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "fte~ (Verbal passage end)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "fte~b (Bold verbal passage end)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "fte~i (Italic verbal passage end)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "fte~u (Underline verbal passage end)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "fts~ (Verbal passage start)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "fts~b (Bold verbal passage start)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "fts~i (Italic verbal passage start)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "fts~u (Underline verbal passage start)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "ftlv (Set emphasis indication level)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "g1 (Switch to grade 1)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "g2 (Switch to grade 2)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "hde (Center text, end)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "hds (Center text, start)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "hi (Hierarchy initialization)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "hl (Hierarchy level)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "i (Next word is grade 1)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "idle (Idle code (for pass-through))"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "ifbrl (Next word or code for braille documents only)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "ifprt (Next word or code for print documents only)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "ii (Next word is grade 1 (with indicator))"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "ind (Set left margin (on new line))"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "inm (Set left margin (without new line))"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "iq (Informatique)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "ixrtd (Index root delimiter)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "ixrte (Index root end)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "ixrts (Index root start)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "kbe (Character block-protect end)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "kbs (Character block-protect start)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "ki (Enable/disable block break at forced line end)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "kpe (Line block-protect, end)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "kpf (Line block-protect, end all)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "kps (Line block-protect, start)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "l (Break line if text on line)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "lea (Mark print page break)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "lec (Set reference page number)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "led (Discontinue reference page number)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "lnb~ (Language switch - basic)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "lng~ (Language switch)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "lpr (Restore line position last saved)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "lps (Save line position)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "mec (Next word is continued guideword footer)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "meg (Next word is guideword footer)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "mfce (Major format context end)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "mfcs (Major format context start)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "nr (New line indicated only, e.g. in binomial)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "one (Omit numeric-indicator end)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "ons (Omit numeric-indicator start)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "oe (Directly over superscript end)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "os (Directly over superscript start)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "p (New paragraph)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "pg (Force new page)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "pi (Include graphics picture from file (obsolete))"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "pm (Begin paragraph (magazine-style))"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "pnta (Start Arabic page numbering)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "pntr (Start Roman page numbering)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "pe (Power (superscript) end)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "ps (Power (superscript) start)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "ptye (Poetry mode (indented runover) end)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "ptys (Poetry mode (indented runover) start)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "pv (Set page numbering without page change)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "q~ (Direct braille)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "remw (Remove following word)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "rfd (Discontinue running footer)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "rfe (End definition of running footer)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "rfs (Start definition of running footer)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "rm (Set right margin)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "rmn (Roman numeral indicator)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "rpe (End text for table of contents)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "rps (Start text for table of contents)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "run (Tab to runover point)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "sc (Skip lines conditionally)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "sd (Force even/odd page)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "sk (Skip line)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "skn (Skipped line nullify)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "sl (Skip line)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "sqrte (Square root end)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "sqrts (Square root start)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "st (Skip to specified line)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "stb (Set tab stop)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "svant (Set value for anticipation of headers and page numbers)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "svdac (Set decimal alignment character)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "svgan (Set values for generated Arabic numbers)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "svgrn (Set values for generated Roman numbers)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "svles (Set parameters for treatment of reference page number)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "svlma (Set value of left margin adjustment)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "svmts (Set minimum tab spacing)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "svpfd (Set page first displayed)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "svpnp (Set page number placement)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "svprg (Set paragraph treatment)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "svrfp (Set running-footer placement)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "svrfs (Set running-footer sideroom)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "svrhp (Set running-header placement)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "svrhs (Set running-header sideroom)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "svrlb (Set value for reserved lines at bottom)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "svsbl (Set interline spacing)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "swa (Swahili language)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "taa (Tab to position on same line)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "tab (Tab to position on same or next line)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "tas (Tab or space)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "tce (Technical context end)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "tcs (Technical context start)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "tld (Discontinue running header)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "tle (End definition of running header)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "tls (Start definition of running header)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "te (Technical notation end)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "tne (Transcriber's note end)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "tns (Transcriber's note start)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "top (Assure top of page; conditional page eject)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "ts (Technical notation start)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "tx (Resume normal text translation)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "txi (Resume normal text translation, with indicator)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "txn (Resume normal text translation, without indicator)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "ue (Directly under subscript end)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "us (Directly under subscript start)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "vce (Vertical centering end)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "vcs (Vertical centering start)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "vrn~ (Select translation variation)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "vse (Visibility suppression end)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "vss (Visibility suppression start)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "wb (Resume normal word breaking)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "wb-cb (Use CBC word breaking)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "wb-no (Suspend all word breaking)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "xcs (Cancel capitalized word sequence)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "ypr (Style properties)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "- (Assisted hyphen)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "' (Hard space)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "_ (Emphasis marker)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "__ (Multi-word emphasis marker)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "% (Accent next letter)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "// (Force no contraction)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "/_ _/ (Force contraction)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "` (Single quotation mark)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "€ (Euro sign,  Unicode U+20AC)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "£ (British pound, Unicode U+00A3)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "§ (section mark, Unicode U+00A7)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "± (plus or minus, Unicode U+00B1)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "¶ (paragraph mark, Unicode U+00B6)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "dash (em), Unicode U+2014"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "dash (long), Unicode U+2015"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "minus sign (Unicode U+2212)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "infinity, Unicode U+221E"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "\"angle\" shape, Unicode U+2220"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "integral sign, Unicode U+222B"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "multiplication sign (dot, Unicode U+22C5)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "× (multiplication sign (cross), Unicode U+00D7)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "÷ (division sign,  Unicode U+00F7)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "\"triangle\" shape, Unicode U+25B3"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "¡ (Inverted exclamation mark)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "¿ (Inverted question mark)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "¥ (Yen sign)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "° (Degree mark)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "¢ (Cent sign)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "· (Center dot)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "á (Lowercase a with acute accent)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Á (Capital a with acute accent)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "à (Lowercase a with grave accent)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "À (Capital a with grave accent)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "â (Lowercase a with circumflex)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Â (Capital a with circumflex)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "ä (Lowercase a with diaresis)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Ä (Capital a with diaresis)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "ç (Lowercase c, cedilla)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Ç (Capital c, cedilla)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "é (Lowercase e with acute accent)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "É (Capital e with acute accent)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "è (Lowercase e with grave accent)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "È (Capital e with grave accent)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "ê (Lowercase e with circumflex)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Ê (Capital e with circumflex)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "ë (Lowercase e with diaresis)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Ë (Capital e with diaresis)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "í (Lowercase i with acute accent)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Í (Capital i with acute accent)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "ì (Lowercase i with grave accent)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Ì (Capital i with grave accent)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "î (Lowercase i with circumflex)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Î (Capital i with circumflex)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "ï (Lowercase i with diaresis)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Ï (Capital i with diaresis)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "ñ (Lowercase nyay)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Ñ (Capital nyay)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "ó (Lowercase o with acute accent)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Ó (Capital o with acute accent)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "ò (Lowercase o with grave accent)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Ò (Capital or with grave accent)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "ô (Lowercase o with circumflex)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Ô (Capital o with circumflex)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "ö (Lowercase o with diaresis)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Ö (Capital o with diaresis)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "ú (Lowercase u with acute accent)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Ú (Capital u with acute accent)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "ù (Lowercase u with grave accent)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Ù (Capital u with grave accent)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "û (Lowercase u with circumflex)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Û (Capital u with circumflex)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "ü (Lowercase u with diaresis)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Ü (Capital u with diaresis)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "ÿ (Lowercase y with diaresis)"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Greek Capital Alpha"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Greek Capital Beta"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Greek Capital Gamma"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Greek Capital Delta"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Greek Capital Epsilon"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Greek Capital Zeta"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Greek Capital Eta"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Greek Capital Theta"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Greek Capital Iota"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Greek Capital Kappa"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Greek Capital Lambda"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Greek Capital Mu"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Greek Capital Nu"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Greek Capital Xi"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Greek Capital Omicron"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Greek Capital Pi"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Greek Capital Rho"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Greek Capital Sigma"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Greek Capital Tau"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Greek Capital Upsilon"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Greek Capital Phi"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Greek Capital Chi"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Greek Capital Psi"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Greek Capital Omega"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Greek Small Alpha"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Greek Small Beta"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Greek Small Gamma"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Greek Small Delta"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Greek Small Epsilon"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Greek Small Zeta"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Greek Small Eta"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Greek Small Theta"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Greek Small Iota"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Greek Small Kappa"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Greek Small Lambda"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Greek Small Mu"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Greek Small Nu"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Greek Small Xi"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Greek Small Omicron"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Greek Small Pi"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Greek Small Rho"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Greek Small Final Sigma"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Greek Small Sigma"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Greek Small Tau"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Greek Small Upsilon"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Greek Small Phi"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Greek Small Chi"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Greek Small Psi"
+msgstr ""
+
+#: crates/bc-core/src/menu_codes.rs
+msgid "Greek Small Omega"
+msgstr ""
+
+#: crates/bc-core/src/mobi.rs
+msgid "This file is not a Kindle book that can be read. BrailleCraft reads MOBI and AZW3 books."
+msgstr ""
+
+#: crates/bc-core/src/mobi.rs
+msgid "This Kindle book is a Print Replica, which holds pictures of its pages and no text to import."
+msgstr ""
+
+#: crates/bc-core/src/mobi.rs
+msgid "This Kindle book is damaged and cannot be read"
+msgstr ""
+
+#: crates/bc-core/src/paths.rs
+msgid ""
+"Unable to open file: {}\n"
+"{}."
+msgstr ""
+
+#: crates/bc-core/src/paths.rs
+msgid "The file is not whole."
+msgstr ""
+
+#: crates/bc-core/src/paths.rs
+msgid "The file is as it was before."
+msgstr ""
+
+#: crates/bc-core/src/paths.rs
+msgid "No file was made."
+msgstr ""
+
+#: crates/bc-core/src/paths.rs
+msgid ""
+"Error writing information to file; disk may be full.\n"
+"{}\n"
+"{}. {after}"
+msgstr ""
+
+#: crates/bc-core/src/pdf_export.rs
+msgid "The page size is not valid."
+msgstr ""
+
+#: crates/bc-core/src/pdf_export.rs
+msgid "The font {family} may not be embedded in a PDF file; {} was used."
+msgstr ""
+
+#: crates/bc-core/src/pdf_export.rs
+msgid "The font {name} is not available; {} was used."
+msgstr ""
+
+#: crates/bc-core/src/pdf_import/mod.rs
+msgid "This file could not be read as a PDF: {e}"
+msgstr ""
+
+#: crates/bc-core/src/pdf_import/mod.rs
+#: ui-web/app.js
+msgid "This PDF could not be read: the file is damaged or uses something the PDF reader does not handle."
+msgstr ""
+
+#: crates/bc-core/src/pdf_import/ocr.rs
+msgid "{} no text, so {} read by text recognition (OCR). Check the text: recognition reads the Latin alphabet without accents, and it can misread words."
+msgstr ""
+
+#: crates/bc-core/src/pdf_import/ocr.rs
+msgid "Text recognition found no words on {}."
+msgstr ""
+
+#: crates/bc-core/src/pdf_import/ocr.rs
+msgid "{} no text, and text recognition could not read {}: {why}"
+msgstr ""
+
+#: crates/bc-core/src/pdf_import/ocr.rs
+msgid "Text recognition was cancelled, so {} no text."
+msgstr ""
+
+#: crates/bc-core/src/pef.rs
+msgid "This is not a PEF file (no pef element)."
+msgstr ""
+
+#: crates/bc-core/src/picture.rs
+msgid "The document has no tactile pictures to save."
+msgstr ""
+
+#: crates/bc-core/src/picture.rs
+msgid "{cells} cells by {lines} lines, no dots raised"
+msgstr ""
+
+#: crates/bc-core/src/picture.rs
+msgid "{cells} cells by {lines} lines, {}% of the dots raised"
+msgstr ""
+
+#: crates/bc-core/src/picture.rs
+msgid "BrailleCraft cannot read the file {path}.  A .bpx picture needs the program that made it; save it as a braille graphics file (.brg) instead."
+msgstr ""
+
+#: crates/bc-core/src/picture.rs
+msgid "This file format is not supported."
+msgstr ""
+
+#: crates/bc-core/src/picture.rs
+#: ui-web/app.js
+msgid "Are you sure you want to delete the selected text and replace it with the picture you've just chosen?"
+msgstr ""
+
+#: crates/bc-core/src/picture.rs
+msgid "Select picture file..."
+msgstr ""
+
+#: crates/bc-core/src/picture.rs
+#: crates/bc-desktop/src/commands.rs
+msgid "Braille Graphics Files"
+msgstr ""
+
+#: crates/bc-core/src/picture.rs
+msgid "Images"
+msgstr ""
+
+#: crates/bc-core/src/picture.rs
+msgid "The words in this drawing are left out. Add them to the document as braille."
+msgstr ""
+
+#: crates/bc-core/src/picture.rs
+msgid "No dots are raised.  Change the percent, or raise the light parts instead."
+msgstr ""
+
+#: crates/bc-core/src/picture.rs
+msgid "No pictures found in file."
+msgstr ""
+
+#: crates/bc-core/src/picture.rs
+#: ui-web/app.js
+msgid "Describe the picture for readers who cannot see it:"
+msgstr ""
+
+#: crates/bc-core/src/printer_setup.rs
+msgid "Letter (8.5 x 11 inches)"
+msgstr ""
+
+#: crates/bc-core/src/printer_setup.rs
+msgid "Legal (8.5 x 14 inches)"
+msgstr ""
+
+#: crates/bc-core/src/printer_setup.rs
+msgid "Tabloid (11 x 17 inches)"
+msgstr ""
+
+#: crates/bc-core/src/printer_setup.rs
+msgid "Executive (7.25 x 10.5 inches)"
+msgstr ""
+
+#: crates/bc-core/src/printer_setup.rs
+msgid "A3 (297 x 420 mm)"
+msgstr ""
+
+#: crates/bc-core/src/printer_setup.rs
+msgid "A4 (210 x 297 mm)"
+msgstr ""
+
+#: crates/bc-core/src/printer_setup.rs
+msgid "A5 (148 x 210 mm)"
+msgstr ""
+
+#: crates/bc-core/src/printer_setup.rs
+msgid "B5 (182 x 257 mm)"
+msgstr ""
+
+#: crates/bc-core/src/printer_setup.rs
+msgid "Custom ({} x {} mm)"
+msgstr ""
+
+#: crates/bc-core/src/printer_setup.rs
+msgid "BrailleCraft cannot support the page dimensions you requested.  It can support a page size of {lines} lines by {chars} characters.  Press OK to accept these dimensions or Cancel to alter them."
+msgstr ""
+
+#: crates/bc-core/src/printer_setup.rs
+#: ui-web/app.js
+msgid "Changes that you make through Global, Printer Setup will not affect this document.  Use Document, Printer Setup instead to change document settings."
+msgstr ""
+
+#: crates/bc-core/src/printer_setup.rs
+#: ui-web/app.js
+msgid "Changes that you make through Global, Embosser Setup will not affect this document.  Use Document, Embosser Setup instead to change document settings."
+msgstr ""
+
+#: crates/bc-core/src/scribus.rs
+msgid "The Scribus document could not be unpacked: {e}."
+msgstr ""
+
+#: crates/bc-core/src/scribus.rs
+msgid "The Scribus document could not be read: {e}."
+msgstr ""
+
+#: crates/bc-core/src/scribus.rs
+msgid "The Scribus document has no text."
+msgstr ""
+
+#: crates/bc-core/src/sheets.rs
+msgid "This spreadsheet is protected by a password. Open it in its own program, remove the password, save it, and import it again."
+msgstr ""
+
+#: crates/bc-core/src/sheets.rs
+msgid "This workbook could not be read: {e}."
+msgstr ""
+
+#: crates/bc-core/src/sheets.rs
+msgid "This workbook was saved by Excel 5.0 or 95, which BrailleCraft cannot read. Save it in a newer Excel format and import it again."
+msgstr ""
+
+#: crates/bc-core/src/sheets.rs
+msgid "This spreadsheet could not be read: {e}."
+msgstr ""
+
+#: crates/bc-core/src/sixkey.rs
+msgid "You must type exactly six keys in as the \"Six-Key Key Set.\"  The keys you type represent, in order, what you "
+msgstr ""
+
+#: crates/bc-core/src/slides.rs
+msgid "This presentation could not be read: {e}."
+msgstr ""
+
+#: crates/bc-core/src/status.rs
+#: crates/bc-desktop/src/ui_language.rs
+msgid "Current Style:"
+msgstr ""
+
+#: crates/bc-core/src/status.rs
+msgid "level {n}"
+msgstr ""
+
+#: crates/bc-core/src/status.rs
+#: crates/bc-desktop/src/ui_language.rs
+#: ui-web/app.js
+msgid "Page:"
+msgstr ""
+
+#: crates/bc-core/src/status.rs
+#: crates/bc-desktop/src/ui_language.rs
+msgid "Line:"
+msgstr ""
+
+#: crates/bc-core/src/status.rs
+#: crates/bc-desktop/src/ui_language.rs
+msgid "Column:"
+msgstr ""
+
+#: crates/bc-core/src/status.rs
+#: crates/bc-desktop/src/ui_language.rs
+msgid "Keys:"
+msgstr ""
+
+#: crates/bc-core/src/status.rs
+msgid "(end)"
+msgstr ""
+
+#: crates/bc-core/src/table_cmd.rs
+msgid "Table: [Automatic]"
+msgstr ""
+
+#: crates/bc-core/src/table_cmd.rs
+msgid "Table: Columnar"
+msgstr ""
+
+#: crates/bc-core/src/table_cmd.rs
+msgid "Table: Stairstep"
+msgstr ""
+
+#: crates/bc-core/src/table_cmd.rs
+msgid "Table: Listed"
+msgstr ""
+
+#: crates/bc-core/src/table_cmd.rs
+msgid "Table: Linear"
+msgstr ""
+
+#: crates/bc-core/src/table_cmd.rs
+msgid "Table: Two-Page"
+msgstr ""
+
+#: crates/bc-core/src/table_cmd.rs
+msgid "Do Not Swap"
+msgstr ""
+
+#: crates/bc-core/src/table_cmd.rs
+msgid "Force Swap"
+msgstr ""
+
+#: crates/bc-core/src/table_cmd.rs
+msgid "Swap if More Compact"
+msgstr ""
+
+#: crates/bc-core/src/table_cmd.rs
+#: ui-web/app.js
+msgid "You have a selection that spans across a table boundary.  Please place the cursor in a table to set table properties or outside of all tables to create a new table."
+msgstr ""
+
+#: crates/bc-core/src/templates.rs
+msgid "The template name is empty."
+msgstr ""
+
+#: crates/bc-core/src/templates.rs
+msgid "The template name is too long. It must not be greater than {NAME_MAX} characters."
+msgstr ""
+
+#: crates/bc-core/src/templates.rs
+msgid "The filename is invalid. You cannot use any of the following characters in a file name: \\ / ? : * \" > < "
+msgstr ""
+
+#: crates/bc-core/src/toc.rs
+msgid "Dot 3"
+msgstr ""
+
+#: crates/bc-core/src/toc.rs
+msgid "Dot 5"
+msgstr ""
+
+#: crates/bc-core/src/toc.rs
+msgid "Dot 6"
+msgstr ""
+
+#: crates/bc-core/src/toc.rs
+msgid "Dots 3-6"
+msgstr ""
+
+#: crates/bc-core/src/toc.rs
+msgid "Braille Page Numbers"
+msgstr ""
+
+#: crates/bc-core/src/toc.rs
+msgid "Print Page Numbers"
+msgstr ""
+
+#: crates/bc-core/src/toc.rs
+msgid "Syntax error in {file} at or near line {line}."
+msgstr ""
+
+#: crates/bc-core/src/toc.rs
+msgid "Unknown error {n} in {file} at line {line}."
+msgstr ""
+
+#: crates/bc-core/src/toc.rs
+msgid "In Last {n} Cells"
+msgstr ""
+
+#: crates/bc-core/src/toc.rs
+#: ui-web/app.js
+msgid "This document does not have the rp codes in the header styles needed to generate a table of contents. Choose Yes to have BrailleCraft add them."
+msgstr ""
+
+#: crates/bc-core/src/toc.rs
+#: ui-web/app.js
+msgid "The cursor is inside a style. The table of contents will be inserted above the style."
+msgstr ""
+
+#: crates/bc-core/src/toc.rs
+#: ui-web/app.js
+msgid "BrailleCraft has no recorded print page numbers for this document, so the table of contents will not include them. If you imported this document from Microsoft Word, then try checking the \"Mark print page breaks\" option."
+msgstr ""
+
+#: crates/bc-core/src/word.rs
+msgid "This is not a Word document (no word/document.xml)."
+msgstr ""
+
+#: crates/bc-core/src/wp_import.rs
+msgid "Unable to import WordPerfect file."
+msgstr ""
+
+#: crates/bc-core/src/xml_import.rs
+msgid "This document must be converted to Pages 09 format. You can do this yourself with a Pages installation on a Macintosh computer."
+msgstr ""
+
+#: crates/bc-core/src/xmldoc.rs
+msgid "The document could not be read: {e}."
+msgstr ""
+
+#: crates/bc-core/src/xmldoc.rs
+msgid "The document uses names that are defined in other files, and they stand in the text as they are: {}."
+msgstr ""
+
+#: crates/bc-core/src/xmldoc.rs
+msgid "The document has no text."
+msgstr ""
+
+#: crates/bc-core/src/xmldoc.rs
+msgid "The document takes in parts that are not in its file, and they are left out: {}."
+msgstr ""
+
+#: crates/bc-core/src/xmldoc.rs
+msgid "{shown} and {more} more"
+msgstr ""
+
+#: crates/bc-core/src/xmldoc.rs
+msgid "The document's entities write out to more text than a document holds."
+msgstr ""
+
+#: crates/bc-desktop/src/app.rs
+#: crates/bc-desktop/src/ui_language.rs
+#: ui-web/app.js
+msgid "Print Document"
+msgstr ""
+
+#: crates/bc-desktop/src/app.rs
+#: crates/bc-desktop/src/ui_language.rs
+#: ui-web/app.js
+msgid "Braille Document"
+msgstr ""
+
+#: crates/bc-desktop/src/app.rs
+msgid "New Print Document"
+msgstr ""
+
+#: crates/bc-desktop/src/app.rs
+#: crates/bc-desktop/src/ui_language.rs
+msgid "New Braille Document"
+msgstr ""
+
+#: crates/bc-desktop/src/app.rs
+msgid "Error message 0"
+msgstr ""
+
+#: crates/bc-desktop/src/autosave.rs
+#: ui-web/app.js
+msgid "BrailleCraft encountered an error while writing autosave information.  Autosave will be disabled."
+msgstr ""
+
+#: crates/bc-desktop/src/autosave.rs
+#: ui-web/app.js
+msgid "You have not recovered all autosaved documents.  Are you sure you want to finish the BrailleCraft recovery wizard?"
+msgstr ""
+
+#: crates/bc-desktop/src/autosave.rs
+#: ui-web/app.js
+msgid "Finishing the recovery wizard before all documents have been processed is not reversible.  The remaining documents cannot later be recovered.  Proceed?"
+msgstr ""
+
+#: crates/bc-desktop/src/autosave.rs
+#: ui-web/app.js
+msgid "BrailleCraft will now exit.  The recovery wizard will be displayed again when BrailleCraft is next launched."
+msgstr ""
+
+#: crates/bc-desktop/src/command_line.rs
+msgid "Cannot open file {}"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Note"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "HTML"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "HTML with MathJax"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "LaTeX"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Coded text"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "The first page to display page numbers must not be less than %d."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "The first page to display page numbers must not be greater than %d."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "URLs Only"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Text Only"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Both Text and URLs"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Structured Hyperlinks"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Mark with asterisk (*)"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Ignore"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Output Unicode value"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Mark from Word document"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Treat hard page breaks as print page breaks"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Use publishers' <ipp no=#> reference page tags"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "(Unused)"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Font Is"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Font Contains"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Highlight Is"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Text Color Is"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Drop Shadow"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Outline"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Mandarin"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Cantonese"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "This template is normally hidden, so it cannot be made the default.  You must first use the \"Show Template Always\" button."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "This is the default template.  It cannot be hidden unless you first choose another default."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "BrailleCraft Files"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Formatted Braille Files"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Portable Document Format"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+msgid "Music Files"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Word Documents"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "WordPerfect Files"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "HTML Files"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "DAISY and NIMAS Files"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "LaTeX Files"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Excel Workbooks"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "OpenDocument Spreadsheets"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "CSV and TSV Files"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "OpenDocument Text"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Pages Documents"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Hangul Documents"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "PEF Files"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Markdown Files"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Rich Text Format"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "EPUB Books"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "PowerPoint Presentations"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "InDesign Documents"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Pictures"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "eBraille Files"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "BrailleBlaster Files"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Kindle and FictionBook Files"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "MathML and AsciiMath Files"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "TEI and DocBook Files"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Scribus Documents"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "AsciiDoc Files"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+msgid "All Files"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+msgid "Select file to insert…"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "This document is set to use paper size \"{form}\" on an undefined embosser (\"{}\").  You must fix this in the \"Document: Embosser Settings\" dialogue before embossing the document; you should choose an embosser and paper size capable of fitting {lines} lines of {cells} cells to avoid reformatting the document."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+msgid "Unable to open file."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Unable to open file: {}"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Braille Encoding:"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "BrailleCraft may reformat your braille document. To avoid this, set the \"Read formatted braille without interpretation\" option in the Global: Formatted Braille Importer dialog."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Page depth exceeded."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Page width exceeded."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+msgid "BrailleCraft Document Importer"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Importing the document..."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "You cannot insert a Braille document into a print document."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "You cannot insert a print document into a Braille document."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Document \"{name}\" not saved!  Save changes?"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Braille document"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Braille document, older format"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Refreshable braille"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Portable Embosser Format"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Markdown"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "PDF"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "PDF with interline print"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Word Document"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Pictures of the pages"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Pictures of the pages with interline print"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Tactile pictures"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Print document"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Print document, older format"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "EPUB 3"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+msgid "A document with that name is currently open.  You must close it, or choose another name."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "12.4 Compatible (CAPS)"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Unicode Braille Patterns"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+msgid "{there} of the {of} files, {} to {}, are already there. Replace them?"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+msgid "Saved {of} files, {} to {}."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "You must print or emboss at least 1 copy, or press Cancel to avoid printing any."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Error message -1"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "The page range specified is not written properly.  Type your page range as in the following example, which requests pages 1 through 7, a blank page, and then page 9 only: 1-7,b,9"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "You must enter at least one page number."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "That page range does not match any pages found in your document."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "The page range you entered must be adjusted because not all pages you specified were found in this document. Do you wish to proceed anyway?"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "The page range you have specified implies that one or more pages will be printed more than once.  Do you wish to proceed?"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+msgid "This document's printer settings are not valid for this computer.  This may mean that the document was created on a computer with a different printer.  Using global settings instead."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Printing failed."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+msgid "Unable to retrieve printer information from the system."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+msgid "Embosser not found."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Emboss to File"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Embossed Braille File"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Cannot write to {path}"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+msgid "the ink printer \"{}\" could not be printed to"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Place the printed copy in the Braille printer to emboss the document."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+msgid "the printer \"{printer}\" could not be printed to"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Please re-insert the stack of embossed sheets to emboss the second side."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "The file that you are trying to translate is empty."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Translating the document..."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Translation failed: {e}"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "You cannot go to pages with numbers less than 1."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "The page number is too great."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "You cannot go to lines with numbers less than 1."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "The line number is too great."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "You cannot go to columns with numbers less than 1."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "The column is too great."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "The number entered is not valid."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Unable to go to reference page {page}."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "You cannot go to that location in the document.  Would you like to go to the closest location?"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Unable to go to closest character."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "BrailleCraft was unable to find the text within the selected area.  Would you like to search the rest of the document?"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "BrailleCraft has finished searching to the end of the document.  Would you like to continue searching at the beginning?"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "BrailleCraft has finished searching to the beginning of the document.  Would you like to continue searching at the end?"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Text was not found in the document."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "The text does not appear again in the document."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "There is no style defined with the name \"{name}\".  Are you sure you want to replace all occurrences of the style \"{f}\" with \"{w}\"?"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "{count} replacements were made."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "The window is not large enough to use that font.  Make the window larger, or make the font size smaller, and try again."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "The window is not large enough for a translated line.  Make the window larger, or make the font size smaller, and try again."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "The page number may not be set lower than %d."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "The page number may not be set to be greater than %d."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "The header text is empty"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "The header text is too long.  It must not be greater than %d characters."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "The footer text is empty."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "The footer text is too long.  It must not be greater than %d characters."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "(No Target Embosser)"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "(No Style)"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Global: Embosser Setup"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Are you sure you want to remove embosser configuration \"{name}\"?  This is currently your only configuration; you will need to create another one before you can emboss."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Are you sure that you want to remove embosser configuration \"{name}\"?"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Automatically Select"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Document: Printer Setup..."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+msgid "Each margin must be a number of 0 or more, in inches (for example 1\") or in millimetres (for example 25 mm)."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Edit codes for style: {name}"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Replace existing \"{name}\"?"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Unable to add style to style list."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "This document has no styles yet. Use Document, Add Style to create one."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "A style named {name} already exists."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Are you sure you want to change the codes associated with style \"{name}\"?"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "There must always be at least one style."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Are you sure you want to remove style \"{}\"?"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+msgid "Can't open file {file}."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "The highlighted value must be a number, with a value at least %d."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "The highlighted value must be a number, with a value at most %d."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "The text is too long."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Error writing new template file."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Untitled Template"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "A template of that name already exists. Would you like to overwrite it?"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Unable to create template."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "There are no templates to delete."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "The default templates cannot be removed."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+msgid "Unable to remove template file."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Are you sure that you want to remove the template: \"{name}\"?"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "The template \"{name}\" is Shared with Others. Are you sure that you want to remove it?"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "The print font point size must not be less than %d."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "The print font point size must not be greater than %d."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "The braille font point size must not be less than %d."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "The braille font point size must not be greater than %d."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Hide All"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Hide Idle"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Show All"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "The shortcut string is empty."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+msgid "The shortcut string must not be longer than {LONGEST} characters."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+msgid "Restart failed"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+msgid "January"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+msgid "February"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+msgid "March"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+msgid "April"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+msgid "May"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+msgid "June"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+msgid "July"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+msgid "August"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+msgid "September"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+msgid "October"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+msgid "November"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+msgid "December"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Version {}   Build Date: {}"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Braille translation: the BrailleCraft engine, {}"
+msgstr ""
+
+#: crates/bc-desktop/src/control.rs
+msgid "The port must be a number from 1 to 65535."
+msgstr ""
+
+#: crates/bc-desktop/src/crash.rs
+#: ui-web/app.js
+msgid "BrailleCraft Crash Report"
+msgstr ""
+
+#: crates/bc-desktop/src/crash.rs
+msgid "BrailleCraft has stopped because of an error in the program."
+msgstr ""
+
+#: crates/bc-desktop/src/crash.rs
+msgid "No crash report could be written."
+msgstr ""
+
+#: crates/bc-desktop/src/crash.rs
+msgid ""
+"A crash report was written to: {}\n"
+"Would you like a copy on your Desktop?"
+msgstr ""
+
+#: crates/bc-desktop/src/crash.rs
+msgid "The crash report could not be copied to {}: {e}"
+msgstr ""
+
+#: crates/bc-desktop/src/documents.rs
+#: crates/bc-desktop/src/ui_language.rs
+#: ui-web/app.js
+#: ui-web/index.html
+msgid "Translated line"
+msgstr ""
+
+#: crates/bc-desktop/src/documents.rs
+#: crates/bc-desktop/src/ui_language.rs
+msgid "Document Editing Window"
+msgstr ""
+
+#: crates/bc-desktop/src/documents.rs
+msgid "Current Style: None"
+msgstr ""
+
+#: crates/bc-desktop/src/embosser.rs
+#: ui-web/app.js
+msgid "The printer selected for ink output is not supported. Enabling Technologies cannot provide any Technical Support on unsupported printers."
+msgstr ""
+
+#: crates/bc-desktop/src/embosser.rs
+#: ui-web/app.js
+msgid "The embosser models were not found."
+msgstr ""
+
+#: crates/bc-desktop/src/embosser.rs
+#: ui-web/app.js
+msgid "(Please select a model)"
+msgstr ""
+
+#: crates/bc-desktop/src/embosser.rs
+#: ui-web/app.js
+msgid "Device Settings"
+msgstr ""
+
+#: crates/bc-desktop/src/embosser.rs
+#: ui-web/app.js
+msgid "TranSend SE"
+msgstr ""
+
+#: crates/bc-desktop/src/embosser.rs
+#: ui-web/app.js
+msgid "Advanced"
+msgstr ""
+
+#: crates/bc-desktop/src/embosser.rs
+#: ui-web/app.js
+msgid "Embosser Setup - {}"
+msgstr ""
+
+#: crates/bc-desktop/src/embosser.rs
+msgid "Untitled Configuration"
+msgstr ""
+
+#: crates/bc-desktop/src/embosser.rs
+#: ui-web/app.js
+msgid "Please select an embosser model."
+msgstr ""
+
+#: crates/bc-desktop/src/embosser.rs
+#: ui-web/app.js
+msgid "You already have a configuration named \"{}\".  Please give a different name."
+msgstr ""
+
+#: crates/bc-desktop/src/help.rs
+msgid "BrailleCraft Help"
+msgstr ""
+
+#: crates/bc-desktop/src/help.rs
+msgid "The BrailleCraft help folder was not found beside the program."
+msgstr ""
+
+#: crates/bc-desktop/src/help.rs
+msgid "Here's a tip for keyboard use of the help: Use the F6 key to switch between the pane containing the table of contents and the pane containing the text for the current topic.  Would you like to see this message in the future?"
+msgstr ""
+
+#: crates/bc-desktop/src/help.rs
+msgid "Tip"
+msgstr ""
+
+#: crates/bc-desktop/src/help.rs
+msgid "&Back"
+msgstr ""
+
+#: crates/bc-desktop/src/help.rs
+msgid "&Forward"
+msgstr ""
+
+#: crates/bc-desktop/src/help.rs
+msgid "S&top"
+msgstr ""
+
+#: crates/bc-desktop/src/help.rs
+msgid "&Refresh"
+msgstr ""
+
+#: crates/bc-desktop/src/help.rs
+msgid "&Home"
+msgstr ""
+
+#: crates/bc-desktop/src/help.rs
+msgid "&Locate"
+msgstr ""
+
+#: crates/bc-desktop/src/help.rs
+msgid "F&ont"
+msgstr ""
+
+#: crates/bc-desktop/src/help.rs
+msgid "&Emboss"
+msgstr ""
+
+#: crates/bc-desktop/src/help.rs
+msgid "Open in Braille&Craft"
+msgstr ""
+
+#: crates/bc-desktop/src/help.rs
+msgid "Contents:"
+msgstr ""
+
+#: crates/bc-desktop/src/help.rs
+msgid "Contents"
+msgstr ""
+
+#: crates/bc-desktop/src/help.rs
+msgid "Type in the keyword to find:"
+msgstr ""
+
+#: crates/bc-desktop/src/help.rs
+msgid "Keywords:"
+msgstr ""
+
+#: crates/bc-desktop/src/help.rs
+msgid "&Display"
+msgstr ""
+
+#: crates/bc-desktop/src/help.rs
+msgid "Index"
+msgstr ""
+
+#: crates/bc-desktop/src/help.rs
+msgid "Type in the word(s) to search for:"
+msgstr ""
+
+#: crates/bc-desktop/src/help.rs
+msgid "&List Topics"
+msgstr ""
+
+#: crates/bc-desktop/src/help.rs
+msgid "Select topic to display:"
+msgstr ""
+
+#: crates/bc-desktop/src/help.rs
+msgid "Search"
+msgstr ""
+
+#: crates/bc-desktop/src/help.rs
+msgid "Topics:"
+msgstr ""
+
+#: crates/bc-desktop/src/help.rs
+msgid "Favorites"
+msgstr ""
+
+#: crates/bc-desktop/src/help.rs
+msgid "Hi&de"
+msgstr ""
+
+#: crates/bc-desktop/src/help.rs
+msgid "Sh&ow"
+msgstr ""
+
+#: crates/bc-desktop/src/help.rs
+msgid "No topics found."
+msgstr ""
+
+#: crates/bc-desktop/src/image_picture.rs
+msgid "Preview, {size}"
+msgstr ""
+
+#: crates/bc-desktop/src/image_picture.rs
+msgid "Dot resolution"
+msgstr ""
+
+#: crates/bc-desktop/src/image_picture.rs
+msgid "Width in cells"
+msgstr ""
+
+#: crates/bc-desktop/src/image_picture.rs
+msgid "Raise dots darker than (percent)"
+msgstr ""
+
+#: crates/bc-desktop/src/image_picture.rs
+#: ui-web/app.js
+msgid "The width must be a number from 1 to {}."
+msgstr ""
+
+#: crates/bc-desktop/src/image_picture.rs
+#: ui-web/app.js
+msgid "The percent must be a number from 1 to 100."
+msgstr ""
+
+#: crates/bc-desktop/src/jaws_install.rs
+msgid "JAWS® will not work with the newly installed script files until BrailleCraft restarts.  Would you like to restart BrailleCraft now?"
+msgstr ""
+
+#: crates/bc-desktop/src/main.rs
+msgid "The braille fonts could not be loaded; Braille Font and SimBraille Font show print characters."
+msgstr ""
+
+#: crates/bc-desktop/src/menu.rs
+msgid "&Macro"
+msgstr ""
+
+#: crates/bc-desktop/src/ocr.rs
+#: ui-web/app.js
+msgid "Reading page {} of {} scanned pages (text recognition)..."
+msgstr ""
+
+#: crates/bc-desktop/src/ocr.rs
+msgid "Laying out the text..."
+msgstr ""
+
+#: crates/bc-desktop/src/ocr.rs
+msgid "Reading scanned pages"
+msgstr ""
+
+#: crates/bc-desktop/src/ocr.rs
+msgid "The PDF could not be read."
+msgstr ""
+
+#: crates/bc-desktop/src/spelling.rs
+#: ui-web/app.js
+msgid "The spell checker was not properly initialized."
+msgstr ""
+
+#: crates/bc-desktop/src/spelling.rs
+msgid "No override dictionary was found for the spell checker."
+msgstr ""
+
+#: crates/bc-desktop/src/spelling.rs
+msgid "Unable to add word to dictionary."
+msgstr ""
+
+#: crates/bc-desktop/src/spelling.rs
+#: ui-web/app.js
+msgid "End of document reached."
+msgstr ""
+
+#: crates/bc-desktop/src/spelling.rs
+#: ui-web/app.js
+msgid "End of selection reached."
+msgstr ""
+
+#: crates/bc-desktop/src/spelling.rs
+#: ui-web/app.js
+msgid "highlighted text"
+msgstr ""
+
+#: crates/bc-desktop/src/spelling.rs
+#: ui-web/app.js
+msgid "to end of document"
+msgstr ""
+
+#: crates/bc-desktop/src/translation.rs
+msgid "The rule scripts were not found."
+msgstr ""
+
+#: crates/bc-desktop/src/translation.rs
+#: ui-web/app.js
+msgid "The translation tables were not found beside the program."
+msgstr ""
+
+#: crates/bc-desktop/src/ui_language.rs
+msgid "Close Tab"
+msgstr ""
+
+#: crates/bc-desktop/src/ui_language.rs
+msgid "Move Tab Left"
+msgstr ""
+
+#: crates/bc-desktop/src/ui_language.rs
+msgid "Move Tab Right"
+msgstr ""
+
+#: crates/bc-desktop/src/ui_language.rs
+#: ui-web/app.js
+msgid "Close {name}"
+msgstr ""
+
+#: crates/bc-desktop/src/ui_language.rs
+msgid "Type text here. Use Control-[ to enter codes or Control-< to start or end a style."
+msgstr ""
+
+#: crates/bc-desktop/src/update_check.rs
+#: ui-web/app.js
+msgid "The automatic update check failed to connect to the BrailleCraft web site.  Please check your internet connection and try again."
+msgstr ""
+
+#: crates/bc-desktop/src/update_check.rs
+msgid "The downloaded file is damaged (check failed).  It was not installed."
+msgstr ""
+
+#: crates/bc-desktop/src/update_check.rs
+msgid "Should BrailleCraft also check for updates each time it starts?"
+msgstr ""
+
+#: crates/bc-desktop/src/update_check.rs
+msgid "Check at Start-up"
+msgstr ""
+
+#: crates/bc-desktop/src/update_check.rs
+msgid "Do Not Check"
+msgstr ""
+
+#: crates/bc-desktop/src/update_check.rs
+#: ui-web/app.js
+msgid "You have the latest version of BrailleCraft ({running})."
+msgstr ""
+
+#: crates/bc-desktop/src/update_check.rs
+msgid "BrailleCraft {tag} is available (you have {running}).  This copy was built from its source in {}: get the new version's source there and run packaging/linux/install.sh again."
+msgstr ""
+
+#: crates/bc-desktop/src/update_check.rs
+msgid "BrailleCraft {tag} is available (you have {running}).  No installer for this system is attached to it.  The release page will open in your browser."
+msgstr ""
+
+#: crates/bc-desktop/src/update_check.rs
+msgid ""
+"BrailleCraft {tag} is available (you have {running}).  Would you like to download and install it now?\n"
+"\n"
+"If you choose Not Now, BrailleCraft will not offer this version again when it starts; Help, Check for Updates still does."
+msgstr ""
+
+#: crates/bc-desktop/src/update_check.rs
+msgid "Install"
+msgstr ""
+
+#: crates/bc-desktop/src/update_check.rs
+msgid "Not Now"
+msgstr ""
+
+#: crates/bc-desktop/src/update_check.rs
+msgid "Downloading {}..."
+msgstr ""
+
+#: crates/bc-desktop/src/update_check.rs
+msgid "The download failed.  Please check your internet connection and try again."
+msgstr ""
+
+#: crates/bc-desktop/src/update_check.rs
+msgid "The update could not be installed: {e}.  The release page will open in your browser."
+msgstr ""
+
+#: crates/bc-desktop/src/update_check.rs
+msgid "BrailleCraft is not running from its application bundle"
+msgstr ""
+
+#: crates/bc-desktop/src/update_check.rs
+msgid "The update is installed.  BrailleCraft will now start again."
+msgstr ""
+
+#: crates/bc-desktop/src/update_check.rs
+msgid "{tool} ended with {status}"
+msgstr ""
+
+#: crates/bc-desktop/src/word_template.rs
+msgid "Would you like to install {what}?"
+msgstr ""
+
+#: crates/bc-desktop/src/word_template.rs
+msgid "BrailleCraft has detected that an older version of {what} is installed than the one packaged with BrailleCraft.  Would you like to update your copy?"
+msgstr ""
+
+#: crates/bc-desktop/src/word_template.rs
+msgid "BrailleCraft has detected that a newer version of {what} is installed than the one packaged with BrailleCraft.  Would you like to replace your version with the older one packaged with this version of BrailleCraft?"
+msgstr ""
+
+#: crates/bc-web/src/lib.rs
+msgid "tocdef.txt"
+msgstr ""
+
+#: ui-web/app.js
+msgid "{} was not found."
+msgstr ""
+
+#: ui-web/app.js
+msgid "A web page cannot connect to an embosser on the network, so the job for {} was saved as {}. The BrailleCraft desktop program can send to it."
+msgstr ""
+
+#: ui-web/app.js
+msgid "The job for {} was saved as {}."
+msgstr ""
+
+#: ui-web/app.js
+msgid "its module could not be loaded ({})."
+msgstr ""
+
+#: ui-web/app.js
+msgid "The folder {} is not a Pages document: it holds no index.xml."
+msgstr ""
+
+#: ui-web/app.js
+msgid "Translation failed: A translation table could not be read: no translation table {} in tables"
+msgstr ""
+
+#: ui-web/app.js
+msgid "Drawing page {} of {}..."
+msgstr ""
+
+#: ui-web/app.js
+msgid "{} must be a number between 0.000000 and {}"
+msgstr ""
+
+#: ui-web/app.js
+msgid "Unable to open file: help/{}"
+msgstr ""
+
+#: ui-web/app.js
+msgid " (you have {})"
+msgstr ""
+
+#: ui-web/app.js
+msgid "BrailleCraft {} is available{}.  This web build takes it when the site it is served from is updated.  The download for the desktop program is on the release page, {}.  Open the release page?"
+msgstr ""
+
+#: ui-web/app.js
+msgid "{} tables"
+msgstr ""
+
+#: ui-web/app.js
+msgid "Row {} Column {}"
+msgstr ""
+
+#: ui-web/app.js
+msgid "{} to last nonspace character"
+msgstr ""
+
+#: ui-web/app.js
+msgid "position {} end of line"
+msgstr ""
+
+#: ui-web/app.js
+msgid "{} left spaces"
+msgstr ""
+
+#: ui-web/app.js
+msgid "{} total characters."
+msgstr ""
+
+#: ui-web/app.js
+msgid "{} is used by both {} and {}; change one of them."
+msgstr ""
+
+#: ui-web/app.js
+msgid "BrailleCraft has stopped because of an error in the program.\n"
+msgstr ""
+
+#: ui-web/app.js
+msgid "The page now starts again. Documents with changes are offered there."
+msgstr ""
+
+#: ui-web/app.js
+msgid "The changes could not be kept. Copy what you need out of the page, then load the page again."
+msgstr ""
+
+#: ui-web/app.js
+msgid "Yes"
+msgstr ""
+
+#: ui-web/app.js
+msgid "No"
+msgstr ""
+
+#: ui-web/app.js
+msgid "In the browser, the printer and its own settings are chosen in the browser's print dialog when you print."
+msgstr ""
+
+#: ui-web/app.js
+msgid "File name:"
+msgstr ""
+
+#: ui-web/app.js
+msgid "Save as type:"
+msgstr ""
+
+#: ui-web/app.js
+msgid "the text recognition worker stopped"
+msgstr ""
+
+#: ui-web/app.js
+msgid "Reading the InDesign file..."
+msgstr ""
+
+#: ui-web/app.js
+msgid "Loading text recognition for the scanned pages..."
+msgstr ""
+
+#: ui-web/app.js
+msgid "Loading text recognition for the picture..."
+msgstr ""
+
+#: ui-web/app.js
+msgid "reStructuredText Files"
+msgstr ""
+
+#: ui-web/app.js
+msgid "Open Pages &Folder..."
+msgstr ""
+
+#: ui-web/app.js
+msgid "eBraille"
+msgstr ""
+
+#: ui-web/app.js
+msgid "Code page of the file:"
+msgstr ""
+
+#: ui-web/app.js
+msgid "Braille encoding of the file:"
+msgstr ""
+
+#: ui-web/app.js
+msgid "eBraille Metadata"
+msgstr ""
+
+#: ui-web/app.js
+msgid "Titles (1 per line):"
+msgstr ""
+
+#: ui-web/app.js
+msgid "Creators (1 per line):"
+msgstr ""
+
+#: ui-web/app.js
+msgid "Producers (1 per line):"
+msgstr ""
+
+#: ui-web/app.js
+msgid "Languages (1 per line):"
+msgstr ""
+
+#: ui-web/app.js
+msgid "Braille systems (language grade specialization, 1 per line):"
+msgstr ""
+
+#: ui-web/app.js
+msgid "Date:"
+msgstr ""
+
+#: ui-web/app.js
+msgid "ID type:"
+msgstr ""
+
+#: ui-web/app.js
+msgid "Date copyrighted:"
+msgstr ""
+
+#: ui-web/app.js
+msgid "Tactile Graphics"
+msgstr ""
+
+#: ui-web/app.js
+msgid "Complete Transcription"
+msgstr ""
+
+#: ui-web/app.js
+msgid "Publishers (1 per line):"
+msgstr ""
+
+#: ui-web/app.js
+msgid "Education Levels (1 per line):"
+msgstr ""
+
+#: ui-web/app.js
+msgid "Description:"
+msgstr ""
+
+#: ui-web/app.js
+msgid "Rights (1 per line):"
+msgstr ""
+
+#: ui-web/app.js
+msgid "Source type:"
+msgstr ""
+
+#: ui-web/app.js
+msgid "Source:"
+msgstr ""
+
+#: ui-web/app.js
+msgid "Subjects (1 per line):"
+msgstr ""
+
+#: ui-web/app.js
+msgid "Defined properties (name=value, 1 per line):"
+msgstr ""
+
+#: ui-web/app.js
+msgid "Allow editing"
+msgstr ""
+
+#: ui-web/app.js
+msgid "Include speaker notes after each slide"
+msgstr ""
+
+#: ui-web/app.js
+msgid "Units:"
+msgstr ""
+
+#: ui-web/app.js
+msgid "The shortcut string must not be longer than 99 characters."
+msgstr ""
+
+#: ui-web/app.js
+msgid "This image could not be read."
+msgstr ""
+
+#: ui-web/app.js
+msgid "Dot resolution:"
+msgstr ""
+
+#: ui-web/app.js
+msgid "Width in cells:"
+msgstr ""
+
+#: ui-web/app.js
+msgid "Raise dots darker than (percent):"
+msgstr ""
+
+#: ui-web/app.js
+msgid "Raise the light parts instead"
+msgstr ""
+
+#: ui-web/app.js
+msgid "Preview:"
+msgstr ""
+
+#: ui-web/app.js
+msgid "The browser did not allow reading the clipboard; use Ctrl+V to paste."
+msgstr ""
+
+#: ui-web/app.js
+msgid "To leave BrailleCraft, close its browser tab or window."
+msgstr ""
+
+#: ui-web/app.js
+msgid "The web build cannot run the MCP server: a web page cannot listen for connections. Use the desktop program (Global, MCP Server, or braillecraft-desktop --control PORT) with braillecraft-cli mcp --connect PORT, or braillecraft-cli mcp on its own."
+msgstr ""
+
+#: ui-web/app.js
+msgid "Version "
+msgstr ""
+
+#: ui-web/app.js
+msgid "hard space"
+msgstr ""
+
+#: ui-web/app.js
+msgid "blank"
+msgstr ""
+
+#: ui-web/app.js
+msgid "translation not available"
+msgstr ""
+
+#: ui-web/app.js
+msgid "Style"
+msgstr ""
+
+#: ui-web/app.js
+msgid "no style"
+msgstr ""
+
+#: ui-web/app.js
+msgid "Location"
+msgstr ""
+
+#: ui-web/app.js
+msgid "location not available in coded view, press Alt F3 to turn codes off"
+msgstr ""
+
+#: ui-web/app.js
+msgid "Document and status"
+msgstr ""
+
+#: ui-web/app.js
+msgid "Line position"
+msgstr ""
+
+#: ui-web/app.js
+msgid "Line length"
+msgstr ""
+
+#: ui-web/app.js
+msgid "coded view"
+msgstr ""
+
+#: ui-web/app.js
+msgid "Last word"
+msgstr ""
+
+#: ui-web/app.js
+msgid "Table entry"
+msgstr ""
+
+#: ui-web/app.js
+msgid "not in a table"
+msgstr ""
+
+#: ui-web/app.js
+msgid "Braille keyboard"
+msgstr ""
+
+#: ui-web/app.js
+msgid "braille keyboard connected"
+msgstr ""
+
+#: ui-web/app.js
+msgid "braille keyboard not connected"
+msgstr ""
+
+#: ui-web/app.js
+msgid "Reading keys..."
+msgstr ""
+
+#: ui-web/app.js
+msgid "Braille keyboard..."
+msgstr ""
+
+#: ui-web/app.js
+msgid "Reading Keys"
+msgstr ""
+
+#: ui-web/app.js
+msgid "Keyboard shortcuts on"
+msgstr ""
+
+#: ui-web/app.js
+msgid "To change a shortcut, move to its field and press the keys you want; Backspace clears it."
+msgstr ""
+
+#: ui-web/app.js
+msgid "Reset to defaults"
+msgstr ""
+
+#: ui-web/index.html
+msgid "Skip to the document"
+msgstr ""
+
+#: ui-web/index.html
+msgid "Document"
+msgstr ""
+
+#: ui-web/index.html
+msgid "No document is open. File, New (Ctrl+N) makes one; File, Open (Ctrl+O) opens one."
+msgstr ""
+
+#: ui-web/index.html
+msgid "Menu bar"
+msgstr ""
+
+#: ui-web/index.html
+msgid "Documents"
+msgstr ""
+
+#: ui-web/index.html
+msgid "Reading"
+msgstr ""
+
+#: ui-web/index.html
+msgid "Open a document"
+msgstr ""

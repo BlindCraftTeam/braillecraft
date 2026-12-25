@@ -39,13 +39,13 @@ pub fn style_name_problem(name: &str) -> Option<String> {
 /// characters is left out.
 pub fn style_name_problem_with(name: &str, bypass: bool) -> Option<String> {
     if name.is_empty() {
-        Some("The style name is empty.".into())
+        Some(crate::mark!("The style name is empty.").into())
     } else if name.chars().count() > 31 {
-        Some("The style name is too long.  It must not be greater than 31 characters.".into())
+        Some(crate::mark!("The style name is too long.  It must not be greater than 31 characters.").into())
     } else if name.eq_ignore_ascii_case(NEW_STYLE_NAME) {
-        Some(format!("You must give the style a name other than \"{NEW_STYLE_NAME}\"."))
+        Some(crate::tr!("You must give the style a name other than \"{NEW_STYLE_NAME}\".", NEW_STYLE_NAME))
     } else if !bypass && !name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-')) {
-        Some("The style name contains invalid characters.  Style names may only contain letters (uppercase and lowercase), numbers, the period, the hyphen, and the underscore.".into())
+        Some(crate::mark!("The style name contains invalid characters.  Style names may only contain letters (uppercase and lowercase), numbers, the period, the hyphen, and the underscore.").into())
     } else {
         None
     }
@@ -71,7 +71,7 @@ pub fn codes_properly_marked(text: &str) -> bool {
 /// than 1000, text outside the codes, codes not properly started or ended.
 pub fn style_codes_problem(text: &str) -> Option<String> {
     if text.chars().count() > 1000 {
-        return Some("The code string for the style is too long.".into());
+        return Some(crate::mark!("The code string for the style is too long.").into());
     }
     let mut open = false;
     for c in text.chars() {
@@ -79,12 +79,12 @@ pub fn style_codes_problem(text: &str) -> Option<String> {
             '[' => open = true,
             ']' => open = false,
             _ if !open => {
-                return Some("You cannot place text in a style definition.  To include text, use the [d~] or [q~] codes.".into())
+                return Some(crate::mark!("You cannot place text in a style definition.  To include text, use the [d~] or [q~] codes.").into())
             }
             _ => {}
         }
     }
-    (!codes_properly_marked(text)).then(|| "Some codes are not properly started or terminated.".into())
+    (!codes_properly_marked(text)).then(|| crate::mark!("Some codes are not properly started or terminated.").into())
 }
 
 /// The new-line code, shown as a line break.
@@ -724,19 +724,19 @@ fn matching(chars: &[char], i: usize) -> Option<usize> {
 // ------------------------------------------------------------------ the one-line prompts (dialog 30070)
 
 /// Message 3777, the prompt of the insert-code key (F9, Ctrl+[).
-pub const PROMPT_CODE: &str = "Enter code and parameters";
+pub const PROMPT_CODE: &str = crate::mark!("Enter code and parameters");
 /// Message 3803, the prompt of the insert-style key (Ctrl+F9, Ctrl+<).
-pub const PROMPT_STYLE: &str = "Enter style name";
+pub const PROMPT_STYLE: &str = crate::mark!("Enter style name");
 /// Message 3805, the prompt of the insert-character key (Alt+F9, Ctrl+]).
-pub const PROMPT_CHAR: &str = "Enter Unicode code number";
+pub const PROMPT_CHAR: &str = crate::mark!("Enter Unicode code number");
 /// The longest answer each prompt takes: one less than its buffer (2001, 2000 and 49 characters).
 pub const PROMPT_CODE_MAX: usize = 2000;
 pub const PROMPT_STYLE_MAX: usize = 1999;
 pub const PROMPT_CHAR_MAX: usize = 48;
 /// Message 2678, for an answer holding a space.
-pub const NO_SPACES: &str = "The parameters to a code must not contain spaces.";
+pub const NO_SPACES: &str = crate::mark!("The parameters to a code must not contain spaces.");
 /// The message for a character number that is not two or four hexadecimal digits.
-pub const HEX_DIGITS: &str = "Value must be either 2 or four hexadecimal digits";
+pub const HEX_DIGITS: &str = crate::mark!("Value must be either 2 or four hexadecimal digits");
 
 /// The code range holding `pos` and its name. INFERENCE: "the caret is on a code" is taken as the caret at the
 /// code's opening bracket or inside it; the exact test is not known.
@@ -816,7 +816,7 @@ pub fn char_from_hex_answer(answer: &str) -> Result<Option<char>, &'static str> 
 /// The Show choices of Apply Style, Delete Style, Modify Style and Add Style, in their order (strings 3823, 3821,
 /// 3819, 3817).
 pub const STYLE_SHOW: [&str; 4] =
-    ["Only Recommended Styles", "Styles In-Use", "Recommended and In-Use Styles", "All Styles"];
+    [crate::mark!("Only Recommended Styles"), crate::mark!("Styles In-Use"), crate::mark!("Recommended and In-Use Styles"), crate::mark!("All Styles")];
 /// The Show choice a style dialog opens with: "Recommended and In-Use Styles".
 pub const STYLE_SHOW_DEFAULT: usize = 2;
 

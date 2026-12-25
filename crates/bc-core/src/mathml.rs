@@ -36,7 +36,7 @@ pub fn read(bytes: &[u8]) -> Result<Text, String> {
         out.html.push_str(&format!("<p>{place}</p>\n"));
     }
     if out.formulas.is_empty() {
-        return Err("The file holds no formula.".into());
+        return Err(crate::mark!("The file holds no formula.").into());
     }
     Ok(out)
 }
@@ -140,11 +140,11 @@ fn attr<'a>(e: &'a Element, name: &str) -> &'a str {
 /// it is written, is refused.
 pub fn latex(math: &Element) -> Result<String, String> {
     if !shallow(math, 0, 0) {
-        return Err("The formula has too many parts inside each other to be read.".into());
+        return Err(crate::mark!("The formula has too many parts inside each other to be read.").into());
     }
     let items = flat(math);
     if items.iter().any(|e| ["apply", "ci", "cn", "bind"].contains(&local(&e.name))) {
-        return Err("The formula is in Content MathML only, which BrailleCraft does not read.".into());
+        return Err(crate::mark!("The formula is in Content MathML only, which BrailleCraft does not read.").into());
     }
     // A table that is the whole formula is rows of formulas, unless its columns are a matrix's.
     if let [table] = items[..] {

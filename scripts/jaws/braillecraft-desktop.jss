@@ -900,7 +900,7 @@ let nFocusChange = 1
 	let sWindowName = GetWindowName (GetRealWindow (hWnd))
 	if not DialogActive ()
 	|| GetWindowTypeCode (hWnd) == WT_BUTTON
-	&& GetWindowName (hWnd) == wnOK then
+	&& GetWindowName (hWnd) == UiWord (wnOK) then
 		HandleCustomWindows (hWnd)
 		else FocusChangedEvent (hWnd, hOldWnd)
 	endIf
@@ -1027,12 +1027,12 @@ var
 		PriorLine ()
 	EndIf*/
 	;let sStatusLine = GetStatusLineText ()
-	let iColumn = StringContains (sStatusLine, scColumn)
+	let iColumn = StringContains (sStatusLine, UiWord (scColumn))
 	if iColumn == 0 then
 		;RestoreCursor ()
 		return -1
 	else
-		let sColumnMod = SubString (sStatusLine, iColumn + StringLength (scColumn), 2)
+		let sColumnMod = SubString (sStatusLine, iColumn + StringLength (UiWord (scColumn)), 2)
 		;RestoreCursor () ;SayInteger (iColMod)
 		return sColumnMod
 	EndIf
@@ -1045,7 +1045,7 @@ Int Function GetLineNum ()
 var
 	int iLine,
 	int iLineMod,
-	int iscLineLength = StringLength (scLine),
+	int iscLineLength = StringLength (UiWord (scLine)),
 	int iColumn
 
 	/*SaveCursor ()
@@ -1057,12 +1057,12 @@ var
 		PriorLine ()
 	EndIf*/
 	let sStatusLine = GetStatusLineText ()
-	let iLine = StringContains (sStatusLine, scLine)
+	let iLine = StringContains (sStatusLine, UiWord (scLine))
 	if iLine == 0 then
 		RestoreCursor ()
 		return -1
 	else
-		let iColumn = StringContains(sStatusLine, scColumn)
+		let iColumn = StringContains(sStatusLine, UiWord (scColumn))
 		let iLineMod = StringToInt (SubString (sStatusLine, iLine + iscLineLength, iColumn-iLine-iscLineLength))
 		RestoreCursor ()
 		return iLineMod
@@ -1075,7 +1075,7 @@ String Function GetPageNum ()
 
 var
 	int iPage,
-	int iScPageLength = StringLength (scPage),
+	int iScPageLength = StringLength (UiWord (scPage)),
 	int iLine,
 	string sPageMod
 
@@ -1084,12 +1084,12 @@ var
 	endIf
 	;GetStatusLine ()
 	let sStatusLine = GetStatusLineText ()
-	let iPage = StringContains (sStatusLine, scPage)
+	let iPage = StringContains (sStatusLine, UiWord (scPage))
 	if iPage == 0 then
 		;RestoreCursor ()
 		return -1
 	else
-		let iLine = StringContains (sStatusLine, scLine)
+		let iLine = StringContains (sStatusLine, UiWord (scLine))
 		let sPageMod = SubString (sStatusLine, iPage+iScPageLength, iLine-iPage-iScPageLength)
 		;RestoreCursor ()
 		;SayString ("page "+sPageMod)
@@ -1131,8 +1131,8 @@ var
 	EndIf*/
 	MoveToWindow (hndStatusLine)
 	JawsHome ()
-	let iLabelRow = StringContains (GetLine (), scRow)
-		let iLabelCol = StringContains (GetLine (), scCol)
+	let iLabelRow = StringContains (GetLine (), UiWord (scRow))
+		let iLabelCol = StringContains (GetLine (), UiWord (scCol))
 		if iLabelRow > 0
 		&& iLabelCol > 0
 		|| StringContains (GetLine (), msgMatrix) then
@@ -1145,7 +1145,7 @@ var
 			let OldInTable = 0
 		endIf
 	endIf
-		let iLabelStyle = StringLength (scCurrentStyle)
+		let iLabelStyle = StringLength (UiWord (scCurrentStyle))
 		let sStyleChunk = GetChunk ()
 		let iStyleChunk = StringLength (sStyleChunk)
 		if iLabelRow > 0
@@ -1153,7 +1153,7 @@ var
 			let s= StringChopRight (sStyleChunk, iStyleChunk-iLabelRow+2)
 		else let s = sStyleChunk
 		endIf
-		if StringStartsWith (s, scCurrentStyle) then
+		if StringStartsWith (s, UiWord (scCurrentStyle)) then
 			let sStyle = StringChopLeft (s, iLabelStyle)
 		else let sStyle = s
 		endIf
@@ -1277,7 +1277,7 @@ var
 		PriorLine ()
 	EndIf	
 	let sLine = GetLine ()
-	let nKeysPos = StringContains (sLine, scKeys)
+	let nKeysPos = StringContains (sLine, UiWord (scKeys))
 	if SubString (sLine, nKeysPos+5, 1) == "6" then
 		return 1
 	else
@@ -1315,14 +1315,14 @@ endScript
 Void Function SayHighlightedText (handle hwnd, string buffer)
 
 	let sWindowName = GetWindowName (GetRealWindow (GetCurrentWindow ()))
-	if sWindowName == wnSpellCheck then
+	if sWindowName == UiWord (wnSpellCheck) then
 	SayMessage (OT_USER_REQUESTED_INFORMATION, buffer)
  	SayMessage (OT_STATUS, msgSpelled, msgSilent)
 	SpellString (buffer)
 	if GetObjectTypeCode () == WT_BUTTON then
 		ReadContextLine ()
 	endIf
-elIf sWindowName == wnConfirmReplacement then
+elIf sWindowName == UiWord (wnConfirmReplacement) then
 	if GetObjectTypeCode () == WT_BUTTON then
 		ReadContextLine ()
 	endIf
@@ -2749,7 +2749,7 @@ var
 			let nCustomWindow = 0
 		endIf
 	endIf
-	if GetWindowName (GetRealWindow (GetCurrentWindow ())) == wnFileNew then
+	if GetWindowName (GetRealWindow (GetCurrentWindow ())) == UiWord (wnFileNew) then
 		let nNewDoc = 1
 	endIf
 	let nFocusChange = 1
@@ -2776,12 +2776,12 @@ let hndStatusLine = GetStatusLine ()
 		let sCurrentWord = GetWord ()
 	endIf
 ;	for the Spell checker
-if sWindowName != wnSpellCheck then
+if sWindowName != UiWord (wnSpellCheck) then
 	let iSpellCheck = 0
 endIf
 	if GetWindowTypeCode (hWnd) == WT_BUTTON
 
-	&& GetWindowName (hWnd) == wnOK then
+	&& GetWindowName (hWnd) == UiWord (wnOK) then
 			if(GetWindowName (GetRealWindow (hWnd)) == "Error"
 			|| GetWindowName (GetRealWindow (hWnd)) == "Warning") then
 				SayWindowTypeAndText (GetParent (hWnd))
@@ -2789,7 +2789,7 @@ endIf
 				;SayString ("puppy")
 			MoveToWindow (hWnd)
 		endIf
-	if sWindowName == wnSpellCheck
+	if sWindowName == UiWord (wnSpellCheck)
 	&& not iSpellCheck then
 		let iSpellCheck = 1
 		let SpellCheckWindow = GetParent (GetCurrentWindow ())
@@ -2806,7 +2806,7 @@ endIf
 		endIf
 	;for window that terminates replace dialog
 	elif GetWindowTypeCode (hWnd) == WT_BUTTON
-	&& GetWindowName (GetCurrentWindow ()) == wnOK
+	&& GetWindowName (GetCurrentWindow ()) == UiWord (wnOK)
 	&& GetWindowName (GetParent (hWnd)) == wnApp 
 	&& GetWindowType (GetParent (hWnd)) == "dialog" then
 		MoveToWindow (GetParent (hWnd))
@@ -3040,8 +3040,8 @@ int Function IsBrailleDocumentWindow (handle hwnd)
 ;	string sWindowName
 
 	let sWindowName = GetWindowName (GetRealWindow (hwnd))
-	if StringContains (sWindowName, scBrailleDocument)
-	|| StringContains (sWindowName, scBrailleDocumentNew) then
+	if StringContains (sWindowName, UiWord (scBrailleDocument))
+	|| StringContains (sWindowName, UiWord (scBrailleDocumentNew)) then
 ;		&& IsPCCursor () 	then
 		return 1
 	else
@@ -3228,7 +3228,7 @@ var
 		if GetControlID (GetCurrentWindow ()) != Editor_Control then
 			PriorLine ()
 			let sLine = GetLine ()
-			let nKeysPos = StringContains (sLine, scKeys)
+			let nKeysPos = StringContains (sLine, UiWord (scKeys))
 			if SubString (sLine, nKeysPos+6, 1) == "H" then
 				SayMessage (OT_STATUS, msgHighlightingOn, msgHighlightingOn) 
 			else
@@ -3348,9 +3348,9 @@ let nOldLastStableTick = nLastStableTick
 		return
 	endIf*/
 	;CheckHighlight ()
-	if (GetWindowName (LastScreenWrite) == wnSuggestedReplacements
-	|| GetWindowName (GetParent (GetCurrentWindow ())) == wnSpellCheck)
-	&& GetWindowName (GetCurrentWindow ()) == wnOK then
+	if (GetWindowName (LastScreenWrite) == UiWord (wnSuggestedReplacements)
+	|| GetWindowName (GetParent (GetCurrentWindow ())) == UiWord (wnSpellCheck))
+	&& GetWindowName (GetCurrentWindow ()) == UiWord (wnOK) then
 		if nFocusChange == 2 then
 			let nFocusChange = 1
 		else PerformScript SpeakSpellCheckWord ()
@@ -3543,7 +3543,7 @@ EndFunction
 
 Script SpeakSpellCheckWord ()
 
-	if sWindowName != wnSpellCheck then
+	if sWindowName != UiWord (wnSpellCheck) then
 		return
 	EndIf
 	SaveCursor ()
@@ -3670,7 +3670,7 @@ var
 		PriorLine ()
 	endIf
 	let sLine = GetLine ()
-	let nKeysPos = StringContains (sLine, scKeys)
+	let nKeysPos = StringContains (sLine, UiWord (scKeys))
 	if SubString (sLine, nKeysPos+6, 1) == "h" then
 		let nHighlight = 1
 	else
@@ -3738,7 +3738,7 @@ var
 		PriorLine ()
 	EndIf	
 	let sLine = GetLine ()
-	let nKeysPos = StringContains (sLine, scKeys)
+	let nKeysPos = StringContains (sLine, UiWord (scKeys))
 	if SubString (sLine, nKeysPos+6, 1) == "+" then
 		let nCosmoStick = 1
 	else let nCosmoStick = 0
@@ -3784,7 +3784,7 @@ SaveCursor ()
 	if CheckTransLine () then
 		NextLine ()
 	endIf
-	if StringContains (GetLine (), scCurrentStyle) then
+	if StringContains (GetLine (), UiWord (scCurrentStyle)) then
 		let nScrollDown = 1
 	endIf
 	PCCursor ()
@@ -3949,7 +3949,7 @@ EndFunction
 Script Enter ()
 
 	PerformScript Enter ()
-	if sWindowName == wnSpellCheck then
+	if sWindowName == UiWord (wnSpellCheck) then
 		PerformScript SpeakSpellCheckWord ()
 	endIf
 
@@ -4357,8 +4357,16 @@ Script SpeakCompletedBrailleWordsToggle ()
 
 EndScript
 
-
-
-
-
-
+; A word of the program's window in the language of its menus. The program writes the words these scripts look for in
+; the file ui-words.ini of its settings folder while its language is not English.
+string Function UiWord (string sEnglish)
+var
+	string sFolder,
+	int iCompany
+let sFolder = GetJAWSSettingsDirectory ()
+let iCompany = StringContains (sFolder, "\\Freedom Scientific\\")
+if !iCompany then
+	return sEnglish
+endIf
+return IniReadString ("Words", sEnglish, sEnglish, SubString (sFolder, 1, iCompany) + "BrailleCraft\\ui-words.ini")
+EndFunction

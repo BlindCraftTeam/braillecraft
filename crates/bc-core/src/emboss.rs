@@ -729,12 +729,12 @@ pub fn job_pieces(o: &Options, pages: &[Option<Vec<String>>], copies: u32, which
 /// "Cancelling..."; empty for any other id.
 pub fn progress_text(msgid: u32, page: usize, label: Option<&str>) -> String {
     match msgid {
-        28000 => "Starting Document".to_string(),
+        28000 => crate::tr!("Starting Document"),
         28002 => match label {
-            Some(l) => format!("Embossing Page {l}"),
-            None => format!("Embossing Page {page}"),
+            Some(l) => crate::tr!("Embossing Page {}", l),
+            None => crate::tr!("Embossing Page {}", page),
         },
-        28004 => "Cancelling...".to_string(),
+        28004 => crate::tr!("Cancelling..."),
         _ => String::new(),
     }
 }

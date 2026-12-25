@@ -73,18 +73,18 @@ fn number_text(v: f64) -> String {
     format!("{v}")
 }
 
-const PROTECTED: &str = "This spreadsheet is protected by a password. Open it in its own program, remove the password, save it, and import it again.";
+const PROTECTED: &str = crate::mark!("This spreadsheet is protected by a password. Open it in its own program, remove the password, save it, and import it again.");
 
 /// An Excel 97-2003 workbook's sheets. A number shows in its number format; one in the General format shows as the
 /// workbook stores it, as in the Excel 2007 import.
 pub fn read_xls(bytes: &[u8]) -> Result<Vec<Vec<Cell>>, String> {
     if bytes.starts_with(b"PK") {
-        return read_xlsb(bytes).map_err(|e| format!("This workbook could not be read: {e}."));
+        return read_xlsb(bytes).map_err(|e| crate::tr!("This workbook could not be read: {e}.", e));
     }
     let read = craft_xls::read(bytes).map_err(|e| match e {
         craft_xls::Error::Encrypted | craft_xls::Error::WrongPassword | craft_xls::Error::UnsupportedEncryption(_) => PROTECTED.to_string(),
-        craft_xls::Error::Biff5 => "This workbook was saved by Excel 5.0 or 95, which BrailleCraft cannot read. Save it in a newer Excel format and import it again.".to_string(),
-        e => format!("This workbook could not be read: {e}."),
+        craft_xls::Error::Biff5 => crate::mark!("This workbook was saved by Excel 5.0 or 95, which BrailleCraft cannot read. Save it in a newer Excel format and import it again.").to_string(),
+        e => crate::tr!("This workbook could not be read: {e}.", e),
     })?;
     let book = read.workbook;
     Ok(book
@@ -189,7 +189,7 @@ pub fn is_ods(bytes: &[u8]) -> bool {
 pub fn read_ods(bytes: &[u8]) -> Result<Vec<Vec<Cell>>, String> {
     let book = craft_ods::read(bytes, &craft_ods::Options::default()).map_err(|e| match e {
         craft_ods::Error::Encrypted => PROTECTED.to_string(),
-        e => format!("This spreadsheet could not be read: {e}."),
+        e => crate::tr!("This spreadsheet could not be read: {e}.", e),
     })?;
     Ok(book
         .sheets

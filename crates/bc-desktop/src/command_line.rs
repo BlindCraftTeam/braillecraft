@@ -102,7 +102,7 @@ pub fn run(cl: &CommandLine) -> bool {
 fn remove_info(path: &Path, what: bc_core::cmdline::Remove, prompt: Prompt) {
     let doc = std::fs::read(path).ok().and_then(|b| bc_core::dxfile::read(&b).ok());
     let Some(mut doc) = doc else {
-        say(prompt, &format!("Cannot open file {}", path.display()));
+        say(prompt, &bc_core::tr!("Cannot open file {}", path.display()));
         return;
     };
     bc_core::dxfile::remove_info(&mut doc, what);

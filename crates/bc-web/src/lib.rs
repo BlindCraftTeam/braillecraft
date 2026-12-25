@@ -512,6 +512,12 @@ pub fn help_page_for_dialog(id: i32) -> String {
 }
 
 #[wasm_bindgen]
+pub fn ui_language(base: &str, catalog: &str) -> String {
+    bc_core::ui_text::set_catalogs(base, catalog);
+    serde_json::to_string(&bc_core::ui_text::all_texts()).unwrap_or_default()
+}
+
+#[wasm_bindgen]
 pub fn version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
 }

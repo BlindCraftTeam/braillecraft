@@ -247,7 +247,7 @@ pub fn svgs(shown: &Shown) -> Vec<String> {
 }
 
 /// What Save As says when a document has nothing to save as SVG.
-pub const NO_TACTILE: &str = "The document has no tactile pictures to save.";
+pub const NO_TACTILE: &str = crate::mark!("The document has no tactile pictures to save.");
 
 /// The name of file `n` (from 1) of `of` that one Save As writes: the name itself for one file, else with its number,
 /// each as long as the last ("map-01").
@@ -575,9 +575,9 @@ impl Drawing {
         let (cells, lines) = (self.res.width_cells(self.cols), self.res.height_lines(self.rows));
         let raised = self.raised(threshold, reverse);
         if raised == 0 {
-            return format!("{cells} cells by {lines} lines, no dots raised");
+            return crate::tr!("{cells} cells by {lines} lines, no dots raised", cells, lines);
         }
-        format!("{cells} cells by {lines} lines, {}% of the dots raised", (raised * 100 / self.dark.len()).max(1))
+        crate::tr!("{cells} cells by {lines} lines, {}% of the dots raised", (raised * 100 / self.dark.len()).max(1), cells, lines)
     }
 }
 
@@ -588,22 +588,22 @@ pub fn refusal(path: &str) -> Option<String> {
     let ext = std::path::Path::new(path).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
     match ext.as_str() {
         "jpg" | "jpeg" | "gif" | "png" | "svg" | "bmp" | "tif" | "tiff" => Some(UNSUPPORTED.to_string()),
-        "bpx" => Some(format!("BrailleCraft cannot read the file {path}.  A .bpx picture needs the program that made it; save it as a braille graphics file (.brg) instead.")),
+        "bpx" => Some(crate::tr!("BrailleCraft cannot read the file {path}.  A .bpx picture needs the program that made it; save it as a braille graphics file (.brg) instead.", path)),
         _ => None,
     }
 }
 
-pub const UNSUPPORTED: &str = "This file format is not supported.";
-pub const REPLACE_QUESTION: &str = "Are you sure you want to delete the selected text and replace it with the picture you've just chosen?";
-pub const TITLE: &str = "Select picture file...";
-pub const FILTER_NAME: &str = "Braille Graphics Files (*.bpx; *.brg; *.sig; *.vim)";
+pub const UNSUPPORTED: &str = crate::mark!("This file format is not supported.");
+pub const REPLACE_QUESTION: &str = crate::mark!("Are you sure you want to delete the selected text and replace it with the picture you've just chosen?");
+pub const TITLE: &str = crate::mark!("Select picture file...");
+pub const FILTER_NAME: &str = crate::mark!("Braille Graphics Files (*.bpx; *.brg; *.sig; *.vim)");
 /// The file dialog's type for ordinary images (plan line D18), and the words of the dialog that makes a picture of one.
-pub const IMAGE_FILTER_NAME: &str = "Images (*.png; *.jpg; *.jpeg; *.svg; *.gif; *.bmp; *.tif; *.tiff)";
+pub const IMAGE_FILTER_NAME: &str = crate::mark!("Images (*.png; *.jpg; *.jpeg; *.svg; *.gif; *.bmp; *.tif; *.tiff)");
 pub const IMAGE_FILTER: &str = "*.png;*.jpg;*.jpeg;*.svg;*.gif;*.bmp;*.tif;*.tiff";
-pub const WORDS_LEFT_OUT: &str = "The words in this drawing are left out. Add them to the document as braille.";
-pub const NO_DOTS: &str = "No dots are raised.  Change the percent, or raise the light parts instead.";
-pub const NO_PICTURES: &str = "No pictures found in file.";
-pub const DESCRIBE: &str = "Describe the picture for readers who cannot see it:";
+pub const WORDS_LEFT_OUT: &str = crate::mark!("The words in this drawing are left out. Add them to the document as braille.");
+pub const NO_DOTS: &str = crate::mark!("No dots are raised.  Change the percent, or raise the light parts instead.");
+pub const NO_PICTURES: &str = crate::mark!("No pictures found in file.");
+pub const DESCRIBE: &str = crate::mark!("Describe the picture for readers who cannot see it:");
 
 /// Layout, Picture, Align Left, Center and Right (2503 to 2505) on the code `code` at the caret (its text between
 /// brackets): the code with its alignment character changed (FUN_0083ad50), None when the caret is not on a

@@ -20,6 +20,20 @@
 #include <wx/imaglist.h>
 #include <wx/dcmemory.h>
 #include "../include/wxdragon.h"
+#include "ui_text.h"
+
+#include <map>
+#include <string>
+
+static std::map<std::string, wxString>& UiTexts() {
+    static std::map<std::string, wxString> texts;
+    return texts;
+}
+
+wxString UiText(const char* english) {
+    const auto found = UiTexts().find(english);
+    return found == UiTexts().end() ? wxString::FromUTF8(english) : found->second;
+}
 
 #if defined(__WXGTK__)
 #include <gtk/gtk.h>
@@ -215,6 +229,14 @@ private:
         if (index < 0 || index >= TabCount()) return false;
         wxDCTemp dc((WXHDC)d->hDC);
         const wxRect r(d->rcItem.left, d->rcItem.top, d->rcItem.right - d->rcItem.left, d->rcItem.bottom - d->rcItem.top);
+        // The control does not always clear a tab before asking for its inside again: what is there is painted over, in
+        // the tab's own colour, which differs between Windows versions and is read left of the text.
+        const wxRect text = TextRectIn(r), close = CloseRectIn(r);
+        wxColour back;
+        if (!dc.GetPixel(r.x + FromDIP(4), r.y + r.height / 2, &back)) back = GetBackgroundColour();
+        dc.SetPen(*wxTRANSPARENT_PEN);
+        dc.SetBrush(wxBrush(back));
+        dc.DrawRectangle(text.x, r.y + 2, close.x + close.width - text.x, r.height - 4);
         DrawTabContent(dc, r, index);
         return true;
     }
@@ -420,9 +442,9 @@ private:
         }
         enum { CloseItem = 1, LeftItem, RightItem };
         wxMenu menu;
-        menu.Append(CloseItem, "Close Tab\tCtrl+W");
-        menu.Append(LeftItem, "Move Tab Left\tCtrl+Shift+Page Up");
-        menu.Append(RightItem, "Move Tab Right\tCtrl+Shift+Page Down");
+        menu.Append(CloseItem, UiText("Close Tab") + "\tCtrl+W");
+        menu.Append(LeftItem, UiText("Move Tab Left") + "\tCtrl+Shift+Page Up");
+        menu.Append(RightItem, UiText("Move Tab Right") + "\tCtrl+Shift+Page Down");
         menu.Enable(LeftItem, index > 0);
         menu.Enable(RightItem, index + 1 < count);
         switch (GetPopupMenuSelectionFromUser(menu, at)) {
@@ -618,7 +640,8 @@ private:
     void NameCloseButton(int index) {
         GtkWidget* button = CloseButton(index);
         if (!button) return;
-        const wxString name = wxString("Close ") + GetPageText(index);
+        wxString name = UiText("Close {name}");
+        name.Replace("{name}", GetPageText(index), false);
         gtk_widget_set_tooltip_text(button, name.utf8_str());
         atk_object_set_name(gtk_widget_get_accessible(button), name.utf8_str());
     }
@@ -690,6 +713,10 @@ WXD_EXPORTED wxd_Window_t* wxd_DocTabs_Create(wxd_Window_t* parent, void* data, 
     wxWindow* p = reinterpret_cast<wxWindow*>(parent);
     if (!p) return nullptr;
     return reinterpret_cast<wxd_Window_t*>(new DocTabs(p, data, changed, close, moved, free_data));
+}
+
+WXD_EXPORTED void wxd_UiText_Set(const char* english, const char* text) {
+    if (english && text) UiTexts()[english] = wxString::FromUTF8(text);
 }
 
 WXD_EXPORTED int wxd_DocTabs_AddPage(wxd_Window_t* tabs, wxd_Window_t* page, const char* text, bool select) {

@@ -653,6 +653,7 @@ The guides for contributors:
 
 - [Building BrailleCraft](docs/building.md): what each system needs, the tests, the installers.
 - [Translation tables](docs/translation-tables.md): how a table is written, and how a language is added.
+- [Interface languages](docs/interface-languages.md): the menus, dialogs and messages in another language.
 - [Adding an embosser](docs/embossers.md).
 - [Hosting the web version](docs/self-hosting.md) on a server of your own.
 

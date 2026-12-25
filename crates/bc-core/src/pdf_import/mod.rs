@@ -527,7 +527,7 @@ pub fn import_with(
     let styles: HashSet<String> = styles.iter().cloned().collect();
     // The PDF reader stops with a panic on some damaged files; that is reported as an error, not a crash.
     let run = crate::crash::guarded(|| -> Result<Imported, String> {
-        let doc = Document::load_mem(bytes).map_err(|e| format!("This file could not be read as a PDF: {e}"))?;
+        let doc = Document::load_mem(bytes).map_err(|e| crate::tr!("This file could not be read as a PDF: {e}", e))?;
         let mut collected = read_pages(&doc)?;
         let tagged = if opts.allow_tagged { convert_tagged(&doc, &collected.spans, &styles) } else { None };
         let (text, report) = match tagged {
@@ -541,7 +541,7 @@ pub fn import_with(
     });
     match run {
         Ok(r) => r,
-        Err(_) => Err("This PDF could not be read: the file is damaged or uses something the PDF reader does not handle.".into()),
+        Err(_) => Err(crate::mark!("This PDF could not be read: the file is damaged or uses something the PDF reader does not handle.").into()),
     }
 }
 

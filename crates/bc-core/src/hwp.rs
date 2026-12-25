@@ -67,7 +67,7 @@ fn stream(file: &mut cfb::CompoundFile<std::io::Cursor<&[u8]>>, path: &str, comp
 /// name; any other paragraph para.. `styles` are the template's style names. An encrypted or distribution document,
 /// or a file that is not an HWP 5 document, is an error.
 pub fn import(bytes: &[u8], styles: &[String]) -> Result<Vec<u8>, String> {
-    const NOT_HWP: &str = "This is not an HWP 5 document that BrailleCraft can read.";
+    const NOT_HWP: &str = crate::mark!("This is not an HWP 5 document that BrailleCraft can read.");
     let mut file = cfb::CompoundFile::open(std::io::Cursor::new(bytes)).map_err(|_| NOT_HWP.to_string())?;
     let header = stream(&mut file, "/FileHeader", false).ok_or(NOT_HWP)?;
     if !header.starts_with(b"HWP Document File") {
@@ -76,7 +76,7 @@ pub fn import(bytes: &[u8], styles: &[String]) -> Result<Vec<u8>, String> {
     // FileHeader properties: bit 0 compressed, bit 1 password, bit 2 distribution document (its text is encrypted).
     let flags = u32_at(&header, 36);
     if flags & 6 != 0 {
-        return Err("This HWP document is password protected or a distribution document and cannot be imported.".into());
+        return Err(crate::mark!("This HWP document is password protected or a distribution document and cannot be imported.").into());
     }
     let compressed = flags & 1 != 0;
     // The styles in their id order: (local name, English name).

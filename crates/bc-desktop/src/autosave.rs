@@ -34,7 +34,7 @@ pub const DEFAULT_FOLDER: &str = "[MYDOCS]\\BrailleCraft Autosaves";
 pub const DEFAULT_FOLDER: &str = "[MYDOCS]/BrailleCraft Autosaves";
 
 /// Shown the first time in a run that a file cannot be written; autosave goes on trying (the setting is not changed).
-const WRITE_FAILED: &str = "BrailleCraft encountered an error while writing autosave information.  Autosave will be disabled.";
+const WRITE_FAILED: &str = bc_core::mark!("BrailleCraft encountered an error while writing autosave information.  Autosave will be disabled.");
 
 thread_local! {
     static STARTED: Cell<bool> = const { Cell::new(false) };
@@ -280,7 +280,7 @@ fn recover() -> bool {
 fn label(e: &Entry) -> String {
     match &e.origin {
         Origin::Saved(p) | Origin::Unsaved(p) => file_part(p),
-        Origin::Untitled { braille, number } => format!("Untitled {} Document {number}", if *braille { "Braille" } else { "Print" }),
+        Origin::Untitled { braille, number } => bc_core::autosave::untitled_name(*braille, *number),
     }
 }
 
@@ -354,7 +354,7 @@ fn open_all(dir: &Path, entries: &[Entry]) {
                     d.path = None;
                     d.untitled = true;
                     d.saved = false;
-                    d.name = format!("Untitled {} Document {number}", if *braille { "Braille" } else { "Print" });
+                    d.name = bc_core::autosave::untitled_name(*braille, *number);
                 }
             }
             d.dirty = true;

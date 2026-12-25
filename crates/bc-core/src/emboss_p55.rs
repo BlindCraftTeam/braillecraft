@@ -132,7 +132,7 @@ impl Geometry {
 }
 
 /// The Device Settings VSHIFT list (46) in its order (FUN_10017ff0): Auto Rotate (string 10030), then 0 to 3.
-pub const VSHIFTS: &[&str] = &["Auto Rotate", "0", "1", "2", "3"];
+pub const VSHIFTS: &[&str] = &[crate::mark!("Auto Rotate"), "0", "1", "2", "3"];
 
 /// The vertical shift in dot rows (FUN_10031f20): the setup's VSHIFT list choice 1 to 4 gives 0 to 3; Auto Rotate
 /// (0) gives the month (0 January) modulo 4, as the page's note says ("0 in January/May/September").

@@ -41,7 +41,7 @@ impl Default for Options {
 }
 
 /// What the user is told for any file the reader cannot read (string 2976).
-const FAILED: &str = "Unable to import WordPerfect file.";
+const FAILED: &str = crate::mark!("Unable to import WordPerfect file.");
 
 /// The date strings the reader is given (resource strings 3874 to 3915): the country, the default date form, am
 /// and pm, the twelve months (name, short name) and the seven days (name, short name).

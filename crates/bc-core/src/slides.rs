@@ -27,7 +27,7 @@ pub fn is_pptx(bytes: &[u8]) -> bool {
 
 /// The presentation as HTML, with the speaker notes when `notes` is set.
 pub fn read(bytes: &[u8], notes: bool) -> Result<String, String> {
-    let deck = craft_pptx::import(bytes, &craft_pptx::Plain).map_err(|e| format!("This presentation could not be read: {e}."))?;
+    let deck = craft_pptx::import(bytes, &craft_pptx::Plain).map_err(|e| crate::tr!("This presentation could not be read: {e}.", e))?;
     Ok(html(&deck, notes))
 }
 

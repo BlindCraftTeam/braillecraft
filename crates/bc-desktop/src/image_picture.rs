@@ -76,7 +76,7 @@ fn show(d: &crate::dlg::Dlg, s: &State) {
     field.set_value(&rows);
     // The size line takes no focus, so the preview says it to a screen reader.
     // On Linux the label before it is said as well.
-    let name = if cfg!(target_os = "linux") { size } else { format!("Preview, {size}") };
+    let name = if cfg!(target_os = "linux") { size } else { bc_core::tr!("Preview, {size}", size) };
     crate::speech::set_name(&field, &name);
 }
 
@@ -122,18 +122,18 @@ pub fn dialog(bytes: &[u8], page: (u32, u32)) -> Option<GdPicture> {
             c.append(&format!("{} mm", r.millimetres()));
         }
         c.set_selection(0);
-        crate::speech::set_name(&c, "Dot resolution");
+        crate::speech::set_name(&c, &bc_core::tr!("Dot resolution"));
     }
-    for (cid, name) in [(WIDTH, "Width in cells"), (PERCENT, "Raise dots darker than (percent)")] {
+    for (cid, name) in [(WIDTH, bc_core::mark!("Width in cells")), (PERCENT, bc_core::mark!("Raise dots darker than (percent)"))] {
         if let Some(t) = d.win(cid).and_then(|w| w.as_widget::<TextCtrl>()) {
-            crate::speech::set_name(&t, name);
+            crate::speech::set_name(&t, &bc_core::ui_text::tr(name));
         }
     }
     state.filling.set(true);
     d.set_text(WIDTH, &state.page.0.to_string());
     state.filling.set(false);
     if bc_core::picture::svg_has_words(bytes) {
-        d.set_text(WORDS, WORDS_LEFT_OUT);
+        d.set_text(WORDS, &bc_core::ui_text::tr(WORDS_LEFT_OUT));
     } else {
         d.hide(WORDS);
     }
@@ -172,9 +172,9 @@ pub fn dialog(bytes: &[u8], page: (u32, u32)) -> Option<GdPicture> {
         let s = state.clone();
         d.check_on_ok(move |d| {
             if !d.number(WIDTH).is_some_and(|n| n >= 1 && n <= s.page.0 as i64) {
-                return Some((WIDTH, format!("The width must be a number from 1 to {}.", s.page.0)));
+                return Some((WIDTH, bc_core::tr!("The width must be a number from 1 to {}.", s.page.0)));
             }
-            let Some(t) = percent(d) else { return Some((PERCENT, "The percent must be a number from 1 to 100.".into())) };
+            let Some(t) = percent(d) else { return Some((PERCENT, bc_core::mark!("The percent must be a number from 1 to 100.").into())) };
             let none = s.drawing.borrow().as_ref().map_or(true, |g| !g.has_dots(t, reversed(d)));
             none.then(|| (PERCENT, NO_DOTS.to_string()))
         });

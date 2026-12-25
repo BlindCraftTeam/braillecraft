@@ -97,7 +97,7 @@ fn write(job: &Job, setup: &PrinterSetup, catalog: &Catalog, claim: bool) -> Res
         let mut measure = PdfCanvas { fonts: &fonts, surface: None, font: None, tags: None };
         fit(&mut measure, job, sheet.area[2] - l, sheet.area[3] - t)
     };
-    let settings = PageSettings::from_wh(w as f32 / PER_POINT, h as f32 / PER_POINT).ok_or_else(|| PdfError("The page size is not valid.".to_string()))?;
+    let settings = PageSettings::from_wh(w as f32 / PER_POINT, h as f32 / PER_POINT).ok_or_else(|| PdfError(crate::mark!("The page size is not valid.").to_string()))?;
     let pages = job.pages.len().max(1);
     for n in 1..=pages {
         tags.page = n - 1;
@@ -296,10 +296,10 @@ impl<'a> Fonts<'a> {
             }
             let Some(mut face) = Face::load(data, bold, italic, info.weight, info.italic) else { continue };
             for family in &refused {
-                face.notes.push(format!("The font {family} may not be embedded in a PDF file; {} was used.", info.family));
+                face.notes.push(crate::tr!("The font {family} may not be embedded in a PDF file; {} was used.", info.family, family));
             }
             if k > 0 && refused.is_empty() {
-                face.notes.push(format!("The font {name} is not available; {} was used.", info.family));
+                face.notes.push(crate::tr!("The font {name} is not available; {} was used.", info.family, name));
             }
             found = Some(Rc::new(face));
             break;

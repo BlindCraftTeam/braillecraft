@@ -31,9 +31,9 @@ pub const DEFAULT_RIGHT: &str = ",page";
 /// The guide dot characters, in the order of the dialog's list and of tocdef's GuideDots values (Dot 3, Dot 5,
 /// Dot 6, Dots 3-6): the braille character the leader repeats.
 pub const GUIDE_CHARS: [u8; 4] = [b'\'', b'"', b',', b'-'];
-pub const GUIDE_NAMES: [&str; 4] = ["Dot 3", "Dot 5", "Dot 6", "Dots 3-6"];
+pub const GUIDE_NAMES: [&str; 4] = [crate::mark!("Dot 3"), crate::mark!("Dot 5"), crate::mark!("Dot 6"), crate::mark!("Dots 3-6")];
 /// The dialog's Use list (Braille or print page numbers; tocdef also knows "both").
-pub const USE_NAMES: [&str; 2] = ["Braille Page Numbers", "Print Page Numbers"];
+pub const USE_NAMES: [&str; 2] = [crate::mark!("Braille Page Numbers"), crate::mark!("Print Page Numbers")];
 /// The dialog's number fields with their ranges, in the order OK checks them (Custom only), then Include Levels.
 pub const RANGES: [(i32, i64, i64); 7] = [(18, 0, 8), (27, 0, 8), (16, 1, 8), (23, 1, 8), (25, 0, 8), (20, 0, 10), (30, 0, 10)];
 pub const LEVELS_RANGE: (i32, i64, i64) = (11, 1, 99);
@@ -107,8 +107,8 @@ impl TocError {
     /// The message (2842 or 2846) for file `file`.
     pub fn message(&self, file: &str) -> String {
         match self {
-            TocError::Syntax(line) => format!("Syntax error in {file} at or near line {line}."),
-            TocError::Unknown(n, line) => format!("Unknown error {n} in {file} at line {line}."),
+            TocError::Syntax(line) => crate::tr!("Syntax error in {file} at or near line {line}.", file, line),
+            TocError::Unknown(n, line) => crate::tr!("Unknown error {n} in {file} at line {line}.", n, file, line),
         }
     }
 }
@@ -393,7 +393,7 @@ pub fn numpos_of_item(item: usize) -> String {
 
 /// The Place Numbers list: "Right-Aligned", then "In Last N Cells" for N from 2 to 7.
 pub fn numpos_items() -> Vec<String> {
-    std::iter::once("Right-Aligned".to_string()).chain((2..8).map(|n| format!("In Last {n} Cells"))).collect()
+    std::iter::once("Right-Aligned".to_string()).chain((2..8).map(|n| crate::tr!("In Last {n} Cells", n))).collect()
 }
 
 /// N of "Last<N>" (sscanf "Last%d": digits after "Last", anything after them ignored) when it is 2 to 7.
@@ -423,11 +423,11 @@ pub fn with_rp_codes(level: usize, begin: &str, end: &str) -> (String, String) {
 }
 
 /// The message asking to add them (3809).
-pub const RP_QUESTION: &str = "This document does not have the rp codes in the header styles needed to generate a table of contents. Choose Yes to have BrailleCraft add them.";
+pub const RP_QUESTION: &str = crate::mark!("This document does not have the rp codes in the header styles needed to generate a table of contents. Choose Yes to have BrailleCraft add them.");
 /// The question when the caret is inside a style and no table was generated before (3811).
-pub const INSIDE_STYLE_QUESTION: &str = "The cursor is inside a style. The table of contents will be inserted above the style.";
+pub const INSIDE_STYLE_QUESTION: &str = crate::mark!("The cursor is inside a style. The table of contents will be inserted above the style.");
 /// The note after a table whose last print page number was missing (2838).
-pub const NO_PRINT_NUMBERS: &str = "BrailleCraft has no recorded print page numbers for this document, so the table of contents will not include them. If you imported this document from Microsoft Word, then try checking the \"Mark print page breaks\" option.";
+pub const NO_PRINT_NUMBERS: &str = crate::mark!("BrailleCraft has no recorded print page numbers for this document, so the table of contents will not include them. If you imported this document from Microsoft Word, then try checking the \"Mark print page breaks\" option.");
 
 // ------------------------------------------------------------------ the patterns of an entry
 

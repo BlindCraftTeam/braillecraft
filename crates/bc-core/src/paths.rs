@@ -101,7 +101,7 @@ fn write_over_with(path: &Path, bytes: &[u8], write: impl FnOnce(&mut std::fs::F
     };
     let before = std::fs::metadata(path).ok();
     let held = before.as_ref().filter(|m| m.is_file()).and_then(|_| std::fs::read(path).ok());
-    let mut file = std::fs::File::create(path).map_err(|e| format!("Unable to open file: {}\n{}.", path.display(), why(e).trim_end_matches('.')))?;
+    let mut file = std::fs::File::create(path).map_err(|e| crate::tr!("Unable to open file: {}\n{}.", path.display(), why(e).trim_end_matches('.')))?;
     let Err(e) = write(&mut file, bytes) else { return Ok(()) };
     drop(file);
     let back = match (&held, &before) {
@@ -110,13 +110,13 @@ fn write_over_with(path: &Path, bytes: &[u8], write: impl FnOnce(&mut std::fs::F
         (None, Some(_)) => false,
     };
     let after = if !back {
-        "The file is not whole."
+        crate::mark!("The file is not whole.")
     } else if held.is_some() {
-        "The file is as it was before."
+        crate::mark!("The file is as it was before.")
     } else {
-        "No file was made."
+        crate::mark!("No file was made.")
     };
-    Err(format!("Error writing information to file; disk may be full.\n{}\n{}. {after}", path.display(), why(e).trim_end_matches('.')))
+    Err(crate::tr!("Error writing information to file; disk may be full.\n{}\n{}. {after}", path.display(), why(e).trim_end_matches('.'), after))
 }
 
 /// Whether files can be made in `dir`: a probe file is written and removed, in the folder made for the test when it

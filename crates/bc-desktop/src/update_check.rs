@@ -20,6 +20,7 @@
 //! - UpdateDeclined: the release (tag) whose offer was turned down; the start-up check does not offer it again, a
 //!   newer one is offered (Check for Updates itself always offers).
 
+use bc_core::ui_text::tr;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -39,7 +40,7 @@ const DECLINED: &str = "UpdateDeclined";
 
 /// 2218; Help, Translate Help shows it too when the online help does not answer.
 pub const NO_CONNECTION: &str =
-    "The automatic update check failed to connect to the BrailleCraft web site.  Please check your internet connection and try again.";
+    bc_core::mark!("The automatic update check failed to connect to the BrailleCraft web site.  Please check your internet connection and try again.");
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Asset {
@@ -245,7 +246,7 @@ fn download(asset: &Asset, to: &Path, progress: &mut dyn FnMut(u64) -> bool, sum
     result
 }
 
-const DAMAGED: &str = "The downloaded file is damaged (check failed).  It was not installed.";
+const DAMAGED: &str = bc_core::mark!("The downloaded file is damaged (check failed).  It was not installed.");
 
 // ------------------------------------------------------------------ the command
 
@@ -253,7 +254,7 @@ const DAMAGED: &str = "The downloaded file is damaged (check failed).  It was no
 /// off the window's thread and the answer handled on it.
 pub fn check(manual: bool) {
     if manual && settings_store::get_text(SECTION, AT_START).is_none() {
-        let yes = ask("Should BrailleCraft also check for updates each time it starts?", "Check at Start-up", "Do Not Check");
+        let yes = ask(bc_core::mark!("Should BrailleCraft also check for updates each time it starts?"), bc_core::mark!("Check at Start-up"), bc_core::mark!("Do Not Check"));
         settings_store::set_text(SECTION, AT_START, if yes { "yes" } else { "no" });
     }
     if manual {
@@ -276,10 +277,10 @@ pub fn at_start_up() {
 }
 
 fn ask(text: &str, yes: &str, no: &str) -> bool {
-    let d = MessageDialog::builder(&app::frame(), text, "BrailleCraft")
+    let d = MessageDialog::builder(&app::frame(), &tr(text), "BrailleCraft")
         .with_style(MessageDialogStyle::YesNo | MessageDialogStyle::IconQuestion)
         .build();
-    d.set_yes_no_labels(yes, no);
+    d.set_yes_no_labels(&tr(yes), &tr(no));
     d.show_modal() == ID_YES
 }
 
@@ -295,7 +296,7 @@ fn answered(answer: Result<Option<Release>, String>, manual: bool) {
         Ok(Some(r)) if newer(&r.tag, running) => r,
         Ok(_) => {
             if manual {
-                message(&format!("You have the latest version of BrailleCraft ({running})."));
+                message(&bc_core::tr!("You have the latest version of BrailleCraft ({running}).", running));
             }
             return;
         }
@@ -305,18 +306,18 @@ fn answered(answer: Result<Option<Release>, String>, manual: bool) {
         return;
     }
     if let Some(source) = source_install() {
-        message(&format!("BrailleCraft {tag} is available (you have {running}).  This copy was built from its source in {}: get the new version's source there and run packaging/linux/install.sh again.", source.display()));
+        message(&bc_core::tr!("BrailleCraft {tag} is available (you have {running}).  This copy was built from its source in {}: get the new version's source there and run packaging/linux/install.sh again.", source.display(), tag, running));
         settings_store::set_text(SECTION, DECLINED, &release.tag);
         return;
     }
     let kind = installed_kind();
     let Some(asset) = kind.and_then(|k| pick(&release.assets, k, std::env::consts::ARCH)) else {
-        message(&format!("BrailleCraft {tag} is available (you have {running}).  No installer for this system is attached to it.  The release page will open in your browser."));
+        message(&bc_core::tr!("BrailleCraft {tag} is available (you have {running}).  No installer for this system is attached to it.  The release page will open in your browser.", tag, running));
         open_page(&release.page);
         return;
     };
-    let offer = format!("BrailleCraft {tag} is available (you have {running}).  Would you like to download and install it now?\n\nIf you choose Not Now, BrailleCraft will not offer this version again when it starts; Help, Check for Updates still does.");
-    if !ask(&offer, "Install", "Not Now") {
+    let offer = bc_core::tr!("BrailleCraft {tag} is available (you have {running}).  Would you like to download and install it now?\n\nIf you choose Not Now, BrailleCraft will not offer this version again when it starts; Help, Check for Updates still does.", tag, running);
+    if !ask(&offer, bc_core::mark!("Install"), bc_core::mark!("Not Now")) {
         settings_store::set_text(SECTION, DECLINED, &release.tag);
         return;
     }
@@ -396,7 +397,7 @@ fn install(kind: Kind, asset: Asset, sums: Option<String>, page: &str) {
         _ => std::env::temp_dir().join(&asset.name),
     };
     let total = asset.size.max(1);
-    let progress = ProgressDialog::builder(&app::frame(), "BrailleCraft", &format!("Downloading {}...", asset.name), 1000)
+    let progress = ProgressDialog::builder(&app::frame(), "BrailleCraft", &bc_core::tr!("Downloading {}...", asset.name), 1000)
         .with_style(ProgressDialogStyle::AppModal | ProgressDialogStyle::CanAbort | ProgressDialogStyle::AutoHide | ProgressDialogStyle::RemainingTime)
         .build();
     // The download runs on its own thread; this one keeps the progress window and its Cancel button live.
@@ -437,7 +438,7 @@ fn install(kind: Kind, asset: Asset, sums: Option<String>, page: &str) {
         Err(_) => return message("The download failed.  Please check your internet connection and try again."),
     }
     if let Err(e) = run_installer(kind, &to) {
-        message(&format!("The update could not be installed: {e}.  The release page will open in your browser."));
+        message(&bc_core::tr!("The update could not be installed: {e}.  The release page will open in your browser.", e));
         open_page(page);
     }
 }
@@ -475,7 +476,7 @@ fn run_installer(kind: Kind, file: &Path) -> Result<(), String> {
         }
         Kind::Dmg => {
             let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-            let bundle = app_bundle(&exe).ok_or("BrailleCraft is not running from its application bundle")?;
+            let bundle = app_bundle(&exe).ok_or(bc_core::mark!("BrailleCraft is not running from its application bundle"))?;
             let mount = std::env::temp_dir().join(format!("braillecraft-update-{}", std::process::id()));
             run("hdiutil", &["attach".as_ref(), "-nobrowse".as_ref(), "-readonly".as_ref(), "-mountpoint".as_ref(), mount.as_os_str(), file.as_os_str()])?;
             let copied = (|| {
@@ -569,7 +570,7 @@ fn run(tool: &str, args: &[&std::ffi::OsStr]) -> Result<(), String> {
     if status.success() {
         Ok(())
     } else {
-        Err(format!("{tool} ended with {status}"))
+        Err(bc_core::tr!("{tool} ended with {status}", tool, status))
     }
 }
 

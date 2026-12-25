@@ -18,6 +18,13 @@ wxd_XmlResource_Get(void)
     return reinterpret_cast<wxd_XmlResource_t*>(wxXmlResource::Get());
 }
 
+// Added for BrailleCraft: what was loaded is let go; the handlers and the resources are given again.
+extern "C" WXD_EXPORTED void
+wxd_XmlResource_Renew(void)
+{
+    delete wxXmlResource::Set(new wxXmlResource());
+}
+
 // Initialize all standard handlers
 extern "C" WXD_EXPORTED void
 wxd_XmlResource_InitAllHandlers(wxd_XmlResource_t* self)

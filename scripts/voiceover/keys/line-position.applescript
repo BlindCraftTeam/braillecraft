@@ -6,7 +6,7 @@ on run
 	set s to my statusText(statusLine)
 	set {row, col, rowText} to my caretOf(area)
 	set pos to col
-	set c to my afterLabel(s, "Column:")
+	set c to my afterLabel(s, my uiWord("Column:"))
 	if c is not "" then
 		try
 			set pos to c as integer

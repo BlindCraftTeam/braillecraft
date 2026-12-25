@@ -87,6 +87,7 @@ pub mod table_list;
 pub mod templates;
 pub mod toc;
 pub mod translated_line;
+pub mod ui_text;
 pub mod undo;
 pub mod unimap;
 

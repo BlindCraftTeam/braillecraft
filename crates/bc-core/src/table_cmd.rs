@@ -6,21 +6,21 @@ use crate::doctext::{CLOSE, OPEN};
 
 /// The Table type list (strings 2063-2070) with the type and sub-kind letters each writes (spec 33 3.1).
 pub const TYPES: [(&str, char, char); 8] = [
-    ("Unrelated Columns", 'u', 'a'),
+    (crate::mark!("Unrelated Columns"), 'u', 'a'),
     ("Matrix", 'm', 'a'),
-    ("Table: [Automatic]", 'r', 'a'),
-    ("Table: Columnar", 'r', 'c'),
-    ("Table: Stairstep", 'r', 's'),
-    ("Table: Listed", 'r', 'l'),
-    ("Table: Linear", 'r', 'p'),
-    ("Table: Two-Page", 'r', '2'),
+    (crate::mark!("Table: [Automatic]"), 'r', 'a'),
+    (crate::mark!("Table: Columnar"), 'r', 'c'),
+    (crate::mark!("Table: Stairstep"), 'r', 's'),
+    (crate::mark!("Table: Listed"), 'r', 'l'),
+    (crate::mark!("Table: Linear"), 'r', 'p'),
+    (crate::mark!("Table: Two-Page"), 'r', '2'),
 ];
 
 /// The X/Y (Row/Column) Swap list (strings 2059-2061) with the letter each writes (spec 33 3.2).
-pub const SWAPS: [(&str, char); 3] = [("Do Not Swap", 'n'), ("Force Swap", 'y'), ("Swap if More Compact", 'a')];
+pub const SWAPS: [(&str, char); 3] = [(crate::mark!("Do Not Swap"), 'n'), (crate::mark!("Force Swap"), 'y'), (crate::mark!("Swap if More Compact"), 'a')];
 
 /// The message of a selection holding a table start or end code.
-pub const SPANS_BOUNDARY: &str = "You have a selection that spans across a table boundary.  Please place the cursor in a table to set table properties or outside of all tables to create a new table.";
+pub const SPANS_BOUNDARY: &str = crate::mark!("You have a selection that spans across a table boundary.  Please place the cursor in a table to set table properties or outside of all tables to create a new table.");
 
 /// A table as the dialog shows it (spec 33 1.1): total rows and columns, the type letter, header rows and columns,
 /// the hidden fourth letter, the swap letter and the sub-kind letter.

@@ -94,23 +94,23 @@ impl TableRegion {
     pub fn status(&self, offset: usize) -> String {
         let (kind, place) = self.place(offset);
         let mut text = match self.kind {
-            1 => "Unrelated Columns".to_string(),
+            1 => crate::tr!("Unrelated Columns"),
             2 => match kind {
-                1 => "Matrix Left Fence".to_string(),
-                2 => "Matrix Right Fence".to_string(),
-                _ => "Matrix".to_string(),
+                1 => crate::tr!("Matrix Left Fence"),
+                2 => crate::tr!("Matrix Right Fence"),
+                _ => crate::tr!("Matrix"),
             },
             _ => {
                 let name = match self.layout {
-                    COLUMNAR => "Columnar Table".to_string(),
-                    TWOPAGE => "Two-Page Table".to_string(),
-                    STAIRSTEP => "Stairstep Table".to_string(),
-                    LISTED => "Listed Table".to_string(),
-                    LINEAR => "Linear Table".to_string(),
+                    COLUMNAR => crate::tr!("Columnar Table"),
+                    TWOPAGE => crate::tr!("Two-Page Table"),
+                    STAIRSTEP => crate::tr!("Stairstep Table"),
+                    LISTED => crate::tr!("Listed Table"),
+                    LINEAR => crate::tr!("Linear Table"),
                     n => format!("TableType{n}"),
                 };
                 if self.auto {
-                    format!("{name} (Auto)")
+                    crate::tr!("{name} (Auto)", name)
                 } else {
                     name
                 }
@@ -118,14 +118,14 @@ impl TableRegion {
         };
         if kind == 0 {
             if let Some((r, c)) = place {
-                text.push_str(&format!(" Row {}/{} Col {}/{}", r + 1, self.rows.len(), c + 1, self.cols));
+                text.push_str(&format!(" {} {}/{} {} {}/{}", crate::tr!("Row"), r + 1, self.rows.len(), crate::tr!("Col"), c + 1, self.cols));
             }
         }
         if self.swapped {
-            text = format!("Swapped {text}");
+            text = crate::tr!("Swapped {text}", text);
         }
         if let Some(t) = &self.tainted {
-            text = format!("Failsafe {text} [{t}]");
+            text = crate::tr!("Failsafe {text} [{t}]", text, t);
         }
         text
     }

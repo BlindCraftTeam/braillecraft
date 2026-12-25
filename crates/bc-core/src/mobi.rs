@@ -10,12 +10,12 @@ use crate::ebraille::Metadata;
 use crate::epub::{self, Book};
 
 /// The message for a file that holds no Kindle book BrailleCraft reads.
-pub const NOT_A_BOOK: &str = "This file is not a Kindle book that can be read. BrailleCraft reads MOBI and AZW3 books.";
+pub const NOT_A_BOOK: &str = crate::mark!("This file is not a Kindle book that can be read. BrailleCraft reads MOBI and AZW3 books.");
 
 /// The message for a Print Replica book.
-const REPLICA: &str = "This Kindle book is a Print Replica, which holds pictures of its pages and no text to import.";
+const REPLICA: &str = crate::mark!("This Kindle book is a Print Replica, which holds pictures of its pages and no text to import.");
 
-const DAMAGED: &str = "This Kindle book is damaged and cannot be read";
+const DAMAGED: &str = crate::mark!("This Kindle book is damaged and cannot be read");
 
 /// "No such record" in a header.
 const NONE: u32 = u32::MAX;

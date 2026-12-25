@@ -24,10 +24,13 @@ pub enum DocKind {
 }
 
 impl DocKind {
-    pub fn name(self) -> &'static str {
-        match self {
-            DocKind::Print => "Print Document",
-            DocKind::Braille => "Braille Document",
+    /// What the window calls the document, `saved` once in the program's own format.
+    pub fn name(self, saved: bool) -> &'static str {
+        match (self, saved) {
+            (DocKind::Print, true) => bc_core::mark!("Print Document"),
+            (DocKind::Braille, true) => bc_core::mark!("Braille Document"),
+            (DocKind::Print, false) => bc_core::mark!("New Print Document"),
+            (DocKind::Braille, false) => bc_core::mark!("New Braille Document"),
         }
     }
 }
@@ -228,7 +231,7 @@ impl Doc {
         if self.untitled {
             self.name.clone()
         } else {
-            format!("{} -- {}{}", self.name, if self.saved { "" } else { "New " }, self.kind.name())
+            format!("{} -- {}", self.name, bc_core::ui_text::tr(self.kind.name(self.saved)))
         }
     }
 }
@@ -885,7 +888,7 @@ impl App {
         // A braille document with no braille-to-print table shows the text for message 0;
         // screen reader scripts read "Error message 0" on the translated line as "no back-translation".
         if d.kind == DocKind::Braille && !crate::translation::has_table(&d.tables[2]) {
-            return "Error message 0".to_string();
+            return bc_core::tr!("Error message 0");
         }
         let styles = crate::translation::style_table(&d.styles);
         let initial = d.initial_codes();

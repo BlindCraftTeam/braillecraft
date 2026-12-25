@@ -146,9 +146,9 @@ pub const NAME_MAX: usize = 151;
 /// written). Answers the message.
 pub fn name_problem(name: &str) -> Option<String> {
     if name.is_empty() {
-        Some("The template name is empty.".into())
+        Some(crate::mark!("The template name is empty.").into())
     } else if name.chars().count() > NAME_MAX {
-        Some(format!("The template name is too long. It must not be greater than {NAME_MAX} characters."))
+        Some(crate::tr!("The template name is too long. It must not be greater than {NAME_MAX} characters.", NAME_MAX))
     } else if name.contains(['/', ':', '\\']) {
         Some(INVALID_NAME.into())
     } else {
@@ -157,7 +157,7 @@ pub fn name_problem(name: &str) -> Option<String> {
 }
 
 /// Message 2416.
-pub const INVALID_NAME: &str = "The filename is invalid. You cannot use any of the following characters in a file name: \\ / ? : * \" > < |";
+pub const INVALID_NAME: &str = crate::mark!("The filename is invalid. You cannot use any of the following characters in a file name: \\ / ? : * \" > < |");
 
 /// The names Delete Template refuses (2720), whatever the case of their letters.
 pub fn is_default_name(name: &str) -> bool {

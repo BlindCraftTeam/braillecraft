@@ -50,7 +50,7 @@ fn escape(s: &str) -> String {
 /// when the text is not a PEF file.
 pub fn read(xml: &str) -> Result<Vec<Vec<String>>, String> {
     if !has_element(xml, "pef") {
-        return Err("This is not a PEF file (no pef element).".into());
+        return Err(crate::mark!("This is not a PEF file (no pef element).").into());
     }
     let mut pages = Vec::new();
     let mut rest = xml;

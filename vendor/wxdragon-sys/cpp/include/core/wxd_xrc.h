@@ -11,6 +11,11 @@ extern "C" {
 WXD_EXPORTED wxd_XmlResource_t*
 wxd_XmlResource_Get(void);
 
+// Added for BrailleCraft: a new, empty resource in place of the global one, so dialogs can be loaded again in another
+// language.
+WXD_EXPORTED void
+wxd_XmlResource_Renew(void);
+
 // Initialize all standard handlers
 WXD_EXPORTED void
 wxd_XmlResource_InitAllHandlers(wxd_XmlResource_t* self);

@@ -151,9 +151,9 @@ struct Writer<'a> {
 /// The internal text of a .doc file (UTF-8, codes as 0x1C name 0x1F), with the style map's text form.
 pub fn import(bytes: &[u8], map_text: &str, opt: &Options) -> Result<Vec<u8>, String> {
     if wordcraft_docbin::is_encrypted(bytes) {
-        return Err("This Word document is encrypted (password protected) and cannot be imported.".into());
+        return Err(crate::mark!("This Word document is encrypted (password protected) and cannot be imported.").into());
     }
-    let doc = wordcraft_docbin::read(bytes).map_err(|e| format!("Cannot read this Word file: {e}"))?;
+    let doc = wordcraft_docbin::read(bytes).map_err(|e| crate::tr!("Cannot read this Word file: {e}", e))?;
     let map = if map_text.is_empty() { HashMap::new() } else { read_map(map_text)? };
     Ok(write(&doc, map, opt, ole::Objects::read(bytes)).into_bytes())
 }
@@ -162,7 +162,7 @@ pub fn import(bytes: &[u8], map_text: &str, opt: &Options) -> Result<Vec<u8>, St
 /// read by WordCraft's RTF reader into the document model a .doc file is read into, then written as a .doc file's
 /// model is. The RTF reader leaves out headers, footers, notes and embedded objects.
 pub fn import_rtf(bytes: &[u8], map_text: &str, opt: &Options) -> Result<Vec<u8>, String> {
-    let doc = wordcraft_formats::rtf::import(bytes).map_err(|e| format!("Cannot read this RTF file: {e}"))?;
+    let doc = wordcraft_formats::rtf::import(bytes).map_err(|e| crate::tr!("Cannot read this RTF file: {e}", e))?;
     let map = if map_text.is_empty() { HashMap::new() } else { read_map(map_text)? };
     Ok(write(&doc, map, opt, ole::Objects::default()).into_bytes())
 }

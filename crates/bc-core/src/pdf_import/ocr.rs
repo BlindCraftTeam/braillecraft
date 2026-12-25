@@ -36,7 +36,7 @@ impl Report {
     pub fn notice(&self) -> Option<String> {
         let mut out = Vec::new();
         if !self.read.is_empty() {
-            out.push(format!(
+            out.push(crate::tr!(
                 "{} no text, so {} read by text recognition (OCR). Check the text: recognition reads the Latin \
                  alphabet without accents, and it can misread words.",
                 pages_phrase(&self.read, "had"),
@@ -44,13 +44,13 @@ impl Report {
             ));
         }
         if !self.empty.is_empty() {
-            out.push(format!("Text recognition found no words on {}.", pages_list(&self.empty)));
+            out.push(crate::tr!("Text recognition found no words on {}.", pages_list(&self.empty)));
         }
         if let Some((why, pages)) = &self.failed {
-            out.push(format!("{} no text, and text recognition could not read {}: {why}", pages_phrase(pages, "had"), if pages.len() == 1 { "it" } else { "them" }));
+            out.push(crate::tr!("{} no text, and text recognition could not read {}: {why}", pages_phrase(pages, "had"), if pages.len() == 1 { "it" } else { "them" }, why));
         }
         if !self.stopped.is_empty() {
-            out.push(format!("Text recognition was cancelled, so {} no text.", pages_phrase(&self.stopped, if self.stopped.len() == 1 { "has" } else { "have" }).to_lowercase()));
+            out.push(crate::tr!("Text recognition was cancelled, so {} no text.", pages_phrase(&self.stopped, if self.stopped.len() == 1 { "has" } else { "have" }).to_lowercase()));
         }
         (!out.is_empty()).then(|| out.join("\n\n"))
     }

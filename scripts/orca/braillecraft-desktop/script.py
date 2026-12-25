@@ -24,6 +24,7 @@
 # messages presentMessage/speakMessage (48) or present_message/speak_message (49); Orca 50 registers commands
 # through command_manager in set_up_commands. This script works with each of them.
 
+import os
 import re
 
 from orca import braille, debug, focus_manager, keybindings, settings
@@ -52,6 +53,30 @@ SPELL_TITLE = "Spell Check..."
 SPELL_WORD_LABEL = "Unknown word:"
 HARD_HYPHEN = "\u2011"
 GROUP = "BrailleCraft"
+
+
+def _ui_words():
+    """The program's own words in the language of its menus, by the English ones: the file ui-words.ini of its settings
+    folder, there while its language is not English; read again when it has changed."""
+    global _uiWords
+    path = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "BrailleCraft", "ui-words.ini")
+    try:
+        changed = os.stat(path).st_mtime_ns
+        if changed != _uiWords[0]:
+            with open(path, encoding="utf-8") as f:
+                lines = [line.rstrip("\r\n").split("=", 1) for line in f if "=" in line]
+            _uiWords = (changed, dict(lines))
+    except (OSError, UnicodeError):
+        _uiWords = (0, {})
+    return _uiWords[1]
+
+
+def ui_word(english):
+    """A word of the program's window in the language of its menus."""
+    return _ui_words().get(english, english)
+
+
+_uiWords = (0, {})
 
 # Orca 48 and 49 declare key bindings through input event handlers; Orca 50 through the command manager.
 OLD_API = hasattr(default.Script, "setup_input_event_handlers")
@@ -129,22 +154,22 @@ class Status:
     def __init__(self, text):
         self.text = text or ""
         t = self.text
-        m = re.search(r"Page:\s*(\S+)", t)
+        m = re.search(re.escape(ui_word("Page:")) + r"\s*(\S+)", t)
         self.page = m.group(1) if m else None
-        m = re.search(r"Line:\s*(\d+)", t)
+        m = re.search(re.escape(ui_word("Line:")) + r"\s*(\d+)", t)
         self.line = int(m.group(1)) if m else None
-        m = re.search(r"Column:\s*(\d+)", t)
+        m = re.search(re.escape(ui_word("Column:")) + r"\s*(\d+)", t)
         self.column = int(m.group(1)) if m else None
-        m = re.search(r"Current Style:\s*(.*?)(?:\s\s|$)", t)
+        m = re.search(re.escape(ui_word("Current Style:")) + r"\s*(.*?)(?:\s\s|$)", t)
         self.style = m.group(1).strip() if m else ""
-        m = re.search(r"Row\s*(\d+)/(\d+)", t)
+        m = re.search(re.escape(ui_word("Row")) + r"\s*(\d+)/(\d+)", t)
         self.row = (int(m.group(1)), int(m.group(2))) if m else None
-        m = re.search(r"Col\s*(\d+)/(\d+)", t)
+        m = re.search(re.escape(ui_word("Col")) + r"\s*(\d+)/(\d+)", t)
         self.col = (int(m.group(1)), int(m.group(2))) if m else None
-        self.in_table = bool(self.row and self.col) or "Matrix" in t
+        self.in_table = bool(self.row and self.col) or any(ui_word(w) in t for w in ("Matrix", "Matrix Left Fence", "Matrix Right Fence"))
         if self.in_table and not self.style:
             self.style = t.split("  ")[0].strip()
-        m = re.search(r"Keys:(\d)([Hh+]?)", t)
+        m = re.search(re.escape(ui_word("Keys:")) + r"(\d)([Hh+]?)", t)
         self.six_key = bool(m and m.group(1) == "6")
         self.highlight = bool(m and m.group(2).upper() == "H")
         self.keyboard = bool(m and m.group(2) == "+")
@@ -174,13 +199,13 @@ def _labels(obj, depth=0):
 def unknown_word(obj):
     """The word shown by the Spell Check dialog that holds `obj`: the label after "Unknown word:"; None when `obj` is
     not in that dialog."""
-    while obj is not None and AXObject.get_name(obj) != SPELL_TITLE:
+    while obj is not None and AXObject.get_name(obj) != ui_word(SPELL_TITLE):
         obj = AXObject.get_parent(obj)
     if obj is None:
         return None
     names = _labels(obj)
     for i, name in enumerate(names[:-1]):
-        if name == SPELL_WORD_LABEL:
+        if name == ui_word(SPELL_WORD_LABEL):
             return names[i + 1]
     return ""
 
@@ -209,9 +234,9 @@ class DocParts:
             for child in AXObject.iter_children(panel):
                 name = AXObject.get_name(child) or ""
                 role = AXObject.get_role_name(child) if hasattr(AXObject, "get_role_name") else ""
-                if role == "label" and self.status is None and (name.startswith("Current Style") or "Row " in name):
+                if role == "label" and self.status is None and (name.startswith(ui_word("Current Style:")) or ui_word("Row") + " " in name):
                     self.status = child
-                elif name == TRANS_NAME and self.trans is None:
+                elif name == ui_word(TRANS_NAME) and self.trans is None:
                     self.trans = child
 
     @property
@@ -220,7 +245,7 @@ class DocParts:
 
     @property
     def is_braille(self):
-        return "Braille Document" in self.title
+        return any(ui_word(w) in self.title for w in ("Braille Document", "New Braille Document"))
 
     @property
     def status_text(self):
@@ -300,7 +325,7 @@ class Script(gtk.Script):
     def _editor(self, say=True):
         """The editing area with focus, or None (then "not in document window" is said)."""
         obj = focus_manager.get_manager().get_locus_of_focus()
-        if obj is not None and (AXObject.get_name(obj) or "") == EDITOR_NAME:
+        if obj is not None and (AXObject.get_name(obj) or "") == ui_word(EDITOR_NAME):
             return obj
         if say:
             self._say("not in document window")
@@ -611,7 +636,7 @@ class Script(gtk.Script):
     # --- braille documents: cells spoken, contraction off, announcements ---
 
     def _in_braille_doc(self, obj):
-        return obj is not None and (AXObject.get_name(obj) or "") == EDITOR_NAME and DocParts(obj).is_braille
+        return obj is not None and (AXObject.get_name(obj) or "") == ui_word(EDITOR_NAME) and DocParts(obj).is_braille
 
     def _set_contracted(self, on):
         try:
@@ -667,7 +692,7 @@ class Script(gtk.Script):
         ch = AXText.get_character_at_offset(obj, offset)[0]
         if not self._in_braille_doc(obj):
             # A hard hyphen is shown as a hyphen; the status line's character field tells them apart.
-            if ch == "-" and (AXObject.get_name(obj) or "") == EDITOR_NAME:
+            if ch == "-" and (AXObject.get_name(obj) or "") == ui_word(EDITOR_NAME):
                 status = DocParts(obj).status_text
                 if HARD_HYPHEN in status or "U+2011" in status:
                     self._speak("hard hyphen")

@@ -4,6 +4,82 @@
 
 import { MENUS, DIALOGS } from "./tables.js";
 
+// ------------------------------------------------------------------ the interface language
+
+// The texts of the interface language by the English ones, from its catalog (tables/ui/*.po, bc_core::ui_text);
+// empty for English. Those with places for values also by their English with every place written {}.
+const words = new Map();
+const patterns = new Map();
+const PLACE = /\{\w*\}/g;
+// A text in the interface language, or itself: tr("text"), or a template after tr, whose values go into the places of its text.
+function tr(english, ...values) {
+  if (typeof english === "string") return words.get(english) ?? english;
+  const found = patterns.get(english.join("{}"));
+  if (!found) return String.raw({ raw: english }, ...values);
+  let next = 0;
+  return found.text.replace(PLACE, (place) => values[place === "{}" ? next++ : found.places.indexOf(place)] ?? place);
+}
+// Marks a text for the catalogs that is looked up where it is shown.
+const mark = (english) => english;
+// The texts of the page itself (index.html): the elements marked data-tr, and the names of those marked data-tr-label.
+const pageTexts = [...document.querySelectorAll("[data-tr]")].map((e) => [e, e.textContent]).concat(
+  [...document.querySelectorAll("[data-tr-label]")].map((e) => [e, e.getAttribute("aria-label"), "aria-label"]));
+
+// The names given to untitled documents, in whichever language was in use.
+const untitledNames = new Set();
+
+const UI_LANGUAGE = "UserLanguage";
+let uiLanguages = null;
+let uiLanguage = "en";
+// The languages there are: English, and those with a catalog (tables/ui/languages.tsv, made by
+// tools/ui/make_catalog.py: the tag, its own name and its English name).
+async function interfaceLanguages() {
+  if (!uiLanguages) {
+    let text = "";
+    try {
+      const response = await fetch("tables/ui/languages.tsv");
+      if (response.ok) text = await response.text();
+    } catch {
+      // English is there without it.
+    }
+    const listed = text.split("\n").filter(Boolean).map((l) => l.split("\t"));
+    uiLanguages = [["en", "English", "English"], ...listed].map(([id, native, english]) => ({ id, native, english }));
+  }
+  return uiLanguages;
+}
+
+// The language's catalog put to use, in the page and in the core. The language set, or else the browser's; `id` when
+// one is chosen now.
+async function useInterfaceLanguage(id) {
+  const set = id ?? localStorage.getItem(`braillecraft.${UI_LANGUAGE}`);
+  const wanted = set ? [set] : [...navigator.languages];
+  if (!id && /^en\b/i.test(wanted[0] ?? "en")) return;
+  const list = await interfaceLanguages();
+  const find = (tag) => list.find((l) => l.id.toLowerCase() === tag.toLowerCase());
+  const chosen = wanted.map((tag) => find(tag) ?? find(tag.split("-")[0])).find(Boolean)?.id ?? "en";
+  const catalog = async (tag) => {
+    const response = find(tag) && tag !== "en" ? await fetch(`tables/ui/${tag}.po`) : null;
+    return response?.ok ? response.text() : "";
+  };
+  await loadCore();
+  if (!core) return;
+  const base = chosen.includes("-") ? await catalog(chosen.split("-")[0]) : "";
+  words.clear();
+  patterns.clear();
+  for (const [english, text] of JSON.parse(core.ui_language(base, await catalog(chosen)))) {
+    words.set(english, text);
+    const places = english.match(PLACE);
+    if (places) patterns.set(english.replace(PLACE, "{}"), { places, text });
+  }
+  uiLanguage = chosen;
+  // The language of the menus and dialogs, for screen readers; the documents keep what they had.
+  document.documentElement.lang = chosen;
+  for (const [e, english, attribute] of pageTexts) {
+    if (attribute) e.setAttribute(attribute, tr(english));
+    else e.textContent = tr(english);
+  }
+}
+
 const $ = (id) => document.getElementById(id);
 const editor = $("editor");
 const translated = $("translated");
@@ -12,14 +88,16 @@ const statusLine = $("status");
 // ------------------------------------------------------------------ the core
 
 let core = null;
+let coreLoading = null;
 const engines = {};
 
 // The core's browser glue (pkg/bc_web.js) is made by wasm-bindgen when the site is built; without it the page
 // still opens, edits, saves text and shows every menu and dialog.
 // The page's own files were not all served (pkg/bc_web.js and its WebAssembly): as the desktop program says when
 // its translation tables are missing.
-const CORE_MISSING = "The translation tables were not found beside the program.";
-async function loadCore() {
+const CORE_MISSING = mark("The translation tables were not found beside the program.");
+const loadCore = () => (coreLoading ??= readCore());
+async function readCore() {
   try {
     const m = await import("./pkg/bc_web.js");
     await m.default();
@@ -35,6 +113,9 @@ async function loadCore() {
     core.set_month_first_date(order[0] === "month");
   }
 }
+
+// The page is made in the interface language; for English there is nothing to wait for.
+await useInterfaceLanguage().catch((e) => console.error(e));
 
 // When the core stops on an error of its own (plan line B48): it cannot go on, and the page can do little without it.
 // The changed documents are autosaved if that still works, a report can be saved as a file (nothing is sent
@@ -70,14 +151,14 @@ async function sayStopped(report) {
       kept = false;
     }
   }
-  const text = "BrailleCraft has stopped because of an error in the program.\n";
-  const save = await messageBox(`${text}Would you like to save a crash report? It is a text file in your downloads; BrailleCraft sends it to no one, and it can quote a few words of the document.`, true, false, false, "BrailleCraft Crash Report");
+  const text = tr("BrailleCraft has stopped because of an error in the program.\n");
+  const save = await messageBox(`${tr(text)}${tr("Would you like to save a crash report? It is a text file in your downloads; BrailleCraft sends it to no one, and it can quote a few words of the document.")}`, true, false, false, tr("BrailleCraft Crash Report"));
   if (save) download("braillecraft-crash.txt", new TextEncoder().encode(report), "text/plain");
   if (kept) {
-    await messageBox("The page now starts again. Documents with changes are offered there.", false, false, false, "BrailleCraft Crash Report");
+    await messageBox("The page now starts again. Documents with changes are offered there.", false, false, false, tr("BrailleCraft Crash Report"));
     location.reload();
   } else {
-    await messageBox("The changes could not be kept. Copy what you need out of the page, then load the page again.", false, false, false, "BrailleCraft Crash Report");
+    await messageBox("The changes could not be kept. Copy what you need out of the page, then load the page again.", false, false, false, tr("BrailleCraft Crash Report"));
   }
 }
 
@@ -97,7 +178,7 @@ async function pdfReader(work) {
   } catch (e) {
     if (!(e instanceof WebAssembly.RuntimeError || e instanceof RangeError)) throw e;
     pdfModule = null;
-    throw new Error("This PDF could not be read: the file is damaged or uses something the PDF reader does not handle.");
+    throw new Error(tr("This PDF could not be read: the file is damaged or uses something the PDF reader does not handle."));
   }
 }
 
@@ -268,7 +349,7 @@ async function templateText() {
 async function fetchBytes(path) {
   const response = await fetch(path);
   if (!response.ok) {
-    throw new Error(`${path} was not found.`);
+    throw new Error(tr`${path} was not found.`);
   }
   return new Uint8Array(await response.arrayBuffer());
 }
@@ -447,7 +528,7 @@ function newView(braille) {
   };
 }
 
-const doc = { kind: "print", name: "Untitled Print Document 1", file: null, view: newView(false) };
+const doc = { kind: "print", name: untitled(false, 1), file: null, view: newView(false) };
 // Every open document (plan line B38), in the order of the tab bar and of the list at the end of the View menu.
 // The active one lives in `doc` and the editing area; each other one is kept in its slot as it was left: its fields
 // (`state`), its text, selection and scroll place, the bytes of its file while it is changed (for autosave), and
@@ -463,7 +544,12 @@ const untitledCount = { print: 1, braille: 0 };
 function untitledName(braille) {
   const kind = braille ? "braille" : "print";
   untitledCount[kind] += 1;
-  return `Untitled ${braille ? "Braille" : "Print"} Document ${untitledCount[kind]}`;
+  return untitled(braille, untitledCount[kind]);
+}
+function untitled(braille, number) {
+  const name = braille ? tr`Untitled Braille Document ${number}` : tr`Untitled Print Document ${number}`;
+  untitledNames.add(name);
+  return name;
 }
 // Whether the document file last opened was in the recent documents list.
 let inRecentList = false;
@@ -497,7 +583,7 @@ function globalPrintPage() {
 embosserDefaults();
 
 function kindName() {
-  return doc.kind === "braille" ? "Braille Document" : "Print Document";
+  return doc.kind === "braille" ? tr("Braille Document") : tr("Print Document");
 }
 
 function showTitle() {
@@ -757,7 +843,7 @@ function showStatus() {
   if (active < 0) return;
   if (!core) {
     const { line, column } = caretLine();
-    statusLine.textContent = `Current Style: None  Line:${line}  Column:${column}`;
+    statusLine.textContent = `${tr("Current Style:")} ${tr("None")}  ${tr("Line:")}${line}  ${tr("Column:")}${column}`;
     return;
   }
   drawLineNumbers();
@@ -1113,9 +1199,12 @@ function plain(label) {
   return (label ?? "").replace(/&(.)/g, "$1");
 }
 function mnemonic(label) {
-  const m = /(?<!&)&([^&])/.exec(label ?? "");
+  const m = /(?<!&)&([^&\s])/.exec(label ?? "");
   return m ? m[1].toUpperCase() : null;
 }
+// A label's text and its letter in the interface language.
+const shown = (label) => plain(tr(label ?? ""));
+const shownMnemonic = (label) => mnemonic(tr(label ?? ""));
 
 // The controls of dialog or sheet page `rid` built into `form`, in resource order: each group box a
 // fieldset around the controls inside it, each label tied to the control after it, radio buttons in their groups.
@@ -1134,9 +1223,9 @@ function buildControls(rid, form) {
     if (!fieldsets.has(box.id)) {
       const fs = document.createElement("fieldset");
       const legend = document.createElement("legend");
-      legend.textContent = plain(box.label);
+      legend.textContent = shown(box.label);
       fs.append(legend);
-      fs.dataset.mnemonic = mnemonic(box.label) ?? "";
+      fs.dataset.mnemonic = shownMnemonic(box.label) ?? "";
       containerOf(box).append(fs);
       fieldsets.set(box.id, fs);
     }
@@ -1166,7 +1255,7 @@ function buildControls(rid, form) {
       }
       el = document.createElement("p");
       el.className = "text";
-      el.textContent = plain(c.label);
+      el.textContent = shown(c.label);
       controls.set(c.id, el);
     } else if (c.kind === "text" || c.kind === "list" || c.kind === "combo") {
       const row = document.createElement("div");
@@ -1180,7 +1269,7 @@ function buildControls(rid, form) {
       if (c.kind === "list") {
         field.size = 6;
       }
-      if (pendingLabel && !plain(pendingLabel.label).trim()) {
+      if (pendingLabel && !shown(pendingLabel.label).trim()) {
         // A blank label names nothing: the field is named by the text before it, else its group. Some are filled at
         // run time (setText), and then show and name the field.
         const label = Object.assign(document.createElement("label"), { htmlFor: id, hidden: true });
@@ -1188,14 +1277,14 @@ function buildControls(rid, form) {
         controls.set(pendingLabel.id, label);
         pendingLabel = null;
         const before = [...where.querySelectorAll(":scope > p.text")].at(-1)?.textContent;
-        field.setAttribute("aria-label", before ?? where.querySelector("legend")?.textContent ?? plain(spec.title));
+        field.setAttribute("aria-label", before ?? where.querySelector("legend")?.textContent ?? shown(spec.title));
       } else if (pendingLabel) {
         const label = document.createElement("label");
         label.htmlFor = id;
-        label.textContent = plain(pendingLabel.label);
+        label.textContent = shown(pendingLabel.label);
         row.append(label);
         controls.set(pendingLabel.id, label);
-        const k = mnemonic(pendingLabel.label);
+        const k = shownMnemonic(pendingLabel.label);
         if (k) {
           keys.push([k, field]);
         }
@@ -1206,7 +1295,7 @@ function buildControls(rid, form) {
         // any other is named by its group, as a screen reader would read it there.
         const beside = spec.controls.find((r) => ["radio", "check"].includes(r.kind) && r.x < c.x && Math.abs(r.y - c.y) <= 3 && controls.has(r.id));
         if (beside) {
-          field.setAttribute("aria-label", plain(beside.label));
+          field.setAttribute("aria-label", shown(beside.label));
           const label = controls.get(beside.id).closest("label");
           let pair = label.parentElement;
           if (!pair.classList.contains("pair")) {
@@ -1222,7 +1311,7 @@ function buildControls(rid, form) {
           if (!c.enabled) field.setAttribute("disabled", "");
           continue;
         }
-        field.setAttribute("aria-label", where.querySelector("legend")?.textContent ?? plain(spec.title));
+        field.setAttribute("aria-label", where.querySelector("legend")?.textContent ?? shown(spec.title));
       }
       row.append(field);
       el = row;
@@ -1239,8 +1328,8 @@ function buildControls(rid, form) {
         }
         input.name = group;
       }
-      label.append(input, document.createTextNode(plain(c.label)));
-      const k = mnemonic(c.label);
+      label.append(input, document.createTextNode(shown(c.label)));
+      const k = shownMnemonic(c.label);
       if (k) {
         input.dataset.mnemonic = k;
         keys.push([k, input]);
@@ -1251,8 +1340,8 @@ function buildControls(rid, form) {
       const button = document.createElement("button");
       button.type = "button";
       button.id = id;
-      button.textContent = plain(c.label);
-      const k = mnemonic(c.label);
+      button.textContent = shown(c.label);
+      const k = shownMnemonic(c.label);
       if (k) {
         button.dataset.mnemonic = k;
         keys.push([k, button]);
@@ -1276,6 +1365,14 @@ function buildControls(rid, form) {
     }
   }
   return { controls, keys };
+}
+
+// An item of a list, shown in the interface language; its value is the program's own word, which the program goes by.
+// A file type's endings are not part of what is translated.
+function option(item) {
+  const text = String(item);
+  const at = text.indexOf(" (*.");
+  return new Option(at < 0 ? tr(text) : tr(text.slice(0, at)) + text.slice(at), text);
 }
 
 // Helpers on a built dialog's controls (the desktop program's Dlg calls).
@@ -1305,12 +1402,12 @@ function dialogHelpers(controls) {
     setItems(id, items, index) {
       const select = get(id);
       if (!select) return;
-      select.replaceChildren(...items.map((t) => new Option(t, t)));
+      select.replaceChildren(...items.map(option));
       select.selectedIndex = index ?? -1;
     },
     selected(id) {
       const s = get(id);
-      return s && s.selectedIndex >= 0 ? s.options[s.selectedIndex].text : null;
+      return s && s.selectedIndex >= 0 ? s.options[s.selectedIndex].value : null;
     },
     chosenIn(id, items) {
       const t = this.selected(id);
@@ -1354,7 +1451,7 @@ function dialogHelpers(controls) {
         if (!el) continue;
         if (typeof v === "boolean") el.checked = v;
         else if (el.tagName === "SELECT") {
-          const i = [...el.options].findIndex((o) => o.text === v);
+          const i = [...el.options].findIndex((o) => o.value === v);
           if (i >= 0) el.selectedIndex = i;
         } else el.value = v;
       }
@@ -1388,7 +1485,7 @@ function addButtons(rid, dialog, form, controls, onOk) {
   buttons.className = "buttons";
   for (const c of DIALOGS[rid].controls.filter((c) => c.id === 1 || c.id === 2)) {
     const button = document.createElement("button");
-    button.textContent = plain(c.label);
+    button.textContent = shown(c.label);
     if (c.id === 1) {
       button.type = "submit";
       button.className = "default";
@@ -1419,7 +1516,7 @@ function newDialog(titleText, idBase) {
   const dialog = document.createElement("dialog");
   const heading = document.createElement("h2");
   heading.id = `${idBase}-title`;
-  heading.textContent = titleText;
+  heading.textContent = tr(titleText);
   dialog.setAttribute("aria-labelledby", heading.id);
   dialog.append(heading);
   const form = document.createElement("form");
@@ -1493,7 +1590,7 @@ function focusFirst(container) {
 // hundredths is a number shown with two decimals and kept in hundredths (the WordPerfect indent); seconds is shown as
 // mm:ss (the autosave time). The defaults are the settings descriptor table's (spec 18 section 18.2b).
 // The words of the HanScriptLanguage setting, by value (0 Mandarin to 3 Korean).
-const HAN_LANGUAGES = ["Mandarin", "Cantonese", "Japanese", "Korean"];
+const HAN_LANGUAGES = [mark("Mandarin"), mark("Cantonese"), mark("Japanese"), mark("Korean")];
 const KEPT_SETTINGS = {
   1037: [
     ["choice", 7, "Hyperlinks.Action", ["url", "text", "both", "hyper"], 2],
@@ -1679,12 +1776,12 @@ async function messageBox(text, yesNo = false, cancel = false, okCancel = false,
   const p = document.createElement("p");
   p.className = "message";
   p.id = "message-text";
-  p.textContent = text;
+  p.textContent = tr(text);
   dialog.setAttribute("aria-describedby", p.id);
   form.append(p);
   const buttons = document.createElement("div");
   buttons.className = "buttons";
-  const choices = okCancel ? [["OK", "ok"], ["Cancel", "cancel"]] : !yesNo ? [["OK", "ok"]] : cancel ? [["Yes", "ok"], ["No", "no"], ["Cancel", "cancel"]] : [["Yes", "ok"], ["No", "cancel"]];
+  const choices = okCancel ? [[tr("OK"), "ok"], [tr("Cancel"), "cancel"]] : !yesNo ? [[tr("OK"), "ok"]] : cancel ? [[tr("Yes"), "ok"], [tr("No"), "no"], [tr("Cancel"), "cancel"]] : [[tr("Yes"), "ok"], [tr("No"), "cancel"]];
   for (const [label, value] of choices) {
     const b = document.createElement("button");
     b.type = "button";
@@ -1703,8 +1800,8 @@ async function messageBox(text, yesNo = false, cancel = false, okCancel = false,
 }
 const message = (text) => messageBox(text, false);
 // The boxes titled "Note" and "Error" (the desktop program's note_box and error_box).
-const noteBox = (text) => messageBox(text, false, false, false, "Note");
-const errorBox = (text) => messageBox(text, false, false, false, "Error");
+const noteBox = (text) => messageBox(text, false, false, false, mark("Note"));
+const errorBox = (text) => messageBox(text, false, false, false, mark("Error"));
 
 // A whole number field checked as a dialog checks one (an onOk): string 2644 when it is not a
 // number, else `low` or `high` with the limit for %d when it is out of 1 ... 2147483647. On a failure the message is
@@ -1714,7 +1811,7 @@ const errorBox = (text) => messageBox(text, false, false, false, "Error");
 async function checkNumber(d, field, low, high, width = 0) {
   const MAX = 0x7fffffff;
   const n = numberField(d.text(field), width);
-  const text = n === null ? "The number entered is not valid." : n < 1 ? low.replace("%d", "1") : n > MAX ? high.replace("%d", String(MAX)) : null;
+  const text = n === null ? tr("The number entered is not valid.") : n < 1 ? tr(low).replace("%d", "1") : n > MAX ? tr(high).replace("%d", String(MAX)) : null;
   if (text === null) return true;
   await message(text);
   const el = d.get(field);
@@ -1753,12 +1850,12 @@ function dialogFor(menuLabel, itemLabel) {
 async function editSetup(setup, cat) {
   const lists = JSON.parse(core.setup_lists());
   const pages = [
-    [10001, "General"],
-    [10002, "Device Settings"],
-    [10003, "TranSend SE"],
-    [10004, "Advanced"],
+    [10001, tr("General")],
+    [10002, tr("Device Settings")],
+    [10003, tr("TranSend SE")],
+    [10004, tr("Advanced")],
   ];
-  const title = `Embosser Setup - ${shownName(setup) || "Untitled Configuration"}`;
+  const title = tr`Embosser Setup - ${shownName(setup) || "Untitled Configuration"}`;
   const { dialog, form } = newDialog(title, "dlg10000");
   dialog.dataset.rid = "10000";
   const tablist = document.createElement("div");
@@ -1947,7 +2044,7 @@ async function editSetup(setup, cat) {
     }
     const s = readSheet(setup, model);
     if (setupNames().some((n) => n === shownName(s) && n !== shownName(setup))) {
-      await message(`You already have a configuration named "${shownName(s)}".  Please give a different name.`);
+      await message(tr`You already have a configuration named "${shownName(s)}".  Please give a different name.`);
       return false;
     }
     answer = s;
@@ -2040,7 +2137,7 @@ function readTranSend(d, s, lists) {
 // the forms, the serial settings and the other pages are filled each time.
 function fillSheet(general, device, advanced, s, cat, lists, models) {
   if (models) {
-    const names = ["(Please select a model)", ...cat.names()];
+    const names = [mark("(Please select a model)"), ...cat.names()];
     general.setItems(5, names, Math.max(0, names.indexOf(s.model)));
     general.setText(7, s.name);
     // A browser cannot list the system's printers, so the printer list holds the setup's own printer when it has
@@ -2109,7 +2206,7 @@ function fillSheet(general, device, advanced, s, cat, lists, models) {
 }
 
 // The General page's Configuration location choices, in their order; the second is the setup's all_users.
-const LOCATIONS = ["Current user", "All users on this computer"];
+const LOCATIONS = [mark("Current user"), mark("All users on this computer")];
 
 // The version number chosen in the Device Settings version list (5), filled for `model`.
 function chosenVersion(device, cat, model) {
@@ -2119,7 +2216,7 @@ function chosenVersion(device, cat, model) {
 }
 
 // The Interpoint 55 VSHIFT list (46): Auto Rotate, then a shift of 0 to 3 dot rows (setup vshift 0 to 4).
-const VSHIFTS = ["Auto Rotate", "0", "1", "2", "3"];
+const VSHIFTS = [mark("Auto Rotate"), "0", "1", "2", "3"];
 
 // The Device Settings page (spec 25, resource 10002; the desktop program's show_device):
 // one group of controls per embosser driver at the same places, only the model's driver's group shown; the margin
@@ -2170,7 +2267,7 @@ function showDevice(device, cat, model, version, escapes) {
 
 // ------------------------------------------------------------------ Embosser Setup (dialog 1032)
 
-const NO_EMBOSSER = "(No Target Embosser)";
+const NO_EMBOSSER = mark("(No Target Embosser)");
 
 function setupForms(cat, name) {
   const setup = name && loadSetup(name);
@@ -2251,7 +2348,7 @@ async function embosserSetup(global) {
     return setupForms(cat, name).find((f) => f.name === d.selected(13))?.id ?? "";
   };
   const { result } = await showDialog(1032, {
-    title: global ? "Global: Embosser Setup" : undefined,
+    title: global ? tr("Global: Embosser Setup") : undefined,
     setup(d) {
       fillSetupList(d, setupName);
       fillSetupForms(d, cat, layout.form);
@@ -2287,8 +2384,8 @@ async function embosserSetup(global) {
         if (!name || name === NO_EMBOSSER) return;
         const text =
           setupNames().length === 1
-            ? `Are you sure you want to remove embosser configuration "${name}"?  This is currently your only configuration; you will need to create another one before you can emboss.`
-            : `Are you sure that you want to remove embosser configuration "${name}"?`;
+            ? tr`Are you sure you want to remove embosser configuration "${name}"?  This is currently your only configuration; you will need to create another one before you can emboss.`
+            : tr`Are you sure that you want to remove embosser configuration "${name}"?`;
         if (await yesNo(text)) {
           removeSetup(name);
           fillSetupList(d, NO_EMBOSSER);
@@ -2305,13 +2402,13 @@ async function embosserSetup(global) {
       const fitted = fitToChoice(d, cat, typed);
       const table = core.embosser_change_table(JSON.stringify(typed), JSON.stringify(fitted), true);
       if (table) {
-        await message(`BrailleCraft has updated desired document settings to fit the selected page size.${table}`);
+        await message(tr`BrailleCraft has updated desired document settings to fit the selected page size.${table}`);
         showBlock(d, fitted);
         return false;
       }
       if (!global) {
         const change = core.embosser_change_table(JSON.stringify(opened), JSON.stringify(fitted), false);
-        if (change && !(await okCancel(`Your document will be reformatted.${change}`))) return false;
+        if (change && !(await okCancel(tr`Your document will be reformatted.${change}`))) return false;
       }
       chosen = { name, layout: fitted.layout, cells: fitted.cells, lines: fitted.lines };
       return true;
@@ -2663,10 +2760,10 @@ async function printerSetup(global) {
   const [lines, chars] = global ? [view.lines, view.chars] : own;
   const margins = [1155, 1156, 1157, 1158];
   const { result, d } = await showDialog(1071, {
-    title: global ? "Global: Printer Setup..." : "Document: Printer Setup...",
+    title: global ? tr("Global: Printer Setup...") : tr("Document: Printer Setup..."),
     setup(d) {
       d.setItems(1137, view.papers, view.papers.indexOf(view.paper));
-      d.setItems(1138, ["Automatically Select"], 0);
+      d.setItems(1138, [mark("Automatically Select")], 0);
       d.setRadio([1056, 1057], view.landscape ? 1 : 0);
       margins.forEach((c, i) => d.setText(c, view.margins[i]));
       d.setText(2003, String(lines));
@@ -3096,9 +3193,9 @@ async function emboss() {
       download(fileName, cat.job(...args));
       if (kind === "Network") {
         await message(
-          `A web page cannot connect to an embosser on the network, so the job for ${target.host} was saved as ${fileName}. The BrailleCraft desktop program can send to it.`,
+          tr`A web page cannot connect to an embosser on the network, so the job for ${target.host} was saved as ${fileName}. The BrailleCraft desktop program can send to it.`,
         );
-      } else if (kind !== "File") statusLine.textContent = `The job for ${kind === "Printer" ? target : target.toUpperCase()} was saved as ${fileName}.`;
+      } else if (kind !== "File") statusLine.textContent = tr`The job for ${kind === "Printer" ? target : target.toUpperCase()} was saved as ${fileName}.`;
     }
   } finally {
     progress?.close();
@@ -3112,10 +3209,10 @@ async function embossFileName() {
   for (;;) {
     let field;
     const ok = await ownDialog("Emboss to File", (form) => {
-      field = labelledRow(form, "emboss-file-name", "File name:", document.createElement("input"));
+      field = labelledRow(form, "emboss-file-name", tr("File name:"), document.createElement("input"));
       field.type = "text";
-      const type = labelledRow(form, "emboss-file-type", "Save as type:", document.createElement("select"));
-      type.append(new Option("Embossed Braille File (*.ebf)"));
+      const type = labelledRow(form, "emboss-file-type", tr("Save as type:"), document.createElement("select"));
+      type.append(option("Embossed Braille File (*.ebf)"));
     });
     if (!ok) return null;
     const name = field.value.trim().split(/[\\/]/).pop();
@@ -3242,7 +3339,7 @@ async function sendUsb(target, job, progress) {
       const e = i.alternate.endpoints.find((p) => p.direction === "out" && p.type === "bulk");
       if (e && !iface) [iface, out] = [i, e];
     }
-    if (!iface) throw new Error(`Cannot write to ${target}`);
+    if (!iface) throw new Error(tr`Cannot write to ${target}`);
     await device.claimInterface(iface.interfaceNumber);
     if (device.vendorId === 0x0403) {
       const port = device.configuration.interfaces.length > 1 ? iface.interfaceNumber + 1 : 0;
@@ -3364,7 +3461,7 @@ function userTemplatesChanged() {
 // Hidden Templates (ShowAllTemplates, File New only). Returns the state; `current` is the template under the cursor.
 const NEW_TEMPLATES = { list: 10, default: 11, hide: 12, show: 13, region: 14, showHidden: 15, kept: true };
 const IMPORT_TEMPLATES = { list: 7, default: 8, hide: 9, show: 10, region: 11, showHidden: 12, kept: false };
-const REGION_NAMES = ["Western Hemisphere", "Europe", "Asia", "Africa", "Pacific", "All Regions/All Languages"];
+const REGION_NAMES = [mark("Western Hemisphere"), mark("Europe"), mark("Asia"), mark("Africa"), mark("Pacific"), mark("All Regions/All Languages")];
 const DEFAULT_TEMPLATE = "English (UEB) - basic";
 function templateChooser(d, ids, all) {
   const allRegions = core.LanguageList.region_bit(5);
@@ -3517,9 +3614,9 @@ async function importDialog(detected) {
   const showFor = (d, name) => {
     const marks = filters.find((f) => f.name === name)?.marks ?? "";
     const [label, items, at] = marks.includes("c")
-      ? ["Code Page (Character Set):", pages, pages.indexOf(codePage)]
+      ? [tr("Code Page (Character Set):"), pages, pages.indexOf(codePage)]
       : marks.includes("e")
-        ? ["Braille Encoding:", encodingLabels, encodingAt]
+        ? [tr("Braille Encoding:"), encodingLabels, encodingAt]
         : ["", [], -1];
     d.setText(15, label);
     d.setItems(16, items, at >= 0 ? at : null);
@@ -3570,7 +3667,7 @@ async function importDialog(detected) {
 async function reformatNotice() {
   return onceNotice(
     "BrailleReformatWarning",
-    'BrailleCraft may reformat your braille document. To avoid this, set the "Read formatted braille without interpretation" option in the Global: Formatted Braille Importer dialog.',
+    tr('BrailleCraft may reformat your braille document. To avoid this, set the "Read formatted braille without interpretation" option in the Global: Formatted Braille Importer dialog.'),
   );
 }
 
@@ -3579,7 +3676,7 @@ async function reformatNotice() {
 async function onceNotice(key, text) {
   const kept = Number(store.get(`Mutable.${key}`));
   if (kept > 0) return kept - 1 === 1;
-  const { result, d } = await showDialog(1054, { title: "BrailleCraft", setup: (d) => d.setText(5, text) });
+  const { result, d } = await showDialog(1054, { title: "BrailleCraft", setup: (d) => d.setText(5, tr(text)) });
   const answer = result === "ok" ? 1 : 2;
   if (d.checked(6)) store.set(`Mutable.${key}`, String(answer + 1));
   return answer === 1;
@@ -3588,9 +3685,9 @@ async function onceNotice(key, text) {
 // Global, Printer Setup and Global, Embosser Setup first say that their changes do not affect the open document,
 // when one is open, and open only on OK.
 const GLOBAL_PRINTER_WARNING =
-  "Changes that you make through Global, Printer Setup will not affect this document.  Use Document, Printer Setup instead to change document settings.";
+  mark("Changes that you make through Global, Printer Setup will not affect this document.  Use Document, Printer Setup instead to change document settings.");
 const GLOBAL_EMBOSSER_WARNING =
-  "Changes that you make through Global, Embosser Setup will not affect this document.  Use Document, Embosser Setup instead to change document settings.";
+  mark("Changes that you make through Global, Embosser Setup will not affect this document.  Use Document, Embosser Setup instead to change document settings.");
 
 // Global, Formatted Braille Importer, kept under fixed names; a value that is missing
 // or not understood keeps its default (main page numbers lower right, reference page numbers upper right, no running
@@ -3702,7 +3799,7 @@ function askOcr(message, transfer = []) {
       else done?.reject(new Error(event.data.error));
     };
     ocrWorker.onerror = (event) => {
-      for (const done of ocrWaiting.values()) done.reject(new Error(event.message || "the text recognition worker stopped"));
+      for (const done of ocrWaiting.values()) done.reject(new Error(event.message || tr("the text recognition worker stopped")));
       ocrWaiting.clear();
       ocrWorker = null;
     };
@@ -3717,7 +3814,7 @@ function askOcr(message, transfer = []) {
 // An InDesign file (.indd, .indt) as IDML, which the core reads (plan line D13): by a module of its own (pkg-indesign,
 // bc-web-indesign), loaded for the first such file, so the core every visitor downloads does not carry the converter.
 async function inddToIdml(bytes) {
-  statusLine.textContent = "Reading the InDesign file...";
+  statusLine.textContent = tr("Reading the InDesign file...");
   const module = await import("./pkg-indesign/bc_web_indesign.js");
   await module.default();
   return module.indd_to_idml(bytes);
@@ -3725,7 +3822,7 @@ async function inddToIdml(bytes) {
 
 // Says how the reading goes, in the status line and to a screen reader.
 function sayProgress(text) {
-  statusLine.textContent = text;
+  statusLine.textContent = tr(text);
   announce(text);
 }
 
@@ -3740,7 +3837,7 @@ async function sayWork(text, size) {
   // The work follows at once; this runs when it is over.
   setTimeout(() => {
     document.documentElement.classList.remove("busy");
-    if (statusLine.textContent === text) statusLine.textContent = "";
+    if (statusLine.textContent === tr(text)) statusLine.textContent = "";
   }, 0);
 }
 
@@ -3758,13 +3855,13 @@ async function readScannedPages(bytes, pages) {
     await loadOcr("Loading text recognition for the scanned pages...");
   } catch (err) {
     for (const p of pages) {
-      words[p] = `its module could not be loaded (${String(err.message ?? err)}).`;
+      words[p] = tr`its module could not be loaded (${String(err.message ?? err)}).`;
     }
     statusLine.textContent = "";
     return JSON.stringify(words);
   }
   for (const [n, p] of pages.entries()) {
-    sayProgress(`Reading page ${n + 1} of ${pages.length} scanned pages (text recognition)...`);
+    sayProgress(tr`Reading page ${n + 1} of ${pages.length} scanned pages (text recognition)...`);
     try {
       words[p] = JSON.parse((await askOcr({ kind: "read", bytes: bytes.slice(), page: p })).words);
     } catch (err) {
@@ -3955,9 +4052,9 @@ function wordOptions(forwardTable = "", styles = []) {
   const i = kept(1037);
   const flag = (m, id, d) => (typeof m.get(id) === "boolean" ? m.get(id) : d);
   const PAGES = ["Ignore", "Internal", "Scanned", "Publishers"];
-  const pageItems = ["Ignore", "Mark from Word document", "Treat hard page breaks as print page breaks", "Use publishers' <ipp no=#> reference page tags"];
+  const pageItems = [mark("Ignore"), mark("Mark from Word document"), mark("Treat hard page breaks as print page breaks"), mark("Use publishers' <ipp no=#> reference page tags")];
   // In the dialog's order, which is the hyperlink action's (0 URL, 1 text, 2 both, 3 link codes).
-  const linkItems = ["URLs Only", "Text Only", "Both Text and URLs", "Structured Hyperlinks"];
+  const linkItems = [mark("URLs Only"), mark("Text Only"), mark("Both Text and URLs"), mark("Structured Hyperlinks")];
   const pages = Math.max(0, pageItems.indexOf(w.get(10)));
   const links = linkItems.indexOf(i.get(7));
   const hanLanguage = (store.get("Word.HanScriptLanguage") ?? "").trim().toLowerCase();
@@ -4016,35 +4113,35 @@ fileInput.addEventListener("change", async () => {
 // shortcut: the browser's picker chooses the first type, not All Files as the desktop dialog does; no browser API
 // chooses another.
 const OPEN_TYPES = [
-  ["BrailleCraft Files", [".dxp", ".dxb"]],
-  ["Formatted Braille Files", [".brf", ".brl"]],
-  ["Portable Document Format", [".pdf"]],
-  ["Word Documents", [".doc", ".docx"]],
-  ["WordPerfect Files", [".wp", ".wpd", ".wp5", ".wp6"]],
-  ["HTML Files", [".htm", ".html"]],
-  ["DAISY and NIMAS Files", [".xml"]],
-  ["LaTeX Files", [".tex"]],
-  ["Excel Workbooks", [".xlsx", ".xls", ".xlsb"]],
-  ["OpenDocument Spreadsheets", [".ods"]],
-  ["CSV and TSV Files", [".csv", ".tsv", ".tab"]],
-  ["OpenDocument Text", [".odt"]],
-  ["Pages Documents", [".pages"]],
-  ["Hangul Documents", [".hwp"]],
-  ["PEF Files", [".pef"]],
-  ["Markdown Files", [".md", ".markdown"]],
-  ["Rich Text Format", [".rtf"]],
-  ["EPUB Books", [".epub"]],
-  ["PowerPoint Presentations", [".pptx"]],
-  ["InDesign Documents", [".idml", ".indd", ".indt"]],
-  ["Pictures", [".png", ".jpg", ".jpeg", ".tif", ".tiff", ".gif", ".bmp"]],
-  ["eBraille Files", [".ebrl"]],
-  ["BrailleBlaster Files", [".bbx", ".bbz"]],
-  ["Kindle and FictionBook Files", [".mobi", ".azw", ".azw3", ".prc", ".fb2", ".fbz"]],
-  ["MathML and AsciiMath Files", [".mml", ".mathml", ".asciimath", ".amath"]],
-  ["TEI and DocBook Files", [".xml", ".tei", ".docbook", ".dbk"]],
-  ["Scribus Documents", [".sla", ".sla.gz"]],
-  ["AsciiDoc Files", [".adoc", ".asciidoc"]],
-  ["reStructuredText Files", [".rst", ".rest"]],
+  [mark("BrailleCraft Files"), [".dxp", ".dxb"]],
+  [mark("Formatted Braille Files"), [".brf", ".brl"]],
+  [mark("Portable Document Format"), [".pdf"]],
+  [mark("Word Documents"), [".doc", ".docx"]],
+  [mark("WordPerfect Files"), [".wp", ".wpd", ".wp5", ".wp6"]],
+  [mark("HTML Files"), [".htm", ".html"]],
+  [mark("DAISY and NIMAS Files"), [".xml"]],
+  [mark("LaTeX Files"), [".tex"]],
+  [mark("Excel Workbooks"), [".xlsx", ".xls", ".xlsb"]],
+  [mark("OpenDocument Spreadsheets"), [".ods"]],
+  [mark("CSV and TSV Files"), [".csv", ".tsv", ".tab"]],
+  [mark("OpenDocument Text"), [".odt"]],
+  [mark("Pages Documents"), [".pages"]],
+  [mark("Hangul Documents"), [".hwp"]],
+  [mark("PEF Files"), [".pef"]],
+  [mark("Markdown Files"), [".md", ".markdown"]],
+  [mark("Rich Text Format"), [".rtf"]],
+  [mark("EPUB Books"), [".epub"]],
+  [mark("PowerPoint Presentations"), [".pptx"]],
+  [mark("InDesign Documents"), [".idml", ".indd", ".indt"]],
+  [mark("Pictures"), [".png", ".jpg", ".jpeg", ".tif", ".tiff", ".gif", ".bmp"]],
+  [mark("eBraille Files"), [".ebrl"]],
+  [mark("BrailleBlaster Files"), [".bbx", ".bbz"]],
+  [mark("Kindle and FictionBook Files"), [".mobi", ".azw", ".azw3", ".prc", ".fb2", ".fbz"]],
+  [mark("MathML and AsciiMath Files"), [".mml", ".mathml", ".asciimath", ".amath"]],
+  [mark("TEI and DocBook Files"), [".xml", ".tei", ".docbook", ".dbk"]],
+  [mark("Scribus Documents"), [".sla", ".sla.gz"]],
+  [mark("AsciiDoc Files"), [".adoc", ".asciidoc"]],
+  [mark("reStructuredText Files"), [".rst", ".rest"]],
 ];
 
 async function pickOpenFile() {
@@ -4052,7 +4149,7 @@ async function pickOpenFile() {
   let handle;
   try {
     [handle] = await window.showOpenFilePicker({
-      types: OPEN_TYPES.map(([description, ext]) => ({ description, accept: { "application/octet-stream": ext } })),
+      types: OPEN_TYPES.map(([description, ext]) => ({ description: tr(description), accept: { "application/octet-stream": ext } })),
     });
   } catch (e) {
     // Cancel ends quietly; a picker the page may not open (no user gesture, a frame) falls back to the file box.
@@ -4076,7 +4173,7 @@ async function pagesFolderBytes(get) {
 
 async function openPagesFolder(name, get) {
   const bytes = await pagesFolderBytes(get);
-  if (!bytes) return message(`The folder ${name} is not a Pages document: it holds no index.xml.`);
+  if (!bytes) return message(tr`The folder ${name} is not a Pages document: it holds no index.xml.`);
   await openBytes(/\.pages$/i.test(name) ? name : `${name}.pages`, bytes);
 }
 
@@ -4117,7 +4214,7 @@ async function pickPagesFolder() {
 const OPEN_PAGES_FOLDER = 1190;
 {
   const items = MENUS[0].items;
-  items.splice(items.findIndex((e) => e.id === 1102) + 1, 0, { id: OPEN_PAGES_FOLDER, label: "Open Pages &Folder...", shortcut: "", kind: "normal" });
+  items.splice(items.findIndex((e) => e.id === 1102) + 1, 0, { id: OPEN_PAGES_FOLDER, label: tr("Open Pages &Folder..."), shortcut: "", kind: "normal" });
 }
 
 // A file opened as a new document beside those open (File, Open; a recent document; with `recovered`, an autosaved
@@ -4193,7 +4290,7 @@ async function openBytes(name, bytes, recovered = null, choice = null) {
       else {
         const l = d.embosser_layout ? JSON.parse(d.embosser_layout) : null;
         await message(
-          `This document is set to use paper size "${l ? core.formName(l.layout.form) : ""}" on an undefined embosser ("${d.embosser}").  You must fix this in the "Document: Embosser Settings" dialogue before embossing the document; you should choose an embosser and paper size capable of fitting ${l?.lines ?? doc.lines} lines of ${l?.cells ?? doc.cells} cells to avoid reformatting the document.`,
+          tr`This document is set to use paper size "${l ? core.formName(l.layout.form) : ""}" on an undefined embosser ("${d.embosser}").  You must fix this in the "Document: Embosser Settings" dialogue before embossing the document; you should choose an embosser and paper size capable of fitting ${l?.lines ?? doc.lines} lines of ${l?.cells ?? doc.cells} cells to avoid reformatting the document.`,
         );
       }
     }
@@ -4253,7 +4350,7 @@ async function openBytes(name, bytes, recovered = null, choice = null) {
   inRecentList = false;
   if (recovered) {
     // Its document file (Save writes it again), the file it was imported from (Save asks), or untitled; changed.
-    doc.name = recovered.kind === "untitled" ? `Untitled ${recovered.braille ? "Braille" : "Print"} Document ${recovered.untitled}` : recovered.name;
+    doc.name = recovered.kind === "untitled" ? untitled(recovered.braille, recovered.untitled) : recovered.name;
     doc.documentFile = recovered.kind === "saved";
     doc.saved = recovered.kind !== "untitled";
     doc.dirty = true;
@@ -4281,7 +4378,7 @@ async function translateDocument() {
   const { e, file, code } = await documentEngine();
   if (!e) {
     // As the desktop program's engine says it of a table it does not have.
-    await message(`Translation failed: A translation table could not be read: no translation table ${code} in tables`);
+    await message(tr`Translation failed: A translation table could not be read: no translation table ${code} in tables`);
     return;
   }
   let out;
@@ -4290,10 +4387,10 @@ async function translateDocument() {
     // In running form, so the translation's codes are codes in the new document.
     out = await translateText(e, storedText(), file, !toBraille, true);
   } catch (err) {
-    await message(`Translation failed: ${err.message ?? err}`);
+    await message(tr`Translation failed: ${err.message ?? err}`);
     return;
   }
-  const untitled = !doc.saved && /^Untitled /.test(doc.name);
+  const untitled = !doc.saved && untitledNames.has(doc.name);
   const name = untitled ? untitledName(toBraille) : `${stem()}${toBraille ? ".brf" : ".txt"}`;
   // The translation is a new document beside this one, which is left as it is; it keeps this one's embosser,
   // layout and settings.
@@ -4327,37 +4424,37 @@ const storedText = () => (doc.kind === "braille" ? toNA(editorText()) : editorTe
 // chosen when the dialog opens, every time.
 const SAVE_TYPES = {
   braille: [
-    ["Braille document (*.dxb)", "dxb", "document"],
-    ["Braille document, older format (*.dxb)", "dxb", "older"],
-    ["Formatted braille (*.brf)", "brf", "formatted"],
-    ["Coded braille (*.bru)", "bru", "coded"],
-    ["Refreshable braille (*.lbf)", "lbf", "refreshable"],
-    ["eBraille (*.ebrl)", "ebrl", "ebraille"],
-    ["Portable Embosser Format (*.pef)", "pef", "pef"],
-    ["Markdown (*.md)", "md", "markdown"],
-    ["PDF (*.pdf)", "pdf", "pdf"],
-    ["PDF with interline print (*.pdf)", "pdf", "pdf-interline"],
-    ["Word Document (*.docx)", "docx", "docx-braille"],
-    ["Pictures of the pages (*.png)", "png", "png"],
-    ["Pictures of the pages with interline print (*.png)", "png", "png-interline"],
-    ["Tactile pictures (*.svg)", "svg", "svg"],
+    [mark("Braille document (*.dxb)"), "dxb", "document"],
+    [mark("Braille document, older format (*.dxb)"), "dxb", "older"],
+    [mark("Formatted braille (*.brf)"), "brf", "formatted"],
+    [mark("Coded braille (*.bru)"), "bru", "coded"],
+    [mark("Refreshable braille (*.lbf)"), "lbf", "refreshable"],
+    [mark("eBraille (*.ebrl)"), "ebrl", "ebraille"],
+    [mark("Portable Embosser Format (*.pef)"), "pef", "pef"],
+    [mark("Markdown (*.md)"), "md", "markdown"],
+    [mark("PDF (*.pdf)"), "pdf", "pdf"],
+    [mark("PDF with interline print (*.pdf)"), "pdf", "pdf-interline"],
+    [mark("Word Document (*.docx)"), "docx", "docx-braille"],
+    [mark("Pictures of the pages (*.png)"), "png", "png"],
+    [mark("Pictures of the pages with interline print (*.png)"), "png", "png-interline"],
+    [mark("Tactile pictures (*.svg)"), "svg", "svg"],
   ],
   print: [
-    ["Print document (*.dxp)", "dxp", "document"],
-    ["Print document, older format (*.dxp)", "dxp", "older"],
-    ["Formatted text (*.prf)", "prf", "formatted"],
-    ["Coded text (*.txt)", "txt", "coded"],
-    ["EPUB 3 (*.epub)", "epub", "ebraille"],
-    ["HTML (*.htm)", "htm", "html"],
-    ["LaTeX (*.tex)", "tex", "latex"],
-    ["HTML with MathJax (*.htm)", "htm", "mathjax"],
-    ["Markdown (*.md)", "md", "markdown"],
-    ["Word Document (*.docx)", "docx", "docx"],
-    ["OpenDocument Text (*.odt)", "odt", "odt"],
-    ["Rich Text Format (*.rtf)", "rtf", "rtf"],
-    ["PDF (*.pdf)", "pdf", "pdf"],
-    ["Pictures of the pages (*.png)", "png", "png"],
-    ["Tactile pictures (*.svg)", "svg", "svg"],
+    [mark("Print document (*.dxp)"), "dxp", "document"],
+    [mark("Print document, older format (*.dxp)"), "dxp", "older"],
+    [mark("Formatted text (*.prf)"), "prf", "formatted"],
+    [mark("Coded text (*.txt)"), "txt", "coded"],
+    [mark("EPUB 3 (*.epub)"), "epub", "ebraille"],
+    [mark("HTML (*.htm)"), "htm", "html"],
+    [mark("LaTeX (*.tex)"), "tex", "latex"],
+    [mark("HTML with MathJax (*.htm)"), "htm", "mathjax"],
+    [mark("Markdown (*.md)"), "md", "markdown"],
+    [mark("Word Document (*.docx)"), "docx", "docx"],
+    [mark("OpenDocument Text (*.odt)"), "odt", "odt"],
+    [mark("Rich Text Format (*.rtf)"), "rtf", "rtf"],
+    [mark("PDF (*.pdf)"), "pdf", "pdf"],
+    [mark("Pictures of the pages (*.png)"), "png", "png"],
+    [mark("Tactile pictures (*.svg)"), "svg", "svg"],
   ],
 };
 
@@ -4372,10 +4469,10 @@ async function ownDialog(title, fill, check) {
   const ok = document.createElement("button");
   ok.type = "submit";
   ok.className = "default";
-  ok.textContent = "OK";
+  ok.textContent = tr("OK");
   const cancel = document.createElement("button");
   cancel.type = "button";
-  cancel.textContent = "Cancel";
+  cancel.textContent = tr("Cancel");
   cancel.addEventListener("click", () => dialog.close("cancel"));
   buttons.append(ok, cancel);
   form.append(buttons);
@@ -4411,10 +4508,10 @@ function labelledRow(form, id, labelText, field) {
 // in the dialog (the tabs pattern, as the embosser setup sheet). `shown(i)` runs when page i is shown. Answers the
 // pages, to fill.
 function ownPages(form, label, names, shown = () => {}) {
-  const key = label.replace(/\W+/g, "-").toLowerCase();
+  const key = `pages-${label.replace(/\W+/g, "-").toLowerCase()}`;
   const tablist = document.createElement("div");
   tablist.setAttribute("role", "tablist");
-  tablist.setAttribute("aria-label", label);
+  tablist.setAttribute("aria-label", tr(label));
   form.append(tablist);
   const tabs = [];
   const panels = names.map((name, i) => {
@@ -4470,7 +4567,7 @@ async function chooseFrom(title, prompt, items, selected = 0) {
   const ok = await ownDialog(title, (form) => {
     list = labelledRow(form, "choice-list", prompt, document.createElement("select"));
     list.size = Math.min(10, items.length);
-    list.replaceChildren(...items.map((t) => new Option(t, t)));
+    list.replaceChildren(...items.map(option));
     list.selectedIndex = selected;
   });
   return ok && list.selectedIndex >= 0 ? list.selectedIndex : null;
@@ -4549,12 +4646,12 @@ async function documentBytes(version) {
 async function formattedBytes(braille) {
   if (!braille) {
     const pages = core.code_pages();
-    const i = await chooseFrom("Formatted text", "Code page of the file:", pages);
+    const i = await chooseFrom("Formatted text", tr("Code page of the file:"), pages);
     return i === null ? null : core.formatted_text(editorText(), doc.cells, doc.lines, pages[i]);
   }
   const all = await encodings();
   const na = all.find((e) => e.id === "north-american");
-  const i = await chooseFrom("Formatted braille", "Braille encoding of the file:", ["12.4 Compatible (CAPS)", ...all.map((e) => e.name), "Unicode Braille Patterns"]);
+  const i = await chooseFrom("Formatted braille", tr("Braille encoding of the file:"), [tr("12.4 Compatible (CAPS)"), ...all.map((e) => e.name), tr("Unicode Braille Patterns")]);
   if (i === null) return null;
   const first = (enc, p) => [...(enc?.cells[p] ?? "")][0];
   let codes;
@@ -4577,17 +4674,17 @@ async function formattedBytes(braille) {
 // File, Save As: the name and type chosen, then the file written as that type and saved by the browser. A name
 // typed with the extension of another type gives the first type with that extension. The dialog is titled
 // "Save as:" for File, Save As and "Save:" when File, Save asks (spec A15.10).
-async function saveAs(title = "Save as:") {
+async function saveAs(title = tr("Save as:")) {
   const braille = doc.kind === "braille";
   const types = SAVE_TYPES[braille ? "braille" : "print"];
   let nameField;
   let typeField;
   const ok = await ownDialog(title, (form) => {
-    nameField = labelledRow(form, "save-name", "File name:", document.createElement("input"));
+    nameField = labelledRow(form, "save-name", tr("File name:"), document.createElement("input"));
     nameField.type = "text";
     nameField.value = `${stem()}.${types[0][1]}`;
-    typeField = labelledRow(form, "save-type", "Save as type:", document.createElement("select"));
-    typeField.replaceChildren(...types.map(([label]) => new Option(label, label)));
+    typeField = labelledRow(form, "save-type", tr("Save as type:"), document.createElement("select"));
+    typeField.replaceChildren(...types.map(([label]) => option(label)));
     typeField.selectedIndex = 0;
     // Choosing a type changes the extension of the name, as file dialogs do.
     typeField.addEventListener("change", () => {
@@ -4776,7 +4873,7 @@ async function pagePictures(pdf) {
   try {
     const { pages } = await askOcr({ kind: "open", bytes: pdf });
     for (let page = 0; page < pages; page += 1) {
-      sayProgress(`Drawing page ${page + 1} of ${pages}...`);
+      sayProgress(tr`Drawing page ${page + 1} of ${pages}...`);
       out.push((await askOcr({ kind: "draw", page })).png);
     }
   } finally {
@@ -4799,7 +4896,7 @@ function downloadFiles(name, files) {
 // the desktop program's field names; the web form shows the same fields as rows (the desktop dialog's pages and
 // its language, braille system and attribute dialogs are rows here: one entry per line).
 const EBRAILLE_QUALITY_WARNING =
-  "eBraille exports should be reliably working to produce readable eBraille files, but the quality is not yet reliable. Any sample files sent to the support team will help us to improve the quality.";
+  mark("eBraille exports should be reliably working to produce readable eBraille files, but the quality is not yet reliable. Any sample files sent to the support team will help us to improve the quality.");
 
 function ebrailleMeta() {
   if (!doc.ebraille) {
@@ -4867,7 +4964,7 @@ async function ebrailleMetadata() {
   };
   const choice = (form, id, label, items, selected) => {
     const s = labelledRow(form, id, label, document.createElement("select"));
-    s.replaceChildren(...items.map((it) => new Option(it, it)));
+    s.replaceChildren(...items.map(option));
     s.selectedIndex = selected;
     return s;
   };
@@ -4909,33 +5006,33 @@ async function ebrailleMetadata() {
   const ok = await ownDialog("eBraille Metadata", (form) => {
     // The dialog's four pages, as its notebook has them; the XML Preview is made afresh from the fields each time
     // the page is shown while Allow editing is off.
-    const [required, recommended, additional, preview] = ownPages(form, "eBraille Metadata", ["Required", "Recommended", "Additional", "XML Preview"], (i) => {
+    const [required, recommended, additional, preview] = ownPages(form, "eBraille Metadata", [tr("Required"), tr("Recommended"), tr("Additional"), tr("XML Preview")], (i) => {
       if (i === 3 && !fields.allow.checked) fields.xml.value = fromFields();
     });
-    fields.titles = area(required, "ebr-title", "Titles (1 per line):", m.titles.join("\n"));
-    fields.creators = area(required, "ebr-creator", "Creators (1 per line):", m.creators.join("\n"));
-    fields.producers = area(required, "ebr-producer", "Producers (1 per line):", m.producers.join("\n"));
-    fields.languages = area(required, "ebr-languages", "Languages (1 per line):", m.languages.join("\n"));
+    fields.titles = area(required, "ebr-title", tr("Titles (1 per line):"), m.titles.join("\n"));
+    fields.creators = area(required, "ebr-creator", tr("Creators (1 per line):"), m.creators.join("\n"));
+    fields.producers = area(required, "ebr-producer", tr("Producers (1 per line):"), m.producers.join("\n"));
+    fields.languages = area(required, "ebr-languages", tr("Languages (1 per line):"), m.languages.join("\n"));
     // A system with no grade is a system text taken as it is (a translation table's, or one read from a file).
-    fields.systems = area(required, "ebr-systems", "Braille systems (language grade specialization, 1 per line):", m.braille_systems.map((s) => (s.grade ? `${s.language} ${s.grade} ${s.specialization}` : s.language)).join("\n"));
-    fields.date = input(required, "ebr-date", "Date:", m.date, "date");
-    fields.idType = choice(required, "ebr-idtype", "ID type:", ["ISBN", "DOI", "UUID"], m.id_type);
-    fields.identifier = input(required, "ebr-id", "Identifier:", m.identifier);
-    fields.copyrighted = input(required, "ebr-copyrighted", "Date copyrighted:", m.date_copyrighted, "date");
-    fields.tactile = input(required, "ebr-tactile", "Tactile Graphics", m.tactile_graphics, "checkbox");
-    fields.complete = input(required, "ebr-complete", "Complete Transcription", m.complete_transcription, "checkbox");
-    fields.publishers = area(recommended, "ebr-publisher", "Publishers (1 per line):", m.publishers.join("\n"));
-    fields.education = area(recommended, "ebr-education", "Education Levels (1 per line):", m.education_levels.join("\n"));
-    fields.description = input(recommended, "ebr-description", "Description:", m.description);
-    fields.rights = area(recommended, "ebr-rights", "Rights (1 per line):", m.rights.join("\n"));
-    fields.sourceType = choice(recommended, "ebr-sourcetype", "Source type:", ["ISBN", "DOI", "UUID"], m.source_type);
-    fields.source = input(recommended, "ebr-source", "Source:", m.source);
-    fields.subjects = area(recommended, "ebr-subject", "Subjects (1 per line):", m.subjects.join("\n"));
-    fields.properties = area(additional, "ebr-properties", "Defined properties (name=value, 1 per line):", m.properties.map((p) => `${p.name}=${p.value}`).join("\n"));
-    fields.xml = area(preview, "ebr-xml", "XML preview:", m.edited_xml ?? "");
+    fields.systems = area(required, "ebr-systems", tr("Braille systems (language grade specialization, 1 per line):"), m.braille_systems.map((s) => (s.grade ? `${s.language} ${s.grade} ${s.specialization}` : s.language)).join("\n"));
+    fields.date = input(required, "ebr-date", tr("Date:"), m.date, "date");
+    fields.idType = choice(required, "ebr-idtype", tr("ID type:"), ["ISBN", "DOI", "UUID"], m.id_type);
+    fields.identifier = input(required, "ebr-id", tr("Identifier:"), m.identifier);
+    fields.copyrighted = input(required, "ebr-copyrighted", tr("Date copyrighted:"), m.date_copyrighted, "date");
+    fields.tactile = input(required, "ebr-tactile", tr("Tactile Graphics"), m.tactile_graphics, "checkbox");
+    fields.complete = input(required, "ebr-complete", tr("Complete Transcription"), m.complete_transcription, "checkbox");
+    fields.publishers = area(recommended, "ebr-publisher", tr("Publishers (1 per line):"), m.publishers.join("\n"));
+    fields.education = area(recommended, "ebr-education", tr("Education Levels (1 per line):"), m.education_levels.join("\n"));
+    fields.description = input(recommended, "ebr-description", tr("Description:"), m.description);
+    fields.rights = area(recommended, "ebr-rights", tr("Rights (1 per line):"), m.rights.join("\n"));
+    fields.sourceType = choice(recommended, "ebr-sourcetype", tr("Source type:"), ["ISBN", "DOI", "UUID"], m.source_type);
+    fields.source = input(recommended, "ebr-source", tr("Source:"), m.source);
+    fields.subjects = area(recommended, "ebr-subject", tr("Subjects (1 per line):"), m.subjects.join("\n"));
+    fields.properties = area(additional, "ebr-properties", tr("Defined properties (name=value, 1 per line):"), m.properties.map((p) => `${p.name}=${p.value}`).join("\n"));
+    fields.xml = area(preview, "ebr-xml", tr("XML preview:"), m.edited_xml ?? "");
     fields.xml.rows = 12;
     fields.xml.readOnly = m.edited_xml === null || m.edited_xml === undefined;
-    fields.allow = input(preview, "ebr-allow", "Allow editing", !fields.xml.readOnly, "checkbox");
+    fields.allow = input(preview, "ebr-allow", tr("Allow editing"), !fields.xml.readOnly, "checkbox");
     // Allow editing: the preview becomes editable; off again, it is made afresh from the fields.
     fields.allow.addEventListener("change", () => {
       fields.xml.readOnly = !fields.allow.checked;
@@ -4968,7 +5065,7 @@ async function save(asNew) {
     await writeDocument(doc.name, 1);
     return;
   }
-  await saveAs(asNew ? "Save as:" : "Save:");
+  await saveAs(asNew ? tr("Save as:") : tr("Save:"));
 }
 
 // ------------------------------------------------------------------ View and Global
@@ -4981,11 +5078,9 @@ function setView(change) {
 // Message 2634: a view switch or a font the editing area cannot hold one row of; message 2636: the translated line
 // turned on in an editing area that would then hold no row.
 const TOO_SMALL_FOR_FONT =
-  "The window is not large enough to use that font.  " +
-  "Make the window larger, or make the font size smaller, and try again.";
+  mark("The window is not large enough to use that font.  Make the window larger, or make the font size smaller, and try again.");
 const TOO_SMALL_FOR_LINE =
-  "The window is not large enough for a translated line.  " +
-  "Make the window larger, or make the font size smaller, and try again.";
+  mark("The window is not large enough for a translated line.  Make the window larger, or make the font size smaller, and try again.");
 
 // The height of one row of the editing area's font.
 function rowHeight() {
@@ -5045,22 +5140,39 @@ async function defaultViews() {
   applyView();
 }
 
+// Another language for the menus, the dialogs and all the page says, from now on.
+async function changeInterfaceLanguage(id) {
+  store.set(UI_LANGUAGE, id);
+  await useInterfaceLanguage(id);
+  buildMenus();
+  buildReadingToolbar();
+  showTitle();
+  showStatus();
+  refreshMenus();
+}
+
 // Global, Internationalization (dialog 1051): the braille encoding documents are shown in. Braille documents keep
 // their cells: their text is rewritten in the new encoding's characters; codes keep theirs.
 async function internationalization() {
   const all = await encodings();
   const current = settings.encoding;
+  // The languages by the names shown: in the language in use, and their own.
+  const named = (l) => (tr(l.english) === l.native ? l.native : `${tr(l.english)} (${l.native})`);
+  const languages = (await interfaceLanguages()).map((l) => [named(l), l.id]).sort((a, b) => a[0].localeCompare(b[0]));
   const { result, d } = await showDialog(1051, {
     memory: "",
     setup(d) {
-      d.setItems(7, ["English"], 0);
       d.setItems(10, all.map((e) => e.name), all.findIndex((e) => e.id === current));
       d.setRadio([11, 12], settings.preferPatterns ? 1 : 0);
       d.setChecked(14, settings.uia);
       d.setRadio([15, 16], settings.accessPatterns ? 1 : 0);
     },
+    // Over the dialog memory: the language in use.
+    after: (d) => d.setItems(7, languages.map(([name]) => name), languages.findIndex(([, id]) => id === uiLanguage)),
   });
   if (result !== "ok") return;
+  const language = languages.find(([name]) => name === d.selected(7))?.[1];
+  if (language && language !== uiLanguage) await changeInterfaceLanguage(language);
   settings.uia = d.checked(14);
   store.set("uia", settings.uia ? "1" : "0");
   settings.preferPatterns = d.radio([11, 12]) === 1;
@@ -5142,7 +5254,7 @@ async function slideOptions() {
   const ok = await ownDialog("PowerPoint Importer", (form) => {
     // F1 in it opens its help page, as in the desktop program.
     form.closest("dialog").dataset.rid = "3118";
-    notes = labelledRow(form, "pptx-notes", "Include speaker notes after each slide", document.createElement("input"));
+    notes = labelledRow(form, "pptx-notes", tr("Include speaker notes after each slide"), document.createElement("input"));
     notes.type = "checkbox";
     notes.checked = speakerNotes();
   });
@@ -5161,45 +5273,45 @@ async function pdfOptions() {
   };
   const choice = (form, id, label, items, selected) => {
     const sel = labelledRow(form, id, label, document.createElement("select"));
-    sel.replaceChildren(...items.map((it) => new Option(it, it)));
+    sel.replaceChildren(...items.map(option));
     sel.selectedIndex = selected;
     return sel;
   };
   const ok = await ownDialog("PDF Importer", (form) => {
     // The dialog's pages, as its notebook has them.
-    const [general, headers, footers, fonts, scraping] = ownPages(form, "PDF Importer", ["General", "Headers", "Footers", "Fonts", "Scraping Setup"]);
-    f.show = input(general, "pdf-show", "Show This Dialog for Each Import", s.ShowAtImport, "checkbox");
-    f.pdfa = input(general, "pdf-a", "Use PDF/A Markup When Possible", s.PDF_A, "checkbox");
-    f.ledgers = input(general, "pdf-ledgers", "Detect Ledger Format When Scraping", s.DetectLedgers, "checkbox");
-    f.leader = input(general, "pdf-leader", "Fix Leader Dots", s.FixLeaderDots, "checkbox");
+    const [general, headers, footers, fonts, scraping] = ownPages(form, "PDF Importer", [tr("General"), tr("Headers"), tr("Footers"), tr("Fonts"), tr("Scraping Setup")]);
+    f.show = input(general, "pdf-show", tr("Show This Dialog for Each Import"), s.ShowAtImport, "checkbox");
+    f.pdfa = input(general, "pdf-a", tr("Use PDF/A Markup When Possible"), s.PDF_A, "checkbox");
+    f.ledgers = input(general, "pdf-ledgers", tr("Detect Ledger Format When Scraping"), s.DetectLedgers, "checkbox");
+    f.leader = input(general, "pdf-leader", tr("Fix Leader Dots"), s.FixLeaderDots, "checkbox");
     // The file picker is a name here (a page has no paths); the reader choice (pdfminer.six, PyPDF) is hidden in
     // the dialog, so it is not shown.
-    f.script = input(general, "pdf-script", "Custom Python Script:", s.Script);
-    f.header = input(headers, "pdf-header", "Header Height:", shownThousandth(s.HeaderHeight));
-    choice(headers, "pdf-header-units", "Units:", ["inches", "centimeters"], 0);
-    input(headers, "pdf-header-max", "Header May Be Shorter", false, "checkbox");
-    input(headers, "pdf-header-triggers", "End Header After Any Text Matching:", "");
-    input(headers, "pdf-header-required", "Page Has No Header if No Text Matches", false, "checkbox");
-    f.footer = input(footers, "pdf-footer", "Footer Height:", shownThousandth(s.FooterHeight));
-    choice(footers, "pdf-footer-units", "Units:", ["inches", "centimeters"], 0);
-    input(footers, "pdf-footer-max", "Footer May Be Shorter", false, "checkbox");
-    input(footers, "pdf-footer-triggers", "Begin Footer With Any Text Matching:", "");
-    input(footers, "pdf-footer-required", "Page Has No Footer if No Text Matches", false, "checkbox");
+    f.script = input(general, "pdf-script", tr("Custom Python Script:"), s.Script);
+    f.header = input(headers, "pdf-header", tr("Header Height:"), shownThousandth(s.HeaderHeight));
+    choice(headers, "pdf-header-units", tr("Units:"), ["inches", "centimeters"], 0);
+    input(headers, "pdf-header-max", tr("Header May Be Shorter"), false, "checkbox");
+    input(headers, "pdf-header-triggers", tr("End Header After Any Text Matching:"), "");
+    input(headers, "pdf-header-required", tr("Page Has No Header if No Text Matches"), false, "checkbox");
+    f.footer = input(footers, "pdf-footer", tr("Footer Height:"), shownThousandth(s.FooterHeight));
+    choice(footers, "pdf-footer-units", tr("Units:"), ["inches", "centimeters"], 0);
+    input(footers, "pdf-footer-max", tr("Footer May Be Shorter"), false, "checkbox");
+    input(footers, "pdf-footer-triggers", tr("Begin Footer With Any Text Matching:"), "");
+    input(footers, "pdf-footer-required", tr("Page Has No Footer if No Text Matches"), false, "checkbox");
     const note = document.createElement("p");
-    note.textContent = "Note: Use of any of these font options can substantially slow down the PDF importer";
+    note.textContent = tr("Note: Use of any of these font options can substantially slow down the PDF importer");
     fonts.append(note);
-    f.hints = input(fonts, "pdf-hints", "Use Font Hints for Headers", s.UseHeaderFontHints, "checkbox");
-    f.bold = input(fonts, "pdf-bold", "Retain Bold", s.RetainBold, "checkbox");
-    f.italic = input(fonts, "pdf-italic", "Retain Italic", s.RetainItalic, "checkbox");
-    f.underline = input(fonts, "pdf-underline", "Retain Underline", s.RetainUnderline, "checkbox");
-    f.advanced = input(scraping, "pdf-advanced", "Advanced Layout Analysis", s["PDFMiner.Advanced"], "checkbox");
-    f.overlap = input(scraping, "pdf-overlap", "Line Overlap", shownThousandth(s["PDFMiner.LineOverlap"]));
-    f.charMargin = input(scraping, "pdf-char", "Character Margin", shownThousandth(s["PDFMiner.CharMargin"]));
-    f.wordMargin = input(scraping, "pdf-word", "Word Margin", shownThousandth(s["PDFMiner.WordMargin"]));
-    f.lineMargin = input(scraping, "pdf-line", "Line Margin", shownThousandth(s["PDFMiner.LineMargin"]));
-    f.boxes = input(scraping, "pdf-boxes", "Boxes Flow", shownThousandth(s["PDFMiner.BoxesFlow"]));
-    f.vertical = input(scraping, "pdf-vertical", "Detect Vertical", s["PDFMiner.DetectVertical"], "checkbox");
-    f.allTexts = input(scraping, "pdf-alltexts", "All Texts", s["PDFMiner.AllTexts"], "checkbox");
+    f.hints = input(fonts, "pdf-hints", tr("Use Font Hints for Headers"), s.UseHeaderFontHints, "checkbox");
+    f.bold = input(fonts, "pdf-bold", tr("Retain Bold"), s.RetainBold, "checkbox");
+    f.italic = input(fonts, "pdf-italic", tr("Retain Italic"), s.RetainItalic, "checkbox");
+    f.underline = input(fonts, "pdf-underline", tr("Retain Underline"), s.RetainUnderline, "checkbox");
+    f.advanced = input(scraping, "pdf-advanced", tr("Advanced Layout Analysis"), s["PDFMiner.Advanced"], "checkbox");
+    f.overlap = input(scraping, "pdf-overlap", tr("Line Overlap"), shownThousandth(s["PDFMiner.LineOverlap"]));
+    f.charMargin = input(scraping, "pdf-char", tr("Character Margin"), shownThousandth(s["PDFMiner.CharMargin"]));
+    f.wordMargin = input(scraping, "pdf-word", tr("Word Margin"), shownThousandth(s["PDFMiner.WordMargin"]));
+    f.lineMargin = input(scraping, "pdf-line", tr("Line Margin"), shownThousandth(s["PDFMiner.LineMargin"]));
+    f.boxes = input(scraping, "pdf-boxes", tr("Boxes Flow"), shownThousandth(s["PDFMiner.BoxesFlow"]));
+    f.vertical = input(scraping, "pdf-vertical", tr("Detect Vertical"), s["PDFMiner.DetectVertical"], "checkbox");
+    f.allTexts = input(scraping, "pdf-alltexts", tr("All Texts"), s["PDFMiner.AllTexts"], "checkbox");
   });
   if (!ok) return;
   // The number fields checked as numbers (a number from 0 to its limit); Line Overlap is shown and not
@@ -5207,24 +5319,24 @@ async function pdfOptions() {
   const num = (field, label, max, old) => {
     const v = Number(field.value.trim());
     if (field.value.trim() === "" || Number.isNaN(v) || v < 0 || v > max) {
-      message(`${label} must be a number between 0.000000 and ${max.toFixed(6)}`);
+      message(tr`${label} must be a number between 0.000000 and ${max.toFixed(6)}`);
       return null;
     }
     return Math.round(v * 1000);
   };
-  const header = num(f.header, "Header Height:", 10, s.HeaderHeight);
+  const header = num(f.header, tr("Header Height:"), 10, s.HeaderHeight);
   if (header === null) return;
-  const footer = num(f.footer, "Footer Height:", 10, s.FooterHeight);
+  const footer = num(f.footer, tr("Footer Height:"), 10, s.FooterHeight);
   if (footer === null) return;
-  const charMargin = num(f.charMargin, "Character Margin", 4, s["PDFMiner.CharMargin"]);
+  const charMargin = num(f.charMargin, tr("Character Margin"), 4, s["PDFMiner.CharMargin"]);
   if (charMargin === null) return;
-  const wordMargin = num(f.wordMargin, "Word Margin", 1, s["PDFMiner.WordMargin"]);
+  const wordMargin = num(f.wordMargin, tr("Word Margin"), 1, s["PDFMiner.WordMargin"]);
   if (wordMargin === null) return;
-  const lineMargin = num(f.lineMargin, "Line Margin", 1, s["PDFMiner.LineMargin"]);
+  const lineMargin = num(f.lineMargin, tr("Line Margin"), 1, s["PDFMiner.LineMargin"]);
   if (lineMargin === null) return;
   let boxes = s["PDFMiner.BoxesFlow"];
   if (f.advanced.checked) {
-    boxes = num(f.boxes, "Boxes Flow", 1, s["PDFMiner.BoxesFlow"]);
+    boxes = num(f.boxes, tr("Boxes Flow"), 1, s["PDFMiner.BoxesFlow"]);
     if (boxes === null) return;
   }
   savePdfSettings({
@@ -5253,7 +5365,7 @@ async function pdfOptions() {
 // Global, Python Options (XRC dialog 3110): the custom library path, Include
 // Built-In Library, the logging level and the log file, kept under "Python" with the standard keys and
 // defaults. BrailleCraft reads PDFs with its own reader and runs no Python, so these have no effect on an import.
-const PYTHON_LEVELS = ["Critical", "Error", "Warning", "Info", "Debug"];
+const PYTHON_LEVELS = [mark("Critical"), mark("Error"), mark("Warning"), mark("Info"), mark("Debug")];
 async function pythonOptions() {
   const s = {
     Lib: store.get("Python.Lib") ?? "",
@@ -5263,15 +5375,15 @@ async function pythonOptions() {
   };
   const f = {};
   const ok = await ownDialog("Python Options", (form) => {
-    f.lib = labelledRow(form, "py-lib", "Custom Library Path:", document.createElement("input"));
+    f.lib = labelledRow(form, "py-lib", tr("Custom Library Path:"), document.createElement("input"));
     f.lib.value = s.Lib;
-    f.builtin = labelledRow(form, "py-builtin", "Include Built-In Library", document.createElement("input"));
+    f.builtin = labelledRow(form, "py-builtin", tr("Include Built-In Library"), document.createElement("input"));
     f.builtin.type = "checkbox";
     f.builtin.checked = s.IncludeBuiltinLib;
-    f.level = labelledRow(form, "py-level", "Logging Level:", document.createElement("select"));
-    f.level.replaceChildren(...PYTHON_LEVELS.map((it) => new Option(it, it)));
+    f.level = labelledRow(form, "py-level", tr("Logging Level:"), document.createElement("select"));
+    f.level.replaceChildren(...PYTHON_LEVELS.map(option));
     f.level.selectedIndex = s.LogLevel;
-    f.log = labelledRow(form, "py-log", "Logging Destination (Leave Blank for Internal Dialog):", document.createElement("input"));
+    f.log = labelledRow(form, "py-log", tr("Logging Destination (Leave Blank for Internal Dialog):"), document.createElement("input"));
     f.log.value = s.LogFile;
   });
   if (!ok) return;
@@ -5338,8 +5450,8 @@ async function globalFonts() {
     // The checks of the Fonts dialog, in this order: a font chosen in the print font list (none chosen keeps the
     // dialog open with no message), each size 5 to 180 points, a font chosen in the status line list.
     async onOk(d) {
-      const PRINT = ["The print font point size must not be less than %d.", "The print font point size must not be greater than %d."];
-      const BRAILLE = ["The braille font point size must not be less than %d.", "The braille font point size must not be greater than %d."];
+      const PRINT = [mark("The print font point size must not be less than %d."), mark("The print font point size must not be greater than %d.")];
+      const BRAILLE = [mark("The braille font point size must not be less than %d."), mark("The braille font point size must not be greater than %d.")];
       const chosen = (list) => (d.get(list)?.selectedIndex ?? -1) >= 0;
       if (!chosen(7)) return false;
       for (const [field, [low, high]] of [[9, PRINT], [11, BRAILLE], [14, PRINT], [16, BRAILLE]]) if (!(await checkRange(d, field, 5, 180, low, high))) return false;
@@ -5364,7 +5476,7 @@ async function globalFonts() {
 // selected, and false, when it is not a number or out of range.
 async function checkRange(d, field, min, max, low, high) {
   const n = numberField(d.text(field));
-  const text = n === null ? "The number entered is not valid." : n < min ? low.replace("%d", String(min)) : n > max ? high.replace("%d", String(max)) : null;
+  const text = n === null ? tr("The number entered is not valid.") : n < min ? tr(low).replace("%d", String(min)) : n > max ? tr(high).replace("%d", String(max)) : null;
   if (text === null) return true;
   await message(text);
   d.get(field)?.focus();
@@ -5387,7 +5499,7 @@ async function viewPreferences() {
       d.setChecked(13, settings.locatorOnOpen);
       d.setChecked(14, settings.locatorOnViewSwitch);
       d.setChecked(15, settings.locatorOnShift);
-      d.setItems(17, ["Hide All", "Hide Idle", "Show All"], settings.lineCodes);
+      d.setItems(17, [mark("Hide All"), mark("Hide Idle"), mark("Show All")], settings.lineCodes);
       d.setText(19, settings.sixKeySet);
     },
     // The six-key set, when changed from the one kept, is checked first (bc_core::sixkey): message 2768, the field
@@ -5430,19 +5542,19 @@ async function viewPreferences() {
 // The message shown about a shortcut code field, or null when it is accepted: empty, longer than 99, or codes
 // not properly started or ended (a code started inside a code, ended outside one, or left open).
 function shortcutFieldProblem(text) {
-  if (text.length === 0) return "The shortcut string is empty.";
-  if (text.length > 99) return "The shortcut string must not be longer than 99 characters.";
+  if (text.length === 0) return tr("The shortcut string is empty.");
+  if (text.length > 99) return tr("The shortcut string must not be longer than 99 characters.");
   let open = false;
   for (const c of text) {
     if (c === "[") {
-      if (open) return "Some codes are not properly started or terminated.";
+      if (open) return tr("Some codes are not properly started or terminated.");
       open = true;
     } else if (c === "]") {
-      if (!open) return "Some codes are not properly started or terminated.";
+      if (!open) return tr("Some codes are not properly started or terminated.");
       open = false;
     }
   }
-  return open ? "Some codes are not properly started or terminated." : null;
+  return open ? tr("Some codes are not properly started or terminated.") : null;
 }
 
 // Global, Shortcut Preferences (dialog 1022): the codes the editor's shortcut keys insert and the page keys' moves.
@@ -5524,7 +5636,7 @@ async function embossHelpPage(page) {
     if (!r.ok) throw new Error(r.statusText);
     bytes = new Uint8Array(await r.arrayBuffer());
   } catch (err) {
-    await message(`Unable to open file: help/${page}`);
+    await message(tr`Unable to open file: help/${page}`);
     return;
   }
   const before = docs.length;
@@ -5586,7 +5698,7 @@ document.addEventListener(
 // The newest release first, pre-releases included (releases/latest leaves pre-releases out).
 const LATEST_RELEASE = "https://api.github.com/repos/BlindCraftTeam/braillecraft/releases?per_page=1";
 const UPDATE_NO_CONNECTION =
-  "The automatic update check failed to connect to the BrailleCraft web site.  Please check your internet connection and try again.";
+  mark("The automatic update check failed to connect to the BrailleCraft web site.  Please check your internet connection and try again.");
 
 // Whether release `tag` is newer than version `running` (a leading "v" passed over, a pre-release older than its
 // release), as the desktop program's update_check::newer.
@@ -5618,12 +5730,12 @@ async function checkForUpdates() {
   }
   const tag = release?.tag_name ?? "";
   if (!tag || (running && !versionNewer(tag, running))) {
-    message(`You have the latest version of BrailleCraft (${running}).`);
+    message(tr`You have the latest version of BrailleCraft (${running}).`);
     return;
   }
   const v = tag.replace(/^v/i, "");
-  const have = running ? ` (you have ${running})` : "";
-  const text = `BrailleCraft ${v} is available${have}.  This web build takes it when the site it is served from is updated.  The download for the desktop program is on the release page, ${release.html_url}.  Open the release page?`;
+  const have = running ? tr` (you have ${running})` : "";
+  const text = tr`BrailleCraft ${v} is available${have}.  This web build takes it when the site it is served from is updated.  The download for the desktop program is on the release page, ${release.html_url}.  Open the release page?`;
   if (await messageBox(text, true)) window.open(release.html_url, "_blank", "noopener");
 }
 
@@ -5715,19 +5827,19 @@ async function pictureFromImage(bytes) {
     (form) => {
       // F1 in it opens its help page, as in the desktop program.
       form.closest("dialog").dataset.rid = "2501";
-      res = labelledRow(form, "image-res", "Dot resolution:", document.createElement("select"));
+      res = labelledRow(form, "image-res", tr("Dot resolution:"), document.createElement("select"));
       for (const r of offered) res.append(new Option(`${["2.5", "2.0", "1.6"][r]} mm`, String(r)));
       const text = (id, label, value) => Object.assign(labelledRow(form, id, label, document.createElement("input")), { type: "text", inputMode: "numeric", size: 5, value });
-      width = text("image-width", "Width in cells:", String(cells));
-      percent = text("image-percent", "Raise dots darker than (percent):", "50");
-      reverse = Object.assign(labelledRow(form, "image-reverse", "Raise the light parts instead", document.createElement("input")), { type: "checkbox" });
+      width = text("image-width", tr("Width in cells:"), String(cells));
+      percent = text("image-percent", tr("Raise dots darker than (percent):"), "50");
+      reverse = Object.assign(labelledRow(form, "image-reverse", tr("Raise the light parts instead"), document.createElement("input")), { type: "checkbox" });
       size = document.createElement("p");
       size.id = "image-size";
       size.setAttribute("role", "status");
       form.append(size);
       const note = core.image_note(bytes);
       if (note) form.append(Object.assign(document.createElement("p"), { textContent: note }));
-      preview = labelledRow(form, "image-preview", "Preview:", document.createElement("textarea"));
+      preview = labelledRow(form, "image-preview", tr("Preview:"), document.createElement("textarea"));
       Object.assign(preview, { readOnly: true, rows: 14, cols: 60, wrap: "off", spellcheck: false });
       preview.setAttribute("aria-describedby", "image-size");
       preview.classList.add("dots");
@@ -5744,9 +5856,9 @@ async function pictureFromImage(bytes) {
       redraw();
     },
     () => {
-      if (number(width, cells) === null) return [width, `The width must be a number from 1 to ${cells}.`];
+      if (number(width, cells) === null) return [width, tr`The width must be a number from 1 to ${cells}.`];
       const p = number(percent, 100);
-      if (p === null) return [percent, "The percent must be a number from 1 to 100."];
+      if (p === null) return [percent, tr("The percent must be a number from 1 to 100.")];
       const none = JSON.parse(drawing.preview(p, reverse.checked)).message;
       return none ? [percent, none] : null;
     },
@@ -6031,9 +6143,9 @@ async function gotoPosition() {
   const cells = Math.max(1, doc.cells);
   const [page0, line0, column0] = Array.from(core.locate(text, doc.cells, doc.lines, braille, editor.selectionStart));
   const FIELDS = [
-    [7, "You cannot go to pages with numbers less than 1.", "The page number is too great.", 0x7fffffff],
-    [10, "You cannot go to lines with numbers less than 1.", "The line number is too great.", lines],
-    [12, "You cannot go to columns with numbers less than 1.", "The column is too great.", cells],
+    [7, tr("You cannot go to pages with numbers less than 1."), tr("The page number is too great."), 0x7fffffff],
+    [10, tr("You cannot go to lines with numbers less than 1."), tr("The line number is too great."), lines],
+    [12, tr("You cannot go to columns with numbers less than 1."), tr("The column is too great."), cells],
   ];
   const { result, d } = await showDialog(1019, {
     setup(d) {
@@ -6048,7 +6160,7 @@ async function gotoPosition() {
     async onOk(d) {
       for (const [field, low, high, max] of FIELDS) {
         const n = numberField(d.text(field));
-        const problem = n === null ? "The number entered is not valid." : n < 1 ? low : n > max ? high : null;
+        const problem = n === null ? tr("The number entered is not valid.") : n < 1 ? low : n > max ? high : null;
         if (problem === null) continue;
         await message(problem);
         const el = d.get(field);
@@ -6068,7 +6180,7 @@ async function gotoPosition() {
   };
   if (reference) {
     const at = Number(core.reference_page_position(text, doc.cells, doc.lines, braille, page));
-    if (at < 0) await message(`Unable to go to reference page ${page}.`);
+    if (at < 0) await message(tr`Unable to go to reference page ${page}.`);
     else go(at);
     return;
   }
@@ -6086,9 +6198,9 @@ async function gotoPosition() {
 // Edit, Find, Find Again and Replace (bc_core find, spec 32; the desktop program's find and
 // replace). The search is kept with the document.
 const SEARCH_QUESTIONS = {
-  rest: "BrailleCraft was unable to find the text within the selected area.  Would you like to search the rest of the document?",
-  start: "BrailleCraft has finished searching to the end of the document.  Would you like to continue searching at the beginning?",
-  end: "BrailleCraft has finished searching to the beginning of the document.  Would you like to continue searching at the end?",
+  rest: mark("BrailleCraft was unable to find the text within the selected area.  Would you like to search the rest of the document?"),
+  start: mark("BrailleCraft has finished searching to the end of the document.  Would you like to continue searching at the beginning?"),
+  end: mark("BrailleCraft has finished searching to the beginning of the document.  Would you like to continue searching at the end?"),
 };
 
 // One search on the editor's text (core editor_find), its questions asked as they come. Answers the result: its
@@ -6227,13 +6339,13 @@ async function replace() {
       const known = (n) => names.some((s) => s.toLowerCase() === n.toLowerCase());
       // No stays in the dialog, Yes goes on, Cancel closes it with nothing replaced (the choices are kept).
       const ask = async (name) => {
-        const a = await yesNoCancel(`There is no style defined with the name "${name}".  Are you sure you want to replace all occurrences of the style "${f}" with "${w}"?`);
+        const a = await yesNoCancel(tr`There is no style defined with the name "${name}".  Are you sure you want to replace all occurrences of the style "${f}" with "${w}"?`);
         if (a === null) proceed = false;
         return a !== false;
       };
       if (!known(f)) return ask(f);
       if (![...w].every((c) => /[A-Za-z0-9._-]/.test(c)))
-        return !(await fieldRefused(d, 9, "The style name contains invalid characters.  Style names may only contain letters (uppercase and lowercase), numbers, the period, the hyphen, and the underscore."));
+        return !(await fieldRefused(d, 9, tr("The style name contains invalid characters.  Style names may only contain letters (uppercase and lowercase), numbers, the period, the hyphen, and the underscore.")));
       if (w && !known(w)) return ask(w);
       return true;
     },
@@ -6308,15 +6420,15 @@ async function runReplace(spec, withText) {
 // the answer plus one).
 async function replacementsMessage(count) {
   if (Number(store.get("Mutable.Replacements")) > 0) return;
-  const { result, d } = await showDialog(1054, { title: "BrailleCraft", setup: (d) => d.setText(5, `${count} replacements were made.`) });
+  const { result, d } = await showDialog(1054, { title: "BrailleCraft", setup: (d) => d.setText(5, tr`${count} replacements were made.`) });
   if (d.checked(6)) store.set("Mutable.Replacements", String((result === "ok" ? 1 : 2) + 1));
 }
 
 // ------------------------------------------------------------------ spell check (spec 37)
 
-const SPELL_NOT_READY = "The spell checker was not properly initialized.";
-const SPELL_END_DOCUMENT = "End of document reached.";
-const SPELL_END_SELECTION = "End of selection reached.";
+const SPELL_NOT_READY = mark("The spell checker was not properly initialized.");
+const SPELL_END_DOCUMENT = mark("End of document reached.");
+const SPELL_END_SELECTION = mark("End of selection reached.");
 // The failures are shown in the "Error" box and the end messages in the "Note" box (spec 37 14.7).
 let spellerLoaded = null;
 
@@ -6388,7 +6500,7 @@ async function spellCheck() {
   else {
     const { result } = await showDialog(1050, {
       setup(d) {
-        d.setText(7, selected ? "highlighted text" : "to end of document");
+        d.setText(7, selected ? tr("highlighted text") : tr("to end of document"));
         for (let id = 11; id <= 14; id++) d.get(id)?.addEventListener("change", () => choose(d, id));
         const list = d.get(18);
         list?.addEventListener("change", () => d.setText(16, d.selected(18) ?? d.text(16)));
@@ -6554,7 +6666,7 @@ async function addStyle() {
   const { result, d } = await showDialog(1025, {
     setup(d) {
       d.setText(7, "New Style Name");
-      styleShow(d, file, 10, 12, "(No Style)");
+      styleShow(d, file, 10, 12, tr("(No Style)"));
       // "Style can be nested" starts checked for a name without the period.
       d.setChecked(8, true);
       // Choosing a style for basis puts its codes in the code fields.
@@ -6579,7 +6691,7 @@ async function addStyle() {
   // Then Edit Style Codes (1044).
   const codes = await showDialog(1044, {
     setup(e) {
-      e.setText(6, `Edit codes for style: ${name}`);
+      e.setText(6, tr`Edit codes for style: ${name}`);
       e.setText(9, begin);
       e.setText(11, d.text(16));
     },
@@ -6589,7 +6701,7 @@ async function addStyle() {
     },
   });
   if (codes.result !== "ok") return;
-  if (file.has_style(name) && !(await yesNo(`Replace existing "${name}"?`))) {
+  if (file.has_style(name) && !(await yesNo(tr`Replace existing "${name}"?`))) {
     await message("Unable to add style to style list.");
     return;
   }
@@ -6638,9 +6750,9 @@ async function modifyStyle() {
             const name = [...r.text(7)].slice(0, 31).join("");
             if (!name) return false;
             let problem = null;
-            if (file.style_names.some((n) => n.toLowerCase() === name.toLowerCase())) problem = `A style named ${name} already exists.`;
+            if (file.style_names.some((n) => n.toLowerCase() === name.toLowerCase())) problem = tr`A style named ${name} already exists.`;
             else if (!/^[A-Za-z0-9._-]+$/.test(name))
-              problem = "The style name contains invalid characters.  Style names may only contain letters (uppercase and lowercase), numbers, the period, the hyphen, and the underscore.";
+              problem = tr("The style name contains invalid characters.  Style names may only contain letters (uppercase and lowercase), numbers, the period, the hyphen, and the underscore.");
             if (!problem) return true;
             await message(problem);
             r.get(7)?.focus();
@@ -6671,7 +6783,7 @@ async function modifyStyle() {
   if (result !== "ok" || !d.selected(8)) return;
   // Changed codes are asked about first (1002).
   const changed = d.text(12) !== shownCodes[0] || d.text(14) !== shownCodes[1];
-  if (changed && !(await yesNo(`Are you sure you want to change the codes associated with style "${d.selected(8)}"?`))) return;
+  if (changed && !(await yesNo(tr`Are you sure you want to change the codes associated with style "${d.selected(8)}"?`))) return;
   holdStyles(file);
   file.set_style_codes(d.selected(8), d.text(12), d.text(14));
   if (changed) doc.dirty = true;
@@ -6695,7 +6807,7 @@ async function deleteStyle() {
     await message("There must always be at least one style.");
     return;
   }
-  if (!(await yesNo(`Are you sure you want to remove style "${d.selected(7)}"?`))) return;
+  if (!(await yesNo(tr`Are you sure you want to remove style "${d.selected(7)}"?`))) return;
   holdStyles(file);
   file.remove_style(d.selected(7));
   doc.dirty = true;
@@ -6739,8 +6851,8 @@ async function pageNumbering() {
       checkNumber(
         d,
         31,
-        "The first page to display page numbers must not be less than %d.",
-        "The first page to display page numbers must not be greater than %d.",
+        tr("The first page to display page numbers must not be less than %d."),
+        tr("The first page to display page numbers must not be greater than %d."),
         WIDTH,
       ),
   });
@@ -6790,8 +6902,8 @@ async function tocDialog(file) {
     d.setText(44, v.end_codes);
     for (const id of DETAILS) d.enable(id, info.numbers[k] < 0);
   };
-  const low = "The highlighted value must be a number, with a value at least %d.";
-  const high = "The highlighted value must be a number, with a value at most %d.";
+  const low = tr("The highlighted value must be a number, with a value at least %d.");
+  const high = tr("The highlighted value must be a number, with a value at most %d.");
   const refuse = async (d, id, text) => {
     await message(text);
     d.get(id)?.focus();
@@ -6800,9 +6912,9 @@ async function tocDialog(file) {
   };
   const inRange = async (d, id, min, max) => {
     const n = numberField(d.text(id));
-    if (n === null) return refuse(d, id, "The number entered is not valid.");
-    if (n < min) return refuse(d, id, low.replace("%d", String(min)));
-    if (n > max) return refuse(d, id, high.replace("%d", String(max)));
+    if (n === null) return refuse(d, id, tr("The number entered is not valid."));
+    if (n < min) return refuse(d, id, tr(low).replace("%d", String(min)));
+    if (n > max) return refuse(d, id, tr(high).replace("%d", String(max)));
     return true;
   };
   const { result, d } = await showDialog(1055, {
@@ -6817,9 +6929,9 @@ async function tocDialog(file) {
         for (const [id, min, max] of [[18, 0, 8], [27, 0, 8], [16, 1, 8], [23, 1, 8], [25, 0, 8], [20, 0, 10], [30, 0, 10]]) {
           if (!(await inRange(d, id, min, max))) return false;
         }
-        if (d.text(44).length > 100) return refuse(d, 44, "The text is too long.");
+        if (d.text(44).length > 100) return refuse(d, 44, tr("The text is too long."));
       }
-      for (const id of [32, 34, 36]) if (d.text(id).length > 100) return refuse(d, id, "The text is too long.");
+      for (const id of [32, 34, 36]) if (d.text(id).length > 100) return refuse(d, id, tr("The text is too long."));
       return inRange(d, 11, 1, 99);
     },
   });
@@ -6895,7 +7007,7 @@ async function createTemplate() {
       d.get(15)?.addEventListener("change", () => {
         for (const id of [16, 17]) d.enable(id, d.checked(15));
       });
-      d.setText(8, "Untitled Template");
+      d.setText(8, tr("Untitled Template"));
       kind(d);
       for (const [id, bit] of [[11, 0x20], [12, 0x10], [13, 0x01]]) {
         d.get(id)?.addEventListener("change", () => {
@@ -6966,8 +7078,8 @@ async function deleteTemplate() {
     return;
   }
   const question = t.shared
-    ? `The template "${t.name}" is Shared with Others. Are you sure that you want to remove it?`
-    : `Are you sure that you want to remove the template: "${t.name}"?`;
+    ? tr`The template "${t.name}" is Shared with Others. Are you sure that you want to remove it?`
+    : tr`Are you sure that you want to remove the template: "${t.name}"?`;
   if (!(await yesNo(question))) return;
   store.set(userTemplateKey(t.name, t.shared), null);
   store.set("UserTemplates", JSON.stringify(list.filter((_, i) => i !== k)));
@@ -7031,7 +7143,7 @@ async function tableProperties() {
 // "Document "name" not saved!  Save changes?": Yes saves (Save), No goes on, Cancel stops. Answers whether to go on.
 async function confirmDiscard() {
   if (!doc.dirty) return true;
-  const answer = await yesNoCancel(`Document "${doc.name}" not saved!  Save changes?`);
+  const answer = await yesNoCancel(tr`Document "${doc.name}" not saved!  Save changes?`);
   if (answer === null) return false;
   if (answer) {
     await save(false);
@@ -7182,7 +7294,7 @@ function showTabs() {
       const close = document.createElement("span");
       close.className = "tab-close";
       close.textContent = "\u00d7";
-      close.title = `Close ${d.name}`;
+      close.title = tr`Close ${d.name}`;
       close.setAttribute("aria-hidden", "true");
       close.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -7437,7 +7549,7 @@ async function setPageNumber() {
       d.setText(7, "1");
       d.setRadio([9, 10], 0);
     },
-    onOk: (d) => checkNumber(d, 7, "The page number may not be set lower than %d.", "The page number may not be set to be greater than %d."),
+    onOk: (d) => checkNumber(d, 7, tr("The page number may not be set lower than %d."), tr("The page number may not be set to be greater than %d.")),
   });
   if (result === "ok") insertCodes(`[${d.radio([9, 10]) === 1 ? "pntr" : "pnta"}][pv${d.number(7)}]`);
 }
@@ -7445,8 +7557,8 @@ async function setPageNumber() {
 // Layout, Header and Footer (dialogs 1029, 1030): All Pages, Odd Pages, Even Pages write the
 // placement code 3, 1, 2 ([svrhp3]) before the start code, the text and the end code; No Header writes the code
 // that discontinues it and greys out the text. The text is checked in the dialog: 1 to 80 characters.
-const HEADER = { rid: 1029, start: "[tls]", end: "[tle]", none: "[tld]", placement: "svrhp", empty: "The header text is empty", tooLong: "The header text is too long.  It must not be greater than %d characters." };
-const FOOTER = { rid: 1030, start: "[rfs]", end: "[rfe]", none: "[rfd]", placement: "svrfp", empty: "The footer text is empty.", tooLong: "The footer text is too long.  It must not be greater than %d characters." };
+const HEADER = { rid: 1029, start: "[tls]", end: "[tle]", none: "[tld]", placement: "svrhp", empty: mark("The header text is empty"), tooLong: mark("The header text is too long.  It must not be greater than %d characters.") };
+const FOOTER = { rid: 1030, start: "[rfs]", end: "[rfe]", none: "[rfd]", placement: "svrfp", empty: mark("The footer text is empty."), tooLong: mark("The footer text is too long.  It must not be greater than %d characters.") };
 
 async function headerFooter(hf) {
   const RADIOS = [9, 10, 11, 12];
@@ -7467,7 +7579,7 @@ async function headerFooter(hf) {
     async onOk(d) {
       if (d.radio(RADIOS) === 3) return true;
       const n = [...d.text(7)].length;
-      const text = n === 0 ? hf.empty : n > LONGEST ? hf.tooLong.replace("%d", String(LONGEST)) : null;
+      const text = n === 0 ? hf.empty : n > LONGEST ? tr(hf.tooLong).replace("%d", String(LONGEST)) : null;
       if (text === null) return true;
       await message(text);
       d.get(7)?.focus();
@@ -7855,8 +7967,8 @@ const COMMANDS = {
     showDialog(1037, {
       memory: "",
       setup(d) {
-        d.setItems(7, ["URLs Only", "Text Only", "Both Text and URLs", "Structured Hyperlinks"], 2);
-        d.setItems(23, ["Mark with asterisk (*)", "Ignore", "Output Unicode value"], 0);
+        d.setItems(7, [mark("URLs Only"), mark("Text Only"), mark("Both Text and URLs"), mark("Structured Hyperlinks")], 2);
+        d.setItems(23, [mark("Mark with asterisk (*)"), mark("Ignore"), mark("Output Unicode value")], 0);
       },
     }),
   3114: () => showDialog(1035, { memory: "" }),
@@ -7864,9 +7976,9 @@ const COMMANDS = {
     showDialog(1036, {
       memory: "",
       setup(d) {
-        d.setItems(10, ["Ignore", "Mark from Word document", "Treat hard page breaks as print page breaks", "Use publishers' <ipp no=#> reference page tags"], 0);
+        d.setItems(10, [mark("Ignore"), mark("Mark from Word document"), mark("Treat hard page breaks as print page breaks"), mark("Use publishers' <ipp no=#> reference page tags")], 0);
         // The kinds a UEB typeform mapping can be.
-        for (const combo of [20, 23, 26, 29, 32, 35]) d.setItems(combo, ["(Unused)", "Font Is", "Font Contains", "Highlight Is", "Text Color Is", "Drop Shadow", "Outline"], 0);
+        for (const combo of [20, 23, 26, 29, 32, 35]) d.setItems(combo, [mark("(Unused)"), mark("Font Is"), mark("Font Contains"), mark("Highlight Is"), mark("Text Color Is"), mark("Drop Shadow"), mark("Outline")], 0);
       },
     }),
   3110: pythonOptions,
@@ -7916,9 +8028,9 @@ const COMMANDS = {
     await showDialog(1016, {
       setup(d) {
         // The version and the build date as a long date ("October 16, 2026"), as the desktop About box shows them.
-        const built = core ? new Date(core.build_epoch() * 1000).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" }) : "";
-        d.setText(8, core ? `Version ${core.version()}   Build Date: ${built}` : "Version ");
-        d.setText(10, `Braille translation: the BrailleCraft engine, ${tableCount ? `${tableCount} tables` : "no tables found"}`);
+        const built = core ? new Date(core.build_epoch() * 1000).toLocaleDateString(uiLanguage === "en" ? "en-US" : uiLanguage, { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" }) : "";
+        d.setText(8, core ? tr`Version ${core.version()}   Build Date: ${built}` : mark("Version "));
+        d.setText(10, tr`Braille translation: the BrailleCraft engine, ${tableCount ? tr`${tableCount} tables` : tr("no tables found")}`);
       },
     });
   },
@@ -7972,6 +8084,14 @@ const tops = [];
 const MAC = /^Mac/.test(navigator.userAgentData?.platform ?? navigator.platform);
 const commandKey = (shortcut) => MAC && /^ctrl\+/i.test(shortcut) && !/\+([hmntw]|f4|f5)$/i.test(shortcut);
 
+// A label's text with the letter Alt chooses it by underlined.
+function labelParts(label) {
+  const at = label.search(/(?<!&)&[^&\s]/);
+  if (at < 0) return [plain(label)];
+  const letter = Object.assign(document.createElement("span"), { className: "mn", textContent: label[at + 1] });
+  return [plain(label.slice(0, at)), letter, plain(label.slice(at + 2))];
+}
+
 function itemNode(entry, menuLabel, level) {
   const li = document.createElement("li");
   li.setAttribute("role", "none");
@@ -7988,17 +8108,8 @@ function itemNode(entry, menuLabel, level) {
     item.setAttribute("aria-checked", "false");
   }
   const text = document.createElement("span");
-  const label = entry.label;
-  const at = label.search(/(?<!&)&[^&]/);
-  if (at >= 0) {
-    text.append(document.createTextNode(plain(label.slice(0, at))));
-    const mn = document.createElement("span");
-    mn.className = "mn";
-    mn.textContent = label[at + 1];
-    text.append(mn, document.createTextNode(plain(label.slice(at + 2))));
-  } else {
-    text.textContent = plain(label);
-  }
+  const label = tr(entry.label);
+  text.append(...labelParts(label));
   item.append(text);
   item.dataset.mnemonic = mnemonic(label) ?? "";
   li.append(item);
@@ -8036,7 +8147,13 @@ function menuNode(items, menuLabel, level, name) {
   return ul;
 }
 
-for (const m of MENUS) {
+// The menus, in the interface language; again when it has changed.
+function buildMenus() {
+  menubar.replaceChildren();
+  tops.length = 0;
+  MENUS.forEach(buildMenu);
+}
+function buildMenu(m) {
   const li = document.createElement("li");
   li.setAttribute("role", "none");
   const item = document.createElement("div");
@@ -8044,17 +8161,15 @@ for (const m of MENUS) {
   item.setAttribute("aria-haspopup", "menu");
   item.setAttribute("aria-expanded", "false");
   item.tabIndex = tops.length === 0 ? 0 : -1;
-  item.dataset.mnemonic = mnemonic(m.label) ?? "";
-  const at = m.label.indexOf("&");
-  const mn = document.createElement("span");
-  mn.className = "mn";
-  mn.textContent = m.label[at + 1];
-  item.append(document.createTextNode(m.label.slice(0, at)), mn, document.createTextNode(m.label.slice(at + 2)));
-  li.append(item, menuNode(m.items, m.label, 1, plain(m.label)));
+  const label = tr(m.label);
+  item.dataset.mnemonic = mnemonic(label) ?? "";
+  item.append(...labelParts(label));
+  li.append(item, menuNode(m.items, m.label, 1, plain(label)));
   menubar.append(li);
   tops.push(item);
   item.addEventListener("click", () => (item.getAttribute("aria-expanded") === "true" ? closeMenus() : openMenu(item, true)));
 }
+buildMenus();
 
 function submenuOf(item) {
   return item.parentElement.querySelector(":scope > [role=menu]");
@@ -8308,7 +8423,7 @@ async function openRecent(i) {
     bytes = null;
   }
   if (bytes) await openBytes(name, bytes);
-  else await message(`Unable to open file: ${name}`);
+  else await message(tr`Unable to open file: ${name}`);
 }
 
 // The page going away ends the run, as Exit does in the desktop program: each open document file goes to the front
@@ -8328,7 +8443,7 @@ window.addEventListener("pagehide", () => {
 // {number, kind (saved, unsaved or untitled), name, braille, untitled number, bytes of the .dxp or .dxb file} and the
 // record "index", the numbers the last pass wrote. Autosave runs in the first BrailleCraft page only (a Web Lock),
 // so two pages never write the same records.
-const WRITE_FAILED = "BrailleCraft encountered an error while writing autosave information.  Autosave will be disabled.";
+const WRITE_FAILED = mark("BrailleCraft encountered an error while writing autosave information.  Autosave will be disabled.");
 const autosave = { started: false, last: null, failed: false, running: false, kept: [] };
 const autosaveStore = (mode, act) => inDatabase("braillecraft-autosave", "files", mode, act);
 
@@ -8341,7 +8456,7 @@ async function autosaveFailed() {
 // What a document is to the recovery wizard: its document file, the file it was imported from, or untitled.
 function autosaveKind(d) {
   if (d.documentFile) return "saved";
-  return !d.saved && /^Untitled (Braille|Print) Document \d+$/.test(d.name) ? "untitled" : "unsaved";
+  return !d.saved && untitledNames.has(d.name) ? "untitled" : "unsaved";
 }
 
 // The numbers in use: every open document's two and those the wizard left for the next page.
@@ -8437,7 +8552,7 @@ function autosaveTick() {
 // empty start document, untouched, gives way to them). Finish (5) asks twice and takes them all away; Exit (6, and
 // Escape) asks, keeps them and ends as Exit does. Answers whether autosave starts.
 async function recoveryWizard(records) {
-  const labels = records.map((r) => (r.kind === "untitled" ? `Untitled ${r.braille ? "Braille" : "Print"} Document ${r.untitled}` : r.name));
+  const labels = records.map((r) => (r.kind === "untitled" ? untitled(r.braille, r.untitled) : r.name));
   for (;;) {
     const { result } = await showDialog(1061, { closes: [4, 5, 6], focus: 8, setup: (d) => d.setItems(8, labels, 0) });
     if (result === "4") {
@@ -8533,7 +8648,7 @@ const announceOut = $("announce");
 function announce(text) {
   announceOut.textContent = "";
   setTimeout(() => {
-    announceOut.textContent = text;
+    announceOut.textContent = tr(text);
   }, 30);
 }
 
@@ -8550,7 +8665,7 @@ const CELL_UNI = "space;a;low a;b;dot 3;k;low b;l;dot 4;c;i;f;s t sign;m;s;p;dot
 function cellName(ch) {
   if (!ch) return "";
   let v = ch.codePointAt(0);
-  if (v === 30 || v === 160) return "hard space";
+  if (v === 30 || v === 160) return tr("hard space");
   if (v >= 32 && v < 48) return CELL_NA32[v - 32];
   if (v >= 48 && v <= 64) return CELL_NA48[v - 48];
   if (v >= 65 && v <= 90) v += 32;
@@ -8585,25 +8700,24 @@ function cellsOf(text) {
 // The status line taken apart (Page, Line and Column are left out in the coded view).
 function statusFields() {
   const t = statusLine.textContent;
-  const field = (re) => {
-    const m = t.match(re);
-    return m ? m[1] : null;
-  };
-  const row = t.match(/Row\s*(\d+)\/(\d+)/);
-  const col = t.match(/Col\s*(\d+)\/(\d+)/);
-  const keys = t.match(/Keys:(\d)([Hh+]?)/);
-  const style = field(/Current Style:\s*(.*?)(?:\s\s|$)/);
-  const inTable = Boolean(row && col) || t.includes("Matrix");
+  // What follows one of the line's words, in the interface language.
+  const after = (word, re) => t.match(new RegExp(tr(word).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + re));
+  const field = (word, re) => after(word, re)?.[1] ?? null;
+  const row = after("Row", "\\s*(\\d+)/(\\d+)");
+  const col = after("Col", "\\s*(\\d+)/(\\d+)");
+  const keys = after("Keys:", "(\\d)([Hh+]?)");
+  const style = field("Current Style:", "\\s*(.*?)(?:\\s\\s|$)");
+  const inTable = Boolean(row && col) || ["Matrix", "Matrix Left Fence", "Matrix Right Fence"].some((w) => t.includes(tr(w)));
   return {
     text: t,
-    page: field(/Page:\s*(\S+)/),
-    line: field(/Line:\s*(\d+)/),
-    column: field(/Column:\s*(\d+)/),
+    page: field("Page:", "\\s*(\\S+)"),
+    line: field("Line:", "\\s*(\\d+)"),
+    column: field("Column:", "\\s*(\\d+)"),
     style: (style ?? (inTable ? t.split("  ")[0] : "")).trim(),
     row: row ? [Number(row[1]), Number(row[2])] : null,
     col: col ? [Number(col[1]), Number(col[2])] : null,
     inTable,
-    coded: t !== "" && !t.includes("Page:"),
+    coded: t !== "" && !t.includes(tr("Page:")),
     keyboard: Boolean(keys && keys[2] === "+"),
   };
 }
@@ -8619,7 +8733,7 @@ function readTwice(id) {
 const READING_COMMANDS = [
   {
     id: "translated",
-    label: "Translated line",
+    label: mark("Translated line"),
     key: "Alt+7",
     async run() {
       if (!doc.view.translated) {
@@ -8640,17 +8754,17 @@ const READING_COMMANDS = [
   },
   {
     id: "style",
-    label: "Style",
+    label: mark("Style"),
     key: "Alt+8",
     run() {
       const s = statusFields();
-      if (readTwice("style") && s.inTable && s.row && s.col) announce(`Row ${s.row[0]} Column ${s.col[0]}`);
-      else announce(s.style || "no style");
+      if (readTwice("style") && s.inTable && s.row && s.col) announce(tr`Row ${s.row[0]} Column ${s.col[0]}`);
+      else announce(s.style || mark("no style"));
     },
   },
   {
     id: "location",
-    label: "Location",
+    label: mark("Location"),
     key: "Alt+9",
     run() {
       const s = statusFields();
@@ -8660,7 +8774,7 @@ const READING_COMMANDS = [
   },
   {
     id: "document",
-    label: "Document and status",
+    label: mark("Document and status"),
     key: "Alt+0",
     run() {
       announce(`${$("doc-title").textContent}: ${statusLine.textContent}`);
@@ -8668,20 +8782,20 @@ const READING_COMMANDS = [
   },
   {
     id: "position",
-    label: "Line position",
+    label: mark("Line position"),
     key: "Alt+,",
     run() {
       const s = statusFields();
       const c = caretLine();
       const pos = s.column ? Number(s.column) : c.column;
       const toEnd = c.text.length - pos + 1;
-      if (readTwice("position")) announce(`${c.text.trimEnd().length - pos} to last nonspace character`);
-      else announce(toEnd === 0 ? `position ${pos} end of line` : `position ${pos}`);
+      if (readTwice("position")) announce(tr`${c.text.trimEnd().length - pos} to last nonspace character`);
+      else announce(toEnd === 0 ? tr`position ${pos} end of line` : `position ${pos}`);
     },
   },
   {
     id: "length",
-    label: "Line length",
+    label: mark("Line length"),
     key: "Alt+.",
     run() {
       const s = statusFields();
@@ -8690,13 +8804,13 @@ const READING_COMMANDS = [
         return;
       }
       const c = caretLine();
-      if (readTwice("length")) announce(`${c.text.length - c.text.trimStart().length} left spaces`);
-      else announce(`${c.text.length} total characters.`);
+      if (readTwice("length")) announce(tr`${c.text.length - c.text.trimStart().length} left spaces`);
+      else announce(tr`${c.text.length} total characters.`);
     },
   },
   {
     id: "lastWord",
-    label: "Last word",
+    label: mark("Last word"),
     key: "Alt+End",
     run() {
       const s = statusFields();
@@ -8711,7 +8825,7 @@ const READING_COMMANDS = [
   },
   {
     id: "tableEntry",
-    label: "Table entry",
+    label: mark("Table entry"),
     key: "Alt+T",
     run() {
       const s = statusFields();
@@ -8736,10 +8850,10 @@ const READING_COMMANDS = [
   },
   {
     id: "keyboard",
-    label: "Braille keyboard",
+    label: mark("Braille keyboard"),
     key: "Alt+C",
     run() {
-      announce(statusFields().keyboard ? "braille keyboard connected" : "braille keyboard not connected");
+      announce(statusFields().keyboard ? mark("braille keyboard connected") : mark("braille keyboard not connected"));
     },
   },
 ];
@@ -8777,24 +8891,24 @@ function buildReadingToolbar() {
   for (const c of READING_COMMANDS) {
     const button = document.createElement("button");
     button.type = "button";
-    button.textContent = c.label;
+    button.textContent = tr(c.label);
     if (on && keys[c.id]) {
       button.setAttribute("aria-keyshortcuts", keys[c.id]);
-      button.title = `${c.label} (${keys[c.id]})`;
+      button.title = `${tr(c.label)} (${keys[c.id]})`;
     }
     button.addEventListener("click", () => c.run());
     bar.append(button);
   }
   const keysButton = document.createElement("button");
   keysButton.type = "button";
-  keysButton.textContent = "Reading keys...";
+  keysButton.textContent = tr("Reading keys...");
   keysButton.addEventListener("click", () => readingKeysDialog());
   bar.append(keysButton);
   // Web Serial needs the device given once: the braille keyboard's port is asked for here (spec B31).
   if ("serial" in navigator) {
     const cosmo = document.createElement("button");
     cosmo.type = "button";
-    cosmo.textContent = "Braille keyboard...";
+    cosmo.textContent = tr("Braille keyboard...");
     cosmo.addEventListener("click", () => connectBrailleKeyboard());
     bar.append(cosmo);
   }
@@ -8826,12 +8940,12 @@ async function readingKeysDialog() {
   onBox.checked = readingKeysOn();
   const onLabel = document.createElement("label");
   onLabel.htmlFor = onBox.id;
-  onLabel.textContent = "Keyboard shortcuts on";
+  onLabel.textContent = tr("Keyboard shortcuts on");
   onRow.append(onBox, onLabel);
   form.append(onRow);
   const note = document.createElement("p");
   note.id = "reading-keys-note";
-  note.textContent = "To change a shortcut, move to its field and press the keys you want; Backspace clears it.";
+  note.textContent = tr("To change a shortcut, move to its field and press the keys you want; Backspace clears it.");
   form.append(note);
   const grid = document.createElement("div");
   grid.className = "keys-table";
@@ -8839,7 +8953,7 @@ async function readingKeysDialog() {
   for (const c of READING_COMMANDS) {
     const label = document.createElement("label");
     label.htmlFor = `reading-key-${c.id}`;
-    label.textContent = c.label;
+    label.textContent = tr(c.label);
     const field = document.createElement("input");
     field.type = "text";
     field.id = label.htmlFor;
@@ -8869,17 +8983,17 @@ async function readingKeysDialog() {
   buttons.className = "buttons";
   const reset = document.createElement("button");
   reset.type = "button";
-  reset.textContent = "Reset to defaults";
+  reset.textContent = tr("Reset to defaults");
   reset.addEventListener("click", () => {
     for (const c of READING_COMMANDS) fields.get(c.id).value = c.key;
   });
   const ok = document.createElement("button");
   ok.type = "submit";
   ok.className = "default";
-  ok.textContent = "OK";
+  ok.textContent = tr("OK");
   const cancel = document.createElement("button");
   cancel.type = "button";
-  cancel.textContent = "Cancel";
+  cancel.textContent = tr("Cancel");
   cancel.addEventListener("click", () => dialog.close("cancel"));
   buttons.append(reset, ok, cancel);
   form.append(buttons);
@@ -8890,7 +9004,7 @@ async function readingKeysDialog() {
     for (const c of READING_COMMANDS) {
       const v = fields.get(c.id).value.trim();
       if (v && seen.has(v)) {
-        announce(`${v} is used by both ${seen.get(v)} and ${c.label}; change one of them.`);
+        announce(tr`${v} is used by both ${tr(seen.get(v))} and ${tr(c.label)}; change one of them.`);
         fields.get(c.id).focus();
         return;
       }

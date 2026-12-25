@@ -24,10 +24,10 @@ use crate::docx::{self, Element, Part};
 use crate::ebraille::Metadata;
 
 /// The message for a book whose content is encrypted.
-pub const PROTECTED: &str = "This book is protected (DRM) and cannot be imported.";
+pub const PROTECTED: &str = crate::mark!("This book is protected (DRM) and cannot be imported.");
 
 /// The message for a file that is not a zip package.
-pub const NOT_A_BOOK: &str = "This file is not an EPUB book that can be read: it is not a zip package.";
+pub const NOT_A_BOOK: &str = crate::mark!("This file is not an EPUB book that can be read: it is not a zip package.");
 
 /// The book as BrailleCraft takes it: the joined content as UTF-8 HTML, and the package's metadata.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -209,14 +209,14 @@ fn ncx_pages(ncx: &Element, path: &str) -> Vec<PageTarget> {
 /// Reads the package (shared with the eBraille import, `ebraille_import`).
 pub(crate) fn package(bytes: &[u8]) -> Result<Package, String> {
     let parts = docx::parts(bytes).map_err(|_| NOT_A_BOOK.to_string())?;
-    let container = xml(&parts, "META-INF/container.xml")?.ok_or("The EPUB file has no META-INF/container.xml.")?;
+    let container = xml(&parts, "META-INF/container.xml")?.ok_or(crate::mark!("The EPUB file has no META-INF/container.xml."))?;
     let opf_path = all(&container, "rootfile")
         .into_iter()
         .find(|r| attr(r, "media-type").is_none_or(|m| m == "application/oebps-package+xml"))
         .and_then(|r| attr(r, "full-path"))
         .map(unescape)
-        .ok_or("The EPUB file names no package document.")?;
-    let opf = xml(&parts, &opf_path)?.ok_or_else(|| format!("The EPUB file has no {opf_path}."))?;
+        .ok_or(crate::mark!("The EPUB file names no package document."))?;
+    let opf = xml(&parts, &opf_path)?.ok_or_else(|| crate::tr!("The EPUB file has no {opf_path}.", opf_path))?;
     let base = opf_path.rsplit_once('/').map_or(String::new(), |(d, _)| format!("{d}/"));
 
     if protected(&parts)? {
@@ -228,7 +228,7 @@ pub(crate) fn package(bytes: &[u8]) -> Result<Package, String> {
         .flat_map(|m| children(m, "item"))
         .filter_map(|i| Some((attr(i, "id")?.to_string(), resolve(&base, attr(i, "href")?), attr(i, "media-type").unwrap_or("").to_string())))
         .collect();
-    let spine = children(&opf, "spine").next().ok_or("The EPUB package has no spine.")?;
+    let spine = children(&opf, "spine").next().ok_or(crate::mark!("The EPUB package has no spine."))?;
 
     // The page list: the navigation document's (EPUB 3), else the NCX's (EPUB 2: the spine's toc, else any NCX).
     let nav = children(&opf, "manifest")

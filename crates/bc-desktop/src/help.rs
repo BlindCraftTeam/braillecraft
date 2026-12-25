@@ -17,6 +17,7 @@
 //! Emboss dialog, as File, Emboss); with the BC_HELP_AUTHOR environment variable set, also Open in BrailleCraft (the
 //! page as a new document).
 
+use bc_core::ui_text::tr;
 use std::cell::{Cell, RefCell};
 use std::ffi::{c_char, c_int, c_void, CString};
 use std::path::PathBuf;
@@ -45,7 +46,7 @@ const KEY_E: c_int = b'E' as c_int;
 const ZOOMS: usize = 5;
 const USUAL_ZOOM: usize = 2;
 
-const TITLE: &str = "BrailleCraft Help";
+const TITLE: &str = bc_core::mark!("BrailleCraft Help");
 const FAVORITES: &str = "Help";
 
 /// The help folder, found once.
@@ -320,7 +321,7 @@ fn screen_reader_running() -> bool {
 
 /// The tip shown before the help opens while a screen reader runs (B11 item 5, message 2500 titled 2502), until No
 /// is answered once; Global, Notification Settings shows it again (the Mutable section is cleared).
-const TIP: &str = "Here's a tip for keyboard use of the help: Use the F6 key to switch between the pane containing the table of contents and the pane containing the text for the current topic.  Would you like to see this message in the future?";
+const TIP: &str = bc_core::mark!("Here's a tip for keyboard use of the help: Use the F6 key to switch between the pane containing the table of contents and the pane containing the text for the current topic.  Would you like to see this message in the future?");
 const TIP_KEY: (&str, &str) = ("Mutable", "SuppressHTMLHelpNotice");
 
 /// Whether the tip is to be shown: a screen reader running and the tip not turned off.
@@ -333,7 +334,7 @@ fn f6_tip() {
         return;
     }
     let f = crate::app::frame();
-    let answer = MessageDialog::builder(&f, TIP, "Tip").with_style(MessageDialogStyle::YesNo | MessageDialogStyle::IconInformation).build().show_modal();
+    let answer = crate::ui_language::show_box(&MessageDialog::builder(&f, &tr(TIP), &bc_core::tr!("Tip")).with_style(MessageDialogStyle::YesNo | MessageDialogStyle::IconInformation).build());
     if answer == wxdragon::id::ID_NO {
         settings_store::set(TIP_KEY.0, TIP_KEY.1, "yes");
     }
@@ -377,20 +378,20 @@ fn read(dir: &std::path::Path, name: &str) -> String {
 }
 
 fn labelled<W: WxWidget>(sizer: &BoxSizer, parent: &Panel, label: &str, control: &W, grow: bool) {
-    let text = StaticText::builder(parent).with_label(label).build();
+    let text = StaticText::builder(parent).with_label(&tr(label)).build();
     sizer.add(&text, 0, SizerFlag::Left | SizerFlag::Right | SizerFlag::Top, 6);
     sizer.add(control, if grow { 1 } else { 0 }, SizerFlag::Expand | SizerFlag::All, 6);
-    crate::speech::set_name(control, label.trim_end_matches(':'));
+    crate::speech::set_name(control, tr(label).trim_end_matches(':'));
 }
 
 fn button(sizer: &BoxSizer, parent: &Panel, label: &str) -> Button {
-    let b = Button::builder(parent).with_label(label).build();
+    let b = Button::builder(parent).with_label(&tr(label)).build();
     sizer.add(&b, 0, SizerFlag::All, 4);
     b
 }
 
 fn build(dir: &std::path::Path) -> Viewer {
-    let frame = Frame::builder().with_title(TITLE).with_size(Size::new(1000, 700)).build();
+    let frame = Frame::builder().with_title(&tr(TITLE)).with_size(Size::new(1000, 700)).build();
     let split = SplitterWindow::builder(&frame).build();
     let left = Panel::builder(&split).build();
     let right = Panel::builder(&split).build();
@@ -403,18 +404,18 @@ fn build(dir: &std::path::Path) -> Viewer {
     let bar = BoxSizer::builder(Orientation::Horizontal).build();
     let bar2 = BoxSizer::builder(Orientation::Horizontal).build();
     let hide = button(&bar, &right, HIDE);
-    let back = button(&bar, &right, "&Back");
-    let forward = button(&bar, &right, "&Forward");
-    let stop = button(&bar, &right, "S&top");
-    let refresh = button(&bar, &right, "&Refresh");
-    let home = button(&bar, &right, "&Home");
+    let back = button(&bar, &right, bc_core::mark!("&Back"));
+    let forward = button(&bar, &right, bc_core::mark!("&Forward"));
+    let stop = button(&bar, &right, bc_core::mark!("S&top"));
+    let refresh = button(&bar, &right, bc_core::mark!("&Refresh"));
+    let home = button(&bar, &right, bc_core::mark!("&Home"));
     let first = bar;
     let bar = bar2;
-    let locate = button(&bar, &right, "&Locate");
-    let print = button(&bar, &right, "&Print");
-    let font = button(&bar, &right, "F&ont");
-    let emboss = button(&bar, &right, "&Emboss");
-    let open = std::env::var_os("BC_HELP_AUTHOR").map(|_| button(&bar, &right, "Open in Braille&Craft"));
+    let locate = button(&bar, &right, bc_core::mark!("&Locate"));
+    let print = button(&bar, &right, bc_core::mark!("&Print"));
+    let font = button(&bar, &right, bc_core::mark!("F&ont"));
+    let emboss = button(&bar, &right, bc_core::mark!("&Emboss"));
+    let open = std::env::var_os("BC_HELP_AUTHOR").map(|_| button(&bar, &right, bc_core::mark!("Open in Braille&Craft")));
     rs.add_sizer(&first, 0, SizerFlag::Expand, 0);
     rs.add_sizer(&bar, 0, SizerFlag::Expand, 0);
     match &page {
@@ -432,9 +433,9 @@ fn build(dir: &std::path::Path) -> Viewer {
     let p = Panel::builder(&tabs).build();
     let s = BoxSizer::builder(Orientation::Vertical).build();
     let contents = TreeCtrl::builder(&p).with_style(TreeCtrlStyle::HasButtons | TreeCtrlStyle::HideRoot | TreeCtrlStyle::LinesAtRoot).build();
-    labelled(&s, &p, "Contents:", &contents, true);
+    labelled(&s, &p, bc_core::mark!("Contents:"), &contents, true);
     p.set_sizer(s, true);
-    tabs.add_page(&p, "Contents", true, None);
+    tabs.add_page(&p, &bc_core::tr!("Contents"), true, None);
     let mut contents_pages = Vec::new();
     let mut contents_items = Vec::new();
     if let Some(root) = contents.add_root("Help", None, None) {
@@ -455,29 +456,29 @@ fn build(dir: &std::path::Path) -> Viewer {
     let p = Panel::builder(&tabs).build();
     let s = BoxSizer::builder(Orientation::Vertical).build();
     let index_find = TextCtrl::builder(&p).build();
-    labelled(&s, &p, "Type in the keyword to find:", &index_find, false);
+    labelled(&s, &p, bc_core::mark!("Type in the keyword to find:"), &index_find, false);
     let index_list = ListBox::builder(&p).build();
-    labelled(&s, &p, "Keywords:", &index_list, true);
+    labelled(&s, &p, bc_core::mark!("Keywords:"), &index_list, true);
     let bs = BoxSizer::builder(Orientation::Horizontal).build();
-    let index_show = button(&bs, &p, "&Display");
+    let index_show = button(&bs, &p, bc_core::mark!("&Display"));
     s.add_sizer(&bs, 0, SizerFlag::All, 2);
     p.set_sizer(s, true);
-    tabs.add_page(&p, "Index", false, None);
+    tabs.add_page(&p, &bc_core::tr!("Index"), false, None);
     let index = help_map::sitemap(&read(dir, help_map::INDEX));
 
     // Search: every page whose words hold all the words typed.
     let p = Panel::builder(&tabs).build();
     let s = BoxSizer::builder(Orientation::Vertical).build();
     let search_text = TextCtrl::builder(&p).with_style(TextCtrlStyle::ProcessEnter).build();
-    labelled(&s, &p, "Type in the word(s) to search for:", &search_text, false);
+    labelled(&s, &p, bc_core::mark!("Type in the word(s) to search for:"), &search_text, false);
     let bs = BoxSizer::builder(Orientation::Horizontal).build();
-    let search_go = button(&bs, &p, "&List Topics");
-    let search_show = button(&bs, &p, "&Display");
+    let search_go = button(&bs, &p, bc_core::mark!("&List Topics"));
+    let search_show = button(&bs, &p, bc_core::mark!("&Display"));
     s.add_sizer(&bs, 0, SizerFlag::All, 2);
     let search_list = ListBox::builder(&p).build();
-    labelled(&s, &p, "Select topic to display:", &search_list, true);
+    labelled(&s, &p, bc_core::mark!("Select topic to display:"), &search_list, true);
     p.set_sizer(s, true);
-    tabs.add_page(&p, "Search", false, None);
+    tabs.add_page(&p, &bc_core::tr!("Search"), false, None);
     let search: Vec<(String, String, String)> = serde_json::from_str::<Vec<serde_json::Value>>(&read(dir, "search.json"))
         .unwrap_or_default()
         .iter()
@@ -491,14 +492,14 @@ fn build(dir: &std::path::Path) -> Viewer {
     let p = Panel::builder(&tabs).build();
     let s = BoxSizer::builder(Orientation::Vertical).build();
     let favorites_list = ListBox::builder(&p).build();
-    labelled(&s, &p, "Topics:", &favorites_list, true);
+    labelled(&s, &p, bc_core::mark!("Topics:"), &favorites_list, true);
     let bs = BoxSizer::builder(Orientation::Horizontal).build();
-    let fav_add = button(&bs, &p, "&Add");
-    let fav_remove = button(&bs, &p, "&Remove");
-    let fav_show = button(&bs, &p, "&Display");
+    let fav_add = button(&bs, &p, bc_core::mark!("&Add"));
+    let fav_remove = button(&bs, &p, bc_core::mark!("&Remove"));
+    let fav_show = button(&bs, &p, bc_core::mark!("&Display"));
     s.add_sizer(&bs, 0, SizerFlag::All, 2);
     p.set_sizer(s, true);
-    tabs.add_page(&p, "Favorites", false, None);
+    tabs.add_page(&p, &bc_core::tr!("Favorites"), false, None);
 
     split.split_vertically(&left, &right, 340);
     split.set_minimum_pane_size(150);
@@ -598,8 +599,8 @@ extern "C" fn on_ctrl_e(_data: *mut c_void, _id: c_int) {
     emboss_page(false);
 }
 
-const HIDE: &str = "Hi&de";
-const SHOW: &str = "Sh&ow";
+const HIDE: &str = bc_core::mark!("Hi&de");
+const SHOW: &str = bc_core::mark!("Sh&ow");
 
 /// Emboss (B11 item 4): the page shown read as an HTML file with the default template, translated, and embossed
 /// through the Emboss dialog under the name "HTML Help"; both documents are closed afterwards. With `open_only`
@@ -650,11 +651,11 @@ impl Viewer {
     fn hide_or_show(&self) {
         if !self.hidden.get() {
             self.split.unsplit(Some(&self.left));
-            self.hide.set_label(SHOW);
+            self.hide.set_label(&tr(SHOW));
         } else {
             self.left.show(true);
             self.split.split_vertically(&self.left, &self.right, 340);
-            self.hide.set_label(HIDE);
+            self.hide.set_label(&tr(HIDE));
         }
         self.hidden.set(!self.hidden.get());
     }
@@ -703,7 +704,7 @@ impl Viewer {
             self.search_list.append(title);
         }
         if hits.is_empty() {
-            self.search_list.append("No topics found.");
+            self.search_list.append(&bc_core::tr!("No topics found."));
         } else {
             self.search_list.set_selection(0, true);
         }

@@ -77,7 +77,7 @@ pub fn with_catalog<R>(f: impl FnOnce(Result<&Catalog, &str>) -> R) -> R {
     CATALOG.with(|c| match &*c.borrow() {
         Some(Ok(cat)) => f(Ok(cat)),
         Some(Err(e)) => f(Err(e)),
-        None => f(Err("The embosser models were not found.")),
+        None => f(Err(bc_core::mark!("The embosser models were not found."))),
     })
 }
 
@@ -337,6 +337,9 @@ pub fn autoprobe_setup(cat: &Catalog, label: &str, printer: &str) -> Setup {
 
 // ------------------------------------------------------------------ the setup sheet
 
+/// The first item of the model list.
+pub const NO_MODEL: &str = bc_core::mark!("(Please select a model)");
+
 /// A second handle on a sheet page, for event handlers.
 fn handle(d: &Dlg) -> Dlg {
     Dlg { id: d.id, dialog: d.dialog, page: d.page }
@@ -348,7 +351,7 @@ fn handle(d: &Dlg) -> Dlg {
 fn fill_sheet(general: &Dlg, device: &Dlg, advanced: &Dlg, s: &Setup, cat: &Catalog, models: bool) {
     let model = find_model(cat, &s.model);
     if models {
-        let mut names = vec!["(Please select a model)".to_string()];
+        let mut names = vec![NO_MODEL.to_string()];
         names.extend(cat.names());
         let refs: Vec<&str> = names.iter().map(String::as_str).collect();
         general.set_items(5, &refs, Some(names.iter().position(|n| *n == s.model).unwrap_or(0) as u32));
@@ -390,19 +393,19 @@ fn fill_sheet(general: &Dlg, device: &Dlg, advanced: &Dlg, s: &Setup, cat: &Cata
     // which `s` keeps; spec 25 18.3).
     general.set_checked(21, s.serial_init);
     general.set_items(23, BAUDS, BAUDS.iter().position(|b| *b == s.baud.to_string()).map(|i| i as u32));
-    general.set_items(25, PARITIES, Some(s.parity.min(3) as u32));
+    general.set_own_items(25, PARITIES, Some(s.parity.min(3) as u32));
     general.set_items(27, &["7", "8"], Some(u32::from(s.data_bits == 8)));
     general.set_items(29, &["1", "2"], Some(u32::from(s.stop_bits == 2)));
-    general.set_items(31, HANDSHAKING, Some(s.handshaking.min(2) as u32));
+    general.set_own_items(31, HANDSHAKING, Some(s.handshaking.min(2) as u32));
     let forms: Vec<String> = model.map(|m| m.forms.iter().map(|f| form_name(&f.id)).collect()).unwrap_or_default();
     let form_refs: Vec<&str> = forms.iter().map(String::as_str).collect();
     let chosen = model.and_then(|m| m.forms.iter().position(|f| f.id == s.form)).map(|i| i as u32);
-    general.set_items(11, &form_refs, chosen);
+    general.set_own_items(11, &form_refs, chosen);
     general.enable(11, !form_refs.is_empty());
-    general.set_items(9, &bc_core::emboss_setup::LOCATIONS, Some(u32::from(s.all_users)));
+    general.set_own_items(9, &bc_core::emboss_setup::LOCATIONS, Some(u32::from(s.all_users)));
     // Device settings: the version list holds the model's own versions.
     let (versions, first, single) = bc_core::emboss_setup::version_list(cat, &s.model);
-    device.set_items(5, &versions, Some(bc_core::emboss_setup::version_place(s.version, first, single) as u32));
+    device.set_own_items(5, &versions, Some(bc_core::emboss_setup::version_place(s.version, first, single) as u32));
     device.set_checked(6, s.escape_codes);
     device.set_checked(7, s.et_speaks_manage);
     device.set_checked(8, s.et_speaks_on);
@@ -415,11 +418,11 @@ fn fill_sheet(general: &Dlg, device: &Dlg, advanced: &Dlg, s: &Setup, cat: &Cata
     device.set_checked(34, s.interpoint_enabled);
     let encodings: Vec<&str> = model.map(|m| m.encodings()).unwrap_or_default();
     let encodings = if encodings.is_empty() { vec!["North American English"] } else { encodings };
-    device.set_items(37, &encodings, encodings.iter().position(|e| *e == s.encoding).map(|i| i as u32).or(Some(0)));
-    device.set_items(39, CASES, Some(u32::from(s.high_punctuation)));
-    device.set_items(41, CASES, Some(u32::from(s.upper_case)));
+    device.set_own_items(37, &encodings, encodings.iter().position(|e| *e == s.encoding).map(|i| i as u32).or(Some(0)));
+    device.set_own_items(39, CASES, Some(u32::from(s.high_punctuation)));
+    device.set_own_items(41, CASES, Some(u32::from(s.upper_case)));
     device.set_checked(44, s.reverse_order);
-    device.set_items(46, bc_core::emboss_p55::VSHIFTS, Some(s.vshift.min(4) as u32));
+    device.set_own_items(46, bc_core::emboss_p55::VSHIFTS, Some(s.vshift.min(4) as u32));
     device.set_checked(52, s.z_fold);
     // The page's other fields as the setup has them; one it does not hold is empty (after a change of model those
     // the model gives, spec 25 18.3).
@@ -432,8 +435,8 @@ fn fill_sheet(general: &Dlg, device: &Dlg, advanced: &Dlg, s: &Setup, cat: &Cata
     advanced.set_checked(5, s.custom_codes);
     advanced.set_text(7, &s.start_codes);
     advanced.set_text(9, &s.end_codes);
-    advanced.set_items(12, LINE_ENDS, Some(s.end_of_line.min(2) as u32));
-    advanced.set_items(14, PAGE_ENDS, Some(s.end_of_page.min(5) as u32));
+    advanced.set_own_items(12, LINE_ENDS, Some(s.end_of_line.min(2) as u32));
+    advanced.set_own_items(14, PAGE_ENDS, Some(s.end_of_page.min(5) as u32));
     advanced.set_checked(15, s.eol_on_full_line);
     advanced.set_checked(16, s.eop_on_full_page);
     advanced.set_checked(17, s.pad_lines);
@@ -525,7 +528,7 @@ fn show_output(general: &Dlg, advanced: &Dlg, has_model: bool, printer_only: boo
 /// font size (10 to 12) and the two ink adjustments (15, 17). A stored printer or font the system no longer has is
 /// left unchosen.
 fn fill_transend(page: &Dlg, s: &Setup) {
-    page.set_items(5, TRANSEND_FILTERS, Some(s.transend_filter.min(2) as u32));
+    page.set_own_items(5, TRANSEND_FILTERS, Some(s.transend_filter.min(2) as u32));
     fill_ink_printers(page, s.transend_filter, &s.ink_printer);
     let fonts = crate::print::font_names();
     let font_refs: Vec<&str> = fonts.iter().map(String::as_str).collect();
@@ -657,8 +660,8 @@ pub fn layout_transend_page(page: &Dlg) {
 /// Settings, TranSend SE and Advanced, in that order; the caller takes the TranSend SE tab away for a model without
 /// TranSend.
 fn build_sheet(setup: &Setup, cat: &Catalog) -> (Dlg, Vec<Dlg>) {
-    let pages = [(10001, "General"), (10002, "Device Settings"), (10003, "TranSend SE"), (10004, "Advanced")];
-    let title = format!("Embosser Setup - {}", if setup.shown_name().is_empty() { "Untitled Configuration".to_string() } else { setup.shown_name() });
+    let pages = [(10001, bc_core::mark!("General")), (10002, bc_core::mark!("Device Settings")), (10003, bc_core::mark!("TranSend SE")), (10004, bc_core::mark!("Advanced"))];
+    let title = bc_core::tr!("Embosser Setup - {}", if setup.shown_name().is_empty() { bc_core::tr!("Untitled Configuration") } else { setup.shown_name() });
     let (sheet, p) = Dlg::sheet(&crate::app::frame(), 10000, &title, &pages);
     // Configuration location (8, 9) and Default Form (10, 11) are at the same spot, and
     // Configuration location is shown (audit print-emboss E10); the setup's form follows its model.
@@ -727,7 +730,7 @@ pub fn edit(setup: &mut Setup, cat: &Catalog) -> bool {
     let transend_page = &p[2];
     let advanced = &p[3];
     let opened = find_model(cat, &setup.model);
-    Dlg::set_sheet_page(&p, 2, "TranSend SE", has_transend(opened));
+    Dlg::set_sheet_page(&p, 2, bc_core::mark!("TranSend SE"), has_transend(opened));
     show_general(general, opened.is_some(), printer_only(general, device));
     show_output(general, advanced, opened.is_some(), printer_only(general, device));
     // A new printer choice shows the printers it allows, keeping the printer chosen when it is still among them.
@@ -794,7 +797,7 @@ pub fn edit(setup: &mut Setup, cat: &Catalog) -> bool {
                 }
                 show_general(&pages[0], model.is_some(), printer_only(&pages[0], &pages[1]));
                 show_output(&pages[0], &pages[3], model.is_some(), printer_only(&pages[0], &pages[1]));
-                Dlg::set_sheet_page(&pages, 2, "TranSend SE", has_transend(model));
+                Dlg::set_sheet_page(&pages, 2, bc_core::mark!("TranSend SE"), has_transend(model));
             });
         });
     }
@@ -825,7 +828,7 @@ pub fn edit(setup: &mut Setup, cat: &Catalog) -> bool {
         let s = read_sheet(&p, setup, cat, &model);
         let taken = setup_names().into_iter().any(|n| n == s.shown_name() && n != setup.shown_name());
         if taken {
-            crate::commands::message(&format!("You already have a configuration named \"{}\".  Please give a different name.", s.shown_name()));
+            crate::commands::message(&bc_core::tr!("You already have a configuration named \"{}\".  Please give a different name.", s.shown_name()));
             continue;
         }
         *setup = s;

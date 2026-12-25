@@ -4,6 +4,8 @@
 //! The state is never held while a dialog or message is open (see app.rs), so each command reads what it needs,
 //! shows its dialog, then writes back.
 
+use bc_core::ui_text::{tr, tr_file_types};
+use crate::ui_language::show_box;
 use std::path::Path;
 
 use wxdragon::prelude::*;
@@ -25,10 +27,7 @@ use bc_core::table_list::TableList;
 pub fn message(text: &str) {
     let _cursor = NoBusyCursor::new();
     let f = app::frame();
-    MessageDialog::builder(&f, text, "BrailleCraft")
-        .with_style(MessageDialogStyle::OK | MessageDialogStyle::IconInformation)
-        .build()
-        .show_modal();
+    show_box(&MessageDialog::builder(&f, &tr(text), "BrailleCraft").with_style(MessageDialogStyle::OK | MessageDialogStyle::IconInformation).build());
 }
 
 /// The usual pointer while a box or dialog is up in the middle of work under the wait cursor.
@@ -56,19 +55,13 @@ impl Drop for NoBusyCursor {
 /// A message of the command line run shown as a box: titled "Error" with the warning icon.
 pub fn error_box(text: &str) {
     let f = app::frame();
-    MessageDialog::builder(&f, text, "Error")
-        .with_style(MessageDialogStyle::OK | MessageDialogStyle::IconWarning)
-        .build()
-        .show_modal();
+    show_box(&MessageDialog::builder(&f, &tr(text), &bc_core::tr!("Error")).with_style(MessageDialogStyle::OK | MessageDialogStyle::IconWarning).build());
 }
 
 /// The command line's usage shown as a box: titled "Note" with the information icon.
 pub fn note_box(text: &str) {
     let f = app::frame();
-    MessageDialog::builder(&f, text, "Note")
-        .with_style(MessageDialogStyle::OK | MessageDialogStyle::IconInformation)
-        .build()
-        .show_modal();
+    show_box(&MessageDialog::builder(&f, &tr(text), &bc_core::tr!("Note")).with_style(MessageDialogStyle::OK | MessageDialogStyle::IconInformation).build());
 }
 
 /// /resetfilesavefolder (`save`) and /resetfileopenfolder: the Save or the Open dialog shown once, titled "Save:",
@@ -76,12 +69,12 @@ pub fn note_box(text: &str) {
 /// it starts in next. Nothing is done with the answer and no setting is changed (AutoSave openPath and savePath stay
 /// as they are).
 pub fn reset_file_folder(save: bool) {
-    const TYPES: [&str; 4] = ["HTML (*.htm)|*.htm", "HTML with MathJax (*.htm)|*.htm", "LaTeX (*.tex)|*.tex", "Coded text (*.txt)|*.txt"];
+    const TYPES: [&str; 4] = [bc_core::mark!("HTML (*.htm)|*.htm"), bc_core::mark!("HTML with MathJax (*.htm)|*.htm"), bc_core::mark!("LaTeX (*.tex)|*.tex"), bc_core::mark!("Coded text (*.txt)|*.txt")];
     let f = app::frame();
     let style = if save { FileDialogStyle::Save } else { FileDialogStyle::Open };
     let dialog = FileDialog::builder(&f)
-        .with_message("Save:")
-        .with_wildcard(&TYPES.join("|"))
+        .with_message(&bc_core::tr!("Save:"))
+        .with_wildcard(&tr_file_types(&TYPES.join("|")))
         .with_style(style)
         .with_default_dir(&StandardPaths::documents_dir())
         .build();
@@ -90,30 +83,21 @@ pub fn reset_file_folder(save: bool) {
 
 pub(crate) fn yes_no(text: &str) -> bool {
     let f = app::frame();
-    MessageDialog::builder(&f, text, "BrailleCraft")
-        .with_style(MessageDialogStyle::YesNo | MessageDialogStyle::IconQuestion)
-        .build()
-        .show_modal()
+    show_box(&MessageDialog::builder(&f, &tr(text), "BrailleCraft").with_style(MessageDialogStyle::YesNo | MessageDialogStyle::IconQuestion).build())
         == wxdragon::id::ID_YES
 }
 
 /// OK or Cancel: true for OK.
 pub(crate) fn ok_cancel(text: &str) -> bool {
     let f = app::frame();
-    MessageDialog::builder(&f, text, "BrailleCraft")
-        .with_style(MessageDialogStyle::OK | MessageDialogStyle::Cancel | MessageDialogStyle::IconInformation)
-        .build()
-        .show_modal()
+    show_box(&MessageDialog::builder(&f, &tr(text), "BrailleCraft").with_style(MessageDialogStyle::OK | MessageDialogStyle::Cancel | MessageDialogStyle::IconInformation).build())
         == wxdragon::id::ID_OK
 }
 
 /// Yes, No or Cancel: Some(true), Some(false), None.
 fn yes_no_cancel(text: &str) -> Option<bool> {
     let f = app::frame();
-    let r = MessageDialog::builder(&f, text, "BrailleCraft")
-        .with_style(MessageDialogStyle::YesNo | MessageDialogStyle::Cancel | MessageDialogStyle::IconWarning)
-        .build()
-        .show_modal();
+    let r = show_box(&MessageDialog::builder(&f, &tr(text), "BrailleCraft").with_style(MessageDialogStyle::YesNo | MessageDialogStyle::Cancel | MessageDialogStyle::IconWarning).build());
     if r == wxdragon::id::ID_YES {
         Some(true)
     } else if r == wxdragon::id::ID_NO {
@@ -163,8 +147,8 @@ fn page_numbering() {
         check_number_read(
             read_number(&d.text(31), FIRST_PAGE_WIDTH),
             31,
-            "The first page to display page numbers must not be less than %d.",
-            "The first page to display page numbers must not be greater than %d.",
+            bc_core::mark!("The first page to display page numbers must not be less than %d."),
+            bc_core::mark!("The first page to display page numbers must not be greater than %d."),
         )
     });
     d.place_third();
@@ -276,12 +260,12 @@ enum Kept {
 /// The list items of the kept combo boxes, in the order of their setting words.
 /// The hyperlink choices of Import Options in the order the dialog lists them (strings 1925 to 1928), which is the
 /// order of the kept words url, text, both and hyper (spec 18) and of the import's hyperlink actions 0 to 3.
-const HYPERLINK_ITEMS: &[&str] = &["URLs Only", "Text Only", "Both Text and URLs", "Structured Hyperlinks"];
-const UNKNOWN_ITEMS: &[&str] = &["Mark with asterisk (*)", "Ignore", "Output Unicode value"];
-const PRINT_PAGE_ITEMS: &[&str] = &["Ignore", "Mark from Word document", "Treat hard page breaks as print page breaks", "Use publishers' <ipp no=#> reference page tags"];
+const HYPERLINK_ITEMS: &[&str] = &[bc_core::mark!("URLs Only"), bc_core::mark!("Text Only"), bc_core::mark!("Both Text and URLs"), bc_core::mark!("Structured Hyperlinks")];
+const UNKNOWN_ITEMS: &[&str] = &[bc_core::mark!("Mark with asterisk (*)"), bc_core::mark!("Ignore"), bc_core::mark!("Output Unicode value")];
+const PRINT_PAGE_ITEMS: &[&str] = &[bc_core::mark!("Ignore"), bc_core::mark!("Mark from Word document"), bc_core::mark!("Treat hard page breaks as print page breaks"), bc_core::mark!("Use publishers' <ipp no=#> reference page tags")];
 /// The kinds a UEB typeform mapping of the Word Importer can be (the list of spec 18 A3, with the
 /// attribute names tables/word-styles/typeform-attributes.txt normalises), for the combo boxes 20 to 35 of 1036.
-const TYPEFORM_KINDS: &[&str] = &["(Unused)", "Font Is", "Font Contains", "Highlight Is", "Text Color Is", "Drop Shadow", "Outline"];
+const TYPEFORM_KINDS: &[&str] = &[bc_core::mark!("(Unused)"), bc_core::mark!("Font Is"), bc_core::mark!("Font Contains"), bc_core::mark!("Highlight Is"), bc_core::mark!("Text Color Is"), bc_core::mark!("Drop Shadow"), bc_core::mark!("Outline")];
 
 /// Global, Import Options (1037): spec 18 section 18.6.
 const KEPT_IMPORT_OPTIONS: &[Kept] = &[
@@ -299,7 +283,7 @@ const KEPT_IMPORT_OPTIONS: &[Kept] = &[
 ];
 
 /// The words of the HanScriptLanguage setting, by value (0 Mandarin to 3 Korean).
-const HAN_LANGUAGES: &[&str] = &["Mandarin", "Cantonese", "Japanese", "Korean"];
+const HAN_LANGUAGES: &[&str] = &[bc_core::mark!("Mandarin"), bc_core::mark!("Cantonese"), bc_core::mark!("Japanese"), bc_core::mark!("Korean")];
 
 /// Global, WordPerfect Importer (1035).
 const KEPT_WORDPERFECT: &[Kept] = &[
@@ -768,8 +752,8 @@ fn insert_code(id: i32) {
 fn add_picture() {
     let f = app::frame();
     let dialog = FileDialog::builder(&f)
-        .with_message(bc_core::picture::TITLE)
-        .with_wildcard(&format!("{}|*.bpx;*.brg;*.sig;*.vim|{}|{}|All Files (*.*)|*", bc_core::picture::FILTER_NAME, bc_core::picture::IMAGE_FILTER_NAME, bc_core::picture::IMAGE_FILTER))
+        .with_message(&tr(bc_core::picture::TITLE))
+        .with_wildcard(&tr_file_types(&format!("{}|*.bpx;*.brg;*.sig;*.vim|{}|{}|All Files (*.*)|*", bc_core::picture::FILTER_NAME, bc_core::picture::IMAGE_FILTER_NAME, bc_core::picture::IMAGE_FILTER)))
         .with_style(FileDialogStyle::Open | FileDialogStyle::FileMustExist)
         .build();
     let path = (dialog.show_modal() == wxdragon::id::ID_OK).then(|| dialog.get_path()).flatten();
@@ -1006,16 +990,16 @@ pub fn run(id: i32, checked: bool) {
         }
         3113 => {
             kept_settings_dialog(1037, KEPT_IMPORT_OPTIONS, |d| {
-                d.set_items(7, HYPERLINK_ITEMS, Some(2));
-                d.set_items(23, UNKNOWN_ITEMS, Some(0));
+                d.set_own_items(7, HYPERLINK_ITEMS, Some(2));
+                d.set_own_items(23, UNKNOWN_ITEMS, Some(0));
             });
         }
         3114 => kept_settings_dialog(1035, KEPT_WORDPERFECT, |_| {}),
         3115 => {
             kept_settings_dialog(1036, KEPT_WORD, |d| {
-                d.set_items(10, PRINT_PAGE_ITEMS, Some(0));
+                d.set_own_items(10, PRINT_PAGE_ITEMS, Some(0));
                 for combo in [20, 23, 26, 29, 32, 35] {
-                    d.set_items(combo, TYPEFORM_KINDS, Some(0));
+                    d.set_own_items(combo, TYPEFORM_KINDS, Some(0));
                 }
             });
         }
@@ -1076,7 +1060,7 @@ struct TemplateIds {
 const NEW_TEMPLATES: TemplateIds = TemplateIds { list: 10, default: 11, hide: 12, show: 13, region: 14, show_hidden: 15, kept: true };
 const IMPORT_TEMPLATES: TemplateIds = TemplateIds { list: 7, default: 8, hide: 9, show: 10, region: 11, show_hidden: 12, kept: false };
 
-const REGION_NAMES: [&str; 6] = ["Western Hemisphere", "Europe", "Asia", "Africa", "Pacific", "All Regions/All Languages"];
+const REGION_NAMES: [&str; 6] = [bc_core::mark!("Western Hemisphere"), bc_core::mark!("Europe"), bc_core::mark!("Asia"), bc_core::mark!("Africa"), bc_core::mark!("Pacific"), bc_core::mark!("All Regions/All Languages")];
 
 fn region_of(i: usize) -> u32 {
     if i >= 5 {
@@ -1173,7 +1157,7 @@ fn template_chooser(d: &Dlg, ids: TemplateIds) -> std::rc::Rc<std::cell::RefCell
     d.on_button(ids.region, move || {
         let current = (0..REGION_NAMES.len()).position(|i| region_of(i) == st.borrow().region);
         let r = open_dialog(1018, None);
-        r.set_items(7, &REGION_NAMES, current.map(|i| i as u32));
+        r.set_own_items(7, &REGION_NAMES, current.map(|i| i as u32));
         let ok = r.show() == 1;
         let chosen = r.selection(7);
         r.destroy();
@@ -1269,51 +1253,51 @@ fn file_new() {
 /// Open dialog hands it a file spec whose name is empty (case 0x44e L921182-921183, FUN_0083a960 L963064,
 /// FUN_00861c00 L986936), the name SetFileName gets (L809763).
 fn pick_file(insert: bool) -> Option<std::path::PathBuf> {
-    const DOCUMENTS: &str = "BrailleCraft Files (*.dxp; *.dxb)|*.dxp;*.dxb";
-    const BRF: &str = "Formatted Braille Files (*.brf; *.brl)|*.brf;*.brl";
-    const PDF: &str = "Portable Document Format (*.pdf)|*.pdf";
-    const GRAPHICS: &str = "Braille Graphics Files (*.bpx; *.brg; *.sig; *.vim)|*.bpx;*.brg;*.sig;*.vim";
-    const MUSIC: &str = "Music Files (*.lim; *.mid; *.mus)|*.lim;*.mid;*.mus";
-    const WORD: &str = "Word Documents (*.doc; *.docx)|*.doc;*.docx";
-    const WORDPERFECT: &str = "WordPerfect Files (*.wp; *.wpd; *.wp5; *.wp6)|*.wp;*.wpd;*.wp5;*.wp6";
-    const HTML: &str = "HTML Files (*.htm; *.html)|*.htm;*.html";
-    const DAISY: &str = "DAISY and NIMAS Files (*.xml)|*.xml";
-    const LATEX: &str = "LaTeX Files (*.tex)|*.tex";
-    const EXCEL: &str = "Excel Workbooks (*.xlsx; *.xls; *.xlsb)|*.xlsx;*.xls;*.xlsb";
-    const SPREADSHEET: &str = "OpenDocument Spreadsheets (*.ods)|*.ods";
-    const SEPARATED: &str = "CSV and TSV Files (*.csv; *.tsv; *.tab)|*.csv;*.tsv;*.tab";
-    const OPENDOCUMENT: &str = "OpenDocument Text (*.odt)|*.odt";
-    const PAGES: &str = "Pages Documents (*.pages)|*.pages";
-    const HANGUL: &str = "Hangul Documents (*.hwp)|*.hwp";
-    const PEF: &str = "PEF Files (*.pef)|*.pef";
-    const MARKDOWN: &str = "Markdown Files (*.md; *.markdown)|*.md;*.markdown";
-    const RTF: &str = "Rich Text Format (*.rtf)|*.rtf";
-    const EPUB: &str = "EPUB Books (*.epub)|*.epub";
-    const PPTX: &str = "PowerPoint Presentations (*.pptx)|*.pptx";
-    const INDESIGN: &str = "InDesign Documents (*.idml; *.indd; *.indt)|*.idml;*.indd;*.indt";
-    const PICTURES: &str = "Pictures (*.png; *.jpg; *.jpeg; *.tif; *.tiff; *.gif; *.bmp)|*.png;*.jpg;*.jpeg;*.tif;*.tiff;*.gif;*.bmp";
-    const EBRAILLE: &str = "eBraille Files (*.ebrl)|*.ebrl";
-    const BRAILLEBLASTER: &str = "BrailleBlaster Files (*.bbx; *.bbz)|*.bbx;*.bbz";
-    const EBOOKS: &str = "Kindle and FictionBook Files (*.mobi; *.azw; *.azw3; *.prc; *.fb2; *.fbz)|*.mobi;*.azw;*.azw3;*.prc;*.fb2;*.fbz";
-    const MATHS: &str = "MathML and AsciiMath Files (*.mml; *.mathml; *.asciimath; *.amath)|*.mml;*.mathml;*.asciimath;*.amath";
-    const TEI_DOCBOOK: &str = "TEI and DocBook Files (*.xml; *.tei; *.docbook; *.dbk)|*.xml;*.tei;*.docbook;*.dbk";
-    const SCRIBUS: &str = "Scribus Documents (*.sla; *.sla.gz)|*.sla;*.sla.gz";
-    const ASCIIDOC: &str = "AsciiDoc Files (*.adoc; *.asciidoc)|*.adoc;*.asciidoc";
+    const DOCUMENTS: &str = bc_core::mark!("BrailleCraft Files (*.dxp; *.dxb)|*.dxp;*.dxb");
+    const BRF: &str = bc_core::mark!("Formatted Braille Files (*.brf; *.brl)|*.brf;*.brl");
+    const PDF: &str = bc_core::mark!("Portable Document Format (*.pdf)|*.pdf");
+    const GRAPHICS: &str = bc_core::mark!("Braille Graphics Files (*.bpx; *.brg; *.sig; *.vim)|*.bpx;*.brg;*.sig;*.vim");
+    const MUSIC: &str = bc_core::mark!("Music Files (*.lim; *.mid; *.mus)|*.lim;*.mid;*.mus");
+    const WORD: &str = bc_core::mark!("Word Documents (*.doc; *.docx)|*.doc;*.docx");
+    const WORDPERFECT: &str = bc_core::mark!("WordPerfect Files (*.wp; *.wpd; *.wp5; *.wp6)|*.wp;*.wpd;*.wp5;*.wp6");
+    const HTML: &str = bc_core::mark!("HTML Files (*.htm; *.html)|*.htm;*.html");
+    const DAISY: &str = bc_core::mark!("DAISY and NIMAS Files (*.xml)|*.xml");
+    const LATEX: &str = bc_core::mark!("LaTeX Files (*.tex)|*.tex");
+    const EXCEL: &str = bc_core::mark!("Excel Workbooks (*.xlsx; *.xls; *.xlsb)|*.xlsx;*.xls;*.xlsb");
+    const SPREADSHEET: &str = bc_core::mark!("OpenDocument Spreadsheets (*.ods)|*.ods");
+    const SEPARATED: &str = bc_core::mark!("CSV and TSV Files (*.csv; *.tsv; *.tab)|*.csv;*.tsv;*.tab");
+    const OPENDOCUMENT: &str = bc_core::mark!("OpenDocument Text (*.odt)|*.odt");
+    const PAGES: &str = bc_core::mark!("Pages Documents (*.pages)|*.pages");
+    const HANGUL: &str = bc_core::mark!("Hangul Documents (*.hwp)|*.hwp");
+    const PEF: &str = bc_core::mark!("PEF Files (*.pef)|*.pef");
+    const MARKDOWN: &str = bc_core::mark!("Markdown Files (*.md; *.markdown)|*.md;*.markdown");
+    const RTF: &str = bc_core::mark!("Rich Text Format (*.rtf)|*.rtf");
+    const EPUB: &str = bc_core::mark!("EPUB Books (*.epub)|*.epub");
+    const PPTX: &str = bc_core::mark!("PowerPoint Presentations (*.pptx)|*.pptx");
+    const INDESIGN: &str = bc_core::mark!("InDesign Documents (*.idml; *.indd; *.indt)|*.idml;*.indd;*.indt");
+    const PICTURES: &str = bc_core::mark!("Pictures (*.png; *.jpg; *.jpeg; *.tif; *.tiff; *.gif; *.bmp)|*.png;*.jpg;*.jpeg;*.tif;*.tiff;*.gif;*.bmp");
+    const EBRAILLE: &str = bc_core::mark!("eBraille Files (*.ebrl)|*.ebrl");
+    const BRAILLEBLASTER: &str = bc_core::mark!("BrailleBlaster Files (*.bbx; *.bbz)|*.bbx;*.bbz");
+    const EBOOKS: &str = bc_core::mark!("Kindle and FictionBook Files (*.mobi; *.azw; *.azw3; *.prc; *.fb2; *.fbz)|*.mobi;*.azw;*.azw3;*.prc;*.fb2;*.fbz");
+    const MATHS: &str = bc_core::mark!("MathML and AsciiMath Files (*.mml; *.mathml; *.asciimath; *.amath)|*.mml;*.mathml;*.asciimath;*.amath");
+    const TEI_DOCBOOK: &str = bc_core::mark!("TEI and DocBook Files (*.xml; *.tei; *.docbook; *.dbk)|*.xml;*.tei;*.docbook;*.dbk");
+    const SCRIBUS: &str = bc_core::mark!("Scribus Documents (*.sla; *.sla.gz)|*.sla;*.sla.gz");
+    const ASCIIDOC: &str = bc_core::mark!("AsciiDoc Files (*.adoc; *.asciidoc)|*.adoc;*.asciidoc");
     const RST: &str = "reStructuredText Files (*.rst; *.rest)|*.rst;*.rest";
-    const ALL: &str = "All Files (*.*)|*";
+    const ALL: &str = bc_core::mark!("All Files (*.*)|*");
     let (title, types): (&str, &[&str]) = if insert {
         (
-            "Select file to insert\u{2026}",
+            bc_core::mark!("Select file to insert\u{2026}"),
             &[DOCUMENTS, BRF, GRAPHICS, MUSIC, WORD, WORDPERFECT, HTML, DAISY, LATEX, EXCEL, SPREADSHEET, SEPARATED, OPENDOCUMENT, PAGES, HANGUL, PEF, MARKDOWN, RTF, EPUB, EBOOKS, PPTX, INDESIGN, PICTURES, EBRAILLE, BRAILLEBLASTER, MATHS, TEI_DOCBOOK, SCRIBUS, ASCIIDOC, RST, ALL],
         )
     } else {
-        ("Open", &[DOCUMENTS, BRF, PDF, WORD, WORDPERFECT, HTML, DAISY, LATEX, EXCEL, SPREADSHEET, SEPARATED, OPENDOCUMENT, PAGES, HANGUL, PEF, MARKDOWN, RTF, EPUB, EBOOKS, PPTX, INDESIGN, PICTURES, EBRAILLE, BRAILLEBLASTER, MATHS, TEI_DOCBOOK, SCRIBUS, ASCIIDOC, RST, ALL])
+        (bc_core::mark!("Open"), &[DOCUMENTS, BRF, PDF, WORD, WORDPERFECT, HTML, DAISY, LATEX, EXCEL, SPREADSHEET, SEPARATED, OPENDOCUMENT, PAGES, HANGUL, PEF, MARKDOWN, RTF, EPUB, EBOOKS, PPTX, INDESIGN, PICTURES, EBRAILLE, BRAILLEBLASTER, MATHS, TEI_DOCBOOK, SCRIBUS, ASCIIDOC, RST, ALL])
     };
     let folder = Some(settings_store::get_folder("AutoSave", "openPath", "")).filter(|f| !f.is_empty() && Path::new(f).is_dir());
     let f = app::frame();
     let mut builder = FileDialog::builder(&f)
-        .with_message(title)
-        .with_wildcard(&types.join("|"))
+        .with_message(&tr(title))
+        .with_wildcard(&tr_file_types(&types.join("|")))
         .with_style(FileDialogStyle::Open | FileDialogStyle::FileMustExist);
     if let Some(folder) = &folder {
         builder = builder.with_default_dir(folder);
@@ -1382,9 +1366,9 @@ pub(crate) fn open_dx_document(path: &Path) -> Option<u64> {
                 } else {
                     let form = doc.layout.as_ref().map(|l| crate::embosser::form_name(&l.form)).unwrap_or_default();
                     let (lines, cells) = doc.layout.as_ref().map_or((d.lines, d.cells), |l| (u32::from(l.lines), u32::from(l.cells)));
-                    undefined_setup = Some(format!(
+                    undefined_setup = Some(bc_core::tr!(
                         "This document is set to use paper size \"{form}\" on an undefined embosser (\"{}\").  You must fix this in the \"Document: Embosser Settings\" dialogue before embossing the document; you should choose an embosser and paper size capable of fitting {lines} lines of {cells} cells to avoid reformatting the document.",
-                        doc.embosser
+                        doc.embosser, form, lines, cells
                     ));
                 }
             }
@@ -1553,9 +1537,9 @@ pub fn open_path_asking(path: &Path, ask: bool) -> Option<u64> {
 /// Message 2428 for a file that cannot be read, with its full name (2426 when it has none).
 fn unable_to_open(path: &Path) -> String {
     if path.as_os_str().is_empty() {
-        "Unable to open file.".to_string()
+        bc_core::mark!("Unable to open file.").to_string()
     } else {
-        format!("Unable to open file: {}", path.display())
+        bc_core::tr!("Unable to open file: {}", path.display())
     }
 }
 
@@ -1621,7 +1605,7 @@ fn import_dialog(kind: FileKind) -> Option<ImportChoice> {
     let filters = FileKind::filters();
     let names: Vec<&str> = filters.iter().map(|f| f.1).collect();
     let at = filters.iter().position(|f| f.0 == kind).unwrap_or(filters.len() - 1);
-    d.set_items(14, &names, Some(at as u32));
+    d.set_own_items(14, &names, Some(at as u32));
     let code_pages: Vec<&str> = bc_core::codepages::NAMES.to_vec();
     let encodings: Vec<&str> = encodings::all().iter().map(|e| e.name.as_str()).collect();
     let code_page = import_code_page();
@@ -1633,13 +1617,13 @@ fn import_dialog(kind: FileKind) -> Option<ImportChoice> {
         let (d, code_pages, encodings, code_page) = (copy(&d), code_pages.clone(), encodings.clone(), code_page.clone());
         move |k: FileKind| {
             let (label, items, at): (&str, &[&str], Option<usize>) = if k.asks_code_page() {
-                ("Code Page (Character Set):", &code_pages, code_pages.iter().position(|c| *c == code_page))
+                (bc_core::mark!("Code Page (Character Set):"), &code_pages, code_pages.iter().position(|c| *c == code_page))
             } else if k.asks_braille_encoding() {
-                ("Braille Encoding:", &encodings, encoding_at)
+                (bc_core::mark!("Braille Encoding:"), &encodings, encoding_at)
             } else {
                 ("", &[], None)
             };
-            d.set_text(15, label);
+            d.set_text(15, &tr(label));
             d.set_items(16, items, at.map(|i| i as u32));
             for id in [15, 16] {
                 if let Some(w) = d.win(id) {
@@ -1687,7 +1671,7 @@ fn import_dialog(kind: FileKind) -> Option<ImportChoice> {
 /// The notice that formatted braille may be reformatted (1054), with its "Do not show this message again" box, kept
 /// under Mutable, BrailleReformatWarning. False when it is closed without OK.
 fn reformat_notice() -> bool {
-    once_notice("BrailleReformatWarning", "BrailleCraft may reformat your braille document. To avoid this, set the \"Read formatted braille without interpretation\" option in the Global: Formatted Braille Importer dialog.")
+    once_notice("BrailleReformatWarning", bc_core::mark!("BrailleCraft may reformat your braille document. To avoid this, set the \"Read formatted braille without interpretation\" option in the Global: Formatted Braille Importer dialog."))
 }
 
 /// A notice (1054) with its "Do not show this message again" box, kept under Mutable by `key`
@@ -1698,7 +1682,7 @@ pub fn once_notice(key: &str, text: &str) -> bool {
         return answer == 1;
     }
     let d = open_dialog(1054, Some("BrailleCraft"));
-    d.set_text(5, text);
+    d.set_text(5, &tr(text));
     let answer = d.show();
     let keep = d.checked(6);
     d.destroy();
@@ -1909,7 +1893,7 @@ fn read_import(bytes: &[u8], choice: &ImportChoice) -> Option<ReadImport> {
 
 /// The file through its import chain, with a progress window when that takes long.
 fn run_import(bytes: &[u8], recipe: &Recipe, files: &translation::ImportFiles) -> bc_core::import_chain::Imported {
-    crate::wait::run("BrailleCraft Document Importer", "Importing the document...", || bc_core::import_chain::run(bytes, recipe, files))
+    crate::wait::run(bc_core::mark!("BrailleCraft Document Importer"), bc_core::mark!("Importing the document..."), || bc_core::import_chain::run(bytes, recipe, files))
 }
 
 /// The WordPerfect Importer's settings (Global, WordPerfect Importer, 1035) as they were last kept, the defaults
@@ -2089,7 +2073,7 @@ fn confirm_discard(key: u64) -> bool {
     if !dirty {
         return true;
     }
-    match yes_no_cancel(&format!("Document \"{name}\" not saved!  Save changes?")) {
+    match yes_no_cancel(&bc_core::tr!("Document \"{name}\" not saved!  Save changes?", name)) {
         None => false,
         Some(true) => save(Some(key), false),
         Some(false) => true,
@@ -2145,38 +2129,38 @@ enum SaveType {
 fn save_types(braille: bool) -> &'static [(&'static str, &'static str, SaveType)] {
     if braille {
         &[
-            ("Braille document (*.dxb)", "dxb", SaveType::Document),
-            ("Braille document, older format (*.dxb)", "dxb", SaveType::OlderDocument),
-            ("Formatted braille (*.brf)", "brf", SaveType::Formatted),
-            ("Coded braille (*.bru)", "bru", SaveType::Coded),
-            ("Refreshable braille (*.lbf)", "lbf", SaveType::Refreshable),
+            (bc_core::mark!("Braille document (*.dxb)"), "dxb", SaveType::Document),
+            (bc_core::mark!("Braille document, older format (*.dxb)"), "dxb", SaveType::OlderDocument),
+            (bc_core::mark!("Formatted braille (*.brf)"), "brf", SaveType::Formatted),
+            (bc_core::mark!("Coded braille (*.bru)"), "bru", SaveType::Coded),
+            (bc_core::mark!("Refreshable braille (*.lbf)"), "lbf", SaveType::Refreshable),
             ("eBraille (*.ebrl)", "ebrl", SaveType::EBraille),
-            ("Portable Embosser Format (*.pef)", "pef", SaveType::Pef),
-            ("Markdown (*.md)", "md", SaveType::Markdown),
-            ("PDF (*.pdf)", "pdf", SaveType::Pdf(false)),
-            ("PDF with interline print (*.pdf)", "pdf", SaveType::Pdf(true)),
-            ("Word Document (*.docx)", "docx", SaveType::Word),
-            ("Pictures of the pages (*.png)", "png", SaveType::Png(false)),
-            ("Pictures of the pages with interline print (*.png)", "png", SaveType::Png(true)),
-            ("Tactile pictures (*.svg)", "svg", SaveType::Svg),
+            (bc_core::mark!("Portable Embosser Format (*.pef)"), "pef", SaveType::Pef),
+            (bc_core::mark!("Markdown (*.md)"), "md", SaveType::Markdown),
+            (bc_core::mark!("PDF (*.pdf)"), "pdf", SaveType::Pdf(false)),
+            (bc_core::mark!("PDF with interline print (*.pdf)"), "pdf", SaveType::Pdf(true)),
+            (bc_core::mark!("Word Document (*.docx)"), "docx", SaveType::Word),
+            (bc_core::mark!("Pictures of the pages (*.png)"), "png", SaveType::Png(false)),
+            (bc_core::mark!("Pictures of the pages with interline print (*.png)"), "png", SaveType::Png(true)),
+            (bc_core::mark!("Tactile pictures (*.svg)"), "svg", SaveType::Svg),
         ]
     } else {
         &[
-            ("Print document (*.dxp)", "dxp", SaveType::Document),
-            ("Print document, older format (*.dxp)", "dxp", SaveType::OlderDocument),
-            ("Formatted text (*.prf)", "prf", SaveType::Formatted),
-            ("Coded text (*.txt)", "txt", SaveType::Coded),
-            ("EPUB 3 (*.epub)", "epub", SaveType::EBraille),
-            ("HTML (*.htm)", "htm", SaveType::Html),
-            ("LaTeX (*.tex)", "tex", SaveType::Latex),
-            ("HTML with MathJax (*.htm)", "htm", SaveType::HtmlMathJax),
-            ("Markdown (*.md)", "md", SaveType::Markdown),
-            ("Word Document (*.docx)", "docx", SaveType::Word),
-            ("OpenDocument Text (*.odt)", "odt", SaveType::Odt),
-            ("Rich Text Format (*.rtf)", "rtf", SaveType::Rtf),
-            ("PDF (*.pdf)", "pdf", SaveType::Pdf(false)),
-            ("Pictures of the pages (*.png)", "png", SaveType::Png(false)),
-            ("Tactile pictures (*.svg)", "svg", SaveType::Svg),
+            (bc_core::mark!("Print document (*.dxp)"), "dxp", SaveType::Document),
+            (bc_core::mark!("Print document, older format (*.dxp)"), "dxp", SaveType::OlderDocument),
+            (bc_core::mark!("Formatted text (*.prf)"), "prf", SaveType::Formatted),
+            (bc_core::mark!("Coded text (*.txt)"), "txt", SaveType::Coded),
+            (bc_core::mark!("EPUB 3 (*.epub)"), "epub", SaveType::EBraille),
+            (bc_core::mark!("HTML (*.htm)"), "htm", SaveType::Html),
+            (bc_core::mark!("LaTeX (*.tex)"), "tex", SaveType::Latex),
+            (bc_core::mark!("HTML with MathJax (*.htm)"), "htm", SaveType::HtmlMathJax),
+            (bc_core::mark!("Markdown (*.md)"), "md", SaveType::Markdown),
+            (bc_core::mark!("Word Document (*.docx)"), "docx", SaveType::Word),
+            (bc_core::mark!("OpenDocument Text (*.odt)"), "odt", SaveType::Odt),
+            (bc_core::mark!("Rich Text Format (*.rtf)"), "rtf", SaveType::Rtf),
+            (bc_core::mark!("PDF (*.pdf)"), "pdf", SaveType::Pdf(false)),
+            (bc_core::mark!("Pictures of the pages (*.png)"), "png", SaveType::Png(false)),
+            (bc_core::mark!("Tactile pictures (*.svg)"), "svg", SaveType::Svg),
         ]
     }
 }
@@ -2205,6 +2189,7 @@ fn save(key: Option<u64>, as_new: bool) -> bool {
     }
     let types = save_types(braille);
     let wildcard = types.iter().map(|(label, ext, _)| format!("{label}|*.{ext}")).collect::<Vec<_>>().join("|");
+    let wildcard = tr_file_types(&wildcard);
     // The name proposed: the document's own, with the extension of the first type.
     let stem = name.rsplit_once('.').map_or(name.as_str(), |(s, _)| s).to_string();
     // The file's encoding is chosen in the dialog itself, in its Encoding box, which shows for the formatted type
@@ -2431,9 +2416,9 @@ fn child_title_update(d: &app::Doc) {
 /// The encodings Save As offers for formatted braille, in the order of spec 04d-B (a), (f):
 /// "12.4 Compatible (CAPS)", the national encodings, "Unicode Braille Patterns"; the first is chosen every time.
 fn brf_encodings() -> Vec<String> {
-    let mut list = vec!["12.4 Compatible (CAPS)".to_string()];
+    let mut list = vec![bc_core::mark!("12.4 Compatible (CAPS)").to_string()];
     list.extend(encodings::all().iter().map(|e| e.name.clone()));
-    list.push("Unicode Braille Patterns".to_string());
+    list.push(bc_core::mark!("Unicode Braille Patterns").to_string());
     list
 }
 
@@ -2584,7 +2569,7 @@ fn write_files<T: AsRef<[u8]>>(path: &Path, files: &[T], notes: &[String]) -> bo
     let shown = |n: usize| name(n).file_name().unwrap_or_default().to_string_lossy().into_owned();
     if of > 1 {
         let there = (1..=of).filter(|&n| name(n).exists()).count();
-        if there > 0 && !yes_no(&format!("{there} of the {of} files, {} to {}, are already there. Replace them?", shown(1), shown(of))) {
+        if there > 0 && !yes_no(&bc_core::tr!("{there} of the {of} files, {} to {}, are already there. Replace them?", shown(1), shown(of), there, of)) {
             return false;
         }
     }
@@ -2596,7 +2581,7 @@ fn write_files<T: AsRef<[u8]>>(path: &Path, files: &[T], notes: &[String]) -> bo
     }
     let mut said = notes.to_vec();
     if of > 1 {
-        said.insert(0, format!("Saved {of} files, {} to {}.", shown(1), shown(of)));
+        said.insert(0, bc_core::tr!("Saved {of} files, {} to {}.", shown(1), shown(of), of));
     }
     if !said.is_empty() {
         message(&said.join("  "));
@@ -3214,7 +3199,7 @@ pub fn emboss_with(skip: Option<u32>) {
     };
     let ready = emb::with_catalog(|cat| match cat {
         Err(e) => Err(e.to_string()),
-        Ok(cat) => emb::find_model(cat, &setup.model).cloned().ok_or_else(|| "Embosser not found.".to_string()),
+        Ok(cat) => emb::find_model(cat, &setup.model).cloned().ok_or_else(|| bc_core::mark!("Embosser not found.").to_string()),
     });
     let model = match ready {
         Ok(m) => m,
@@ -3322,8 +3307,8 @@ pub fn emboss_with(skip: Option<u32>) {
         None => loop {
             let f = app::frame();
             let dialog = FileDialog::builder(&f)
-                .with_message("Emboss to File")
-                .with_wildcard("Embossed Braille File (*.ebf)|*.ebf")
+                .with_message(&bc_core::tr!("Emboss to File"))
+                .with_wildcard(&tr_file_types(bc_core::mark!("Embossed Braille File (*.ebf)|*.ebf")))
                 .with_style(FileDialogStyle::Save | FileDialogStyle::OverwritePrompt)
                 .build();
             let path = (dialog.show_modal() == wxdragon::id::ID_OK).then(|| dialog.get_path()).flatten();
@@ -3333,7 +3318,7 @@ pub fn emboss_with(skip: Option<u32>) {
                 Ok(_) => break bc_core::emboss_out::Target::File(path.into()),
                 Err(e) => {
                     let text = e.to_string();
-                    message(&if text.trim().is_empty() { format!("Cannot write to {path}") } else { text });
+                    message(&if text.trim().is_empty() { bc_core::tr!("Cannot write to {path}", path) } else { text });
                 }
             }
         },
@@ -3346,7 +3331,7 @@ pub fn emboss_with(skip: Option<u32>) {
             crate::print::Outcome::Printed => {}
             crate::print::Outcome::Cancelled => return,
             _ => {
-                let detail = format!("the ink printer \"{}\" could not be printed to", setup.ink_printer);
+                let detail = bc_core::tr!("the ink printer \"{}\" could not be printed to", setup.ink_printer);
                 message(&bc_core::emboss_out::Failure::Printer(detail).message());
                 message("Printing failed.");
                 return;
@@ -3380,7 +3365,7 @@ pub fn emboss_with(skip: Option<u32>) {
         // INFERENCE: 1.5 mm dots; the driver turns what is drawn into its own dots.
         let job = crate::print::InkJob { title: name.clone(), pages: vec![Vec::new(); dots.len()], face: String::new(), height: 240, dots, dot: twips(150) };
         if !matches!(crate::print::run_ink(printer, job, copies), crate::print::Outcome::Printed | crate::print::Outcome::Cancelled) {
-            message(&bc_core::emboss_out::Failure::Printer(format!("the printer \"{printer}\" could not be printed to")).message());
+            message(&bc_core::emboss_out::Failure::Printer(bc_core::tr!("the printer \"{printer}\" could not be printed to", printer)).message());
         }
         return;
     }
@@ -3694,7 +3679,7 @@ pub fn translate_from(input: TranslateInput) -> Result<u64, String> {
     let TranslateInput { text, kind, tables, initial, template, styles, music, numbers, name, untitled } = input;
     let style_table = translation::style_table(&styles);
     if text.text.trim().is_empty() {
-        return Err("The file that you are trying to translate is empty.".into());
+        return Err(bc_core::mark!("The file that you are trying to translate is empty.").into());
     }
     let enc = app::with(|a| a.encoding());
     let to_braille = kind == DocKind::Print;
@@ -3708,13 +3693,13 @@ pub fn translate_from(input: TranslateInput) -> Result<u64, String> {
     };
     // A long one on a thread of its own, which reads its own tables.
     let r = match translation::folder().filter(|_| text.text.len() > LONG_TRANSLATION) {
-        Some(tables) => crate::wait::run("BrailleCraft", "Translating the document...", || translation::load(&tables).and_then(|_| make())),
+        Some(tables) => crate::wait::run("BrailleCraft", bc_core::mark!("Translating the document..."), || translation::load(&tables).and_then(|_| make())),
         None => {
             let _cursor = BusyCursor::new(None);
             make()
         }
     };
-    let out = r.map_err(|e| format!("Translation failed: {e}"))?;
+    let out = r.map_err(|e| bc_core::tr!("Translation failed: {e}", e))?;
     let new_name = (!untitled).then(|| {
         let stem = ["dxp", "dxb", "txt", "brf", "brl", "bru", "prf"]
             .iter()
@@ -3816,13 +3801,13 @@ fn goto_position() {
     });
     d.check_on_ok(move |d| {
         const FIELDS: [(i32, &str, &str); 3] = [
-            (7, "You cannot go to pages with numbers less than 1.", "The page number is too great."),
-            (10, "You cannot go to lines with numbers less than 1.", "The line number is too great."),
-            (12, "You cannot go to columns with numbers less than 1.", "The column is too great."),
+            (7, bc_core::mark!("You cannot go to pages with numbers less than 1."), bc_core::mark!("The page number is too great.")),
+            (10, bc_core::mark!("You cannot go to lines with numbers less than 1."), bc_core::mark!("The line number is too great.")),
+            (12, bc_core::mark!("You cannot go to columns with numbers less than 1."), bc_core::mark!("The column is too great.")),
         ];
         let limits = [0x7fff_ffff, lines, cells];
         FIELDS.iter().zip(limits).find_map(|(&(field, low, high), max)| match d.number(field) {
-            None => Some((field, "The number entered is not valid.".to_string())),
+            None => Some((field, bc_core::mark!("The number entered is not valid.").to_string())),
             Some(n) if n < 1 => Some((field, low.to_string())),
             Some(n) if n > max => Some((field, high.to_string())),
             Some(_) => None,
@@ -3836,7 +3821,7 @@ fn goto_position() {
     if reference {
         match bc_core::format::reference_page_position(&pages, page as u32, braille) {
             Some(place) => select_range(place as i64, place as i64),
-            None => message(&format!("Unable to go to reference page {page}.")),
+            None => message(&bc_core::tr!("Unable to go to reference page {page}.", page)),
         }
         return;
     }
@@ -3905,9 +3890,9 @@ fn put_running(running: &str) {
 /// The questions of a search (spec 32 2.2, 2.3), Yes answering true.
 fn search_question(q: find::Question) -> bool {
     yes_no(match q {
-        find::Question::RestOfDocument => "BrailleCraft was unable to find the text within the selected area.  Would you like to search the rest of the document?",
-        find::Question::WrapToStart => "BrailleCraft has finished searching to the end of the document.  Would you like to continue searching at the beginning?",
-        find::Question::WrapToEnd => "BrailleCraft has finished searching to the beginning of the document.  Would you like to continue searching at the end?",
+        find::Question::RestOfDocument => bc_core::mark!("BrailleCraft was unable to find the text within the selected area.  Would you like to search the rest of the document?"),
+        find::Question::WrapToStart => bc_core::mark!("BrailleCraft has finished searching to the end of the document.  Would you like to continue searching at the beginning?"),
+        find::Question::WrapToEnd => bc_core::mark!("BrailleCraft has finished searching to the beginning of the document.  Would you like to continue searching at the end?"),
     })
 }
 
@@ -4059,7 +4044,7 @@ fn replace() {
         let known = |n: &str| styles.iter().any(|s| s.eq_ignore_ascii_case(n));
         // No stays in the dialog, Yes goes on, Cancel closes it with nothing replaced (the choices are kept).
         let ask = |name: &str, field: i32| {
-            match yes_no_cancel(&format!("There is no style defined with the name \"{name}\".  Are you sure you want to replace all occurrences of the style \"{f}\" with \"{w}\"?")) {
+            match yes_no_cancel(&bc_core::tr!("There is no style defined with the name \"{name}\".  Are you sure you want to replace all occurrences of the style \"{f}\" with \"{w}\"?", name, f, w)) {
                 Some(true) => None,
                 Some(false) => Some((field, String::new())),
                 None => {
@@ -4072,7 +4057,7 @@ fn replace() {
         if !known(&f) {
             ask(&f, 7)
         } else if !w.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_')) {
-            Some((9, "The style name contains invalid characters.  Style names may only contain letters (uppercase and lowercase), numbers, the period, the hyphen, and the underscore.".into()))
+            Some((9, bc_core::mark!("The style name contains invalid characters.  Style names may only contain letters (uppercase and lowercase), numbers, the period, the hyphen, and the underscore.").into()))
         } else if !w.is_empty() && !known(&w) {
             ask(&w, 9)
         } else {
@@ -4189,7 +4174,7 @@ fn replacements_message(count: u32) {
         return;
     }
     let d = open_dialog(1054, Some("BrailleCraft"));
-    d.set_text(5, &format!("{count} replacements were made."));
+    d.set_text(5, &bc_core::tr!("{count} replacements were made.", count));
     let answer = d.show();
     let keep = d.checked(6);
     d.destroy();
@@ -4210,14 +4195,12 @@ fn set_view(change: impl FnOnce(&mut app::View)) {
 }
 
 /// Message 2634: a view switch or a font the editing area cannot hold one row of.
-const TOO_SMALL_FOR_FONT: &str = concat!(
-    "The window is not large enough to use that font.  ",
-    "Make the window larger, or make the font size smaller, and try again."
+const TOO_SMALL_FOR_FONT: &str = bc_core::mark!(
+    "The window is not large enough to use that font.  Make the window larger, or make the font size smaller, and try again."
 );
 /// Message 2636: the translated line turned on in an editing area that would then hold no row.
-const TOO_SMALL_FOR_LINE: &str = concat!(
-    "The window is not large enough for a translated line.  ",
-    "Make the window larger, or make the font size smaller, and try again."
+const TOO_SMALL_FOR_LINE: &str = bc_core::mark!(
+    "The window is not large enough for a translated line.  Make the window larger, or make the font size smaller, and try again."
 );
 
 /// View, Print Font, Braille Font, SimBraille Font: refused with message 2634 when the editing area would not hold
@@ -4284,7 +4267,7 @@ fn fill_style_list(d: &Dlg, list: i32, show: i32, lead: Option<&str>, want: Opti
 /// chosen name when it is still listed.
 fn style_show(d: &Dlg, list: i32, show: i32, lead: Option<&'static str>, want: Option<(&str, bool)>) {
     use bc_core::doctext::{STYLE_SHOW, STYLE_SHOW_DEFAULT};
-    d.set_items(show, &STYLE_SHOW, Some(STYLE_SHOW_DEFAULT as u32));
+    d.set_own_items(show, &STYLE_SHOW, Some(STYLE_SHOW_DEFAULT as u32));
     fill_style_list(d, list, show, lead, want);
     let me = Dlg { id: d.id, dialog: d.dialog, page: d.page };
     d.on_select(show, move || {
@@ -4462,9 +4445,9 @@ fn check_number_read(n: Option<i64>, field: i32, low: &str, high: &str) -> Optio
 
 fn range_problem(n: Option<i64>, field: i32, min: i64, max: i64, low: &str, high: &str) -> Option<(i32, String)> {
     match n {
-        None => Some((field, "The number entered is not valid.".into())),
-        Some(n) if n < min => Some((field, low.replace("%d", &min.to_string()))),
-        Some(n) if n > max => Some((field, high.replace("%d", &max.to_string()))),
+        None => Some((field, bc_core::mark!("The number entered is not valid.").into())),
+        Some(n) if n < min => Some((field, tr(low).replace("%d", &min.to_string()))),
+        Some(n) if n > max => Some((field, tr(high).replace("%d", &max.to_string()))),
         Some(_) => None,
     }
 }
@@ -4474,7 +4457,7 @@ fn set_page_number() {
     d.set_text(7, "1");
     d.set_radio(&[9, 10], 0);
     d.check_on_ok(|d| {
-        check_number(d, 7, "The page number may not be set lower than %d.", "The page number may not be set to be greater than %d.")
+        check_number(d, 7, bc_core::mark!("The page number may not be set lower than %d."), bc_core::mark!("The page number may not be set to be greater than %d."))
     });
     let ok = d.show() == 1;
     let page = d.number(7).unwrap_or(1);
@@ -4502,8 +4485,8 @@ const HEADER: HeaderFooter = HeaderFooter {
     end: "[tle]",
     none: "[tld]",
     placement: "svrhp",
-    empty: "The header text is empty",
-    too_long: "The header text is too long.  It must not be greater than %d characters.",
+    empty: bc_core::mark!("The header text is empty"),
+    too_long: bc_core::mark!("The header text is too long.  It must not be greater than %d characters."),
 };
 
 const FOOTER: HeaderFooter = HeaderFooter {
@@ -4512,8 +4495,8 @@ const FOOTER: HeaderFooter = HeaderFooter {
     end: "[rfe]",
     none: "[rfd]",
     placement: "svrfp",
-    empty: "The footer text is empty.",
-    too_long: "The footer text is too long.  It must not be greater than %d characters.",
+    empty: bc_core::mark!("The footer text is empty."),
+    too_long: bc_core::mark!("The footer text is too long.  It must not be greater than %d characters."),
 };
 
 /// Layout, Header and Footer: All Pages, Odd Pages, Even Pages write the placement code 3, 1, 2
@@ -4594,7 +4577,7 @@ fn code_list() {
     fn fill(d: &Dlg) {
         let list = shown(d);
         let items: Vec<&str> = list.iter().map(|&i| codes::CODE_LIST[i].2).collect();
-        d.set_items(18, &items, None);
+        d.set_own_items(18, &items, None);
     }
     fn chosen_code(d: &Dlg) -> Option<usize> {
         d.selection(18).and_then(|i| shown(d).get(i as usize).copied())
@@ -4682,10 +4665,7 @@ fn table_command() {
     let selected = if cx.had_sel { (cx.anchor, cx.caret) } else { (cx.caret, cx.caret) };
     if table_cmd::selection_has_table_code(&cx.running, selected.0, selected.1) {
         let f = app::frame();
-        MessageDialog::builder(&f, table_cmd::SPANS_BOUNDARY, "Error")
-            .with_style(MessageDialogStyle::OK | MessageDialogStyle::IconWarning)
-            .build()
-            .show_modal();
+        show_box(&MessageDialog::builder(&f, &tr(table_cmd::SPANS_BOUNDARY), &bc_core::tr!("Error")).with_style(MessageDialogStyle::OK | MessageDialogStyle::IconWarning).build());
         return;
     }
     let table = match found {
@@ -4699,8 +4679,8 @@ fn table_command() {
     let d = open_dialog(1062, None);
     let types: Vec<&str> = table_cmd::TYPES.iter().map(|t| t.0).collect();
     let swaps: Vec<&str> = table_cmd::SWAPS.iter().map(|s| s.0).collect();
-    d.set_items(7, &types, Some(table.type_index() as u32));
-    d.set_items(9, &swaps, Some(table.swap_index() as u32));
+    d.set_own_items(7, &types, Some(table.type_index() as u32));
+    d.set_own_items(9, &swaps, Some(table.swap_index() as u32));
     d.set_text(11, &table.rows.to_string());
     d.set_text(13, &table.header_rows.to_string());
     d.set_text(15, &table.cols.to_string());
@@ -4766,7 +4746,7 @@ fn table_command() {
 // ------------------------------------------------------------------ Document
 
 /// The Embosser Setup list entry for no setup.
-const NO_EMBOSSER: &str = "(No Target Embosser)";
+pub const NO_EMBOSSER: &str = bc_core::mark!("(No Target Embosser)");
 
 /// The forms of the kept setup `name`'s model (none for no setup, an unknown setup or an unknown model).
 fn setup_forms(name: &str) -> Vec<bc_core::embossers::Form> {
@@ -4775,6 +4755,9 @@ fn setup_forms(name: &str) -> Vec<bc_core::embossers::Form> {
         cat.ok().and_then(|cat| crate::embosser::find_model(cat, &setup.model)).map(|m| m.forms.clone()).unwrap_or_default()
     })
 }
+
+/// The first item of Add Style's list.
+pub const NO_STYLE: &str = bc_core::mark!("(No Style)");
 
 /// Fills Embosser Setup's list of setups (7), `selected` chosen.
 fn fill_setup_list(d: &Dlg, selected: &str) {
@@ -4794,7 +4777,7 @@ fn fill_setup_forms(d: &Dlg, form: &str) {
     if setup.is_empty() {
         let name = crate::embosser::form_name(form);
         let items: Vec<&str> = if form.is_empty() { Vec::new() } else { vec![name.as_str()] };
-        d.set_items(13, &items, (!items.is_empty()).then_some(0));
+        d.set_own_items(13, &items, (!items.is_empty()).then_some(0));
         return;
     }
     let forms = setup_forms(&setup);
@@ -4806,7 +4789,7 @@ fn fill_setup_forms(d: &Dlg, form: &str) {
     let chosen = forms.iter().find(|f| f.id == form).map(|f| name_of(&f.id));
     let i = chosen.and_then(|c| names.iter().position(|n| *n == c)).unwrap_or(0);
     let refs: Vec<&str> = names.iter().map(String::as_str).collect();
-    d.set_items(13, &refs, (!refs.is_empty()).then_some(i as u32));
+    d.set_own_items(13, &refs, (!refs.is_empty()).then_some(i as u32));
 }
 
 /// The code of the form Embosser Setup's form box (13) shows: among the chosen setup's forms (named with its model's
@@ -4987,7 +4970,7 @@ fn embosser_setup(global: bool) {
         }
         _ => (emb::default_setup().unwrap_or_default(), default_layout, default_cells, default_lines),
     };
-    let d = open_dialog(1032, global.then_some("Global: Embosser Setup"));
+    let d = open_dialog(1032, global.then_some(bc_core::mark!("Global: Embosser Setup")));
     let (id, dialog) = (d.id, d.dialog);
     fill_setup_list(&d, &setup);
     fill_setup_forms(&d, &layout.form);
@@ -5068,9 +5051,9 @@ fn embosser_setup(global: bool) {
             let Some(name) = d.selected_text(7).filter(|s| s != NO_EMBOSSER) else { return };
             let only = emb::setup_names().len() == 1;
             let text = if only {
-                format!("Are you sure you want to remove embosser configuration \"{name}\"?  This is currently your only configuration; you will need to create another one before you can emboss.")
+                bc_core::tr!("Are you sure you want to remove embosser configuration \"{name}\"?  This is currently your only configuration; you will need to create another one before you can emboss.", name)
             } else {
-                format!("Are you sure that you want to remove embosser configuration \"{name}\"?")
+                bc_core::tr!("Are you sure that you want to remove embosser configuration \"{name}\"?", name)
             };
             if yes_no(&text) {
                 emb::remove_setup(&name);
@@ -5166,8 +5149,8 @@ fn show_printer_setup(d: &Dlg, s: &crate::print::PrinterSetup) {
     // The paper box keeps its items sorted (its template style), so they go in sorted and are found by name.
     papers.sort();
     let refs: Vec<&str> = papers.iter().map(String::as_str).collect();
-    d.set_items(1137, &refs, papers.iter().position(|p| *p == name).map(|p| p as u32));
-    d.set_items(1138, &["Automatically Select"], Some(0));
+    d.set_own_items(1137, &refs, papers.iter().position(|p| *p == name).map(|p| p as u32));
+    d.set_own_items(1138, &[bc_core::mark!("Automatically Select")], Some(0));
     d.set_radio(&[1056, 1057], usize::from(s.landscape));
     for (c, m) in MARGIN_FIELDS.iter().zip(s.margins) {
         d.set_text(*c, &s.margin_text(m));
@@ -5181,7 +5164,7 @@ fn show_printer_setup(d: &Dlg, s: &crate::print::PrinterSetup) {
 /// keeps it (spec A16.2).
 fn printer_setup(global: bool) {
     use crate::print::{parse_margin, PrinterSetup, PAPERS};
-    let title = if global { "Global: Printer Setup..." } else { "Document: Printer Setup..." };
+    let title = if global { bc_core::mark!("Global: Printer Setup...") } else { bc_core::mark!("Document: Printer Setup...") };
     let doc = app::with(|a| {
         a.doc().map(|d| {
             let (lines, cells) = if d.kind == DocKind::Print { (d.lines, d.cells) } else { d.print_page };
@@ -5415,7 +5398,6 @@ fn add_style() {
         return;
     }
     use crate::translation::{codes_for_dialog, codes_from_dialog};
-    const NO_STYLE: &str = "(No Style)";
     let d = open_dialog(1025, None);
     d.set_text(7, NEW_STYLE_NAME);
     style_show(&d, 10, 12, Some(NO_STYLE), None);
@@ -5456,7 +5438,7 @@ fn add_style() {
     }
     // Then Edit Style Codes (1044), with the codes from the first dialog.
     let e = open_dialog(1044, None);
-    e.set_text(6, &format!("Edit codes for style: {name}"));
+    e.set_text(6, &bc_core::tr!("Edit codes for style: {name}", name));
     e.set_text(9, &begin);
     e.set_text(11, &end);
     e.check_on_ok(|d| [9, 11].into_iter().find_map(|f| style_codes_problem(&d.text(f)).map(|p| (f, p))));
@@ -5467,7 +5449,7 @@ fn add_style() {
         return;
     }
     if let Some(at) = bc_core::doctext::style_index_ignoring_case(&style_names(), &name) {
-        if !yes_no(&format!("Replace existing \"{name}\"?")) {
+        if !yes_no(&bc_core::tr!("Replace existing \"{name}\"?", name)) {
             message("Unable to add style to style list.");
             return;
         }
@@ -5526,10 +5508,10 @@ fn modify_style() {
                 return Some((7, String::new()));
             }
             if style_names().iter().any(|n| n.eq_ignore_ascii_case(&name)) {
-                return Some((7, format!("A style named {name} already exists.")));
+                return Some((7, bc_core::tr!("A style named {name} already exists.", name)));
             }
             if !name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-')) {
-                return Some((7, "The style name contains invalid characters.  Style names may only contain letters (uppercase and lowercase), numbers, the period, the hyphen, and the underscore.".into()));
+                return Some((7, bc_core::mark!("The style name contains invalid characters.  Style names may only contain letters (uppercase and lowercase), numbers, the period, the hyphen, and the underscore.").into()));
             }
             None
         });
@@ -5573,7 +5555,7 @@ fn modify_style() {
                 .and_then(|doc| doc.styles.iter().find(|s| s.name == name))
                 .is_some_and(|s| begin != codes_for_dialog(&s.begin) || end != codes_for_dialog(&s.end))
         });
-        if changed && !yes_no(&format!("Are you sure you want to change the codes associated with style \"{name}\"?")) {
+        if changed && !yes_no(&bc_core::tr!("Are you sure you want to change the codes associated with style \"{name}\"?", name)) {
             return;
         }
         change_styles(|styles| {
@@ -5599,7 +5581,7 @@ fn delete_style() {
             message("There must always be at least one style.");
             return;
         }
-        if !yes_no(&format!("Are you sure you want to remove style \"{}\"?", s.name)) {
+        if !yes_no(&bc_core::tr!("Are you sure you want to remove style \"{}\"?", s.name)) {
             return;
         }
         change_styles(|styles| styles.retain(|x| x.name != s.name));
@@ -5653,7 +5635,7 @@ fn tocdef_checked() -> Vec<bc_core::toc::TocStyle> {
         if let Some(path) = translation::tocdef_path() {
             let file = path.display().to_string();
             match std::fs::read_to_string(&path) {
-                Err(_) => message(&format!("Can't open file {file}.")),
+                Err(_) => message(&bc_core::tr!("Can't open file {file}.", file)),
                 Ok(text) => {
                     if let Err(e) = bc_core::toc::parse(&text) {
                         message(&e.message(&file));
@@ -5726,10 +5708,10 @@ fn toc_dialog() -> Option<bc_core::toc::TocStyle> {
     let d = open_dialog(1055, None);
     let names: Vec<&str> = items.iter().map(|i| i.0.as_str()).collect();
     d.set_items(7, &names, Some(at as u32));
-    d.set_items(38, &toc::GUIDE_NAMES, None);
+    d.set_own_items(38, &toc::GUIDE_NAMES, None);
     let places = toc::numpos_items();
-    d.set_items(40, &places.iter().map(String::as_str).collect::<Vec<_>>(), None);
-    d.set_items(42, &toc::USE_NAMES, None);
+    d.set_own_items(40, &places.iter().map(String::as_str).collect::<Vec<_>>(), None);
+    d.set_own_items(42, &toc::USE_NAMES, None);
     // What each item shows: its tocdef entry, or the document's own values for Custom.
     let shown: Rc<Vec<TocStyle>> = Rc::new(items.iter().map(|i| toc::entry(i.1, &tocdef).cloned().unwrap_or_else(|| own.clone())).collect());
     toc_show(&d, &shown[at], items[at].1 < 0);
@@ -5744,9 +5726,9 @@ fn toc_dialog() -> Option<bc_core::toc::TocStyle> {
             toc_show(&dc, &sh[k as usize], it[k as usize].1 < 0);
         }
     });
-    const LOW: &str = "The highlighted value must be a number, with a value at least %d.";
-    const HIGH: &str = "The highlighted value must be a number, with a value at most %d.";
-    const LONG: &str = "The text is too long.";
+    const LOW: &str = bc_core::mark!("The highlighted value must be a number, with a value at least %d.");
+    const HIGH: &str = bc_core::mark!("The highlighted value must be a number, with a value at most %d.");
+    const LONG: &str = bc_core::mark!("The text is too long.");
     let it = items.clone();
     d.check_on_ok(move |d| {
         let custom = d.selection(7).is_none_or(|k| it[k as usize].1 < 0);
@@ -5892,7 +5874,7 @@ fn write_template(folder: &Path, name: &str, flags: u32) -> Result<(), (bool, St
         }
         bc_core::dxfile::write(&doc)
     };
-    let failed = |e: std::io::Error| (e.kind() == std::io::ErrorKind::InvalidInput || e.raw_os_error() == Some(123), "Error writing new template file.".to_string());
+    let failed = |e: std::io::Error| (e.kind() == std::io::ErrorKind::InvalidInput || e.raw_os_error() == Some(123), bc_core::mark!("Error writing new template file.").to_string());
     std::fs::create_dir_all(folder).map_err(failed)?;
     std::fs::write(template_path(folder, name), bytes).map_err(|e| {
         let (invalid, text) = failed(e);
@@ -5925,7 +5907,7 @@ fn create_template() {
     d.set_checked(11, true);
     d.set_checked(12, true);
     d.enable(13, app::with(|a| a.doc().is_some_and(|d| !d.ed.doc.text.is_empty())));
-    d.set_text(8, "Untitled Template");
+    d.set_text(8, &bc_core::tr!("Untitled Template"));
     let flags = Rc::new(Cell::new(2u32));
     let copy = |d: &Dlg| Dlg { id: d.id, dialog: d.dialog, page: d.page };
     let kind = |d: &Dlg, f: u32| {
@@ -5975,7 +5957,7 @@ fn create_template() {
             return Some((8, bc_core::templates::INVALID_NAME.to_string()));
         }
         let folder = if d.checked(19) { user.clone() } else { Some(shared.clone()) };
-        let Some(folder) = folder else { return Some((8, "Error writing new template file.".into())) };
+        let Some(folder) = folder else { return Some((8, bc_core::mark!("Error writing new template file.").into())) };
         match write_template(&folder, &name, f.get()) {
             Ok(()) => {
                 translation::reload_user_templates();
@@ -6040,9 +6022,9 @@ fn delete_template() {
     // INFERENCE (B13 STILL UNKNOWN 1): 1028 for the user's own template, 1030 for a shared one.
     let own = user.as_deref().is_some_and(|u| path.parent() == Some(u));
     let question = if own {
-        format!("Are you sure that you want to remove the template: \"{name}\"?")
+        bc_core::tr!("Are you sure that you want to remove the template: \"{name}\"?", name)
     } else {
-        format!("The template \"{name}\" is Shared with Others. Are you sure that you want to remove it?")
+        bc_core::tr!("The template \"{name}\" is Shared with Others. Are you sure that you want to remove it?", name)
     };
     if !yes_no(&question) {
         return;
@@ -6100,8 +6082,14 @@ fn internationalization() {
     let names: Vec<&str> = list.iter().map(|e| e.name.as_str()).collect();
     let pos = list.iter().position(|e| e.id == current).map(|p| p as u32);
     let d = open_dialog(1051, None);
-    d.set_items(7, &["English"], Some(0));
-    d.set_items(10, &names, pos);
+    // The languages of the menus and dialogs, by the names shown.
+    let used = crate::ui_language::in_use();
+    let mut languages: Vec<(String, String)> =
+        crate::ui_language::languages().iter().map(|l| (bc_core::ui_text::shown_name(l), l.id.clone())).collect();
+    languages.sort_by_key(|l| l.0.to_lowercase());
+    let language_names: Vec<&str> = languages.iter().map(|l| l.0.as_str()).collect();
+    d.set_items(7, &language_names, languages.iter().position(|l| l.1 == used).map(|p| p as u32));
+    d.set_own_items(10, &names, pos);
     d.set_radio(&[11, 12], usize::from(prefer));
     d.set_checked(14, uia);
     d.set_radio(&[15, 16], usize::from(access));
@@ -6120,6 +6108,7 @@ fn internationalization() {
         }
     }
     let ok = d.show() == 1;
+    let language = d.chosen_in(7, &language_names).map(|i| languages[i].1.clone()).filter(|l| *l != used);
     let chosen = d.selection(10).and_then(|i| list.get(i as usize)).map(|e| e.id.clone());
     let uia = d.checked(14);
     let prefer = d.radio(&[11, 12]) == Some(1);
@@ -6127,6 +6116,10 @@ fn internationalization() {
     d.destroy();
     if !ok {
         return;
+    }
+    // At once, with no restart; the braille encoding below also.
+    if let Some(l) = language {
+        crate::ui_language::change(&l);
     }
     app::with(|a| {
         a.settings.reader.uia = uia;
@@ -6191,8 +6184,8 @@ fn global_fonts() {
     // The checks of the Fonts dialog, in this order: a font chosen in the print font list (none chosen keeps
     // the dialog open with no message), each size 5 to 180 points, a font chosen in the status line list.
     d.check_on_ok(|d| {
-        const PRINT: (&str, &str) = ("The print font point size must not be less than %d.", "The print font point size must not be greater than %d.");
-        const BRAILLE: (&str, &str) = ("The braille font point size must not be less than %d.", "The braille font point size must not be greater than %d.");
+        const PRINT: (&str, &str) = (bc_core::mark!("The print font point size must not be less than %d."), bc_core::mark!("The print font point size must not be greater than %d."));
+        const BRAILLE: (&str, &str) = (bc_core::mark!("The braille font point size must not be less than %d."), bc_core::mark!("The braille font point size must not be greater than %d."));
         let chosen = |list: i32| d.selection(list).is_some().then_some(()).ok_or((list, String::new()));
         let size = |field: i32, (low, high): (&str, &str)| check_range(d, field, 5, 180, low, high).map_or(Ok(()), Err);
         let all = || -> Result<(), (i32, String)> {
@@ -6258,7 +6251,7 @@ fn view_preferences() {
     d.set_checked(13, p.locator_on_open);
     d.set_checked(14, p.locator_on_view_switch);
     d.set_checked(15, p.locator_on_shift);
-    d.set_items(17, &["Hide All", "Hide Idle", "Show All"], Some(p.line_codes.index() as u32));
+    d.set_own_items(17, &[bc_core::mark!("Hide All"), bc_core::mark!("Hide Idle"), bc_core::mark!("Show All")], Some(p.line_codes.index() as u32));
     d.set_text(19, &set);
     let kept = set.clone();
     d.check_on_ok(move |d| {
@@ -6303,12 +6296,12 @@ fn shortcut_field_problem(text: &str) -> Option<String> {
     const LONGEST: usize = 99;
     let n = text.encode_utf16().count();
     if n == 0 {
-        return Some("The shortcut string is empty.".into());
+        return Some(bc_core::mark!("The shortcut string is empty.").into());
     }
     if n > LONGEST {
-        return Some(format!("The shortcut string must not be longer than {LONGEST} characters."));
+        return Some(bc_core::tr!("The shortcut string must not be longer than {LONGEST} characters.", LONGEST));
     }
-    (!codes_properly_marked(text)).then(|| "Some codes are not properly started or terminated.".into())
+    (!codes_properly_marked(text)).then(|| bc_core::mark!("Some codes are not properly started or terminated.").into())
 }
 
 fn shortcut_preferences() {
@@ -6416,8 +6409,20 @@ pub fn build_date() -> String {
 
 /// `seconds` since 1970 (UTC) as a long date.
 fn long_date(seconds: i64) -> String {
-    const MONTHS: [&str; 12] =
-        ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    const MONTHS: [&str; 12] = [
+        bc_core::mark!("January"),
+        bc_core::mark!("February"),
+        bc_core::mark!("March"),
+        bc_core::mark!("April"),
+        bc_core::mark!("May"),
+        bc_core::mark!("June"),
+        bc_core::mark!("July"),
+        bc_core::mark!("August"),
+        bc_core::mark!("September"),
+        bc_core::mark!("October"),
+        bc_core::mark!("November"),
+        bc_core::mark!("December"),
+    ];
     let days = seconds.div_euclid(86_400);
     // Days since 1970-01-01 to a calendar date (the proleptic Gregorian calendar).
     let z = days + 719_468;
@@ -6429,7 +6434,7 @@ fn long_date(seconds: i64) -> String {
     let day = doy - (153 * mp + 2) / 5 + 1;
     let month = if mp < 10 { mp + 3 } else { mp - 9 };
     let year = yoe + era * 400 + i64::from(month <= 2);
-    format!("{} {day}, {year}", MONTHS[(month - 1) as usize])
+    bc_core::tr!("{month} {day}, {year}", month = tr(MONTHS[(month - 1) as usize]), day, year)
 }
 
 /// Help, About (dialog 1016, spec 04f): 7 the program, 8 its version and build date in the resource's own form; the
@@ -6437,8 +6442,8 @@ fn long_date(seconds: i64) -> String {
 /// buttons.
 fn about() {
     let d = open_dialog(1016, None);
-    d.set_text(8, &format!("Version {}   Build Date: {}", env!("CARGO_PKG_VERSION"), build_date()));
-    d.set_text(10, &format!("Braille translation: the BrailleCraft engine, {}", crate::translation::table_count()));
+    d.set_text(8, &bc_core::tr!("Version {}   Build Date: {}", env!("CARGO_PKG_VERSION"), build_date()));
+    d.set_text(10, &bc_core::tr!("Braille translation: the BrailleCraft engine, {}", crate::translation::table_count()));
     d.show();
     d.destroy();
 }

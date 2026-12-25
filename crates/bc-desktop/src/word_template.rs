@@ -73,12 +73,12 @@ pub fn decide(source: i64, dest: Option<i64>, older_found: bool, slop: i64) -> O
 /// The question (messages 2104, 2110 and 2108) about `what`.
 pub fn question(offer: Offer, what: &str) -> String {
     match offer {
-        Offer::Install => format!("Would you like to install {what}?"),
-        Offer::Update => format!(
-            "BrailleCraft has detected that an older version of {what} is installed than the one packaged with BrailleCraft.  Would you like to update your copy?"
+        Offer::Install => bc_core::tr!("Would you like to install {what}?", what),
+        Offer::Update => bc_core::tr!(
+            "BrailleCraft has detected that an older version of {what} is installed than the one packaged with BrailleCraft.  Would you like to update your copy?", what
         ),
-        Offer::Downgrade => format!(
-            "BrailleCraft has detected that a newer version of {what} is installed than the one packaged with BrailleCraft.  Would you like to replace your version with the older one packaged with this version of BrailleCraft?"
+        Offer::Downgrade => bc_core::tr!(
+            "BrailleCraft has detected that a newer version of {what} is installed than the one packaged with BrailleCraft.  Would you like to replace your version with the older one packaged with this version of BrailleCraft?", what
         ),
     }
 }

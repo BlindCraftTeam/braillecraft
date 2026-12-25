@@ -2,6 +2,7 @@
 //! their command ids, except the seven clipboard and undo items, which use the wxWidgets standard ids so the
 //! native text control carries them out as every program on the system does.
 
+use bc_core::ui_text::{tr, tr_before};
 use std::collections::HashMap;
 
 use wxdragon::prelude::*;
@@ -288,19 +289,19 @@ fn fill(menu: &Menu, entries: &[Entry], items: &mut HashMap<i32, MenuItem>, foun
                 };
                 let command = *id;
                 let id = menu_id(command);
-                if let Some(item) = menu.append(id, label_for(command, label, MACOS), "", kind) {
+                if let Some(item) = menu.append(id, &tr_before(label_for(command, label, MACOS), "\t"), "", kind) {
                     items.insert(id, item);
                 }
                 // wxWidgets shows this one in the application menu only.
                 if MACOS && command == VIEW_PREFERENCES {
-                    menu.append(ffi::WXD_ID_PREFERENCES as i32, "Settings...\tCtrl+,", "", ItemKind::Normal);
+                    menu.append(ffi::WXD_ID_PREFERENCES as i32, &tr_before("Settings...\tCtrl+,", "\t"), "", ItemKind::Normal);
                 }
             }
             Entry::Separator => menu.append_separator(),
             Entry::Menu(label, sub) => {
                 let submenu = Menu::builder().build();
                 fill(&submenu, sub, items, found);
-                let item = menu.append_submenu(submenu, label, "");
+                let item = menu.append_submenu(submenu, &tr(label), "");
                 let added = item.as_ref().and_then(|i| i.get_sub_menu());
                 match *label {
                     "&Translation Tables" => found.tables = added,
@@ -332,11 +333,11 @@ pub fn install(frame: &Frame) -> Menus {
                     items.insert(id, item);
                 }
             }
-            builder = builder.append(menu, "&Macro");
+            builder = builder.append(menu, &bc_core::tr!("&Macro"));
         }
         let menu = Menu::builder().build();
         fill(&menu, entries, &mut items, &mut found);
-        builder = builder.append(menu, label);
+        builder = builder.append(menu, &tr(label));
     }
     let bar = builder.build();
     let view_index = MENU_BAR.iter().position(|(l, _)| *l == "&View").unwrap_or(2);

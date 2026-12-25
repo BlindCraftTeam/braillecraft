@@ -25,6 +25,17 @@ on speak(t)
 	end try
 end speak
 
+-- A word of the program's window in the language of its menus: the program writes the words these scripts look for in
+-- the file ui-words.ini of its settings folder while its language is not English.
+on uiWord(english)
+	try
+		set f to (POSIX path of (path to home folder)) & "Library/Application Support/BrailleCraft/ui-words.ini"
+		set t to do shell script "sed -n " & quoted form of ("s/^" & english & "=//p") & " " & quoted form of f
+		if t is not "" then return t
+	end try
+	return english
+end uiWord
+
 -- The BrailleCraft process, or missing value when the program is not running.
 on bcProcess()
 	tell application "System Events"
@@ -88,7 +99,7 @@ on partsOf(w)
 				try
 					set v to value of e
 				end try
-				if v starts with "Current Style" or v contains "Row " then set statusLine to e
+				if v starts with (my uiWord("Current Style:")) or v contains (my uiWord("Row") & " ") then set statusLine to e
 			else if r is "AXTextField" and trans is missing value then
 				set trans to e
 			end if
@@ -136,7 +147,8 @@ on docTitle(w)
 end docTitle
 
 on isBrailleDoc(w)
-	return my docTitle(w) contains "Braille Document"
+	set t to my docTitle(w)
+	return t contains (my uiWord("Braille Document")) or t contains (my uiWord("New Braille Document"))
 end isBrailleDoc
 
 -- The status line text, "" when there is none.
@@ -162,11 +174,11 @@ end afterLabel
 
 -- The coded view leaves Page, Line and Column off the status line.
 on isCodedView(s)
-	return (s is not "") and (s does not contain "Page:")
+	return (s is not "") and (s does not contain (my uiWord("Page:")))
 end isCodedView
 
 on inTable(s)
-	return s contains "Row "
+	return s contains (my uiWord("Row") & " ")
 end inTable
 
 -- The translated line text, "" while hidden.
@@ -178,7 +190,7 @@ end transText
 -- Turns View, Translated Line on through the menu and finds the field again.
 on showTranslatedLine()
 	set proc to bcProcess()
-	tell application "System Events" to click menu item "Translated Line" of menu "View" of menu bar 1 of proc
+	tell application "System Events" to click menu item (my uiWord("Translated Line")) of menu (my uiWord("View")) of menu bar 1 of proc
 	delay 0.4
 	set parts to my docParts()
 	if parts is missing value then return missing value

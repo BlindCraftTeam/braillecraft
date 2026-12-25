@@ -564,8 +564,10 @@ jobs:
           # The licenses page: up to date with Cargo.lock and NOTICE.
           python3 tools/licenses/make_licenses.py
           git diff --exit-code help/licenses.htm
+          # The interface's texts for translators: the list up to date with the code, and every catalog right.
+          python3 tools/ui/make_catalog.py --verify
           cargo build --profile web -p bc-web --target wasm32-unknown-unknown
-          mkdir -p site/fonts site/tables/rule-scripts site/tables/scan site/tables/unimap site/tables/word-styles site/tables/hyphenation site/tables/spelling site/embossers
+          mkdir -p site/fonts site/tables/rule-scripts site/tables/scan site/tables/unimap site/tables/word-styles site/tables/hyphenation site/tables/spelling site/tables/ui site/embossers
           wasm-bindgen --target web --no-typescript --out-dir site/pkg target/wasm32-unknown-unknown/web/bc_web.wasm
           # Text recognition of scanned PDF pages (plan line D10): its own module, which the page loads into a worker
           # only for a PDF with scanned pages, built with WebAssembly SIMD (eleven times faster at it; the core is
@@ -590,6 +592,8 @@ jobs:
           cp tables/word-styles/*.map site/tables/word-styles/
           cp tables/hyphenation/*.hct site/tables/hyphenation/
           cp tables/spelling/en.words site/tables/spelling/
+          cp tables/ui/languages.tsv site/tables/ui/
+          find tables/ui -name '*.po' -exec cp {} site/tables/ui/ \;
           cp embossers/embossers.txt site/embossers/
           cp -r templates site/templates
           # The sample documents, which the help page samples.htm links to.

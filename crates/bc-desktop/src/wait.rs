@@ -2,6 +2,7 @@
 //! its first two seconds, then with a progress window that names it and shows the time it has taken. There is no Cancel, as
 //! the work cannot be left halfway.
 
+use bc_core::ui_text::tr;
 use std::sync::mpsc::{channel, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
@@ -42,7 +43,7 @@ pub fn run<T: Send>(title: &str, text: &str, work: impl FnOnce() -> T + Send) ->
                 }
             } else if begun.elapsed() >= QUIET {
                 window = Some(
-                    ProgressDialog::builder(&app::frame(), title, text, 100)
+                    ProgressDialog::builder(&app::frame(), &tr(title), &tr(text), 100)
                         .with_style(ProgressDialogStyle::AppModal | ProgressDialogStyle::AutoHide | ProgressDialogStyle::ElapsedTime)
                         .build(),
                 );

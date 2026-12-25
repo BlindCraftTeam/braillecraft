@@ -222,20 +222,21 @@ pub fn asked() -> Option<Vec<PathBuf>> {
 pub fn tell(reports: Vec<PathBuf>) -> ! {
     crate::set_program_name();
     let _ = wxdragon::main(move |_| {
+        crate::ui_language::start();
         let frame = Frame::builder().with_title("BrailleCraft").build();
-        let show = |text: &str, style: MessageDialogStyle| MessageDialog::builder(&frame, text, "BrailleCraft Crash Report").with_style(style).build().show_modal();
-        const STOPPED: &str = "BrailleCraft has stopped because of an error in the program.";
+        let show = |text: &str, style: MessageDialogStyle| MessageDialog::builder(&frame, text, &bc_core::tr!("BrailleCraft Crash Report")).with_style(style).build().show_modal();
+        let stopped = bc_core::tr!("BrailleCraft has stopped because of an error in the program.");
         match reports.first() {
             None => {
-                show(&format!("{STOPPED}\nNo crash report could be written."), MessageDialogStyle::OK | MessageDialogStyle::IconError);
+                show(&format!("{stopped}\n{}", bc_core::tr!("No crash report could be written.")), MessageDialogStyle::OK | MessageDialogStyle::IconError);
             }
             Some(first) => {
-                let text = format!("{STOPPED}\nA crash report was written to: {}\nWould you like a copy on your Desktop?", first.display());
+                let text = format!("{stopped}\n{}", bc_core::tr!("A crash report was written to: {}\nWould you like a copy on your Desktop?", first.display()));
                 if show(&text, MessageDialogStyle::YesNo | MessageDialogStyle::IconError) == wxdragon::id::ID_YES {
                     let desktop = desktop();
                     for r in &reports {
                         if let Err(e) = copy_beside(r, &desktop) {
-                            show(&format!("The crash report could not be copied to {}: {e}", desktop.display()), MessageDialogStyle::OK | MessageDialogStyle::IconError);
+                            show(&bc_core::tr!("The crash report could not be copied to {}: {e}", desktop.display(), e), MessageDialogStyle::OK | MessageDialogStyle::IconError);
                             break;
                         }
                     }
@@ -410,6 +411,7 @@ mod windows {
     #[link(name = "kernel32")]
     extern "system" {
         fn SetUnhandledExceptionFilter(filter: unsafe extern "system" fn(*mut Pointers) -> i32) -> *mut c_void;
+        fn SetThreadStackGuarantee(bytes: *mut u32) -> i32;
         fn TerminateProcess(process: *mut c_void, code: u32) -> i32;
         fn GetCurrentProcess() -> *mut c_void;
         fn GetCurrentProcessId() -> u32;
@@ -426,9 +428,13 @@ mod windows {
         fn signal(signal: i32, handler: extern "C" fn(i32)) -> usize;
     }
     const SIGABRT: i32 = 22;
+    const STACK_FULL: u32 = 0xC000_00FD;
 
     pub fn watch() {
         unsafe {
+            // Room on the main thread for the start of `on_fault` when the stack is full.
+            let mut room: u32 = 64 * 1024;
+            SetThreadStackGuarantee(&mut room);
             SetUnhandledExceptionFilter(on_fault);
             signal(SIGABRT, on_abort);
         }
@@ -441,14 +447,18 @@ mod windows {
 
     fn report(error: &str, place: &str, dump: Option<PathBuf>) -> ! {
         let calls = std::backtrace::Backtrace::force_capture().to_string();
-        finish(&details(bc_core::ebraille::utc_now(), &command_text(), error, place, &calls), dump.as_deref());
+        finish_with(error, place, &calls, dump)
+    }
+
+    fn finish_with(error: &str, place: &str, calls: &str, dump: Option<PathBuf>) -> ! {
+        finish(&details(bc_core::ebraille::utc_now(), &command_text(), error, place, calls), dump.as_deref());
     }
 
     extern "C" fn on_abort(_: i32) {
         if HANDLING.swap(true, Ordering::SeqCst) {
             end();
         }
-        report("abort", "", write_dump(std::ptr::null_mut()));
+        report("abort", "", write_dump(std::ptr::null_mut(), unsafe { GetCurrentThreadId() }));
     }
 
     unsafe extern "system" fn on_fault(p: *mut Pointers) -> i32 {
@@ -462,14 +472,24 @@ mod windows {
         let base = GetModuleHandleW(std::ptr::null()) as usize;
         let error = match code {
             0xC000_0005 => "memory that is not the program's (0xC0000005)".into(),
-            0xC000_00FD => "the stack is full (0xC00000FD)".into(),
+            STACK_FULL => "the stack is full (0xC00000FD)".into(),
             c => format!("exception 0x{c:08X}"),
         };
-        report(&error, &format!("0x{address:X} (the program is loaded at 0x{base:X})"), write_dump(p))
+        let place = format!("0x{address:X} (the program is loaded at 0x{base:X})");
+        if code == STACK_FULL {
+            // The report needs more stack than is left here, so another thread writes it. The calls are in the dump.
+            let (p, thread) = (p as usize, GetCurrentThreadId());
+            let writer = std::thread::Builder::new().spawn(move || finish_with(&error, &place, "in the dump", write_dump(p as *mut Pointers, thread)));
+            if let Ok(writer) = writer {
+                let _ = writer.join();
+            }
+            end();
+        }
+        report(&error, &place, write_dump(p, GetCurrentThreadId()))
     }
 
-    /// The minidump beside the report, of the normal kind, with the fault when there is one.
-    fn write_dump(p: *mut Pointers) -> Option<PathBuf> {
+    /// The minidump beside the report, of the normal kind, with the fault of `thread` when there is one.
+    fn write_dump(p: *mut Pointers, thread: u32) -> Option<PathBuf> {
         type Write = unsafe extern "system" fn(*mut c_void, u32, *mut c_void, i32, *const DumpException, *const c_void, *const c_void) -> i32;
         const FROM_SYSTEM_FOLDER: u32 = 0x800;
         let path = PREPARED.get()?.report.with_file_name("braillecraft.mdmp");
@@ -485,7 +505,7 @@ mod windows {
             }
             let write: Write = std::mem::transmute(write);
             let file = std::fs::File::create(&path).ok()?;
-            let e = DumpException { thread: GetCurrentThreadId(), pointers: p, client_pointers: 0 };
+            let e = DumpException { thread, pointers: p, client_pointers: 0 };
             let exception = if p.is_null() { std::ptr::null() } else { &e as *const DumpException };
             let ok = write(GetCurrentProcess(), GetCurrentProcessId(), file.as_raw_handle() as *mut c_void, 0, exception, std::ptr::null(), std::ptr::null()) != 0;
             drop(file);

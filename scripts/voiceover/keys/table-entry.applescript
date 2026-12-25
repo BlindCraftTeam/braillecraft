@@ -12,7 +12,7 @@ on run
 	set {row, col, rowText} to my caretOf(area)
 	set c to 1
 	try
-		set c to (my afterLabel(s, "Col")) as integer
+		set c to (my afterLabel(s, my uiWord("Col"))) as integer
 	end try
 	set tid to AppleScript's text item delimiters
 	if my isCodedView(s) then

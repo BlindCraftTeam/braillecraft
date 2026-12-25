@@ -133,6 +133,11 @@ pub fn dos_stamp(seconds: i64) -> Option<u32> {
     Some(((date as u32) << 16) | time as u32)
 }
 
+/// The name of a new document: "Untitled Print Document 1".
+pub fn untitled_name(braille: bool, number: u32) -> String {
+    if braille { crate::tr!("Untitled Braille Document {number}", number) } else { crate::tr!("Untitled Print Document {number}", number) }
+}
+
 #[cfg(test)]
 mod tests {
     #[test]

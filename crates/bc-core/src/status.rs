@@ -25,9 +25,9 @@ pub fn open_styles(doc: &Shown, pos: i64) -> Vec<String> {
 pub fn style_text(doc: &Shown, pos: i64) -> String {
     let styles = open_styles(doc, pos);
     match styles.len() {
-        0 => "Current Style: None".to_string(),
-        1 => format!("Current Style: {}", styles[0]),
-        n => format!("Current Style: {} (level {n})", styles[n - 1]),
+        0 => format!("{} {}", crate::tr!("Current Style:"), crate::tr!("None")),
+        1 => format!("{} {}", crate::tr!("Current Style:"), styles[0]),
+        n => format!("{} {} ({})", crate::tr!("Current Style:"), styles[n - 1], crate::tr!("level {n}", n)),
     }
 }
 
@@ -51,13 +51,13 @@ impl StatusLine {
     pub fn text(&self) -> String {
         let mut parts = vec![self.style.clone()];
         if let Some((page, line, column)) = self.location {
-            parts.push(format!("Page:{page}"));
-            parts.push(format!("Line:{line}"));
-            parts.push(format!("Column:{column}"));
+            parts.push(format!("{}{page}", crate::tr!("Page:")));
+            parts.push(format!("{}{line}", crate::tr!("Line:")));
+            parts.push(format!("{}{column}", crate::tr!("Column:")));
         }
         parts.push(self.character.clone());
         let mark = if self.highlight { "H" } else if self.keyboard { "+" } else { "" };
-        parts.push(format!("Keys:{}{mark}", if self.six_key { 6 } else { 1 }));
+        parts.push(format!("{}{}{mark}", crate::tr!("Keys:"), if self.six_key { 6 } else { 1 }));
         parts.join("  ")
     }
 }
@@ -67,7 +67,7 @@ impl StatusLine {
 /// otherwise the character, followed by " {U+XXXX}" when verbose labels are on.
 pub fn char_field(doc: &Shown, pos: i64, verbose: bool) -> String {
     let at = pos.max(0) as usize;
-    let Some(c) = doc.text.chars().nth(at) else { return "(end)".to_string() };
+    let Some(c) = doc.text.chars().nth(at) else { return crate::tr!("(end)") };
     if c == '\n' {
         // A line break is the new-line code, except the editor's own after [p] or [l] (crate::doctext), which is
         // not part of the document: the field shows what follows it.

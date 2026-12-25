@@ -17,6 +17,12 @@ use crate::app::{self, Doc, DocKind, Hyphen, View};
 use crate::editor_view;
 use crate::speech;
 
+/// The accessible names of a document's editing area and of its translated line.
+pub fn name_windows(area: &editor_view::Area, line: &TextCtrl) {
+    speech::set_name(line, &bc_core::tr!("Translated line"));
+    area.set_accessible_name(&bc_core::tr!("Document Editing Window"));
+}
+
 /// Opens a new document in a tab of its own with `shown` (its text and codes). `name` None makes an untitled one
 /// ("Untitled Print Document 1").
 pub fn new_document(kind: DocKind, name: Option<String>, shown: &Shown) -> u64 {
@@ -26,7 +32,7 @@ pub fn new_document(kind: DocKind, name: Option<String>, shown: &Shown) -> u64 {
         let name = name.unwrap_or_else(|| {
             let n = &mut a.untitled[if kind == DocKind::Braille { 1 } else { 0 }];
             *n += 1;
-            format!("Untitled {} Document {n}", if kind == DocKind::Braille { "Braille" } else { "Print" })
+            bc_core::autosave::untitled_name(kind == DocKind::Braille, *n)
         });
         let v = &a.settings.default_views;
         let braille = kind == DocKind::Braille;
@@ -53,14 +59,12 @@ pub fn new_document(kind: DocKind, name: Option<String>, shown: &Shown) -> u64 {
     let area = editor_view::create(&page, key);
     // The status line is made right after the editing area and the translated line after it: screen reader scripts
     // find them as the next window and the one after (spec 17).
-    let status = StaticText::builder(&page).with_label("Current Style: None").build();
+    let status = StaticText::builder(&page).with_label(&bc_core::tr!("Current Style: None")).build();
     app::with(|a| crate::apply_status_font(a, &status));
     let line = TextCtrl::builder(&page).with_style(TextCtrlStyle::ReadOnly).build();
     line.set_background_color(Colour::new(255, 255, 0, 255));
     line.set_foreground_color(Colour::new(0, 0, 0, 255));
-    speech::set_name(&line, "Translated line");
-    // The editing area's accessible name.
-    area.set_accessible_name("Document Editing Window");
+    name_windows(&area, &line);
     line.show(view.translated);
 
     let sizer = BoxSizer::builder(Orientation::Vertical).build();

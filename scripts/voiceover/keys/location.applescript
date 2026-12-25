@@ -8,5 +8,5 @@ on run
 		my speak("location not available in coded view, press Option F3 to turn codes off")
 		return
 	end if
-	my speak("P" & my afterLabel(s, "Page:") & " L" & my afterLabel(s, "Line:") & " C" & my afterLabel(s, "Column:"))
+	my speak("P" & my afterLabel(s, my uiWord("Page:")) & " L" & my afterLabel(s, my uiWord("Line:")) & " C" & my afterLabel(s, my uiWord("Column:")))
 end run

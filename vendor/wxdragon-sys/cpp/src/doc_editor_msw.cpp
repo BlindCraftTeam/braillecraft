@@ -19,6 +19,7 @@
 #include <uiautomation.h>
 #include <vector>
 #include "doc_editor_internal.h"
+#include "ui_text.h"
 
 namespace {
 
@@ -107,7 +108,8 @@ public:
             break;
         case UIA_HelpTextPropertyId:
             out->vt = VT_BSTR;
-            out->bstrVal = SysAllocString(L"Type text here. Use Control-[ to enter codes or Control-< to start or end a style.");
+            out->bstrVal = SysAllocString(
+                UiText("Type text here. Use Control-[ to enter codes or Control-< to start or end a style.").wc_str());
             break;
         case UIA_ItemTypePropertyId:
             out->vt = VT_BSTR;

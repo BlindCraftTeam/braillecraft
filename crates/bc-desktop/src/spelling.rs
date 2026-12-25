@@ -15,11 +15,11 @@ use bc_core::doctext::Shown;
 use bc_core::spelling::{Flag, Found, Speller, UserWords, WordList};
 
 // The failures are shown in the "Error" box and the end messages in the "Note" box (spec 37 14.7).
-const NOT_READY: &str = "The spell checker was not properly initialized.";
-const NO_USER_FILE: &str = "No override dictionary was found for the spell checker.";
-const ADD_FAILED: &str = "Unable to add word to dictionary.";
-const END_OF_DOCUMENT: &str = "End of document reached.";
-const END_OF_SELECTION: &str = "End of selection reached.";
+const NOT_READY: &str = bc_core::mark!("The spell checker was not properly initialized.");
+const NO_USER_FILE: &str = bc_core::mark!("No override dictionary was found for the spell checker.");
+const ADD_FAILED: &str = bc_core::mark!("Unable to add word to dictionary.");
+const END_OF_DOCUMENT: &str = bc_core::mark!("End of document reached.");
+const END_OF_SELECTION: &str = bc_core::mark!("End of selection reached.");
 
 /// The replacement typed in the dialog is read as at most 79 characters (an 80-byte field, spec 37 6.2).
 const REPLACE_MAX: usize = 79;
@@ -227,9 +227,9 @@ pub fn spell_check() {
     }
     let selected = caret != anchor;
     let (from, end, end_message, label) = if selected {
-        (caret.min(anchor), caret.max(anchor), END_OF_SELECTION, "highlighted text")
+        (caret.min(anchor), caret.max(anchor), END_OF_SELECTION, bc_core::tr!("highlighted text"))
     } else {
-        (caret, app::with(|a| a.docs[i].ed.len()), END_OF_DOCUMENT, "to end of document")
+        (caret, app::with(|a| a.docs[i].ed.len()), END_OF_DOCUMENT, bc_core::tr!("to end of document"))
     };
     let first = search(i, from, end);
     let check = Rc::new(RefCell::new(Check { i, from, end, word: first.clone(), done: false, replaced: Vec::new() }));
@@ -237,7 +237,7 @@ pub fn spell_check() {
         None => note_box(end_message),
         Some(f) => {
             let d = open_dialog(1050, None);
-            d.set_text(7, label);
+            d.set_text(7, &label);
             for id in 11..=14 {
                 let me = Dlg { id: d.id, dialog: d.dialog, page: d.page };
                 d.on_radio(id, move || choose(&me, id));

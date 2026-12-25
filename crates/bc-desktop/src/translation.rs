@@ -115,7 +115,7 @@ fn text_export(running: &str, styles: &StyleTable) -> Vec<u8> {
 
 /// A rule script from the shipped folder (tables/rule-scripts).
 fn rule_script(name: &str) -> Result<bc_core::rule_script::RuleScript, String> {
-    let folder = RULES.with(|r| r.borrow().clone()).ok_or("The rule scripts were not found.")?;
+    let folder = RULES.with(|r| r.borrow().clone()).ok_or(bc_core::mark!("The rule scripts were not found."))?;
     bc_core::rule_script::RuleScript::open(&folder.join(name)).map_err(|e| format!("{name}: {e}"))
 }
 
@@ -123,7 +123,7 @@ fn rule_script(name: &str) -> Result<bc_core::rule_script::RuleScript, String> {
 /// 0x1C name 0x1F): the body through the coding script for braille or for print documents, then the line wrapping
 /// script (spec 04d-C, spec 20).
 pub fn coded(body: &[u8], braille: bool) -> Result<Vec<u8>, String> {
-    let folder = RULES.with(|r| r.borrow().clone()).ok_or("The rule scripts were not found.")?;
+    let folder = RULES.with(|r| r.borrow().clone()).ok_or(bc_core::mark!("The rule scripts were not found."))?;
     let open = |name: &str| bc_core::rule_script::RuleScript::open(&folder.join(name)).map_err(|e| format!("{name}: {e}"));
     let mut scripts = [open(if braille { "coded-braille.rules" } else { "coded-text.rules" })?, open("coded-wrap.rules")?];
     bc_core::rule_script::run_all(&mut scripts, body).map_err(|e| e.to_string())
@@ -133,7 +133,7 @@ pub fn coded(body: &[u8], braille: bool) -> Result<Vec<u8>, String> {
 pub struct ImportFiles(std::path::PathBuf);
 
 pub fn import_files() -> Result<ImportFiles, String> {
-    let rules = RULES.with(|r| r.borrow().clone()).ok_or("The rule scripts were not found.")?;
+    let rules = RULES.with(|r| r.borrow().clone()).ok_or(bc_core::mark!("The rule scripts were not found."))?;
     Ok(ImportFiles(rules.parent().map(Path::to_path_buf).unwrap_or(rules)))
 }
 
@@ -422,7 +422,7 @@ fn with_table<R>(code: &str, f: impl FnOnce(&bc_core::engine::Translator) -> Res
     TABLES.with(|t| {
         let t = t.borrow();
         let Some(set) = t.as_ref() else {
-            return Err("The translation tables were not found beside the program.".to_string());
+            return Err(bc_core::mark!("The translation tables were not found beside the program.").to_string());
         };
         let tr = set.translator(code).map_err(|e| e.to_string())?;
         f(&tr)

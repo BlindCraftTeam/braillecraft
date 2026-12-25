@@ -26,8 +26,8 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 /// The question asked after installing.
-pub const RESTART_TEXT: &str = "JAWS® will not work with the newly installed script files until BrailleCraft \
-restarts.  Would you like to restart BrailleCraft now?";
+pub const RESTART_TEXT: &str = bc_core::mark!("JAWS® will not work with the newly installed script files until BrailleCraft \
+restarts.  Would you like to restart BrailleCraft now?");
 /// The settings section and the start of the key under which "Do not ask this again" is kept.
 pub const SETTINGS_SECTION: &str = "AddIns";
 

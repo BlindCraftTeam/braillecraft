@@ -1370,7 +1370,7 @@ pub fn package(input: &Input) -> Vec<u8> {
 
 /// The quality notice shown before every eBraille and EPUB 3 save until its box is checked (the text
 /// with the vendor's team unnamed), kept under Mutable, EBrailleQualityWarning.
-pub const QUALITY_WARNING: &str = "eBraille exports should be reliably working to produce readable eBraille files, but the quality is not yet reliable. Any sample files sent to the support team will help us to improve the quality.";
+pub const QUALITY_WARNING: &str = crate::mark!("eBraille exports should be reliably working to produce readable eBraille files, but the quality is not yet reliable. Any sample files sent to the support team will help us to improve the quality.");
 pub const QUALITY_WARNING_KEY: &str = "EBrailleQualityWarning";
 
 #[cfg(test)]

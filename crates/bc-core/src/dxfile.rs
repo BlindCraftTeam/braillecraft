@@ -142,9 +142,9 @@ pub fn print_page_or(own: (u16, u16), global: (u32, u32)) -> (u32, u32) {
 }
 
 /// Save As's dialog title when File, Save As asks.
-pub const SAVE_AS_TITLE: &str = "Save as:";
+pub const SAVE_AS_TITLE: &str = crate::mark!("Save as:");
 /// Save As's dialog title when File, Save falls back to it.
-pub const SAVE_TITLE: &str = "Save:";
+pub const SAVE_TITLE: &str = crate::mark!("Save:");
 
 /// Whether File, Save writes the document in place, without asking (spec A15.10): it was read from or saved to a
 /// document file in the current format (`document_file`) and has a file name. Otherwise Save asks with Save As,
@@ -267,13 +267,13 @@ pub enum DxError {
 impl std::fmt::Display for DxError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            DxError::TooShort => write!(f, "The file is too short to be a print or braille document."),
-            DxError::NotADocument => write!(f, "The file is not a print or braille document (.dxp or .dxb)."),
-            DxError::NewerVersion(v) => write!(
-                f,
-                "The document was saved in format version {v}; this version of BrailleCraft opens versions 0, 1 and 2."
-            ),
-            DxError::BodyOutOfRange => write!(f, "The document says its text is longer than the file."),
+            DxError::TooShort => f.write_str(&crate::tr!("The file is too short to be a print or braille document.")),
+            DxError::NotADocument => f.write_str(&crate::tr!("The file is not a print or braille document (.dxp or .dxb).")),
+            DxError::NewerVersion(v) => f.write_str(&crate::tr!(
+                "The document was saved in format version {v}; this version of BrailleCraft opens versions 0, 1 and 2.",
+                v
+            )),
+            DxError::BodyOutOfRange => f.write_str(&crate::tr!("The document says its text is longer than the file.")),
         }
     }
 }

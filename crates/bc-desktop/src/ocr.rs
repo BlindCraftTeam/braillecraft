@@ -57,9 +57,9 @@ pub fn import_pdf(bytes: &[u8], styles: &[String]) -> Result<String, String> {
         match rx.recv_timeout(Duration::from_millis(100)) {
             // The last call (every page read) takes the window to its maximum, where AutoHide hides it.
             Ok(Event::Page(n, of)) => {
-                let text = if n < of { format!("Reading page {} of {} scanned pages (text recognition)...", n + 1, of) } else { "Laying out the text...".to_string() };
+                let text = if n < of { bc_core::tr!("Reading page {} of {} scanned pages (text recognition)...", n + 1, of) } else { bc_core::tr!("Laying out the text...") };
                 let p = progress.get_or_insert_with(|| {
-                    ProgressDialog::builder(&app::frame(), "Reading scanned pages", &text, of.max(1) as i32)
+                    ProgressDialog::builder(&app::frame(), &bc_core::tr!("Reading scanned pages"), &text, of.max(1) as i32)
                         .with_style(ProgressDialogStyle::AppModal | ProgressDialogStyle::CanAbort | ProgressDialogStyle::AutoHide | ProgressDialogStyle::RemainingTime)
                         .build()
                 });
@@ -75,7 +75,7 @@ pub fn import_pdf(bytes: &[u8], styles: &[String]) -> Result<String, String> {
                     }
                 }
             }
-            Err(RecvTimeoutError::Disconnected) => break Err("The PDF could not be read.".into()),
+            Err(RecvTimeoutError::Disconnected) => break Err(bc_core::mark!("The PDF could not be read.").into()),
         }
     };
     if let Some(p) = progress {

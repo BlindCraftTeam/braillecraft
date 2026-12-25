@@ -173,16 +173,16 @@ pub enum Failure {
 impl Failure {
     pub fn message(&self) -> String {
         match self {
-            Failure::File => "Embossing failed because the output file cannot be created. Please check to be sure that the path to the file exists and that you have permission to write to it.".into(),
-            Failure::Port => "Embossing failed because the port cannot be opened. Please check the the port exists and is not in use by other software.".into(),
+            Failure::File => crate::mark!("Embossing failed because the output file cannot be created. Please check to be sure that the path to the file exists and that you have permission to write to it.").into(),
+            Failure::Port => crate::mark!("Embossing failed because the port cannot be opened. Please check the the port exists and is not in use by other software.").into(),
             // The message ends with the system's own text for the failure.
-            Failure::Printer(detail) => format!(
-                "BrailleCraft is unable to communicate with your braille embosser. Please check that it is correctly installed. For example, you my be attempting to output to a USB port that is not valid. In the event that there is another cause of this problem, you can report that embossing failed due to an error: {detail}"
+            Failure::Printer(detail) => crate::tr!(
+                "BrailleCraft is unable to communicate with your braille embosser. Please check that it is correctly installed. For example, you my be attempting to output to a USB port that is not valid. In the event that there is another cause of this problem, you can report that embossing failed due to an error: {detail}", detail
             ),
-            Failure::Network { host, port, why } => format!(
-                "Embossing failed because BrailleCraft could not send to the embosser at {host}, port {port}. Please check that the embosser is turned on and connected to the network, and that the address and port in its embosser setup are correct. The error was: {why}"
+            Failure::Network { host, port, why } => crate::tr!(
+                "Embossing failed because BrailleCraft could not send to the embosser at {host}, port {port}. Please check that the embosser is turned on and connected to the network, and that the address and port in its embosser setup are correct. The error was: {why}", host, port, why
             ),
-            Failure::Cancelled => "Embossing was cancelled.".into(),
+            Failure::Cancelled => crate::mark!("Embossing was cancelled.").into(),
         }
     }
 }

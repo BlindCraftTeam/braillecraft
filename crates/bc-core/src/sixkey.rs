@@ -16,7 +16,7 @@ pub const DEFAULT_SET: &str = "fdsjkl";
 
 /// Message 2768: a six-key set refused in Global, View Preferences.
 pub const SET_PROBLEM: &str = concat!(
-    "You must type exactly six keys in as the \"Six-Key Key Set.\"  The keys you type represent, in order, what you ",
+    crate::mark!("You must type exactly six keys in as the \"Six-Key Key Set.\"  The keys you type represent, in order, what you "),
     "will type for Dots 1, 2, 3, 4, 5, and 6 when entering braille by six-key chording."
 );
 

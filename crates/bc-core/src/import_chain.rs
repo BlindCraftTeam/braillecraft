@@ -872,7 +872,7 @@ fn with_formulas(text: &[u8], read: &crate::latex::Text, files: &dyn Files, erro
             match formula_codes(row, pre, codes) {
                 Ok((t, error)) => {
                     out.extend(t);
-                    errors.extend(error.map(|e| format!("Formula {}: {e}", n + 1)));
+                    errors.extend(error.map(|e| crate::tr!("Formula {}: {e}", n + 1, e)));
                 }
                 Err(e) => errors.push(e),
             }

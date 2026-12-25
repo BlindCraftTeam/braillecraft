@@ -2800,7 +2800,7 @@ pub fn translate_reporting(text: &[u8]) -> (Vec<u8>, Option<String>) {
                 }
             }
             Err((code, at)) => {
-                error = Some(format!("The LaTeX text could not be read past byte {at} (error {code})."));
+                error = Some(crate::tr!("The LaTeX text could not be read past byte {at} (error {code}).", at, code));
                 true
             }
         };

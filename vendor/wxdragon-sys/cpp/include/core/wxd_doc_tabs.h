@@ -34,6 +34,10 @@ WXD_EXPORTED wxd_Window_t* wxd_DocTabs_Create(wxd_Window_t* parent, void* data, 
 
 // Adds `page` (a window made as a child of the tab bar) as the last tab with the tab text `text` (UTF-8), selected
 // when `select`. Returns its index.
+// Added for BrailleCraft: the text to show for `english`, a text this code shows by itself (the tabs' menu and close
+// button, the editing window's help text).
+WXD_EXPORTED void wxd_UiText_Set(const char* english, const char* text);
+
 WXD_EXPORTED int wxd_DocTabs_AddPage(wxd_Window_t* tabs, wxd_Window_t* page, const char* text, bool select);
 
 // Sets the tab text of page `index`.

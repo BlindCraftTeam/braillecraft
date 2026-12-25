@@ -34,7 +34,7 @@ pub fn is_idml(bytes: &[u8]) -> bool {
 
 /// The document as HTML.
 pub fn read(bytes: &[u8]) -> Result<String, String> {
-    let fail = |e: String| format!("This InDesign document could not be read: {e}.");
+    let fail = |e: String| crate::tr!("This InDesign document could not be read: {e}.", e);
     if is_indd(bytes) {
         return html(&converted(bytes).map_err(fail)?).map_err(fail);
     }

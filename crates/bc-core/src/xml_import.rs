@@ -1087,7 +1087,7 @@ const SF: &str = "http://developer.apple.com/namespaces/sf";
 
 /// What the import says for a Pages document saved by Pages 2013 or later (message 2660, its second sentence, about
 /// converting on a Macintosh, left out: BrailleCraft does not convert).
-pub const PAGES_IWA: &str = "This document must be converted to Pages 09 format. You can do this yourself with a Pages installation on a Macintosh computer.";
+pub const PAGES_IWA: &str = crate::mark!("This document must be converted to Pages 09 format. You can do this yourself with a Pages installation on a Macintosh computer.");
 
 /// The Pages 2009 stylesheet (pages2009.xsl, spec B25) over index.xml: the body text storage as doc, head and body
 /// with a para of each paragraph's whole text (its runs, styles, tabs and breaks lost), every other storage dropped,

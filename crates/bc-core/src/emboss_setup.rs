@@ -145,7 +145,7 @@ fn default_interline_font() -> String {
 
 /// The TranSend SE page's printer choices, as listed (strings 10268 to 10270), in the order of
 /// TranSendSEFilter's values.
-pub const TRANSEND_FILTERS: &[&str] = &["Choose a Supported Printer:", "Choose a Supported or Compatible Printer:", "Choose any Printer:"];
+pub const TRANSEND_FILTERS: &[&str] = &[crate::mark!("Choose a Supported Printer:"), crate::mark!("Choose a Supported or Compatible Printer:"), crate::mark!("Choose any Printer:")];
 
 /// The printers the TranSend SE page offers (embossers/transend-printers.txt), each kept as compared: spaces,
 /// "ESC/P2" and "ESC/P" left out (spec 25 14.8 item 1).
@@ -309,68 +309,68 @@ pub fn is_ftdi(name: &str, ftdi: &[String]) -> bool {
     ftdi.iter().any(|d| d.eq_ignore_ascii_case(name.trim()))
 }
 pub const BAUDS: &[&str] = &["110", "300", "600", "1200", "2400", "4800", "9600", "14400", "19200", "38400", "57600", "115200"];
-pub const PARITIES: &[&str] = &["No parity", "Even parity", "Odd parity", "Mark parity"];
-pub const HANDSHAKING: &[&str] = &["Hardware", "Software (XON/XOFF)", "None"];
-pub const VERSIONS: &[&str] = &["(unspecified)", "Version 1", "Version 2", "Version 3 (ROM 10.24 or older)", "Version 3 (ROM 10.25 or newer)", "Version 4", "Version 5"];
-pub const LINE_ENDS: &[&str] = &["Carriage return, Line feed (PC)", "Carriage return only (Mac)", "Line feed only (UNIX)"];
-pub const PAGE_ENDS: &[&str] = &["End of Line and Form Feed", "Form Feed only", "Pad page with End of Line", "Control-K (LED-120)", "Nothing", "Puma-style (0x83)"];
-pub const CASES: &[&str] = &["Lowercase", "Uppercase"];
+pub const PARITIES: &[&str] = &[crate::mark!("No parity"), crate::mark!("Even parity"), crate::mark!("Odd parity"), crate::mark!("Mark parity")];
+pub const HANDSHAKING: &[&str] = &[crate::mark!("Hardware"), crate::mark!("Software (XON/XOFF)"), crate::mark!("None")];
+pub const VERSIONS: &[&str] = &["(unspecified)", crate::mark!("Version 1"), crate::mark!("Version 2"), crate::mark!("Version 3 (ROM 10.24 or older)"), crate::mark!("Version 3 (ROM 10.25 or newer)"), crate::mark!("Version 4"), crate::mark!("Version 5")];
+pub const LINE_ENDS: &[&str] = &[crate::mark!("Carriage return, Line feed (PC)"), crate::mark!("Carriage return only (Mac)"), crate::mark!("Line feed only (UNIX)")];
+pub const PAGE_ENDS: &[&str] = &[crate::mark!("End of Line and Form Feed"), crate::mark!("Form Feed only"), crate::mark!("Pad page with End of Line"), crate::mark!("Control-K (LED-120)"), crate::mark!("Nothing"), crate::mark!("Puma-style (0x83)")];
+pub const CASES: &[&str] = &[crate::mark!("Lowercase"), crate::mark!("Uppercase")];
 
 /// The form descriptions the setup shows, by form id: the table of form descriptions in the English
 /// texts (spec 25 section 12.3). Ids are matched without regard to case; a form not in the table shows its id (as A5
 /// and B4_landscape do).
 pub const FORM_NAMES: &[(&str, &str)] = &[
     ("10_d", "23 by 10 inches (folded booklet)"),
-    ("10_mn", "8 by 10 inches"),
-    ("10_n", "8.5 by 10 inches"),
+    ("10_mn", crate::mark!("8 by 10 inches")),
+    ("10_n", crate::mark!("8.5 by 10 inches")),
     ("10_nd", "17 by 10 inches (folded booklet)"),
     ("10_n_side", "8.5 by 10 inches (landscape)"),
-    ("10_w", "11.5 by 10 inches"),
+    ("10_w", crate::mark!("11.5 by 10 inches")),
     ("11_d", "23 by 11 inches (folded booklet)"),
-    ("11_gem", "10 by 11 inches"),
-    ("11_n", "Letter (8.5 by 11 inches)"),
-    ("11_nd", "Tabloid (17 by 11 inches, folded booklet)"),
-    ("11_n_side", "Letter (8.5 by 11 inches, landscape)"),
-    ("11_vw", "15 by 11 inches"),
-    ("11_w", "11.5 by 11 inches"),
+    ("11_gem", crate::mark!("10 by 11 inches")),
+    ("11_n", crate::mark!("Letter (8.5 by 11 inches)")),
+    ("11_nd", crate::mark!("Tabloid (17 by 11 inches, folded booklet)")),
+    ("11_n_side", crate::mark!("Letter (8.5 by 11 inches, landscape)")),
+    ("11_vw", crate::mark!("15 by 11 inches")),
+    ("11_w", crate::mark!("11.5 by 11 inches")),
     ("11_w_side", "11.5 by 11 inches (landscape)"),
     ("12_d", "23 by 12 inches (folded booklet)"),
-    ("12_n", "8.5 by 12 inches"),
+    ("12_n", crate::mark!("8.5 by 12 inches")),
     ("12_nd", "17 by 12 inches (folded booklet)"),
-    ("12_vw", "15 by 12 inches"),
-    ("12_w", "11.5 by 12 inches"),
+    ("12_vw", crate::mark!("15 by 12 inches")),
+    ("12_w", crate::mark!("11.5 by 12 inches")),
     ("13.5_d", "23 by 13.5 inches (folded booklet)"),
     ("13_d", "23 by 13 inches (folded booklet)"),
-    ("13_n", "8.5 by 13 inches"),
-    ("13_w", "11.5 by 13 inches"),
-    ("14_n", "Legal (8.5 by 14 inches)"),
+    ("13_n", crate::mark!("8.5 by 13 inches")),
+    ("13_w", crate::mark!("11.5 by 13 inches")),
+    ("14_n", crate::mark!("Legal (8.5 by 14 inches)")),
     ("A3", "A3"),
-    ("A3_ex_folio", "A3 Extended (folded booklet)"),
-    ("A3_folio", "A3 (folded booklet)"),
-    ("A3_landscape", "A3 (landscape)"),
+    ("A3_ex_folio", crate::mark!("A3 Extended (folded booklet)")),
+    ("A3_folio", crate::mark!("A3 (folded booklet)")),
+    ("A3_landscape", crate::mark!("A3 (landscape)")),
     ("A4", "A4"),
-    ("A4_ex", "A4 Extended (250 by 297 mm)"),
-    ("A4_folio", "A4 (folded booklet)"),
-    ("A4_landscape", "A4 (landscape)"),
-    ("A5_landscape", "A5 (landscape)"),
-    ("bbc", "Canute eReader page size"),
-    ("NBP", "38 by 28 Braille Page used by NBP"),
-    ("PUMA", "Puma Zinc Plate 340mm x 285mm"),
-    ("RusBook", "Russian bookpage"),
-    ("RusNote", "Russian notebook"),
-    ("RusNote_folio", "Russian notebook (folded booklet)"),
+    ("A4_ex", crate::mark!("A4 Extended (250 by 297 mm)")),
+    ("A4_folio", crate::mark!("A4 (folded booklet)")),
+    ("A4_landscape", crate::mark!("A4 (landscape)")),
+    ("A5_landscape", crate::mark!("A5 (landscape)")),
+    ("bbc", crate::mark!("Canute eReader page size")),
+    ("NBP", crate::mark!("38 by 28 Braille Page used by NBP")),
+    ("PUMA", crate::mark!("Puma Zinc Plate 340mm x 285mm")),
+    ("RusBook", crate::mark!("Russian bookpage")),
+    ("RusNote", crate::mark!("Russian notebook")),
+    ("RusNote_folio", crate::mark!("Russian notebook (folded booklet)")),
 ];
 
 /// The descriptions a model whose FormNamePrefix is "once" shows in place of the plain ones (spec 25 12.3); the prefix
 /// picks these texts, it is not written before them.
 pub const ONCE_FORM_NAMES: &[(&str, &str)] = &[
-    ("10_n", "10 inch length, 34 cells"),
-    ("11_n", "11 inch length, 34 cells"),
-    ("11_w", "11 inch length, 42 cells"),
-    ("12_n", "12 inch length, 34 cells"),
-    ("12_w", "12 inch length, 42 cells"),
-    ("13_n", "13 inch length, 34 cells"),
-    ("13_w", "13 inch length, 42 cells"),
+    ("10_n", crate::mark!("10 inch length, 34 cells")),
+    ("11_n", crate::mark!("11 inch length, 34 cells")),
+    ("11_w", crate::mark!("11 inch length, 42 cells")),
+    ("12_n", crate::mark!("12 inch length, 34 cells")),
+    ("12_w", crate::mark!("12 inch length, 42 cells")),
+    ("13_n", crate::mark!("13 inch length, 34 cells")),
+    ("13_w", crate::mark!("13 inch length, 42 cells")),
 ];
 
 /// A form as the setup lists it.
@@ -430,7 +430,7 @@ fn version_range(versions: &str) -> Option<(usize, usize)> {
 }
 
 /// The General page's Configuration location choices, in their order; the second is `Setup::all_users`.
-pub const LOCATIONS: [&str; 2] = ["Current user", "All users on this computer"];
+pub const LOCATIONS: [&str; 2] = [crate::mark!("Current user"), crate::mark!("All users on this computer")];
 
 /// The Device Settings version list (5) for a model label: the versions of the model's
 /// range, with "(unspecified)" first only when the range holds more than one; a model without a range gets the
@@ -781,16 +781,16 @@ pub fn fit_block(target: Option<(&Setup, &Model)>, block: &Block) -> Block {
 pub fn change_table(old: &Block, new: &Block, margins: bool) -> String {
     let mut rows = Vec::new();
     if old.lines != new.lines {
-        rows.push(("Lines per Page", old.lines, new.lines));
+        rows.push((crate::mark!("Lines per Page"), old.lines, new.lines));
     }
     if old.cells != new.cells {
-        rows.push(("Cells per Line", old.cells, new.cells));
+        rows.push((crate::mark!("Cells per Line"), old.cells, new.cells));
     }
     if margins && old.layout.top_margin != new.layout.top_margin {
-        rows.push(("Top Margin", old.layout.top_margin, new.layout.top_margin));
+        rows.push((crate::mark!("Top Margin"), old.layout.top_margin, new.layout.top_margin));
     }
     if margins && old.layout.binding != new.layout.binding {
-        rows.push(("Binding Margin", old.layout.binding, new.layout.binding));
+        rows.push((crate::mark!("Binding Margin"), old.layout.binding, new.layout.binding));
     }
     if rows.is_empty() {
         return String::new();
@@ -804,30 +804,30 @@ pub fn change_table(old: &Block, new: &Block, margins: bool) -> String {
 
 /// Message 3771: Embosser Setup corrected the values typed (shown on OK, the dialog stays open).
 pub fn corrected_message(table: &str) -> String {
-    format!("BrailleCraft has updated desired document settings to fit the selected page size.{table}")
+    crate::tr!("BrailleCraft has updated desired document settings to fit the selected page size.{table}", table)
 }
 
 /// Question 3773 (OK, Cancel): Document mode, the cells or lines differ from the document's.
 pub fn reformat_question(table: &str) -> String {
-    format!("Your document will be reformatted.{table}")
+    crate::tr!("Your document will be reformatted.{table}", table)
 }
 
 /// Message 2364, for a setup and a form as they are shown.
 pub fn form_not_defined_message(setup: &str, form: &str, cells: u32, lines: u32) -> String {
-    format!(
-        "This document is set to use a paper size (\"{form}\") that is not defined on its assigned embosser (\"{setup}\").  You must fix this in the \"Document: Embosser Settings\" dialogue before embossing the document; you should choose an embosser and paper size capable of fitting {lines} lines of {cells} cells to avoid reformatting the document."
+    crate::tr!(
+        "This document is set to use a paper size (\"{form}\") that is not defined on its assigned embosser (\"{setup}\").  You must fix this in the \"Document: Embosser Settings\" dialogue before embossing the document; you should choose an embosser and paper size capable of fitting {lines} lines of {cells} cells to avoid reformatting the document.", form, setup, lines, cells
     )
 }
 
 /// Message 2362, a Yes/No question.
 pub fn does_not_fit_message(setup: &str, form: &str, cells: u32, lines: u32) -> String {
-    format!(
-        "This document is set for a braille layout that won't fit properly on its assigned embosser (\"{setup}\") and paper size (\"{form}\").  You should fix this in the \"Document: Embosser Settings\" dialogue before embossing; you should choose an embosser and paper size capable of fitting {lines} lines of {cells} cells to avoid reformatting the document.  Do you want to emboss this anyway?"
+    crate::tr!(
+        "This document is set for a braille layout that won't fit properly on its assigned embosser (\"{setup}\") and paper size (\"{form}\").  You should fix this in the \"Document: Embosser Settings\" dialogue before embossing; you should choose an embosser and paper size capable of fitting {lines} lines of {cells} cells to avoid reformatting the document.  Do you want to emboss this anyway?", setup, form, lines, cells
     )
 }
 
 /// Message 2892.
-pub const NO_SETUP_MESSAGE: &str = "Before embossing this document, you must use Embosser Setup in the Document menu to choose an embosser.";
+pub const NO_SETUP_MESSAGE: &str = crate::mark!("Before embossing this document, you must use Embosser Setup in the Document menu to choose an embosser.");
 
 /// The version number of a model listed with one firmware version ("Index Everest-D V5" is V5, 6), as the Device
 /// Settings version list then holds only that version and chooses it (audit print-emboss E11); 0 for a model listed
