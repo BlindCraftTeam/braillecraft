@@ -298,11 +298,15 @@ impl Headless {
     }
 
     fn backward(&self, text: &Shown, language: Option<&str>) -> Result<Shown, String> {
-        let tables = self.tables_for(language)?;
-        let tr = self.translator(&tables[2])?;
-        let lead = self.doc.initial_codes();
+        self.back_with(&self.tables_for(language)?[2], text, &self.doc)
+    }
+
+    /// Braille to print with the rules table `code` and `doc`'s initial codes and styles.
+    fn back_with(&self, code: &str, text: &Shown, doc: &Doc) -> Result<Shown, String> {
+        let tr = self.translator(code)?;
+        let lead = doc.initial_codes();
         let running = format!("{lead}{}", text.to_running());
-        let out = tr.translate_marked(&running, Some(&self.doc.styles), Some(&self.languages(false))).map_err(|e| format!("Translation failed: {e:?}"))?;
+        let out = tr.translate_marked(&running, Some(&doc.styles), Some(&self.languages(false))).map_err(|e| format!("Translation failed: {e:?}"))?;
         Ok(Shown::from_running(out.strip_prefix(lead.as_str()).unwrap_or(&out)))
     }
 
@@ -350,7 +354,18 @@ impl Headless {
                 }
                 *notice.borrow_mut() = Some(messages);
             }
-            Ok((braille, Shown::from_running(&bc_core::internal::decode(&got.text)), None))
+            let shown = Shown::from_running(&bc_core::internal::decode(&got.text));
+            // Braille from before UEB becomes print, with the table of its own code and the template's styles.
+            if let Some(code) = got.back_table {
+                let text = match &template_text {
+                    Some(t) => t.clone(),
+                    None => self.template_text(templates::BUILT_IN_DEFAULT)?,
+                };
+                let mut doc = Doc::empty(true);
+                doc.apply_template(&text);
+                return Ok((false, self.back_with(code, &shown, &doc)?, None));
+            }
+            Ok((braille, shown, None))
         };
         match kind {
             FileKind::Document => {
@@ -403,6 +418,7 @@ impl Headless {
             FileKind::CodedText => chain(Recipe::CodedText(page, unknown), false),
             FileKind::FormattedText => chain(Recipe::FormattedText(unknown), false),
             FileKind::CodedBraille => chain(Recipe::CodedBraille, true),
+            FileKind::PreUebBraille => chain(Recipe::PreUeb, false),
             FileKind::Orbit => chain(Recipe::Orbit, true),
             FileKind::FormattedBraille => chain(Recipe::FormattedBraille(bc_core::braide::Settings::default()), true),
             FileKind::Rtf => chain(Recipe::Rtf(word, map, unknown), false),

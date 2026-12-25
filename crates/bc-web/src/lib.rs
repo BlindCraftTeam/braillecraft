@@ -401,6 +401,9 @@ pub struct Imported {
     /// The file's metadata for the document's eBraille metadata (JSON of bc_core::ebraille::Metadata; empty when the
     /// file carries none: every kind but EPUB).
     metadata: String,
+    /// The rules table the text, braille, is still to be translated back to print with (pre-UEB braille); empty for the
+    /// other kinds.
+    back_table: String,
 }
 
 /// The chain's result for the page, the forced-kind step applied to the running text.
@@ -412,7 +415,7 @@ fn imported_of(got: bc_core::import_chain::Imported, long_page: bool, wide_line:
         None => -1,
     };
     let metadata = got.metadata.as_ref().and_then(|m| serde_json::to_string(m).ok()).unwrap_or_default();
-    Imported { running, errors: got.errors.join("\n"), long_page, wide_line, forced_braille, metadata }
+    Imported { running, errors: got.errors.join("\n"), long_page, wide_line, forced_braille, metadata, back_table: got.back_table.unwrap_or_default().to_string() }
 }
 
 #[wasm_bindgen]
@@ -427,6 +430,11 @@ impl Imported {
     #[wasm_bindgen(getter)]
     pub fn metadata(&self) -> String {
         self.metadata.clone()
+    }
+    /// The rules table to translate the text back to print with, empty when it is ready as it is.
+    #[wasm_bindgen(getter)]
+    pub fn back_table(&self) -> String {
+        self.back_table.clone()
     }
     /// The document text in running form (codes marked 0x1C ... 0x1F).
     #[wasm_bindgen(getter)]
@@ -497,6 +505,7 @@ pub fn import_file(bytes: &[u8], kind: &str, code_page: &str, unknown: u8, braid
         Some(FileKind::FormattedText) => Recipe::FormattedText(unknown),
         Some(FileKind::CodedBraille) => Recipe::CodedBraille,
         Some(FileKind::Orbit) => Recipe::Orbit,
+        Some(FileKind::PreUebBraille) => Recipe::PreUeb,
         Some(FileKind::FormattedBraille) => {
             Recipe::FormattedBraille(braide_settings(&braide))
         }

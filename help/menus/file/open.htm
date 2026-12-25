@@ -48,12 +48,21 @@ template made for those files is chosen instead.</li>
 wrong. OK is not available while Unsupported file format is chosen.</li>
 <li><strong>Code Page (Character Set)</strong>: shown for coded and formatted text. The character set the file was
 written in. BrailleCraft remembers the last one chosen.</li>
-<li><strong>Braille Encoding</strong>: shown for coded braille, formatted braille and Orbit Reader files. The braille
+<li><strong>Braille Encoding</strong>: shown for coded braille, formatted braille (as braille or as print) and
+Orbit Reader files. The braille
 encoding the file was written in. BrailleCraft remembers the last one chosen.</li>
 </ul>
 <p>OK reads the file into a new document; Cancel opens nothing.</p>
 <p>Formatted braille may be laid out again as it comes in, and a notice says so. To keep its lines and pages as they
 are, see <a href="../global/formatted-braille-importer.htm">Global, Formatted Braille Importer</a>.</p>
+
+<h3>Older English braille, to redo in UEB</h3>
+<p>For a .brf file made in English braille before UEB, choose <strong>Formatted Pre-UEB to Print</strong> as the
+Import Filter and a UEB template: English (UEB) - BANA for American braille, English (UEB) - UK formatting for
+British, as these have the styles the filter uses. BrailleCraft tells American from British braille, translates the file back to print,
+and gives headings, paragraphs, lists, contents, running heads and print page numbers their styles by where they stand
+on the page. The new print document has the template's own tables, so <a href="translate.htm">File, Translate</a> makes
+UEB from it. Read it through first: back-translation and layout found this way can need corrections.</p>
 
 <p>When reading a long file takes more than two seconds, a window titled BrailleCraft Document Importer shows
 "Importing the document..." and the time so far. It closes by itself.</p>

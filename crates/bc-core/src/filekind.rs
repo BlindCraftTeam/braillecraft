@@ -17,6 +17,8 @@ pub enum FileKind {
     FormattedText,
     /// Formatted braille (BRF, 6).
     FormattedBraille,
+    /// Formatted braille from before UEB, opened as print (7).
+    PreUebBraille,
     /// SGML, ICADD or HTML (8).
     Sgml,
     /// XML DAISY or NISO (9).
@@ -117,6 +119,7 @@ impl FileKind {
             (FileKind::Orbit, crate::mark!("Orbit Reader")),
             (FileKind::FormattedText, crate::mark!("Formatted text")),
             (FileKind::FormattedBraille, crate::mark!("Formatted braille")),
+            (FileKind::PreUebBraille, crate::mark!("Formatted Pre-UEB to Print")),
             (FileKind::Sgml, "SGML/ICADD/HTML"),
             // BrailleCraft names NIMAS too (plan line D8): a NIMAS file is DTBook XML and is imported as one.
             (FileKind::Daisy, "XML-Daisy/Niso/NIMAS"),
@@ -160,7 +163,7 @@ impl FileKind {
     }
 
     pub fn asks_braille_encoding(self) -> bool {
-        matches!(self, FileKind::CodedBraille | FileKind::Orbit | FileKind::FormattedBraille)
+        matches!(self, FileKind::CodedBraille | FileKind::Orbit | FileKind::FormattedBraille | FileKind::PreUebBraille)
     }
 }
 
@@ -191,7 +194,8 @@ const FILE_KINDS: &str = include_str!("../../../tables/file-kinds.txt");
 /// The kind a method name of the override table stands for; None for a name the program has no kind for.
 fn kind_of_method(method: &str) -> Option<FileKind> {
     Some(match method.strip_prefix("METHOD_IMPORT_")? {
-        "BRF" | "BRF_FOR_UEB" => FileKind::FormattedBraille,
+        "BRF" => FileKind::FormattedBraille,
+        "BRF_FOR_UEB" => FileKind::PreUebBraille,
         "BRU" => FileKind::CodedBraille,
         "OBF" => FileKind::Orbit,
         "FORMATTED_TEXT" | "TXT" => FileKind::FormattedText,

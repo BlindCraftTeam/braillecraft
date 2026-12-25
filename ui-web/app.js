@@ -3523,7 +3523,7 @@ async function sendUsb(setup, target, job, progress) {
 // ------------------------------------------------------------------ importing files
 
 // The kinds read through an import chain (kinds as the core names them).
-const CHAIN_KINDS = ["CodedText", "FormattedText", "CodedBraille", "FormattedBraille", "Orbit"];
+const CHAIN_KINDS = ["CodedText", "FormattedText", "CodedBraille", "FormattedBraille", "PreUebBraille", "Orbit"];
 
 // What the desktop program says for a kind it cannot import: the core's refusal (an unsupported file), else that of
 // an unsupported file.
@@ -4194,6 +4194,20 @@ async function readImport(bytes, choice) {
     if (imported.long_page) await message("Page depth exceeded.");
     if (imported.wide_line) await message("Page width exceeded.");
     if (imported.errors) await message(imported.errors);
+    // Braille from before UEB becomes print here, with the table of its own code and the template's styles; the
+    // document keeps the template's tables, to be translated to UEB with.
+    if (imported.back_table) {
+      try {
+        const e = await engine(await tableFor(imported.back_table));
+        if (!e) throw new Error(`no translation table ${imported.back_table} in tables`);
+        const file = core.new_document(true, "", await templateTextNamed(choice.template));
+        await sayWork("Translating the document...", imported.running.length);
+        return { braille: false, running: await translateText(e, core.running_text(imported.running), file, true, true), template };
+      } catch (err) {
+        await message(tr`Translation failed: ${err.message ?? err}`);
+        return null;
+      }
+    }
     return { braille: forcedKind(imported, choice.braille), running: imported.running, template };
   }
   await message(importRefusal(choice));
@@ -4301,7 +4315,7 @@ function braideArray() {
 // A file through the import chain of its kind, the chain's tables fetched once.
 async function importChain(bytes, choice) {
   await importFiles();
-  const input = choice.kind === "FormattedBraille" ? await northAmerican(bytes, choice.encoding) : bytes;
+  const input = ["FormattedBraille", "PreUebBraille"].includes(choice.kind) ? await northAmerican(bytes, choice.encoding) : bytes;
   return core.import_file(input, choice.kind, choice.codePage, unknownCharacters(), braideArray());
 }
 

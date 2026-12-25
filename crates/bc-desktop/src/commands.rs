@@ -1868,7 +1868,7 @@ fn read_import(bytes: &[u8], choice: &ImportChoice) -> Option<ReadImport> {
         }
         // Coded and formatted text, coded and formatted braille and Orbit braille go through the import chain of their
         // kind. (Formatted text is read as UTF-8 whatever the code page box says.)
-        FileKind::CodedText | FileKind::FormattedText | FileKind::CodedBraille | FileKind::FormattedBraille | FileKind::Orbit => {
+        FileKind::CodedText | FileKind::FormattedText | FileKind::CodedBraille | FileKind::FormattedBraille | FileKind::PreUebBraille | FileKind::Orbit => {
             let files = match translation::import_files() {
                 Ok(f) => f,
                 Err(e) => {
@@ -1883,6 +1883,7 @@ fn read_import(bytes: &[u8], choice: &ImportChoice) -> Option<ReadImport> {
                 FileKind::FormattedText => (bytes.to_vec(), Recipe::FormattedText(settings_store::load_unknown_characters())),
                 FileKind::CodedBraille => (bytes.to_vec(), Recipe::CodedBraille),
                 FileKind::Orbit => (bytes.to_vec(), Recipe::Orbit),
+                FileKind::PreUebBraille => (north_american(bytes, encodings::find(&choice.encoding)), Recipe::PreUeb),
                 _ => (north_american(bytes, encodings::find(&choice.encoding)), Recipe::FormattedBraille(settings_store::load_braide())),
             };
             let imported = run_import(&input, &recipe, &files);
@@ -1894,6 +1895,24 @@ fn read_import(bytes: &[u8], choice: &ImportChoice) -> Option<ReadImport> {
             }
             if !imported.errors.is_empty() {
                 message(&imported.errors.join("\n"));
+            }
+            // Braille from before UEB becomes print here, with the tables of its own code and the template's styles;
+            // the document keeps the template's tables, to be translated to UEB with.
+            if let Some(table) = imported.back_table {
+                let (braille, _, _) = shown_of(&imported);
+                let styles = translation::template_style_list(&choice.template.clone().unwrap_or_else(translation::default_template));
+                let table_of = translation::style_table(&styles);
+                let na = encodings::find(encodings::DEFAULT);
+                let print = translating(bc_core::mark!("BrailleCraft Document Importer"), braille.text.len(), || {
+                    translation::back(table, &braille, &app::initial_codes_of(&styles), na, &table_of)
+                });
+                return match print {
+                    Ok(print) => Some((print, Some(false), None)),
+                    Err(e) => {
+                        message(&bc_core::tr!("Translation failed: {e}", e));
+                        None
+                    }
+                };
             }
             Some(shown_of(&imported))
         }
@@ -3902,6 +3921,18 @@ pub fn translate_input(key: u64) -> Option<TranslateInput> {
 /// Bytes of text from which a translation takes a second or so and gets a progress window when it does.
 const LONG_TRANSLATION: usize = 100_000;
 
+/// Runs a translation of `len` characters: a long one on a thread of its own, which reads its own tables, with a
+/// progress window titled `title`.
+fn translating(title: &str, len: usize, make: impl FnOnce() -> Result<Shown, String> + Send) -> Result<Shown, String> {
+    match translation::folder().filter(|_| len > LONG_TRANSLATION) {
+        Some(tables) => crate::wait::run(title, bc_core::mark!("Translating the document..."), || translation::load(&tables).and_then(|_| make())),
+        None => {
+            let _cursor = BusyCursor::new(None);
+            make()
+        }
+    }
+}
+
 /// File, Translate from a document's inputs: the new document's key, or the message saying why none was made.
 pub fn translate_from(input: TranslateInput) -> Result<u64, String> {
     let TranslateInput { text, kind, tables, initial, template, styles, music, numbers, name, untitled } = input;
@@ -3919,15 +3950,7 @@ pub fn translate_from(input: TranslateInput) -> Result<u64, String> {
             translation::back(&tables[2], &text, &initial, enc, &style_table)
         }
     };
-    // A long one on a thread of its own, which reads its own tables.
-    let r = match translation::folder().filter(|_| text.text.len() > LONG_TRANSLATION) {
-        Some(tables) => crate::wait::run("BrailleCraft", bc_core::mark!("Translating the document..."), || translation::load(&tables).and_then(|_| make())),
-        None => {
-            let _cursor = BusyCursor::new(None);
-            make()
-        }
-    };
-    let out = r.map_err(|e| bc_core::tr!("Translation failed: {e}", e))?;
+    let out = translating("BrailleCraft", text.text.len(), make).map_err(|e| bc_core::tr!("Translation failed: {e}", e))?;
     let new_name = (!untitled).then(|| {
         let stem = ["dxp", "dxb", "txt", "brf", "brl", "bru", "prf"]
             .iter()

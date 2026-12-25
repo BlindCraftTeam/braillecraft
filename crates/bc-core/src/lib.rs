@@ -52,6 +52,7 @@ pub mod pef;
 pub mod pdf_import;
 pub mod picture;
 pub mod pimbri;
+pub mod pre_ueb;
 pub mod ink;
 pub mod import_chain;
 pub mod internal;

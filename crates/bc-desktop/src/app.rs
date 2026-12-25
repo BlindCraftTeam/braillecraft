@@ -179,11 +179,7 @@ impl Doc {
     /// "initial" (case ignored), as a template gives them and Document, Learning Tables changes them (spec 05
     /// section A10); empty when the document has no such style.
     pub fn initial_codes(&self) -> String {
-        self.styles
-            .iter()
-            .find(|s| s.name.eq_ignore_ascii_case("initial"))
-            .map(|s| crate::translation::codes_for_dialog(&s.begin))
-            .unwrap_or_default()
+        initial_codes_of(&self.styles)
     }
 
     /// Puts `codes` (in brackets) as the beginning codes of the document's "initial" style, adding the style at the
@@ -429,6 +425,11 @@ pub struct App {
 
 thread_local! {
     static APP: RefCell<Option<App>> = const { RefCell::new(None) };
+}
+
+/// The initial codes of a document with `styles`, in brackets (see `Document::initial_codes`).
+pub fn initial_codes_of(styles: &[Style]) -> String {
+    styles.iter().find(|s| s.name.eq_ignore_ascii_case("initial")).map(|s| crate::translation::codes_for_dialog(&s.begin)).unwrap_or_default()
 }
 
 pub fn set(app: App) {

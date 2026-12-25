@@ -40,6 +40,9 @@ pub trait Files {
 pub enum Recipe {
     /// Formatted braille in North American braille ASCII, with the formatted braille import settings.
     FormattedBraille(braide::Settings),
+    /// Formatted braille from before UEB, to be made print again (`pre_ueb`): read as coded braille, with the rules
+    /// table that translates it back in `Imported::back_table`.
+    PreUeb,
     CodedBraille,
     /// Coded text in the named code page (as `codepages::decode` names them), with what a character that has no
     /// internal code becomes (the Word importer's Unknown Characters setting: 0 "*", 1 nothing, 2 "{U+XXXX}").
@@ -158,6 +161,8 @@ pub struct Imported {
     pub warnings: braide::Warnings,
     /// The book's metadata, for the document's eBraille metadata (EPUB import); None for the other recipes.
     pub metadata: Option<crate::ebraille::Metadata>,
+    /// The rules table the text, braille, is still to be translated back to print with; None for a text ready as it is.
+    pub back_table: Option<&'static str>,
 }
 
 /// The post-import step (megfdt.sbt, run after every text import): a paragraph of the style
@@ -623,6 +628,19 @@ fn run_steps(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut dy
             text = t;
             out.warnings = w;
             progress("braide", text.len());
+            scan(BRAILLE_SCAN, &mut text, &mut out.errors, progress);
+        }
+        Recipe::PreUeb => {
+            if let Some(ascii) = crate::filekind::unicode_braille(&text) {
+                text = ascii;
+            }
+            let read = crate::pre_ueb::read(&text);
+            if read.too_wide {
+                out.errors.push(crate::tr!("This file has lines longer than a braille page is wide, so it cannot be read as formatted braille."));
+            }
+            text = read.coded;
+            out.back_table = Some(read.table);
+            progress("pre-UEB braille", text.len());
             scan(BRAILLE_SCAN, &mut text, &mut out.errors, progress);
         }
         Recipe::CodedBraille => scan(BRAILLE_SCAN, &mut text, &mut out.errors, progress),

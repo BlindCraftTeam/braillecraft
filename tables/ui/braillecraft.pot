@@ -3675,6 +3675,10 @@ msgid "Formatted braille"
 msgstr ""
 
 #: crates/bc-core/src/filekind.rs
+msgid "Formatted Pre-UEB to Print"
+msgstr ""
+
+#: crates/bc-core/src/filekind.rs
 msgid "TeX or LaTeX"
 msgstr ""
 
@@ -3827,6 +3831,10 @@ msgstr ""
 
 #: crates/bc-core/src/idml.rs
 msgid "This InDesign document could not be read: {e}."
+msgstr ""
+
+#: crates/bc-core/src/import_chain.rs
+msgid "This file has lines longer than a braille page is wide, so it cannot be read as formatted braille."
 msgstr ""
 
 #: crates/bc-core/src/import_chain.rs
@@ -5827,6 +5835,11 @@ msgstr ""
 
 #: crates/bc-desktop/src/commands.rs
 #: ui-web/app.js
+msgid "Translation failed: {e}"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
 msgid "Importing the document..."
 msgstr ""
 
@@ -6033,17 +6046,12 @@ msgstr ""
 
 #: crates/bc-desktop/src/commands.rs
 #: ui-web/app.js
-msgid "The file that you are trying to translate is empty."
-msgstr ""
-
-#: crates/bc-desktop/src/commands.rs
-#: ui-web/app.js
 msgid "Translating the document..."
 msgstr ""
 
 #: crates/bc-desktop/src/commands.rs
 #: ui-web/app.js
-msgid "Translation failed: {e}"
+msgid "The file that you are trying to translate is empty."
 msgstr ""
 
 #: crates/bc-desktop/src/commands.rs
