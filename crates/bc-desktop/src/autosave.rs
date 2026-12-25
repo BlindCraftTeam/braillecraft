@@ -38,6 +38,8 @@ const WRITE_FAILED: &str = "BrailleCraft encountered an error while writing auto
 
 thread_local! {
     static STARTED: Cell<bool> = const { Cell::new(false) };
+    /// Kept for the life of the program.
+    static TIMER: Cell<Option<&'static wxdragon::timer::Timer<Frame>>> = const { Cell::new(None) };
     static LAST: Cell<Option<Instant>> = const { Cell::new(None) };
     static FAILED: Cell<bool> = const { Cell::new(false) };
     static RUNNING: Cell<bool> = const { Cell::new(false) };
@@ -53,11 +55,10 @@ pub fn start() {
     if !only_copy() || !recover() {
         return;
     }
-    let timer = wxdragon::timer::Timer::new(&app::frame());
+    let timer: &'static _ = Box::leak(Box::new(wxdragon::timer::Timer::new(&app::frame())));
     timer.on_tick(|_| tick());
     timer.start(1000, false);
-    // Kept for the life of the program.
-    std::mem::forget(timer);
+    TIMER.with(|t| t.set(Some(timer)));
     STARTED.with(|s| s.set(true));
 }
 
@@ -81,6 +82,13 @@ pub fn pass() {
     }
     run_pass();
     RUNNING.with(|r| r.set(false));
+}
+
+/// No more ticks: the main window, which gets them, is about to go.
+pub fn stop_timer() {
+    if let Some(t) = TIMER.with(|t| t.get()) {
+        t.stop();
+    }
 }
 
 /// At Exit: every file the index names taken away.

@@ -56,11 +56,14 @@ ask document.text '{}' || fail "the document is gone"
 kill $pid
 wait $pid 2> /dev/null
 
-start unchanged
-keys 'keystroke "q" using command down'
-for _ in $(seq 10); do running || break; sleep 1; done
-running && fail "Command+Q did not end the program"
-code=0
-wait $pid || code=$?
-[ $code = 0 ] || fail "the program ended with code $code"
+# Several times: a timer still running as the window goes would crash only when it ticks at that moment.
+for n in 1 2 3 4; do
+  start "unchanged$n"
+  keys 'keystroke "q" using command down'
+  for _ in $(seq 10); do running || break; sleep 1; done
+  running && fail "Command+Q did not end the program"
+  code=0
+  wait $pid || code=$?
+  [ $code = 0 ] || fail "the program ended with code $code"
+done
 echo "Command+Q asks first, Cancel keeps the program open, and with nothing to save it ends cleanly"

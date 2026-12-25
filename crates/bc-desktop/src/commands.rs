@@ -2902,7 +2902,6 @@ pub fn exit_program() {
 /// File, Exit up to the end: every document's save question (false when one is cancelled), then the recent documents
 /// and the autosave files as File, Exit leaves them. Help, Check for Updates asks it before an installer starts.
 pub fn ready_to_end() -> bool {
-    crate::control::stop();
     let keys: Vec<u64> = app::with(|a| a.docs.iter().map(|d| d.key).collect());
     for key in keys {
         documents::bring_to_front(app::with(|a| a.index_of(key)).unwrap_or(0));
@@ -2916,11 +2915,16 @@ pub fn ready_to_end() -> bool {
     }
     crate::recent::save();
     crate::autosave::at_exit();
+    crate::control::stop();
     true
 }
 
 /// Every document window and the main window gone, which ends the program; nothing is asked.
 pub(crate) fn end_program() {
+    // First the timers, whose ticks go to the main window: one that came after the window was gone and before the
+    // program had ended crashed it (seen on macOS).
+    crate::autosave::stop_timer();
+    crate::control::stop_timers();
     app::with(|a| {
         for d in a.docs.drain(..) {
             d.page.destroy();

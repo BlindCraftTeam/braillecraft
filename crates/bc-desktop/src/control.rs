@@ -292,6 +292,17 @@ fn ensure_timer() {
     });
 }
 
+/// No more ticks: the main window, which gets them, is about to go.
+pub fn stop_timers() {
+    for timer in [&TIMER, &QUEUE_TIMER] {
+        timer.with(|t| {
+            if let Some(t) = &*t.borrow() {
+                t.stop();
+            }
+        });
+    }
+}
+
 /// Whether a request named `method` may run while a menu command is being carried out (its dialog is open): the
 /// ui.* methods and ping may; the document methods wait.
 fn runs_while_busy(method: &str) -> bool {
