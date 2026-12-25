@@ -25,14 +25,6 @@ use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-/// The question asked before installing, in BrailleCraft's name.
-pub const OFFER_TITLE: &str = "Install JAWS Scripts";
-pub const OFFER_TEXT: &str = "You have one or more JAWS® installations without the most up-to-date script files for \
-BrailleCraft.  Installing the most recent script files (included with BrailleCraft) will help BrailleCraft to work \
-better with JAWS.";
-pub const OFFER_QUESTION: &str =
-    "Would you like to install the script files?  (Any existing BrailleCraft script files will be backed up.)";
-pub const OFFER_DO_NOT_ASK: &str = "Do not ask this again";
 /// The question asked after installing.
 pub const RESTART_TEXT: &str = "JAWS® will not work with the newly installed script files until BrailleCraft \
 restarts.  Would you like to restart BrailleCraft now?";

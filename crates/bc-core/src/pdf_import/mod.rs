@@ -526,7 +526,7 @@ pub fn import_with(
 ) -> Result<Imported, String> {
     let styles: HashSet<String> = styles.iter().cloned().collect();
     // The PDF reader stops with a panic on some damaged files; that is reported as an error, not a crash.
-    let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Result<Imported, String> {
+    let run = crate::crash::guarded(|| -> Result<Imported, String> {
         let doc = Document::load_mem(bytes).map_err(|e| format!("This file could not be read as a PDF: {e}"))?;
         let mut collected = read_pages(&doc)?;
         let tagged = if opts.allow_tagged { convert_tagged(&doc, &collected.spans, &styles) } else { None };
@@ -538,7 +538,7 @@ pub fn import_with(
             }
         };
         Ok(Imported { text: after_script(&text), ocr: report })
-    }));
+    });
     match run {
         Ok(r) => r,
         Err(_) => Err("This PDF could not be read: the file is damaged or uses something the PDF reader does not handle.".into()),
@@ -553,7 +553,7 @@ fn scanned_pages(doc: &Document, pages: &[Page]) -> Vec<usize> {
 /// The scanned pages of a PDF (0-based), the pages [`import_with`] asks its reader for: the web build reads them
 /// with its text recognition module, fetched only when there are some.
 pub fn scanned_page_list(bytes: &[u8], opts: &PdfOptions) -> Vec<usize> {
-    std::panic::catch_unwind(|| {
+    crate::crash::guarded(|| {
         let Ok(doc) = Document::load_mem(bytes) else { return Vec::new() };
         let Ok(collected) = read_pages(&doc) else { return Vec::new() };
         if opts.allow_tagged && convert_tagged(&doc, &collected.spans, &HashSet::new()).is_some() {

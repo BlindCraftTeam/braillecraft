@@ -9,6 +9,7 @@ pub mod bbx;
 pub mod cmdline;
 pub mod command_table;
 pub mod cosmo;
+pub mod crash;
 pub mod codepages;
 pub mod doctext;
 pub mod doc_import;

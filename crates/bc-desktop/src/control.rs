@@ -327,7 +327,7 @@ fn drain() {
     };
     let Some(p) = next else { return };
     DEPTH.with(|d| d.set(d.get() + 1));
-    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| dispatch(&p.method, &p.params)))
+    let result = bc_core::crash::guarded(|| dispatch(&p.method, &p.params))
         .unwrap_or_else(|_| Err(format!("the program failed inside `{}`", p.method)));
     DEPTH.with(|d| d.set(d.get().saturating_sub(1)));
     if leaves_events(&p.method) {

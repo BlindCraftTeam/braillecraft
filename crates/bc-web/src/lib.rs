@@ -890,6 +890,28 @@ pub fn editor_load(running: &str) -> String {
     })
 }
 
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+extern "C" {
+    // The page's function for the end of the core (ui-web/app.js); `catch`, as a page without it is no reason to fail
+    // a second time.
+    #[wasm_bindgen(js_namespace = globalThis, js_name = brailleCraftStopped, catch)]
+    fn page_stopped(report: &str) -> Result<(), JsValue>;
+}
+
+/// Has a panic tell the page (plan line B48): the module cannot go on after one. The page calls it for the core, not for
+/// the copy of the module that reads PDF files, whose panics on damaged files are answers (ui-web/app.js, pdfReader).
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+pub fn watch_for_crash(build: &str) {
+    let heading = bc_core::crash::heading(env!("CARGO_PKG_VERSION"), build, "web");
+    std::panic::set_hook(Box::new(move |info| {
+        let place = info.location().map(|l| l.to_string()).unwrap_or_default();
+        let message = info.payload().downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| info.payload().downcast_ref::<String>().cloned());
+        let _ = page_stopped(&format!("{heading}Error: {}\nAt: {place}\n", message.unwrap_or_default()));
+    }));
+}
+
 /// A PDF imported (bc_core::pdf_import, the PDF front end) as JSON: `running`, the running text with codes, and
 /// `notice`, what to tell the user about its scanned pages (or null). `styles` are the style names of the document it
 /// goes into, one per line; `options` the importer's options as JSON of bc_core::pdf_import::PdfOptions (Global, PDF

@@ -34,5 +34,9 @@ ring = "=0.17.14"
 # The Macro menu (macros.rs): CPython 3.12 embedded in the program, the bundled runtime only (build.rs).
 pyo3 = "=0.29.3"
 
+# The crash handler's signals on Linux and macOS (crash.rs).
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [build-dependencies]
 embed-manifest = "=1.5.1"

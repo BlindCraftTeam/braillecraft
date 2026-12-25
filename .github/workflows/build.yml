@@ -324,6 +324,31 @@ jobs:
       # under Xvfb with a port, then braillecraft-cli mcp --connect drives it over MCP as an agent would: the start-up
       # dialog closed with a key, the documents listed, text typed into the open one and read back, a key pressed,
       # and a picture of the window taken.
+      # The program made to fail in each way it can (BC_CRASH): it ends with code 3 and leaves its report. The box is
+      # not shown with /prompt:continue.
+      - name: Crash report check
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          exe=dist/BrailleCraft/braillecraft-desktop${{ runner.os == 'Windows' && '.exe' || '' }}
+          if [ "$RUNNER_OS" = Linux ]; then
+            pgrep Xvfb > /dev/null || { Xvfb :99 -screen 0 1280x900x24 > /dev/null 2>&1 & sleep 2; }
+            export DISPLAY=:99 DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/bus NO_AT_BRIDGE=1
+          fi
+          export TMPDIR="$RUNNER_TEMP" TMP="$RUNNER_TEMP" TEMP="$RUNNER_TEMP"
+          for kind in panic fault abort stack; do
+            rm -f "$RUNNER_TEMP/braillecraft-crash.txt"
+            code=0
+            BC_CRASH=$kind $exe /prompt:continue 2> crash.log & pid=$!
+            for i in $(seq 60); do kill -0 $pid 2> /dev/null || break; sleep 1; done
+            if kill -0 $pid 2> /dev/null; then echo "$kind: still running after 60 seconds"; kill $pid; exit 1; fi
+            wait $pid || code=$?
+            echo "== $kind: exit code $code"; tail -n 3 crash.log; cat "$RUNNER_TEMP/braillecraft-crash.txt"
+            [ $code = 3 ]
+            grep -q "^Error: ." "$RUNNER_TEMP/braillecraft-crash.txt"
+          done
+          rm crash.log
+
       - name: Live control channel check
         if: runner.os == 'Linux'
         shell: bash

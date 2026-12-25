@@ -811,6 +811,7 @@ fn picture_item(id: i32) {
 
 /// Runs the command with this id. `checked` is the new state of a check item.
 pub fn run(id: i32, checked: bool) {
+    crate::crash::command(id);
     if (crate::menu::DOCUMENT_BASE..crate::menu::DOCUMENT_BASE + 100).contains(&id) {
         documents::bring_to_front((id - crate::menu::DOCUMENT_BASE) as usize);
         return;
@@ -6356,7 +6357,7 @@ pub fn jaws_start_up(source: &std::path::Path) {
 }
 
 /// The build date as a long date ("October 16, 2026"), from the time build.rs recorded.
-fn build_date() -> String {
+pub fn build_date() -> String {
     long_date(env!("BC_BUILD_EPOCH").parse::<i64>().unwrap_or(0))
 }
 

@@ -330,6 +330,10 @@
 		<param name="Local" value="embossers/cranmer_brailler.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Crash report">
+		<param name="Local" value="crash.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Create (Table)">
 		<param name="Local" value="menus/table/create.htm">
 		</OBJECT>
@@ -880,6 +884,10 @@
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="IDML files">
 		<param name="Local" value="indesign.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="If BrailleCraft stops">
+		<param name="Local" value="crash.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Igbo">

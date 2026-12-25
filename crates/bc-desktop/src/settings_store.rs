@@ -9,6 +9,7 @@
 //! ~/Library/Preferences/BrailleCraft on macOS), named settings.ini: settings without a section first, then one
 //! "[section]" line before each section's settings, one "key=value" line each. A line that is neither is skipped.
 
+#[cfg(any(not(windows), test))]
 use std::collections::BTreeMap;
 
 use crate::app::{DefaultViews, Fonts, LineCodes, Settings, Shortcuts, ViewFont, ViewPrefs};
@@ -16,12 +17,15 @@ use crate::app::{DefaultViews, Fonts, LineCodes, Settings, Shortcuts, ViewFont, 
 /// The section of the settings that have none.
 pub const ROOT: &str = "";
 
-/// The settings as the file holds them: section (ROOT for none), then key, then value.
+/// The settings as the file holds them: section (ROOT for none), then key, then value. (Windows keeps
+/// them in the registry.)
+#[cfg(any(not(windows), test))]
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct FileStore {
     pub sections: BTreeMap<String, BTreeMap<String, String>>,
 }
 
+#[cfg(any(not(windows), test))]
 impl FileStore {
     /// Reads the file's text. Blank lines and lines starting with "#" or ";" are comments; a line that is neither a
     /// "[section]" line nor a "key=value" line is skipped.

@@ -23,6 +23,7 @@ async function loadCore() {
   try {
     const m = await import("./pkg/bc_web.js");
     await m.default();
+    m.watch_for_crash(document.lastModified);
     core = m;
   } catch {
     core = null;
@@ -32,6 +33,71 @@ async function loadCore() {
     const order = new Intl.DateTimeFormat(undefined, { dateStyle: "short" }).formatToParts(new Date(2023, 2, 15))
       .map((p) => p.type).filter((t) => t === "year" || t === "month" || t === "day");
     core.set_month_first_date(order[0] === "month");
+  }
+}
+
+// When the core stops on an error of its own (plan line B48): it cannot go on, and the page can do little without it.
+// The changed documents are autosaved if that still works, a report can be saved as a file (nothing is sent
+// anywhere), and the page starts again, where the Autosave Recovery Wizard offers the documents. The core calls this
+// from its panic; a fault or a full stack in it comes as an error of the page.
+let stopped = false;
+let lastCommand = null;
+globalThis.brailleCraftStopped = (report) => {
+  if (stopped) return;
+  stopped = true;
+  const calls = new Error().stack ?? "";
+  // Once what was running has ended.
+  setTimeout(() => sayStopped(`${report}Browser: ${navigator.userAgent}\nTime: ${new Date().toISOString()}\nLast menu command: ${lastCommand ?? "none"}\n\nCalls:\n${calls}\n`), 0);
+};
+function coreFault(error) {
+  const inCore = error instanceof WebAssembly.RuntimeError || (error instanceof RangeError && /wasm/.test(error.stack ?? ""));
+  if (inCore) globalThis.brailleCraftStopped(`BrailleCraft crash report\nError: ${error}\n${error.stack ?? ""}\n`);
+}
+window.addEventListener("error", (e) => coreFault(e.error));
+window.addEventListener("unhandledrejection", (e) => coreFault(e.reason));
+
+async function sayStopped(report) {
+  let kept = true;
+  if (docs.some((slot, i) => (i === active ? doc : slot.state).dirty)) {
+    try {
+      if (!autosave.started || autosave.failed) throw new Error("no autosave");
+      // The document in front last changed after its last autosave; the core may still be able to give it.
+      if (doc.dirty) await documentBytes(1);
+      autosave.running = false;
+      await autosavePass();
+      kept = !autosave.failed;
+    } catch {
+      kept = false;
+    }
+  }
+  const text = "BrailleCraft has stopped because of an error in the program.\n";
+  const save = await messageBox(`${text}Would you like to save a crash report? It is a text file in your downloads; BrailleCraft sends it to no one, and it can quote a few words of the document.`, true, false, false, "BrailleCraft Crash Report");
+  if (save) download("braillecraft-crash.txt", new TextEncoder().encode(report), "text/plain");
+  if (kept) {
+    await messageBox("The page now starts again. Documents with changes are offered there.", false, false, false, "BrailleCraft Crash Report");
+    location.reload();
+  } else {
+    await messageBox("The changes could not be kept. Copy what you need out of the page, then load the page again.", false, false, false, "BrailleCraft Crash Report");
+  }
+}
+
+// PDF files are read by a second copy of the core's module: its PDF reader stops with a panic on some damaged files,
+// which ends the module it runs in. That copy is then let go, and the file is said to be damaged, as the desktop
+// program does.
+let pdfModule = null;
+let pdfModules = 0;
+async function pdfReader(work) {
+  if (!pdfModule) {
+    const m = await import(`./pkg/bc_web.js?pdf=${++pdfModules}`);
+    await m.default();
+    pdfModule = m;
+  }
+  try {
+    return work(pdfModule);
+  } catch (e) {
+    if (!(e instanceof WebAssembly.RuntimeError || e instanceof RangeError)) throw e;
+    pdfModule = null;
+    throw new Error("This PDF could not be read: the file is damaged or uses something the PDF reader does not handle.");
   }
 }
 
@@ -1006,7 +1072,7 @@ for (const kind of ["copy", "cut"]) {
 }
 // Leaving the page with changes not saved: the browser asks, as the desktop program does at Exit.
 window.addEventListener("beforeunload", (e) => {
-  if (docs.some((slot, i) => (i === active ? doc : slot.state).dirty)) e.preventDefault();
+  if (!stopped && docs.some((slot, i) => (i === active ? doc : slot.state).dirty)) e.preventDefault();
 });
 editor.addEventListener("keyup", () => {
   followHighlight();
@@ -3699,8 +3765,9 @@ async function readImport(bytes, choice) {
         bytes = (await askOcr({ kind: "picture", bytes: bytes.slice() })).pdf;
       }
       const options = JSON.stringify(pdfOptionsOf(pdfSettings()));
-      const words = await readScannedPages(bytes, JSON.parse(core.pdf_scanned_pages(bytes, options)));
-      const got = JSON.parse(core.import_pdf(bytes, (await styleNames()).join("\n"), options, words));
+      const words = await readScannedPages(bytes, JSON.parse(await pdfReader((m) => m.pdf_scanned_pages(bytes, options))));
+      const names = (await styleNames()).join("\n");
+      const got = JSON.parse(await pdfReader((m) => m.import_pdf(bytes, names, options, words)));
       if (got.notice) {
         await messageBox(got.notice);
       }
@@ -7837,6 +7904,7 @@ function run(id, menuLabel, itemLabel) {
   return oneStep(() => runCommand(id, menuLabel, itemLabel));
 }
 async function runCommand(id, menuLabel, itemLabel) {
+  lastCommand = `${id} (${menuLabel}, ${itemLabel})`;
   // With no document open only the commands that need none run (their items are greyed, and so are the keys).
   if (active < 0 && !NEEDS_NO_DOCUMENT(id)) return;
   // The Layout menu's code items and the pictures items (ranges, as in the desktop program).

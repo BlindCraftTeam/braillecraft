@@ -161,6 +161,7 @@ dependencies = [
  "bc-ocr",
  "craft-font-catalog",
  "embed-manifest",
+ "libc",
  "libloading",
  "pyo3",
  "ring",

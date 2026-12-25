@@ -14,6 +14,7 @@ mod codes;
 mod command_line;
 mod commands;
 mod control;
+mod crash;
 mod dialog_table;
 mod dlg;
 mod editor_view;
@@ -216,6 +217,11 @@ fn attach_parent_console() {
 }
 
 fn main() {
+    // The program started again by itself after a crash, to say so (crash.rs).
+    if let Some(reports) = crash::asked() {
+        crash::tell(reports);
+    }
+    crash::watch();
     #[cfg(windows)]
     attach_parent_console();
     set_program_name();
@@ -323,6 +329,9 @@ fn main() {
             command_line::show_usage(&cl);
             app::with(|a| a.frame.destroy());
             return;
+        }
+        if !cl.prompt.shows_boxes() {
+            crash::no_box();
         }
         control::start_at_launch(cl.control);
 
@@ -451,6 +460,7 @@ fn main() {
             });
             return;
         }
+        wxdragon::call_after(Box::new(crash::crash_to_order));
         // With no file opened the program starts with no document: File, New (Control-N) or File, Open makes one.
         // On macOS the program frame is not shown (the documents are windows of their own); with no document open
         // no window becomes active, so the start-up dialog is opened now.

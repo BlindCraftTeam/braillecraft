@@ -343,6 +343,10 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   editing keeps the preview as edited), and Global, PDF Importer its General, Headers, Footers, Fonts and Scraping
   Setup pages, as tabs. The About box gives the build date. Global, Fonts lists the computer's fonts where the
   browser lets the page read them (else the common fonts it has) and checks the sizes as the desktop dialog does.
+- **Crash reports.** When BrailleCraft stops on an error of its own, a box says so and where the report is
+  (braillecraft-crash.txt in the temporary folder, on Windows with a minidump beside it for a fault), and offers a
+  copy on the Desktop. The report is text; it is sent to no one. The web build offers it as a download, keeps the
+  changed documents if it still can, and starts the page again.
 - **Undo and Redo.** A step is a run of typing, the Backspaces after it with what is typed next, one other key, or
   one menu command with all it changes, a changed style list too; it brings the caret and the selection back. The last
   100 steps of each document are kept, also after a save. A step holds only what changed, so it costs little in a book.
