@@ -188,6 +188,19 @@ private:
     }
 
 #if defined(__WXMSW__)
+    // The tabs and their texts as the control itself has them. It draws a tab while it puts it in or takes it out,
+    // before or after wxNotebook has its page in its own list, and GetPageCount complains when the two differ.
+    int TabCount() const { return TabCtrl_GetItemCount(GetHwnd()); }
+
+    wxString TabText(int index) const {
+        wchar_t text[1024] = L"";
+        TC_ITEM item = {};
+        item.mask = TCIF_TEXT;
+        item.pszText = text;
+        item.cchTextMax = 1024;
+        return TabCtrl_GetItem(GetHwnd(), index, &item) ? wxString(item.pszText) : wxString();
+    }
+
     // The tab control's style with the tabs drawn by the program (WM_DRAWITEM, MSWOnDraw).
     WXDWORD MSWGetStyle(long flags, WXDWORD* exstyle) const override {
         return wxNotebook::MSWGetStyle(flags, exstyle) | TCS_OWNERDRAWFIXED;
@@ -199,7 +212,7 @@ private:
         DRAWITEMSTRUCT* d = reinterpret_cast<DRAWITEMSTRUCT*>(item);
         if (!d || d->CtlType != ODT_TAB) return false;
         const int index = (int)d->itemID;
-        if (index < 0 || index >= (int)GetPageCount()) return false;
+        if (index < 0 || index >= TabCount()) return false;
         wxDCTemp dc((WXHDC)d->hDC);
         const wxRect r(d->rcItem.left, d->rcItem.top, d->rcItem.right - d->rcItem.left, d->rcItem.bottom - d->rcItem.top);
         DrawTabContent(dc, r, index);
@@ -227,7 +240,7 @@ private:
     // Tab `index`'s rectangle in the control, or an empty one.
     wxRect TabClientRect(int index) const {
         RECT rc;
-        if (index < 0 || index >= (int)GetPageCount() || !TabCtrl_GetItemRect(GetHwnd(), index, &rc)) return wxRect();
+        if (index < 0 || index >= TabCount() || !TabCtrl_GetItemRect(GetHwnd(), index, &rc)) return wxRect();
         return wxRect(rc.left, rc.top, rc.right - rc.left, rc.bottom - rc.top);
     }
 
@@ -321,7 +334,7 @@ private:
         dc.SetTextForeground(text);
         dc.SetBackgroundMode(wxBRUSHSTYLE_TRANSPARENT);
         const wxString label =
-            wxControl::Ellipsize(GetPageText(index), dc, wxELLIPSIZE_END, place.width, wxELLIPSIZE_FLAGS_NONE);
+            wxControl::Ellipsize(TabText(index), dc, wxELLIPSIZE_END, place.width, wxELLIPSIZE_FLAGS_NONE);
         dc.SetClippingRegion(place);
         dc.DrawText(label, place.x, place.y + (place.height - dc.GetCharHeight()) / 2);
         dc.DestroyClippingRegion();
@@ -337,7 +350,7 @@ private:
             return;
         }
         // The tab rectangles are asked for before the paint DC is made: asking can make the control paint.
-        const int count = (int)GetPageCount();
+        const int count = TabCount();
         std::vector<wxRect> rects;
         for (int n = 0; n < count; ++n) rects.push_back(TabClientRect(n));
         wxPaintDC dc(this);
