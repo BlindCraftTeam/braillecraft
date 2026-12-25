@@ -84,6 +84,8 @@ mod tests {
         assert!(!is_guarded());
     }
 
+    // The names in it are absolute paths of Linux and macOS.
+    #[cfg(unix)]
     #[test]
     fn the_desktop_is_where_the_system_says() {
         let home = Path::new("/home/a");
