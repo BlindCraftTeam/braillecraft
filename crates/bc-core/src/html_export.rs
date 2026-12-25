@@ -12,6 +12,9 @@ use crate::rule_script::RuleScript;
 /// The rule scripts of the recipe, in running order (tables/rule-scripts).
 pub const SCRIPTS: [&str; 4] = ["html-tags.rules", "html-italics.rules", "html-styles.rules", "html-fix.rules"];
 
+/// The rule scripts of Save As SGML/ICADD, in running order: tags and entities, italics, long lines.
+pub const SGML_SCRIPTS: [&str; 3] = ["sgml-tags.rules", "html-italics.rules", "coded-wrap.rules"];
+
 /// The head and foot of an HTML with MathJax file, byte for byte: the
 /// body the MathJax rule script writes goes between them.
 pub const MATHJAX_HEAD: &str = "<!DOCTYPE html>\r\n<html>\r\n<head>\r\n<meta charset = \"utf-8\">\r\n<meta name = \"viewport\" content = \"width=device-width\">\r\n<title>MathJax example</title>\r\n<script src=\"https://polyfill.io/v3/polyfill.min.js?features=es6\"></script>\r\n<script id=\"MathJax-script\" async\r\n        src=\"https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js\">\r\n</script>\r\n</head>\r\n<body>\r\n<p>";
@@ -256,27 +259,41 @@ pub fn html_step(input: &[u8]) -> Vec<u8> {
     step.out
 }
 
+/// An SGML/ICADD file from the document body and the scripts of `SGML_SCRIPTS`. BrailleCraft's own addition: the
+/// characters the first script has no entity for (curly quotes as Word has them, dashes, other alphabets) are written
+/// as numeric references, not as the internal bytes the original leaves in the file.
+pub fn sgml(body: &[u8], scripts: &mut [RuleScript; 3]) -> Result<Vec<u8>, String> {
+    let tagged = scripts[0].run(body).map_err(|e| e.to_string())?;
+    let mut step = Step { out: Vec::with_capacity(tagged.len() + 64), ..Step::default() };
+    for line in tagged.strip_suffix(b"\n").unwrap_or(&tagged).split(|&b| b == b'\n') {
+        step.line(line);
+    }
+    let text = scripts[1].run(&step.out).map_err(|e| e.to_string())?;
+    scripts[2].run(&text).map_err(|e| e.to_string())
+}
+
 fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
     hay.windows(needle.len()).position(|w| w == needle)
 }
 
 /// The built-in link step: the text re-lined; a line holding "<a>TEXT (URL)</a>" is written as
 /// PREFIX<a href="URL">TEXT</a> with the byte that followed "</a>" after it; "<a></a>" is taken out; a link runs on
-/// across line feeds (each becomes a space) until its "</a>"; lines are also ended after 999 bytes; a last line with
-/// no line feed is not written.
+/// across line feeds (each becomes a space) until its "</a>"; a line of 999 bytes or more also ends at its next space
+/// outside a tag and a link (the original cuts at 999 and loses the byte there); a last line with no line feed is not
+/// written.
 pub fn fixlinks(input: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(input.len() + 64);
     let mut buf: Vec<u8> = Vec::with_capacity(1000);
     let mut ending = false;
     let mut after: u8 = 0;
+    // Whether the line held has a link's start and its end, and whether it stops inside a tag.
+    let (mut has_a, mut has_end, mut in_tag) = (false, false, false);
     for &byte in input {
         let mut c = byte;
         if c == 10 {
             ending = true;
             c = 0x20;
         }
-        let has_a = find(&buf, b"<a>").is_some();
-        let has_end = find(&buf, b"</a>").is_some();
         if has_a && !has_end {
             ending = false;
         }
@@ -284,7 +301,7 @@ pub fn fixlinks(input: &[u8]) -> Vec<u8> {
             after = c;
             ending = true;
         }
-        if ending || buf.len() + 1 > 999 {
+        if ending || (c == b' ' && buf.len() >= 999 && !has_a && !in_tag) {
             match find(&buf, b"<a></a>") {
                 Some(p) => {
                     out.extend_from_slice(&buf[..p]);
@@ -322,10 +339,14 @@ pub fn fixlinks(input: &[u8]) -> Vec<u8> {
                 out.push(after);
             }
             buf.clear();
+            (has_a, has_end) = (false, false);
             ending = false;
             after = 0;
         } else {
             buf.push(c);
+            has_a |= buf.ends_with(b"<a>");
+            has_end |= buf.ends_with(b"</a>");
+            in_tag = c == b'<' || (in_tag && c != b'>');
         }
     }
     out
@@ -359,6 +380,26 @@ mod tests {
         let out = fixlinks(b"see <a>Site (http://x.y)</a>, then\nplain\n<a></a>gone\ntail");
         // An empty "<a></a>" leaves an empty line, and the byte after it starts the next.
         assert_eq!(String::from_utf8(out).unwrap(), "see <a href=\"http://x.y\">Site</a>\n, then\nplain\n\ngone\n");
+    }
+
+    #[test]
+    fn a_long_line_ends_at_a_space_and_loses_nothing() {
+        let word = "a".repeat(1500);
+        assert_eq!(fixlinks(format!("{word}\n").as_bytes()), format!("{word}\n").into_bytes());
+        let text = "caf&#x00e9; <span class=\"x\">word</span> ".repeat(200);
+        let out = String::from_utf8(fixlinks(format!("{text}\n").as_bytes())).unwrap();
+        assert!(out.lines().count() > 5 && out.lines().all(|l| l.len() < 1100));
+        assert_eq!(out.replace('\n', " ").trim_end(), text.trim_end());
+        assert!(out.lines().all(|l| l.matches('<').count() == l.matches('>').count()));
+    }
+
+    #[test]
+    fn sgml_has_tags_and_entities() {
+        let folder = std::path::PathBuf::from(format!("{}/../../tables/rule-scripts", env!("CARGO_MANIFEST_DIR")));
+        let mut scripts = SGML_SCRIPTS.map(|n| RuleScript::open(&folder.join(n)).unwrap());
+        let body = crate::dxfile::body_bytes("\u{1c}es~h1.\u{1f}Title\u{1c}ee~h1.\u{1f}\u{1c}es~para.\u{1f}Caf\u{e9} & \u{2018}tea\u{2019} don't\u{1c}l\u{1f}now\u{1c}ee~para.\u{1f}");
+        let out = sgml(&body, &mut scripts).unwrap();
+        assert_eq!(String::from_utf8(out).unwrap().trim_end(), "<h1>Title</h1><para>Caf&eacute; &amp; &#x2018;tea&#x2019; don't<?$l`>now</para>");
     }
 
     #[test]

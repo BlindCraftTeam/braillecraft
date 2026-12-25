@@ -4641,6 +4641,7 @@ const SAVE_TYPES = {
     [mark("Formatted text (*.prf)"), "prf", "formatted"],
     [mark("Coded text (*.txt)"), "txt", "coded"],
     [mark("EPUB 3 (*.epub)"), "epub", "ebraille"],
+    [mark("SGML/ICADD (*.sgm)"), "sgm", "sgml"],
     [mark("HTML (*.htm)"), "htm", "html"],
     [mark("LaTeX (*.tex)"), "tex", "latex"],
     [mark("HTML with MathJax (*.htm)"), "htm", "mathjax"],
@@ -4909,6 +4910,14 @@ async function saveAs(title = tr("Save as:")) {
         bytes = core.coded(
           storedText(),
           await fetchBytes(`tables/rule-scripts/${braille ? "coded-braille" : "coded-text"}.rules`),
+          await fetchBytes("tables/rule-scripts/coded-wrap.rules"),
+        );
+        break;
+      case "sgml":
+        bytes = core.sgml(
+          editorText(),
+          await fetchBytes("tables/rule-scripts/sgml-tags.rules"),
+          await fetchBytes("tables/rule-scripts/html-italics.rules"),
           await fetchBytes("tables/rule-scripts/coded-wrap.rules"),
         );
         break;

@@ -72,6 +72,19 @@ pub fn part<'a>(parts: &'a [Part], name: &str) -> Option<&'a [u8]> {
     parts.iter().find(|p| p.name == name).map(|p| p.bytes.as_slice())
 }
 
+/// The part a relationship's target names: from the package's root when it starts with "/", else in `folder` ("word/").
+pub fn target_name(folder: &str, target: &str) -> String {
+    let mut path: Vec<&str> = if target.starts_with('/') { Vec::new() } else { folder.split('/').filter(|s| !s.is_empty()).collect() };
+    for step in target.split('/') {
+        match step {
+            "" | "." => {}
+            ".." => drop(path.pop()),
+            s => path.push(s),
+        }
+    }
+    path.join("/")
+}
+
 /// A zip with stored (uncompressed) entries, for tests and for files written here.
 pub fn stored_zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
     zip(entries, false)

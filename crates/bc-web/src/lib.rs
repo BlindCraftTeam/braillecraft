@@ -218,7 +218,7 @@ pub fn import_xml(bytes: &[u8], kind: &str, options: &str, unknown: u8) -> Resul
         "AsciiDoc" => Recipe::AsciiDoc(opt, unknown),
         "Rst" => Recipe::Rst(opt, unknown),
         "AsciiMath" => Recipe::AsciiMath(opt, unknown),
-        "Hangul" => Recipe::Hangul(opt),
+        "Hangul" => Recipe::Hangul(opt, unknown),
         "Tex" => Recipe::tex(bytes, opt, unknown),
         other => return Err(JsError::new(&format!("not an XML import kind: {other}"))),
     };
@@ -2441,6 +2441,16 @@ pub fn coded(text: &str, script: &[u8], wrap: &[u8]) -> Result<Vec<u8>, JsError>
     let body = dxfile::body_bytes(&shown_of(text).to_running());
     let mut scripts = [RuleScript::from_bytes(script, None).map_err(error)?, RuleScript::from_bytes(wrap, None).map_err(error)?];
     run_all(&mut scripts, &body).map_err(error)
+}
+
+/// Save As SGML/ICADD (.sgm) for a print document: the body as the document file stores it through the scripts of
+/// bc_core::html_export::SGML_SCRIPTS (`tags`, `italics`, `wrap`).
+#[wasm_bindgen]
+pub fn sgml(text: &str, tags: &[u8], italics: &[u8], wrap: &[u8]) -> Result<Vec<u8>, JsError> {
+    use bc_core::rule_script::RuleScript;
+    let body = dxfile::body_bytes(&shown_of(text).to_running());
+    let mut scripts = [RuleScript::from_bytes(tags, None).map_err(error)?, RuleScript::from_bytes(italics, None).map_err(error)?, RuleScript::from_bytes(wrap, None).map_err(error)?];
+    bc_core::html_export::sgml(&body, &mut scripts).map_err(error)
 }
 
 /// Save As LaTeX (.tex) for a print document (spec 22): the text through the text export table (`table`, the

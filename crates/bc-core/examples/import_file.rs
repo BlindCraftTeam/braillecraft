@@ -100,7 +100,7 @@ fn main() {
         "daisy" => Recipe::Daisy(bc_core::word::Options::default(), 0),
         "pages" => Recipe::Pages(bc_core::word::Options::default(), "default".into(), 0),
         "wp" => Recipe::WordPerfect(bc_core::wp_import::Options::default(), bc_core::word::Options::default()),
-        "hwp" => Recipe::Hangul(bc_core::word::Options::default()),
+        "hwp" => Recipe::Hangul(bc_core::word::Options::default(), 0),
         "tex" => Recipe::Latex(bc_core::word::Options::default(), 0),
         "mobi" => Recipe::Mobi(bc_core::word::Options::default(), 0),
         "fb2" => Recipe::Fb2(bc_core::word::Options::default(), 0),

@@ -156,7 +156,7 @@ fn utf8_bytes(v: u32, out: &mut Vec<u8>) {
 /// and processing instructions alike, except the code instruction <?bc ...?> and the bc: and bcml: elements the
 /// scanner reads by name.
 pub fn scan(input: &[u8], opt: &Options) -> Vec<u8> {
-    let scanned = opt.print_pages == PrintPages::Scanned;
+    let internal = opt.print_pages == PrintPages::Internal;
     let we = input.len().min(WINDOW);
     let mut s = Scanner {
         input,
@@ -168,8 +168,8 @@ pub fn scan(input: &[u8], opt: &Options) -> Vec<u8> {
         text_seen: false,
         newline: false,
         spaces: 0,
-        scanned,
-        reset: scanned,
+        scanned: internal || opt.print_pages == PrintPages::Scanned,
+        reset: internal,
         name: Vec::new(),
         rows: 1,
         cols: 1,

@@ -1028,6 +1028,7 @@ fn export_document(p: &Value) -> Result<Value, String> {
         }
         "txt" | "bru" | "coded" => commands::write_coded(key, &path),
         "lbf" | "refreshable" => commands::write_refreshable(key, &path),
+        "sgm" | "sgml" if !braille => commands::write_text_export(key, &path, translation::sgml),
         "htm" | "html" => commands::write_text_export(key, &path, translation::html),
         "mathjax" => commands::write_text_export(key, &path, translation::mathjax),
         "tex" | "latex" => commands::write_text_export(key, &path, translation::latex),

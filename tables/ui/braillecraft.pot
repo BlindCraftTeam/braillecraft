@@ -5929,6 +5929,11 @@ msgid "EPUB 3"
 msgstr ""
 
 #: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "SGML/ICADD"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
 msgid "{file} already exists. Do you want to replace it?"
 msgstr ""
 

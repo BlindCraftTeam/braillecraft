@@ -397,7 +397,7 @@ impl Headless {
             FileKind::Daisy => chain(Recipe::Daisy(word, unknown), false),
             FileKind::Pages => chain(Recipe::Pages(word, map, unknown), false),
             FileKind::WordPerfect => chain(Recipe::WordPerfect(bc_core::wp_import::Options::default(), word), false),
-            FileKind::Hangul => chain(Recipe::Hangul(word), false),
+            FileKind::Hangul => chain(Recipe::Hangul(word, unknown), false),
             FileKind::Tex => chain(Recipe::tex(&bytes, word, unknown), false),
             FileKind::MathMl => chain(Recipe::MathMl(word, unknown), false),
             FileKind::AsciiMath => chain(Recipe::AsciiMath(word, unknown), false),
@@ -615,6 +615,11 @@ impl Headless {
                 let body = dxfile::body_bytes(&running);
                 let mut scripts = [self.script(if braille { "coded-braille.rules" } else { "coded-text.rules" })?, self.script("coded-wrap.rules")?];
                 bc_core::rule_script::run_all(&mut scripts, &body).map_err(|e| e.to_string())?
+            }
+            "sgm" | "sgml" if !braille => {
+                let names = bc_core::html_export::SGML_SCRIPTS;
+                let mut scripts = [self.script(names[0])?, self.script(names[1])?, self.script(names[2])?];
+                bc_core::html_export::sgml(&dxfile::body_bytes(&running), &mut scripts)?
             }
             "lbf" | "refreshable" => bc_core::lbf::write(&running, &self.doc.style_list),
             "htm" | "html" => {

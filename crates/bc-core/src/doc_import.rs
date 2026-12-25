@@ -135,6 +135,9 @@ struct Writer<'a> {
     after_ignored: bool,
     endnotes: String,
     notes: [u32; 2],
+    /// The formats of the note numbers and of each section's page numbers, and the section being written.
+    numbers: ole::Numbers,
+    section: usize,
     counters: wordcraft_doc::numbering::Counters,
     page: i64,
     font: String,
@@ -155,7 +158,7 @@ pub fn import(bytes: &[u8], map_text: &str, opt: &Options) -> Result<Vec<u8>, St
     }
     let doc = wordcraft_docbin::read(bytes).map_err(|e| crate::tr!("Cannot read this Word file: {e}", e))?;
     let map = if map_text.is_empty() { HashMap::new() } else { read_map(map_text)? };
-    Ok(write(&doc, map, opt, ole::Objects::read(bytes)).into_bytes())
+    Ok(write(&doc, map, opt, ole::Objects::read(bytes), ole::Numbers::read(bytes)).into_bytes())
 }
 
 /// The internal text of an RTF file (plan line D7, BrailleCraft's own addition: the original refuses RTF): the file
@@ -164,10 +167,10 @@ pub fn import(bytes: &[u8], map_text: &str, opt: &Options) -> Result<Vec<u8>, St
 pub fn import_rtf(bytes: &[u8], map_text: &str, opt: &Options) -> Result<Vec<u8>, String> {
     let doc = wordcraft_formats::rtf::import(bytes).map_err(|e| crate::tr!("Cannot read this RTF file: {e}", e))?;
     let map = if map_text.is_empty() { HashMap::new() } else { read_map(map_text)? };
-    Ok(write(&doc, map, opt, ole::Objects::default()).into_bytes())
+    Ok(write(&doc, map, opt, ole::Objects::default(), rtf_numbers(&doc)).into_bytes())
 }
 
-fn write(doc: &Document, map: HashMap<String, Entry>, opt: &Options, ole: ole::Objects) -> String {
+fn write(doc: &Document, map: HashMap<String, Entry>, opt: &Options, ole: ole::Objects, numbers: ole::Numbers) -> String {
     let mut w = Writer {
         doc,
         map,
@@ -176,7 +179,9 @@ fn write(doc: &Document, map: HashMap<String, Entry>, opt: &Options, ole: ole::O
         pending: None,
         after_ignored: true,
         endnotes: String::new(),
-        notes: [0, 0],
+        notes: numbers.starts.map(|n| n.max(1) - 1),
+        numbers,
+        section: 0,
         counters: Default::default(),
         page: 1,
         font: String::new(),
@@ -217,6 +222,11 @@ fn write(doc: &Document, map: HashMap<String, Entry>, opt: &Options, ole: ole::O
         w.out.insert_str(0, &code("tcs"));
     }
     w.out
+}
+
+/// The formats of an RTF file's page numbers (its reader leaves the notes out).
+fn rtf_numbers(doc: &Document) -> ole::Numbers {
+    ole::Numbers { pages: doc.sections().into_iter().map(|(_, s)| s.page_num_format).collect(), ..Default::default() }
 }
 
 fn code(name: &str) -> String {
@@ -540,21 +550,19 @@ impl Writer<'_> {
                         let object = if instr.trim_start().starts_with("EMBED") { self.ole.next(self.story) } else { None };
                         if instr.contains("EMBED Equation") {
                             // Spec B20.4 (O FUN_00e0a3b0 L2147203-2147220): the object converted, or the message.
-                            match object {
-                                Some(id) => {
-                                    self.equation = true;
+                            // BrailleCraft's own: the message stands for an object that cannot be read, too.
+                            self.equation |= object.is_some();
+                            match object.and_then(|id| self.ole.equation(id, !instr.contains('.'))) {
+                                Some(eq) => {
                                     // A paragraph with text before the equation gets a line code first.
-                                    let line = !out.is_empty();
-                                    if let Some(eq) = self.ole.equation(id, !instr.contains('.')) {
-                                        if line {
-                                            out.push_str(&code("l"));
-                                        }
-                                        out.push_str(&code("ts"));
-                                        out.push_str(&eq);
-                                        out.push_str(&code("te"));
+                                    if !out.is_empty() {
+                                        out.push_str(&code("l"));
                                     }
+                                    out.push_str(&code("ts"));
+                                    out.push_str(&eq);
+                                    out.push_str(&code("te"));
                                 }
-                                None => out.push_str("[MathType-Related Error: Math object missing or invalid]"),
+                                None => out.push_str(EQUATION_MISSING),
                             }
                         } else if !instr.trim_start().starts_with("FILENAME") {
                             out.push_str(result);
@@ -662,9 +670,9 @@ impl Writer<'_> {
     /// footnote) or at the end of the document (an endnote), or in place when the map names both reference and
     /// text styles and the text style is not a paragraph style.
     fn note(&mut self, kind: NoteKind, id: u32, custom: &str, out: &mut String, deferred: Option<&mut String>) {
-        let n = &mut self.notes[if kind == NoteKind::Footnote { 0 } else { 1 }];
-        *n += 1;
-        let mark = if custom.is_empty() { n.to_string() } else { custom.to_string() };
+        let which = usize::from(kind != NoteKind::Footnote);
+        self.notes[which] += 1;
+        let mark = if custom.is_empty() { self.numbers.notes[which].format(self.notes[which]) } else { custom.to_string() };
         let (r, t) = if kind == NoteKind::Footnote { ("Footnote Reference", "Footnote Text") } else { ("Endnote Reference", "Endnote Text") };
         let reference = self.entry(r).map(|e| e.mapped.clone()).unwrap_or_default();
         let style = self.entry(t).map(|e| e.mapped.clone()).unwrap_or_default();
@@ -695,13 +703,15 @@ impl Writer<'_> {
             self.page += 1;
         }
         if matches!(self.opt.print_pages, PrintPages::Internal | PrintPages::Scanned) {
-            out.push_str(&format!("{}{} ", code("lea"), self.page));
+            let format = self.numbers.pages.get(self.section).copied().unwrap_or_default();
+            out.push_str(&format!("{}{} ", code("lea"), format.format(self.page.max(0) as u32)));
         }
     }
 
     /// A new section (spec B20.5): page numbering restarted or the parity kept, the break written unless the
     /// section runs on, and the section's header and footer.
     fn section_break(&mut self, s: &SectionProps) {
+        self.section += 1;
         self.page += 1;
         if let Some(start) = s.page_num_start {
             self.page = i64::from(start);
@@ -737,10 +747,18 @@ impl Writer<'_> {
     }
 }
 
+/// What stands in the text for an equation object that is missing or cannot be read.
+pub(crate) const EQUATION_MISSING: &str = "[MathType-Related Error: Math object missing or invalid]";
+
+pub(crate) use ole::embedded_equation;
+#[cfg(test)]
+pub(crate) use tests::equation_file;
+
 /// The OLE objects of a Word 97-2003 file and the equations among them (spec B20.4, B20-3 settled from FUN_00e0ddd0,
 /// FUN_00e0ea80, FUN_00e0ece0, FUN_00e0dfe0 L2149032-2149330).
 mod ole {
     use std::collections::VecDeque;
+    use wordcraft_doc::section::NumFormat;
     use std::io::{Cursor, Read};
 
     /// Each story's OLE objects in text order: their ObjectPool storage numbers.
@@ -763,6 +781,83 @@ mod ole {
         let mut v = Vec::new();
         s.read_to_end(&mut v).ok()?;
         Some(v)
+    }
+
+    /// The numbers' formats a Word 97-2003 file gives, which its reader does not carry: footnotes and endnotes with
+    /// their first numbers, and each section's pages.
+    #[derive(Default)]
+    pub(super) struct Numbers {
+        pub(super) notes: [NumFormat; 2],
+        pub(super) starts: [u32; 2],
+        pub(super) pages: Vec<NumFormat>,
+    }
+
+    /// A number format by Word's code for it (nfc); the others are written as plain numbers.
+    fn number_format(nfc: u32) -> NumFormat {
+        match nfc {
+            1 => NumFormat::UpperRoman,
+            2 => NumFormat::LowerRoman,
+            3 => NumFormat::UpperLetter,
+            4 => NumFormat::LowerLetter,
+            _ => NumFormat::Decimal,
+        }
+    }
+
+    impl Numbers {
+        pub(super) fn read(bytes: &[u8]) -> Numbers {
+            let read = || {
+                let mut file = cfb::CompoundFile::open(Cursor::new(bytes.to_vec())).ok()?;
+                let word = stream(&mut file, "/WordDocument").filter(|w| u16_at(w, 0) == 0xA5EC)?;
+                let table = stream(&mut file, if u16_at(&word, 0x0A) & 0x0200 != 0 { "/1Table" } else { "/0Table" })?;
+                Some(numbers(&word, &table))
+            };
+            read().unwrap_or_default()
+        }
+    }
+
+    /// The document properties' note formats (FUN_00e0db90: 0x1EC and 0x1EE) and first numbers, and the page number
+    /// format of each section (sprmSNfcPgn in the property list its descriptor names).
+    pub(super) fn numbers(word: &[u8], table: &[u8]) -> Numbers {
+        let part = |i: usize| {
+            let at = u32_at(word, 0x9A + i * 8) as usize;
+            table.get(at..at.saturating_add(u32_at(word, 0x9A + i * 8 + 4) as usize)).unwrap_or_default()
+        };
+        let (properties, sections) = (part(31), part(6));
+        let count = sections.len().saturating_sub(4) / 16;
+        let page_format = |i: usize| {
+            let at = u32_at(sections, (count + 1) * 4 + i * 12 + 2) as usize;
+            let list = word.get(at.saturating_add(2)..).unwrap_or_default();
+            let list = &list[..list.len().min(u16_at(word, at) as usize)];
+            let nfc = sprms(list).filter(|(op, _)| *op == 0x300E).last().and_then(|(_, v)| v.first().copied());
+            number_format(nfc.unwrap_or(0).into())
+        };
+        Numbers {
+            notes: [0x1EC, 0x1EE].map(|at| number_format(u16_at(properties, at))),
+            starts: [0x02, 0x34].map(|at| u16_at(properties, at) >> 2),
+            pages: (0..count).map(page_format).collect(),
+        }
+    }
+
+    /// The changes of a property list: (operation, operand).
+    fn sprms(list: &[u8]) -> impl Iterator<Item = (u32, &[u8])> {
+        let mut k = 0;
+        std::iter::from_fn(move || {
+            if k + 2 > list.len() {
+                return None;
+            }
+            let op = u16_at(list, k);
+            k += 2;
+            let len = match op >> 13 {
+                0 | 1 => 1,
+                2 | 4 | 5 => 2,
+                3 => 4,
+                7 => 3,
+                _ => 1 + *list.get(k).unwrap_or(&0) as usize,
+            };
+            let operand = list.get(k..(k + len).min(list.len())).unwrap_or_default();
+            k += len;
+            Some((op, operand))
+        })
     }
 
     impl Objects {
@@ -827,6 +922,17 @@ mod ole {
         }
     }
 
+    /// The codes of an equation object kept as a file of its own (the word/embeddings parts of a .docx file); `None` when
+    /// it cannot be read.
+    pub(crate) fn embedded_equation(object: &[u8]) -> Option<String> {
+        let mut file = cfb::CompoundFile::open(Cursor::new(object.to_vec())).ok()?;
+        let codes = match stream(&mut file, "/Equation Native") {
+            Some(data) => walk_equation(native(&data, false)?),
+            None => walk_equation(native(&stream(&mut file, "/\u{1}Ole10Native")?, true)?),
+        };
+        Some(codes).filter(|c| !c.is_empty())
+    }
+
     /// The MTEF bytes of a native stream (FUN_00e0ea80): after the 28-byte header with its size at 8, or after an
     /// Ole10Native's 4-byte size with trailing 0xFF bytes dropped.
     pub(super) fn native(data: &[u8], ole10: bool) -> Option<&[u8]> {
@@ -885,23 +991,12 @@ mod ole {
                 let cb = *page.get(b * 2).unwrap_or(&0) as usize;
                 let Some(grpprl) = page.get(b * 2 + 1..(b * 2 + 1 + cb).min(511)) else { continue };
                 let (mut ole, mut pic) = (false, None);
-                let mut k = 0;
-                while k + 2 <= grpprl.len() {
-                    let op = u16_at(grpprl, k);
-                    k += 2;
-                    let len = match op >> 13 {
-                        0 | 1 => 1,
-                        2 | 4 | 5 => 2,
-                        3 => 4,
-                        7 => 3,
-                        _ => 1 + *grpprl.get(k).unwrap_or(&0) as usize,
-                    };
+                for (op, operand) in sprms(grpprl) {
                     match op {
-                        0x080A => ole = grpprl.get(k).is_some_and(|&v| v != 0),
-                        0x6A03 => pic = Some(u32_at(grpprl, k)),
+                        0x080A => ole = operand.first().is_some_and(|&v| v != 0),
+                        0x6A03 => pic = Some(u32_at(operand, 0)),
                         _ => {}
                     }
-                    k += len;
                 }
                 let (true, Some(id)) = (ole, pic) else { continue };
                 for &(cp, count, pfc, small) in &pieces {
@@ -1229,7 +1324,7 @@ mod tests {
         doc.parts.insert(900, wordcraft_doc::Part { kind: wordcraft_doc::PartKind::Footnote, blocks: vec![std::sync::Arc::new(Block::Para(note))], body: Default::default() });
         doc.body = vec![std::sync::Arc::new(Block::Para(h)), std::sync::Arc::new(Block::Para(p))];
         doc.last_section = SectionProps::default();
-        let got = write(&doc, read_map(MAP).unwrap(), &Options::default(), ole::Objects::default()).replace(O, "[").replace(C, "]");
+        let got = write(&doc, read_map(MAP).unwrap(), &Options::default(), ole::Objects::default(), ole::Numbers::default()).replace(O, "[").replace(C, "]");
         assert_eq!(got, "[es~h1.]Title[ee~h1.][es~para.]a [fts~b]bold[fte~b]1 word[ee~para.][es~note.]1 The note[ee~note.]");
     }
 
@@ -1247,13 +1342,28 @@ mod tests {
         ];
         doc.body = vec![std::sync::Arc::new(Block::Para(p))];
         doc.last_section = SectionProps::default();
-        // The first equation field has an object (unreadable here: nothing written), the second none: the message.
-        let got = write(&doc, read_map(MAP).unwrap(), &Options::default(), ole::Objects::queued(&[7])).replace(O, "[").replace(C, "]");
-        assert_eq!(got, "[tcs][es~para.]See [es~note.]A map[ee~note.] and [MathType-Related Error: Math object missing or invalid][ee~para.][tce]");
+        // The first equation field has an object that cannot be read here, the second none: the message for both.
+        let got = write(&doc, read_map(MAP).unwrap(), &Options::default(), ole::Objects::queued(&[7]), ole::Numbers::default()).replace(O, "[").replace(C, "]");
+        assert_eq!(got, "[tcs][es~para.]See [es~note.]A map[ee~note.] and [MathType-Related Error: Math object missing or invalid][MathType-Related Error: Math object missing or invalid][ee~para.][tce]");
+    }
+
+    /// An OLE file with a MathType equation (x over y), as word/embeddings holds it.
+    pub(crate) fn equation_file() -> Vec<u8> {
+        use std::io::Write;
+        let mut d = vec![5, 1, 0, 6, 9];
+        d.extend(b"DSMT6\0\x01");
+        d.extend([1, 0, 3, 0, 11, 0, 0, 1, 0, 2, 0, 0x81, b'x', 0, 0, 1, 0, 2, 0, 0x81, b'y', 0, 0, 0, 0]);
+        let mut native = vec![0u8; 28];
+        native[8] = d.len() as u8;
+        native.extend(d);
+        let mut file = cfb::CompoundFile::create(std::io::Cursor::new(Vec::new())).unwrap();
+        file.create_stream("/Equation Native").unwrap().write_all(&native).unwrap();
+        file.into_inner().into_inner()
     }
 
     #[test]
     fn doc_import_reads_mathtype_equations() {
+        assert_eq!(embedded_equation(&equation_file()).unwrap().replace(O, "[").replace(C, "]"), "[fs]x[fl]y[fe]");
         let mut d = vec![5, 1, 0, 6, 9];
         d.extend(b"DSMT6\0\x01");
         d.extend([1, 0, 3, 0, 11, 0, 0, 1, 0, 2, 0, 0x81, b'x', 0, 0, 1, 0, 2, 0, 0x81, b'y', 0, 0, 0]);
@@ -1296,5 +1406,37 @@ mod tests {
         put(&mut table, 109, 10);
         put(&mut table, 115, (0x800 * 2) | 0x4000_0000);
         assert_eq!(ole::objects(&word, &table), vec![(5, 4242)]);
+    }
+
+    #[test]
+    fn doc_import_writes_numbers_in_their_formats() {
+        let put = |d: &mut Vec<u8>, at: usize, v: u32| d[at..at + 4].copy_from_slice(&v.to_le_bytes());
+        // Two sections (PlcfSed at 0): the first has no properties, the second capital roman page numbers.
+        let mut word = vec![0u8; 0x400];
+        put(&mut word, 0x9A + 6 * 8 + 4, 36);
+        word[0x300..0x309].copy_from_slice(&[7, 0, 0x44, 0x50, 1, 0, 0x0E, 0x30, 1]);
+        let mut table = vec![0u8; 40 + 500];
+        put(&mut table, 12 + 2, 0x3FE);
+        put(&mut table, 24 + 2, 0x300);
+        // The document properties at 40: footnotes from 3 in letters, endnotes in small roman.
+        put(&mut word, 0x9A + 31 * 8, 40);
+        put(&mut word, 0x9A + 31 * 8 + 4, 500);
+        table[40 + 2] = 3 << 2;
+        table[40 + 0x1EC] = 4;
+        table[40 + 0x1EE] = 2;
+        let numbers = ole::numbers(&word, &table);
+        assert_eq!((numbers.starts, numbers.pages.len()), ([3, 0], 2));
+        assert_eq!([numbers.notes[0], numbers.notes[1], numbers.pages[0], numbers.pages[1]].map(|f| f.format(4)), ["d", "iv", "4", "IV"]);
+
+        let mut doc = wordcraft_docbin::read(&sample("word-97.doc")).unwrap();
+        let mut p = Paragraph::new();
+        p.text = format!("a{PAGE_BREAK}b");
+        p.runs = vec![wordcraft_doc::para::Run { len: p.text.len(), props: CharProps::default() }];
+        doc.body = vec![std::sync::Arc::new(Block::Para(p))];
+        doc.last_section = SectionProps::default();
+        let numbers = ole::Numbers { pages: vec![ole::numbers(&word, &table).pages[1]], ..Default::default() };
+        let opt = Options { print_pages: PrintPages::Internal, ..Options::default() };
+        let got = write(&doc, read_map(MAP).unwrap(), &opt, ole::Objects::default(), numbers).replace(O, "[").replace(C, "]");
+        assert!(got.contains("[lea]II "), "{got}");
     }
 }

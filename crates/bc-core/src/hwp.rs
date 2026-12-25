@@ -249,7 +249,7 @@ mod tests {
         file.create_stream("/FileHeader").unwrap().write_all(&header).unwrap();
         file.create_stream("/DocInfo").unwrap().write_all(&deflate(&info)).unwrap();
         file.create_storage("/BodyText").unwrap();
-        file.create_stream("/BodyText/Section1").unwrap().write_all(&deflate(&para(0, &utf16("End\r")))).unwrap();
+        file.create_stream("/BodyText/Section1").unwrap().write_all(&deflate(&para(0, &utf16("안녕 café ‘x’\r")))).unwrap();
         file.create_stream("/BodyText/Section0").unwrap().write_all(&deflate(&section0)).unwrap();
         file.flush().unwrap();
         file.into_inner().into_inner()
@@ -261,7 +261,7 @@ mod tests {
         assert_eq!(crate::filekind::detect("letter.bin", &bytes), crate::filekind::FileKind::Hangul);
         let styles = vec!["h1.".to_string(), "para.".to_string()];
         let got = String::from_utf8(import(&bytes, &styles).unwrap()).unwrap().replace(O, "[").replace(C, "]");
-        assert_eq!(got, "[es~h1.]Title[ee~h1.][es~para.]a[>]b[l]c[ee~para.][es~para.]End[ee~para.]");
+        assert_eq!(got, "[es~h1.]Title[ee~h1.][es~para.]a[>]b[l]c[ee~para.][es~para.]안녕 café ‘x’[ee~para.]");
         // The shipped sample is this document.
         assert_eq!(import(include_bytes!("../tests/samples/sample.hwp"), &styles).unwrap(), import(&bytes, &styles).unwrap());
         // Without a heading style in the template, the outline paragraph is para..

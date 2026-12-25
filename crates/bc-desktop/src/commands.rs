@@ -2028,7 +2028,7 @@ fn read_import(bytes: &[u8], choice: &ImportChoice) -> Option<ReadImport> {
             let recipe = match choice.kind {
                 FileKind::Pages => Recipe::Pages(options, translation::word_map_of_template(&template), settings_store::load_unknown_characters()),
                 FileKind::WordPerfect => Recipe::WordPerfect(wordperfect_options(), options),
-                FileKind::Hangul => Recipe::Hangul(options),
+                FileKind::Hangul => Recipe::Hangul(options, settings_store::load_unknown_characters()),
                 _ => Recipe::tex(bytes, options, settings_store::load_unknown_characters()),
             };
             let imported = run_import(bytes, &recipe, &files);
@@ -2280,6 +2280,8 @@ enum SaveType {
     Coded,
     /// LaTeX (.tex, spec 22).
     Latex,
+    /// SGML/ICADD (.sgm): styles as tags, characters as entities.
+    Sgml,
     /// HTML (.htm, spec 21): the HTML recipe.
     Html,
     /// HTML with MathJax (.htm, spec 21): the text export table and the MathJax script between a fixed head and foot.
@@ -2336,6 +2338,7 @@ fn save_types(braille: bool) -> &'static [(&'static str, &'static str, SaveType)
             (bc_core::mark!("Formatted text (*.prf)"), "prf", SaveType::Formatted),
             (bc_core::mark!("Coded text (*.txt)"), "txt", SaveType::Coded),
             (bc_core::mark!("EPUB 3 (*.epub)"), "epub", SaveType::EBraille),
+            (bc_core::mark!("SGML/ICADD (*.sgm)"), "sgm", SaveType::Sgml),
             (bc_core::mark!("HTML (*.htm)"), "htm", SaveType::Html),
             (bc_core::mark!("LaTeX (*.tex)"), "tex", SaveType::Latex),
             (bc_core::mark!("HTML with MathJax (*.htm)"), "htm", SaveType::HtmlMathJax),
@@ -2460,6 +2463,7 @@ fn save(key: Option<u64>, as_new: bool) -> bool {
         SaveType::Refreshable => write_refreshable(key, &chosen),
         SaveType::Coded => write_coded(key, &chosen),
         SaveType::Latex => write_text_export(key, &chosen, translation::latex),
+        SaveType::Sgml => write_text_export(key, &chosen, translation::sgml),
         SaveType::Html => write_text_export(key, &chosen, translation::html),
         SaveType::HtmlMathJax => write_text_export(key, &chosen, translation::mathjax),
         SaveType::Word if braille => write_pages(key, &chosen, false, bc_core::docx_braille::docx),

@@ -71,6 +71,14 @@ pub fn html(running: &str, _styles: &StyleTable) -> Result<Vec<u8>, String> {
     bc_core::html_export::html(&body, &mut scripts)
 }
 
+/// An SGML/ICADD file (.sgm) from a print document's running text: the body as the document file stores it through the
+/// scripts of bc_core::html_export::SGML_SCRIPTS.
+pub fn sgml(running: &str, _styles: &StyleTable) -> Result<Vec<u8>, String> {
+    let names = bc_core::html_export::SGML_SCRIPTS;
+    let mut scripts = [rule_script(names[0])?, rule_script(names[1])?, rule_script(names[2])?];
+    bc_core::html_export::sgml(&bc_core::dxfile::body_bytes(running), &mut scripts)
+}
+
 /// A Word document (.docx, spec B29) from a print document's running text: the HTML recipe with the line wrapping
 /// script after the italics script, packed as WordprocessingML (bc_core::docx_export).
 pub fn word(running: &str, _styles: &StyleTable) -> Result<Vec<u8>, String> {

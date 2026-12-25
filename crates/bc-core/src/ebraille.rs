@@ -333,6 +333,13 @@ pub struct Page {
     pub headings: Vec<(String, String)>,
     /// Page list entries: (id, label).
     pub pages: Vec<(String, String)>,
+    /// The drawings of the document's pictures of dots (SVG), in the order of the images (`image_name`).
+    pub images: Vec<String>,
+}
+
+/// The file name of image `n` (from 1), in the images folder beside the content page.
+fn image_name(n: usize) -> String {
+    format!("images/picture{n:03}.svg")
 }
 
 /// What an open element of the page is.
@@ -388,6 +395,12 @@ struct Builder<'a> {
     pages: Vec<(String, String)>,
     /// The text of the open table of contents or page break element, for its nav entry.
     capture: Option<String>,
+    /// The lines the codes [l], [run] and [<] ended, to be shown before the next text: a break inside a style, list or
+    /// table, a new div outside.
+    lines: u32,
+    /// An open div around text that stands in no style.
+    loose: bool,
+    images: Vec<String>,
 }
 
 /// The markup pieces at the top of a fragment: its `a` elements whole, and all its text (the text of every
@@ -494,7 +507,41 @@ fn with_class(tag: &str, class: &str) -> String {
 }
 
 impl<'a> Builder<'a> {
+    /// Ends the div of text that stands in no style.
+    fn end_loose(&mut self) {
+        self.lines = 0;
+        if self.loose {
+            self.out.push_str("</div>");
+            self.loose = false;
+        }
+    }
+
+    /// Before text, a link or a picture: the lines ended so far, and a div for text that stands in no style.
+    fn begin_text(&mut self) {
+        let lines = std::mem::take(&mut self.lines);
+        if !self.in_table && self.open.iter().all(|o| o.role == Role::Link) {
+            if self.loose && lines > 0 {
+                self.out.push_str("</div>");
+                self.loose = false;
+            }
+            if !self.loose {
+                self.out.push_str("<div>");
+                self.loose = true;
+            }
+        } else {
+            for _ in 0..lines {
+                self.out.push_str("<br/>");
+            }
+            if let Some(c) = self.capture.as_mut().filter(|c| lines > 0 && !c.is_empty()) {
+                c.push(' ');
+            }
+        }
+    }
+
     fn text(&mut self, text: &str) {
+        if !text.trim().is_empty() {
+            self.begin_text();
+        }
         if let Some(c) = &mut self.capture {
             c.push_str(text);
         }
@@ -504,6 +551,7 @@ impl<'a> Builder<'a> {
     /// The list levels opened and closed to reach `level` (the [hlN] code): `</ol>` down
     /// to the level, `<li class="lvlNofM">` and `<ol>` up to it, then the item of the new level.
     fn list_level(&mut self, level: u32) {
+        self.lines = 0;
         self.deepest = self.deepest.max(level);
         let depth = if self.implied { DEPTH_MARK.to_string() } else { self.maxdepth.to_string() };
         if self.item_open {
@@ -576,6 +624,11 @@ impl<'a> Builder<'a> {
     /// nothing; else a list style its list and any other block style its element.
     fn style_start(&mut self, name: &str) {
         let kind = (self.kinds)(name);
+        if kind.block {
+            self.end_loose();
+        } else if kind.writes() {
+            self.begin_text();
+        }
         let start = self.out.len();
         if kind.page_break {
             let element = if kind.block { BLOCK_ELEMENT } else { "span" };
@@ -622,6 +675,9 @@ impl<'a> Builder<'a> {
             return;
         }
         let Some(open) = self.open.pop() else { return };
+        if open.role != Role::Link {
+            self.lines = 0;
+        }
         match open.role {
             Role::List(class, from) => {
                 self.close_list();
@@ -688,34 +744,38 @@ impl<'a> Builder<'a> {
                 self.text(" ");
             }
             ("q", Some(text)) => self.text(text),
-            ("l", _) | ("run", _) => {}
-            ("<", _) => {
-                if self.in_table {
-                    self.out.push_str("</td></tr><tr><td>");
-                } else {
-                    // INFERENCE: the line break code counts a line; written as a break here.
-                    self.out.push_str("<br/>");
-                }
+            ("l", _) | ("run", _) => self.lines = self.lines.max(1),
+            ("<", _) if self.in_table => {
+                self.lines = 0;
+                self.out.push_str("</td></tr><tr><td>");
             }
-            (">", _) if self.in_table => self.out.push_str("</td><td>"),
+            ("<", _) => self.lines = (self.lines + 1).min(2),
+            (">", _) if self.in_table => {
+                self.lines = 0;
+                self.out.push_str("</td><td>");
+            }
             ("htbs", _) if code.starts_with("htbs;m") => {}
             (n, _) if n == "htbs" || code.starts_with("htbs;") => {
                 self.close_list();
+                self.end_loose();
                 self.out.push_str("<table><tr><td>");
                 self.in_table = true;
             }
             ("htbe", _) => {
                 if self.in_table {
+                    self.lines = 0;
                     self.out.push_str("</td></tr></table>");
                     self.in_table = false;
                 }
             }
             ("rps:a", Some(target)) => {
+                self.begin_text();
                 self.out.push_str("<a name=\"");
                 escape(target, &mut self.out);
                 self.out.push_str("\"/>");
             }
             ("rps:h", Some(target)) => {
+                self.begin_text();
                 self.out.push_str("<a href=\"");
                 escape(target, &mut self.out);
                 self.out.push_str("\">");
@@ -734,14 +794,24 @@ impl<'a> Builder<'a> {
                     }
                 }
             }
-            _ => {}
+            _ => match crate::picture::Picture::parse(code) {
+                // BrailleCraft's own addition: the original writes no [gd~] picture.
+                Some(crate::picture::Picture::Dots(p)) => {
+                    self.begin_text();
+                    self.images.push(p.svg());
+                    let alt = if p.alt.trim().is_empty() { "Tactile picture" } else { p.alt.trim() };
+                    self.out.push_str(&format!("<img src=\"{}\" alt=\"{}\"/>", image_name(self.images.len()), xml_text(alt)));
+                }
+                Some(crate::picture::Picture::Letters(rows)) => self.text(&rows.join(" ")),
+                None => {}
+            },
         }
     }
 }
 
 /// The content page from the running text (codes marked 0x1C ... 0x1F); `kinds` tells how each style is written.
 pub fn page(running: &str, kinds: &dyn Fn(&str) -> StyleKind) -> Page {
-    let mut b = Builder { out: String::with_capacity(running.len() * 2), kinds, open: Vec::new(), level: 0, maxdepth: 1, item_open: false, implied: false, deepest: 0, in_table: false, headings: Vec::new(), pages: Vec::new(), capture: None };
+    let mut b = Builder { out: String::with_capacity(running.len() * 2), kinds, open: Vec::new(), level: 0, maxdepth: 1, item_open: false, implied: false, deepest: 0, in_table: false, headings: Vec::new(), pages: Vec::new(), capture: None, lines: 0, loose: false, images: Vec::new() };
     let mut text = String::new();
     let mut chars = running.chars();
     while let Some(c) = chars.next() {
@@ -765,6 +835,7 @@ pub fn page(running: &str, kinds: &dyn Fn(&str) -> StyleKind) -> Page {
     if !text.is_empty() {
         b.text(&text);
     }
+    b.end_loose();
     b.close_list();
     while let Some(open) = b.open.pop() {
         // A page break left open has no id: its empty id attribute is not written (an id must not be empty).
@@ -781,7 +852,7 @@ pub fn page(running: &str, kinds: &dyn Fn(&str) -> StyleKind) -> Page {
     if b.in_table {
         b.out.push_str("</td></tr></table>");
     }
-    Page { body: b.out, headings: b.headings, pages: b.pages }
+    Page { body: b.out, headings: b.headings, pages: b.pages, images: b.images }
 }
 
 /// The text with every character below 0x80 as its Unicode braille cell (the encode step of a braille document).
@@ -1351,13 +1422,15 @@ pub fn package(input: &Input) -> Vec<u8> {
     }
     let (metadata, unique) = for_reading_apps(&metadata_xml(&meta, &identifier), &identifier, &title, &language, &modified_now());
     let css_name = format!("{folder}/css/ebrl.css");
+    let images: Vec<String> = (1..=page.images.len()).map(|n| format!("{folder}/{}", image_name(n))).collect();
+    let items: String = images.iter().enumerate().map(|(k, name)| format!("    <item id=\"picture{:03}\" href=\"{name}\" media-type=\"image/svg+xml\"/>\n", k + 1)).collect();
     let mut opf = package_start(&unique);
     opf.push_str(&metadata);
     opf.push_str(&format!(
-        "  <manifest>\n    <item id=\"nav\" href=\"index.html\" media-type=\"application/xhtml+xml\" properties=\"nav\"/>\n    <item id=\"css\" href=\"{css_name}\" media-type=\"text/css\"/>\n    <item id=\"part0001\" href=\"{part}\" media-type=\"application/xhtml+xml\"/>\n  </manifest>\n  <spine>\n    <itemref idref=\"part0001\"/>\n  </spine>\n</package>\n"
+        "  <manifest>\n    <item id=\"nav\" href=\"index.html\" media-type=\"application/xhtml+xml\" properties=\"nav\"/>\n    <item id=\"css\" href=\"{css_name}\" media-type=\"text/css\"/>\n    <item id=\"part0001\" href=\"{part}\" media-type=\"application/xhtml+xml\"/>\n{items}  </manifest>\n  <spine>\n    <itemref idref=\"part0001\"/>\n  </spine>\n</package>\n"
     ));
     let container = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<container version=\"1.0\" xmlns=\"urn:oasis:names:tc:opendocument:xmlns:container\">\n  <rootfiles>\n    <rootfile full-path=\"package.opf\" media-type=\"application/oebps-package+xml\"/>\n  </rootfiles>\n</container>\n";
-    let entries: Vec<(&str, &[u8])> = vec![
+    let mut entries: Vec<(&str, &[u8])> = vec![
         ("mimetype", b"application/epub+zip"),
         ("index.html", index.as_bytes()),
         (css_name.as_str(), STYLE_SHEET.as_bytes()),
@@ -1365,6 +1438,7 @@ pub fn package(input: &Input) -> Vec<u8> {
         ("package.opf", opf.as_bytes()),
         ("META-INF/container.xml", container.as_bytes()),
     ];
+    entries.extend(images.iter().zip(&page.images).map(|(name, svg)| (name.as_str(), svg.as_bytes())));
     docx::stored_zip(&entries)
 }
 
@@ -1401,9 +1475,33 @@ mod tests {
         let running = "\x1ces~h1.\x1fTitle & more\x1cee~h1.\x1f\x1ces~para.\x1fBody\x1cl\x1fnext\x1cee~para.\x1f\x1ces~list.\x1fone\x1chl2\x1ftwo\x1chl1\x1fthree\x1cee~list.\x1f\x1ces~pagenum.\x1f12\x1cee~pagenum.\x1f\x1chtbs;r:0\x1fa\x1c>\x1fb\x1c<\x1fc\x1chtbe\x1f\x1ces~1-3.\x1fx\x1cee~1-3.\x1f";
         let p = page(running, &kinds);
         // A deeper level opens a new item holding its own list.
-        assert_eq!(p.body, "<div class=\"h1\" id=\"toc001\">Title &amp; more</div><div class=\"para\">Bodynext</div><ol class=\"list\" bc:maxdepth=\"2\"><li class=\"lvl1of2\">one</li><li class=\"lvl1of2\"><ol><li class=\"lvl2of2\">two</li></ol></li><li class=\"lvl1of2\">three</li></ol><div class=\"refpagenum\" id=\"page001\" role=\"doc-pagebreak\" aria-label-src=\"content\" hrefsrc=\"content\" hrefprefix=\"page\"><span class=\"leaders\"/><span class=\"number\">12</span></div><table><tr><td>a</td><td>b</td></tr><tr><td>c</td></tr></table><div class=\"_1-3\">x</div>");
+        assert_eq!(p.body, "<div class=\"h1\" id=\"toc001\">Title &amp; more</div><div class=\"para\">Body<br/>next</div><ol class=\"list\" bc:maxdepth=\"2\"><li class=\"lvl1of2\">one</li><li class=\"lvl1of2\"><ol><li class=\"lvl2of2\">two</li></ol></li><li class=\"lvl1of2\">three</li></ol><div class=\"refpagenum\" id=\"page001\" role=\"doc-pagebreak\" aria-label-src=\"content\" hrefsrc=\"content\" hrefprefix=\"page\"><span class=\"leaders\"/><span class=\"number\">12</span></div><table><tr><td>a</td><td>b</td></tr><tr><td>c</td></tr></table><div class=\"_1-3\">x</div>");
         assert_eq!(p.headings, vec![("toc001".to_string(), "Title & more".to_string())]);
         assert_eq!(p.pages, vec![("page001".to_string(), "12".to_string())]);
+    }
+
+    #[test]
+    fn a_line_code_starts_a_new_line() {
+        let page = |s: &str| page(&crate::doctext::Shown::marked(s).to_running(), &kinds);
+        assert_eq!(page("Line one[l]Line two").body, "<div>Line one</div><div>Line two</div>");
+        assert_eq!(page("a[run] b[es~para.]c[l][l]d[<][<]e[l][ee~para.]f").body, "<div>a</div><div> b</div><div class=\"para\">c<br/>d<br/><br/>e</div><div>f</div>");
+        assert_eq!(page("[es~list.]a[l][hl1]b[l]c[ee~list.]").body, "<ol class=\"list\" bc:maxdepth=\"2\"><li class=\"lvl1of2\">a</li><li class=\"lvl1of2\">b<br/>c</li></ol>");
+        // A heading's lines are one entry of the table of contents.
+        let p = page("[es~h1.]One[l]Two[ee~h1.]");
+        assert_eq!((p.body.as_str(), p.headings[0].1.as_str()), ("<div class=\"h1\" id=\"toc001\">One<br/>Two</div>", "One Two"));
+        assert_eq!(page("[htbs]a[l]b[>]c[l][<]d[htbe]e").body, "<table><tr><td>a<br/>b</td><td>c</td></tr><tr><td>d</td></tr></table><div>e</div>");
+    }
+
+    #[test]
+    fn pictures_of_dots_are_files_of_the_package() {
+        let running = crate::doctext::Shown::marked("[es~para.]See [gd~vp:l1x1~a][ee~para.]").to_running();
+        let p = page(&running, &kinds);
+        assert!(p.body.contains("<img src=\"images/picture001.svg\" alt=\""), "{}", p.body);
+        let (meta, cell) = (Metadata::default(), |_: char| 0u8);
+        let parts = docx::parts(&package(&input(&running, false, &meta, &cell))).unwrap();
+        assert!(docx::part(&parts, "epub/images/picture001.svg").unwrap().starts_with(b"<?xml"));
+        let opf = String::from_utf8_lossy(docx::part(&parts, "package.opf").unwrap()).into_owned();
+        assert!(opf.contains("href=\"epub/images/picture001.svg\" media-type=\"image/svg+xml\""), "{opf}");
     }
 
     #[test]
@@ -1453,7 +1551,7 @@ mod tests {
         assert!(block.starts_with("<div class=\"refpagenum\" id=\"page001\" role=\"doc-pagebreak\" aria-label-src=\"content\" hrefsrc=\"content\" hrefprefix=\"page\">"), "{block}");
         assert!(block.ends_with("</div>"));
         let span = page("\x1ces~Lea\x1f7\x1cee~Lea\x1f", &kinds).body;
-        assert_eq!(span, "<span class=\"refpagenum\" id=\"page001\" role=\"doc-pagebreak\" hrefsrc=\"content\" hrefprefix=\"page\"><span class=\"leaders\"/><span class=\"number\">7</span></span>");
+        assert_eq!(span, "<div><span class=\"refpagenum\" id=\"page001\" role=\"doc-pagebreak\" hrefsrc=\"content\" hrefprefix=\"page\"><span class=\"leaders\"/><span class=\"number\">7</span></span></div>");
     }
 
     #[test]

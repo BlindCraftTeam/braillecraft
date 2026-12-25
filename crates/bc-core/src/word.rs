@@ -6,6 +6,7 @@
 //! step after it. The recipe's rule scripts and the shared steps run on the result (import_chain).
 
 use crate::docx::{self, Element, Node, Part};
+use std::collections::HashMap;
 
 // ------------------------------------------------------------------ settings
 
@@ -379,6 +380,7 @@ pub struct Package {
     pub comments: Option<Element>,
     pub styles: Option<Element>,
     pub numbering: Option<Element>,
+    pub settings: Option<Element>,
     pub parts: Vec<Part>,
 }
 
@@ -393,6 +395,7 @@ impl Package {
             comments: docx::xml_part(&parts, "word/comments.xml")?,
             styles: docx::xml_part(&parts, "word/styles.xml")?,
             numbering: docx::xml_part(&parts, "word/numbering.xml")?,
+            settings: docx::xml_part(&parts, "word/settings.xml")?,
             document,
             parts,
         })
@@ -407,8 +410,7 @@ impl Package {
     /// A part named by a relationship, under word/.
     fn rel_part(&self, id: &str) -> Option<Element> {
         let (target, _) = self.rel(id)?;
-        let name = format!("word/{}", target.trim_start_matches('/'));
-        docx::xml_part(&self.parts, &name).ok().flatten()
+        docx::xml_part(&self.parts, &docx::target_name("word/", target)).ok().flatten()
     }
 
     /// The name of a style by its id (styles.xml), else the id.
@@ -449,6 +451,70 @@ struct Transform<'a> {
     leader: std::cell::Cell<bool>,
     /// The typeform mappings (`typeform_rule`).
     typeforms: [(String, String); 6],
+    /// The numbers of the notes' marks by the notes' ids (`note_numbers`), and that of the note being written.
+    footnote_numbers: HashMap<String, String>,
+    endnote_numbers: HashMap<String, String>,
+    note_number: std::cell::RefCell<String>,
+    /// Whether the paragraph being written has had no text yet: a page break there stands before the paragraph.
+    leading: std::cell::Cell<bool>,
+    /// In a link to an entry of the table of contents: its runs have no style of their own.
+    toc_link: std::cell::Cell<bool>,
+    /// In a table's cell, whose paragraphs are written without a style.
+    in_cell: std::cell::Cell<bool>,
+}
+
+/// Whether a paragraph has a page break before any text.
+fn starts_with_page_break(p: &Element) -> bool {
+    for c in p.elements("w:r").flat_map(|r| r.element_children()) {
+        match c.name.as_str() {
+            "w:br" if c.attr("w:type") == Some("page") => return true,
+            "w:t" if !c.text().is_empty() => return false,
+            _ => {}
+        }
+    }
+    false
+}
+
+/// The numbers the marks of footnotes (`kind` "w:footnote") or endnotes ("w:endnote") show, by the note's id: counted in
+/// the document's order, in the format and from the start its section gives (else the settings; footnotes 1, 2, 3 and
+/// endnotes i, ii, iii), again from the start in each section when that is set. A mark with characters of its own takes
+/// no number. INFERENCE: numbers that start again on every page go on, as the pages are not in the file. (The original
+/// writes the note's id, which is not its number once notes were moved or taken out.)
+fn note_numbers(body: &Element, settings: Option<&Element>, kind: &str) -> HashMap<String, String> {
+    let (properties, reference) = (format!("{kind}Pr"), format!("{kind}Reference"));
+    let children: Vec<&Element> = body.element_children().collect();
+    let section_of = |c: &&Element| if c.name == "w:sectPr" { Some(*c) } else { c.at(&["w:pPr", "w:sectPr"]) }.cloned();
+    let mut out = HashMap::new();
+    let mut count: Option<i64> = None;
+    let mut from = 0;
+    while from < children.len() {
+        let end = (from..children.len()).find(|&k| section_of(&children[k]).is_some()).unwrap_or(children.len() - 1);
+        let section = section_of(&children[end]);
+        let value = |name: &str| {
+            let own = section.as_ref().and_then(|s| s.at(&[&properties, name]));
+            own.or_else(|| settings.and_then(|s| s.at(&[&properties, name]))).and_then(|v| v.attr("w:val")).map(str::to_string)
+        };
+        let start = value("w:numStart").and_then(|v| v.parse().ok()).unwrap_or(1);
+        let format = value("w:numFmt").unwrap_or_else(|| if kind == "w:endnote" { "lowerRoman" } else { "decimal" }.to_string());
+        if value("w:numRestart").as_deref() == Some("eachSect") {
+            count = None;
+        }
+        let mut next = count.unwrap_or(start);
+        for c in &children[from..=end] {
+            let mut references = Vec::new();
+            c.find_all(&|e| e.name == reference, &mut references);
+            for r in references.iter().filter(|r| matches!(r.attr("w:customMarkFollows"), None | Some("0" | "false" | "off"))) {
+                let id = r.attr("w:id").unwrap_or("").to_string();
+                if !out.contains_key(&id) {
+                    out.insert(id, Numbering::number_text(next, &format));
+                    next += 1;
+                }
+            }
+        }
+        count = Some(next);
+        from = end + 1;
+    }
+    out
 }
 
 fn el(name: &str) -> Element {
@@ -458,6 +524,11 @@ fn el(name: &str) -> Element {
 fn with_attr(mut e: Element, name: &str, value: &str) -> Element {
     e.attrs.push((name.to_string(), value.to_string()));
     e
+}
+
+/// Whether an element is an equation object (Equation Editor's Equation.3, MathType's Equation.DSMT4 and the like).
+fn is_equation(e: &Element) -> bool {
+    e.name == "o:OLEObject" && e.attr("ProgID").is_some_and(|p| p.starts_with("Equation."))
 }
 
 fn enabled(e: Option<&Element>) -> bool {
@@ -517,7 +588,7 @@ impl<'a> Transform<'a> {
 
     fn has_equation(p: &Element) -> bool {
         let mut found = Vec::new();
-        p.find_all(&|e| e.name == "o:OLEObject" && matches!(e.attr("ProgID"), Some("Equation.DSMT4") | Some("Equation.3")), &mut found);
+        p.find_all(&is_equation, &mut found);
         !found.is_empty()
     }
 
@@ -526,18 +597,28 @@ impl<'a> Transform<'a> {
         if !self.opt.defer_endnotes {
             return;
         }
-        for p in body.elements("w:p") {
-            for r in p.elements("w:r") {
-                for reference in r.elements("w:endnoteReference") {
-                    let id = reference.attr("w:id").unwrap_or("");
-                    let mut note = el("bc:note");
-                    if let Some(n) = self.pkg.endnotes.as_ref().and_then(|e| e.elements("w:endnote").find(|n| n.attr("w:id") == Some(id))) {
-                        self.apply_children(n, &mut note);
-                    }
-                    out.children.push(Node::Element(note));
-                }
+        let mut references = Vec::new();
+        body.find_all(&|e| e.name == "w:endnoteReference", &mut references);
+        let mut done: Vec<&str> = Vec::new();
+        for id in references.iter().filter_map(|r| r.attr("w:id")) {
+            // Text boxes are in the file twice.
+            if !done.contains(&id) {
+                done.push(id);
+                let mut note = el("bc:note");
+                self.note("w:endnote", id, &mut note);
+                out.children.push(Node::Element(note));
             }
         }
+    }
+
+    /// The content of a note (`kind` w:footnote or w:endnote), with the number its mark has.
+    fn note(&self, kind: &str, id: &str, out: &mut Element) {
+        let (part, numbers) = if kind == "w:footnote" { (&self.pkg.footnotes, &self.footnote_numbers) } else { (&self.pkg.endnotes, &self.endnote_numbers) };
+        let Some(note) = part.as_ref().and_then(|p| p.elements(kind).find(|n| n.attr("w:id") == Some(id))) else { return };
+        let (outer, cell) = (self.note_number.replace(numbers.get(id).cloned().unwrap_or_default()), self.in_cell.replace(false));
+        self.apply_children(note, out);
+        self.note_number.replace(outer);
+        self.in_cell.set(cell);
     }
 
     /// apply-templates over the children of `e`.
@@ -561,53 +642,41 @@ impl<'a> Transform<'a> {
         match e.name.as_str() {
             "w:p" => self.paragraph(e, siblings, k, out),
             "w:r" => self.run(e, out),
-            "w:t" | "m:t" => out.children.push(Node::Text(e.text())),
+            "w:t" | "m:t" => {
+                let text = e.text();
+                self.leading.set(self.leading.get() && text.is_empty());
+                out.children.push(Node::Text(text));
+            }
             "w:tab" => {
                 // A right tab stop with dot leaders in the paragraph makes its tabs leader tabs.
                 out.children.push(Node::Element(el(if self.leader.get() { "bc:ltab" } else { "bc:tab" })));
             }
             "w:br" => match e.attr("w:type") {
-                Some("page") => {
-                    // The page break after text in the paragraph: a hard page.
-                    self.simple_hardpage(out);
-                }
+                // The page break after text in the paragraph: a hard page. (One before it is written by the paragraph.)
+                Some("page") if !self.leading.get() => self.simple_hardpage(out),
                 None => out.children.push(Node::Element(el("bc:l"))),
                 _ => {}
             },
             "w:footnoteReference" => {
                 let id = e.attr("w:id").unwrap_or("");
-                out.children.push(Node::Text(id.to_string()));
+                out.children.push(Node::Text(self.footnote_numbers.get(id).cloned().unwrap_or_default()));
                 if !self.opt.defer_footnotes {
                     let mut note = el("bc:note");
-                    if let Some(n) = self.pkg.footnotes.as_ref().and_then(|f| f.elements("w:footnote").find(|n| n.attr("w:id") == Some(id))) {
-                        for p in n.elements("w:p") {
-                            let ps: Vec<&Element> = n.element_children().collect();
-                            let at = ps.iter().position(|x| std::ptr::eq(*x, p)).unwrap_or(0);
-                            self.apply(p, &ps, at, &mut note);
-                        }
-                    }
+                    self.note("w:footnote", id, &mut note);
                     out.children.push(Node::Element(note));
                 }
             }
             "w:endnoteReference" => {
                 let id = e.attr("w:id").unwrap_or("");
-                out.children.push(Node::Text(id.to_string()));
+                out.children.push(Node::Text(self.endnote_numbers.get(id).cloned().unwrap_or_default()));
                 if !self.opt.defer_endnotes {
                     let mut note = el("bc:note");
-                    if let Some(n) = self.pkg.endnotes.as_ref().and_then(|f| f.elements("w:endnote").find(|n| n.attr("w:id") == Some(id))) {
-                        for p in n.elements("w:p") {
-                            let ps: Vec<&Element> = n.element_children().collect();
-                            let at = ps.iter().position(|x| std::ptr::eq(*x, p)).unwrap_or(0);
-                            self.apply(p, &ps, at, &mut note);
-                        }
-                    }
+                    self.note("w:endnote", id, &mut note);
                     out.children.push(Node::Element(note));
                 }
             }
-            "w:footnoteRef" | "w:endnoteRef" => {
-                // The note's own number, at its start: the id of the note three levels up.
-                out.children.push(Node::Text(String::new()));
-            }
+            // The note's own number, at its start.
+            "w:footnoteRef" | "w:endnoteRef" => out.children.push(Node::Text(self.note_number.borrow().clone())),
             "w:commentReference" => {
                 let id = e.attr("w:id").unwrap_or("");
                 let whole: String = self
@@ -639,6 +708,7 @@ impl<'a> Transform<'a> {
             }
             "w:hyperlink" => {
                 let rel = e.attr("r:id").and_then(|id| self.pkg.rel(id));
+                let outer = self.toc_link.replace(e.attr("w:anchor").is_some_and(|a| a.starts_with("_Toc")));
                 match rel {
                     Some((target, "External")) => {
                         out.children.push(Node::Element(el("bc:hyperlink-byte")));
@@ -659,6 +729,7 @@ impl<'a> Transform<'a> {
                         }
                     }
                 }
+                self.toc_link.set(outer);
             }
             "w:instrText" => {}
             "wp:anchor" => {
@@ -702,7 +773,9 @@ impl<'a> Transform<'a> {
                 if k > 0 && siblings[..k].iter().any(|s| s.name == "w:tc") {
                     out.children.push(Node::Element(el("bc:tab")));
                 }
+                let outer = self.in_cell.replace(true);
                 self.apply_children(e, out);
+                self.in_cell.set(outer);
             }
             "m:oMathPara" => {
                 let math = e.element("m:oMath").is_some();
@@ -801,14 +874,22 @@ impl<'a> Transform<'a> {
                 }
                 out.children.push(Node::Element(el("bc:fe")));
             }
-            "o:OLEObject" if matches!(e.attr("ProgID"), Some("Equation.DSMT4") | Some("Equation.3")) => {
-                let kind = if e.attr("ProgID") == Some("Equation.DSMT4") { "bc:mathtype" } else { "bc:equation" };
-                let stream = e.attr("r:id").and_then(|id| self.pkg.rel(id)).map(|(t, _)| t.to_string()).unwrap_or_default();
-                out.children.push(Node::Element(with_attr(el(kind), "stream", &stream)));
-                // The shape's alt text follows on its own line (the equation itself is an OLE stream).
-                if let Some(alt) = siblings.iter().find(|s| s.name == "v:shape").and_then(|s| s.attr("alt")) {
-                    out.children.push(Node::Element(el("bc:l")));
-                    out.children.push(Node::Text(alt.to_string()));
+            "o:OLEObject" if is_equation(e) => {
+                let object = e.attr("r:id").and_then(|id| self.pkg.rel(id)).and_then(|(target, _)| docx::part(&self.pkg.parts, &docx::target_name("word/", target)));
+                let alt = siblings.iter().find(|s| s.name == "v:shape").and_then(|s| s.attr("alt")).filter(|a| !a.trim().is_empty());
+                match (object.and_then(crate::doc_import::embedded_equation), alt) {
+                    (Some(codes), _) => {
+                        // Its codes as code instructions, as control characters in the text are taken out.
+                        for piece in format!("{O}ts{C}{codes}{O}te{C}").split_inclusive([O, C]) {
+                            match piece.strip_suffix(C) {
+                                Some(code) => out.children.push(Node::Pi(format!("${code}`"))),
+                                None => out.children.push(Node::Text(piece.trim_end_matches(O).to_string())),
+                            }
+                        }
+                    }
+                    // An equation that cannot be read gives its shape's alt text, else the message.
+                    (None, Some(alt)) => out.children.push(Node::Text(alt.to_string())),
+                    (None, None) => out.children.push(Node::Text(crate::doc_import::EQUATION_MISSING.to_string())),
                 }
             }
             "w:checkBox" => {
@@ -833,15 +914,12 @@ impl<'a> Transform<'a> {
 
     /// The footnotes a paragraph refers to, after it.
     fn deferred_footnotes(&self, p: &Element, out: &mut Element) {
-        for r in p.elements("w:r") {
-            for reference in r.elements("w:footnoteReference") {
-                let id = reference.attr("w:id").unwrap_or("");
-                let mut note = el("bc:note");
-                if let Some(n) = self.pkg.footnotes.as_ref().and_then(|f| f.elements("w:footnote").find(|n| n.attr("w:id") == Some(id))) {
-                    self.apply_children(n, &mut note);
-                }
-                out.children.push(Node::Element(note));
-            }
+        // The runs of the paragraph itself and those in a link, an insertion or the like.
+        let runs = p.element_children().flat_map(|c| if c.name == "w:r" { vec![c] } else { c.elements("w:r").collect() });
+        for reference in runs.flat_map(|r| r.elements("w:footnoteReference")) {
+            let mut note = el("bc:note");
+            self.note("w:footnote", reference.attr("w:id").unwrap_or(""), &mut note);
+            out.children.push(Node::Element(note));
         }
     }
 
@@ -894,9 +972,16 @@ impl<'a> Transform<'a> {
         if first || previous_sect {
             let page_break = siblings[..k].iter().any(|s| s.name == "w:p");
             self.section_start(self.section(p, siblings, k), page_break, out);
-        } else if p.elements("w:r").next().and_then(|r| r.element("w:br")).and_then(|b| b.attr("w:type")) == Some("page") {
+        } else if starts_with_page_break(p) {
             self.simple_hardpage(out);
         }
+        let outer = self.leading.replace(true);
+        self.paragraph_text(p, siblings, k, out);
+        self.leading.set(outer);
+    }
+
+    /// The paragraph after its page break: a p element, or its content alone in a table's cell.
+    fn paragraph_text(&self, p: &Element, siblings: &[&Element], k: usize, out: &mut Element) {
         self.leader.set(p.at(&["w:pPr", "w:tabs"]).is_some_and(|tabs| tabs.elements("w:tab").any(|t| t.attr("w:val") == Some("right") && t.attr("w:leader") == Some("dot"))));
         let has_text = p.elements("w:r").any(|r| r.element("w:t").is_some())
             || p.element_children().any(|c| c.elements("w:r").any(|r| r.element("w:t").is_some()))
@@ -904,6 +989,18 @@ impl<'a> Transform<'a> {
             || Self::has_equation(p)
             || p.element("m:oMath").is_some()
             || p.element("m:oMathPara").is_some();
+        if self.in_cell.get() {
+            // A cell's paragraphs have no style: a line code stands between them. BrailleCraft's own addition: the
+            // number of a list item stays.
+            if siblings[..k].iter().any(|s| s.name == "w:p") && p.element("w:r").is_some() {
+                out.children.push(Node::Element(el("bc:l")));
+            }
+            if has_text {
+                self.list_number(p, out);
+            }
+            self.apply_children(p, out);
+            return;
+        }
         if has_text {
             let mut pe = el("p");
             if let Some(jc) = p.at(&["w:pPr", "w:jc"]).and_then(|j| j.attr("w:val")) {
@@ -912,14 +1009,7 @@ impl<'a> Transform<'a> {
             if let Some(class) = p.at(&["w:pPr", "w:pStyle"]).and_then(|s| s.attr("w:val")) {
                 pe = with_attr(pe, "class", class);
             }
-            if let Some(num) = self.num_pr(p) {
-                let ilvl = num.element("w:ilvl").and_then(|l| l.attr("w:val")).unwrap_or("0");
-                let numid = self.num_id(p).unwrap_or_default();
-                let mut n = with_attr(el("bc:num"), "id", &numid);
-                n = with_attr(n, "lvl", ilvl);
-                n = with_attr(n, "class", "word");
-                pe.children.push(Node::Element(n));
-            }
+            self.list_number(p, &mut pe);
             self.apply_children(p, &mut pe);
             out.children.push(Node::Element(pe));
             if self.opt.defer_footnotes {
@@ -947,6 +1037,16 @@ impl<'a> Transform<'a> {
         self.pkg.style_num_pr(style, 0)
     }
 
+    /// The number of a list item, as the bc:num element the tag processor counts.
+    fn list_number(&self, p: &Element, out: &mut Element) {
+        if let Some(num) = self.num_pr(p) {
+            let ilvl = num.element("w:ilvl").and_then(|l| l.attr("w:val")).unwrap_or("0");
+            let numid = self.num_id(p).unwrap_or_default();
+            let n = with_attr(with_attr(with_attr(el("bc:num"), "id", &numid), "lvl", ilvl), "class", "word");
+            out.children.push(Node::Element(n));
+        }
+    }
+
     fn num_id(&self, p: &Element) -> Option<String> {
         self.num_pr(p)?.element("w:numId")?.attr("w:val").map(str::to_string)
     }
@@ -959,7 +1059,9 @@ impl<'a> Transform<'a> {
         for content in boxes.into_iter().flatten() {
             any_box = true;
             let mut b = el("box");
+            let cell = self.in_cell.replace(false);
             self.apply_children(content, &mut b);
+            self.in_cell.set(cell);
             out.children.push(Node::Element(b));
         }
         if any_box {
@@ -971,7 +1073,7 @@ impl<'a> Transform<'a> {
                 text.attrs.push((n.clone(), v.clone()));
             }
         }
-        if let Some(class) = r.at(&["w:rPr", "w:rStyle"]).and_then(|s| s.attr("w:val")) {
+        if let Some(class) = r.at(&["w:rPr", "w:rStyle"]).and_then(|s| s.attr("w:val")).filter(|_| !self.toc_link.get()) {
             text = with_attr(text, "class", class);
         }
         if !self.opt.ignore_lang {
@@ -1176,26 +1278,50 @@ fn attribute_codes(from: u32, to: u32, braille_fonts: bool, out: &mut Vec<Node>)
     }
 }
 
+/// What a style turns on and off (attribute bits), by its id.
+type StyleBits = HashMap<String, (u32, u32)>;
+
 /// The run combining step (spec 28 section 12): in each paragraph the runs' attribute bits are followed (the
-/// paragraph style's, then each run's set and reset letters, and the font: Courier gives computer braille when
-/// that setting is on, a braille font braille), the codes for the changes are written as code instructions, and
-/// adjacent runs with the same bits and language are joined. Then the body's children stand under the root.
+/// paragraph style's, then the run's character style's, then the run's own set and reset letters, and the font: Courier
+/// gives computer braille when that setting is on, a braille font braille), the codes for the changes are written as code
+/// instructions, and adjacent runs of the same character style and language are joined, the codes inside them, so that
+/// they nest in the style's codes. Then the body's children stand under the root.
 fn combine_runs(doc: &mut Element, pkg: &Package, opt: &Options) {
-    let style_bits: Vec<(String, u32)> = doc
+    let own: StyleBits = doc
         .element("head")
         .and_then(|h| h.element("styles"))
-        .map(|s| s.elements("style").map(|st| (st.attr("id").unwrap_or("").to_string(), attribute_bits(st.attr("attribset").unwrap_or("")) & !attribute_bits(st.attr("attribreset").unwrap_or("")))).collect())
+        .map(|s| s.elements("style").map(|st| (st.attr("id").unwrap_or("").to_string(), run_bits(st, opt))).collect())
         .unwrap_or_default();
+    // A character style has what the styles it is based on have, too. (The original takes each style alone.)
+    let mut styles = own.clone();
+    for (id, bits) in styles.iter_mut() {
+        let mut base = pkg.style(id).filter(|s| s.attr("w:type") == Some("character"));
+        for _ in 0..20 {
+            let Some(name) = base.and_then(|s| s.element("w:basedOn")).and_then(|b| b.attr("w:val")) else { break };
+            let (on, off) = own.get(name).copied().unwrap_or_default();
+            *bits = (bits.0 | (on & !bits.1), bits.1 | (off & !bits.0));
+            base = pkg.style(name);
+        }
+    }
     let body = doc.children.iter_mut().find_map(|c| match c {
         Node::Element(e) if e.name == "body" => Some(e),
         _ => None,
     });
     let Some(body) = body else { return };
-    combine_in(body, 0, &style_bits, pkg, opt);
+    combine_in(body, 0, &styles, opt);
     let children = std::mem::take(&mut body.children);
     let name = body.name.clone();
     doc.children = children;
     doc.name = name;
+}
+
+/// The bits a run or a style turns on and off: its set and reset letters, and its font's. What it sets wins over what it
+/// resets; a font of its own turns off what another font gave.
+fn run_bits(e: &Element, opt: &Options) -> (u32, u32) {
+    let font = e.attr("font").unwrap_or("");
+    let on = attribute_bits(e.attr("attribset").unwrap_or("")) | font_bits(font, opt);
+    let off = attribute_bits(e.attr("attribreset").unwrap_or("")) | if font.is_empty() { 0 } else { 0x07 };
+    (on, off & !on)
 }
 
 fn font_bits(font: &str, opt: &Options) -> u32 {
@@ -1224,59 +1350,68 @@ fn font_bits(font: &str, opt: &Options) -> u32 {
     bits
 }
 
-fn combine_in(e: &mut Element, inherited: u32, style_bits: &[(String, u32)], pkg: &Package, opt: &Options) {
-    let mut flags = inherited;
-    if e.name == "p" {
-        if let Some(class) = e.attr("class") {
-            let name = pkg.style_name(class);
-            if let Some((_, bits)) = style_bits.iter().find(|(id, _)| *id == class || *id == name) {
-                flags |= bits;
-            }
-        }
-    }
+fn combine_in(e: &mut Element, inherited: u32, styles: &StyleBits, opt: &Options) {
+    let with_style = |bits: u32, class: Option<&str>| {
+        let (on, off) = class.and_then(|c| styles.get(c)).copied().unwrap_or_default();
+        (bits & !off) | on
+    };
+    let flags = if e.name == "p" { with_style(inherited, e.attr("class")) } else { inherited };
     let mut out: Vec<Node> = Vec::with_capacity(e.children.len());
     // The codes follow the attribute state from the enclosing element's state: a paragraph whose style is bold
     // starts its first run with the bold code.
     let mut current = inherited;
-    let mut last_lng: Option<String> = None;
+    let mut last: (Option<String>, Option<String>) = (None, None);
     for child in std::mem::take(&mut e.children) {
         match child {
             Node::Element(mut run) if run.name == "text" => {
-                let set = attribute_bits(run.attr("attribset").unwrap_or("")) | font_bits(run.attr("font").unwrap_or(""), opt);
-                let reset = attribute_bits(run.attr("attribreset").unwrap_or(""));
-                // What the run sets wins over what it resets: a font gives a typeform that the run's other
-                // properties turn off.
-                let bits = (flags & !reset) | set;
-                let lng = run.attr("lng").map(str::to_string);
-                // A run of tabs only is kept as it is.
+                let (on, off) = run_bits(&run, opt);
+                let bits = (with_style(flags, run.attr("class")) & !off) | on;
+                run.attrs.retain(|(n, _)| n != "attribset" && n != "attribreset" && n != "font");
+                let kind = (run.attr("class").map(str::to_string), run.attr("lng").map(str::to_string));
+                // A run of tabs only changes nothing.
                 let tabs_only = !run.children.is_empty() && run.children.iter().all(|c| matches!(c, Node::Element(t) if t.name == "bc:tab"));
-                if !tabs_only && bits != current {
-                    attribute_codes(current, bits, opt.braille_fonts, &mut out);
+                // Emphasis goes on over a change of language alone (the original ends it and starts it again).
+                if !tabs_only && (kind.0 != last.0 || (kind != last && kind.0.is_some())) {
+                    close_codes(&mut out, &mut current, inherited, opt);
+                }
+                let mut codes = Vec::new();
+                if !tabs_only {
+                    attribute_codes(current, bits, opt.braille_fonts, &mut codes);
                     current = bits;
                 }
-                run.attrs.retain(|(n, _)| n != "attribset" && n != "attribreset" && n != "font");
-                // Joined with the run before it when nothing changed.
-                let same = !tabs_only && lng == last_lng && matches!(out.last(), Some(Node::Element(prev)) if prev.name == "text");
-                if same {
-                    if let Some(Node::Element(prev)) = out.last_mut() {
+                match out.last_mut() {
+                    Some(Node::Element(prev)) if prev.name == "text" && (tabs_only || kind == last) => {
+                        prev.children.append(&mut codes);
                         prev.children.append(&mut run.children);
-                        continue;
+                    }
+                    _ => {
+                        codes.append(&mut run.children);
+                        run.children = codes;
+                        last = kind;
+                        out.push(Node::Element(run));
                     }
                 }
-                last_lng = lng;
-                out.push(Node::Element(run));
             }
             Node::Element(mut other) => {
-                combine_in(&mut other, flags, style_bits, pkg, opt);
+                combine_in(&mut other, flags, styles, opt);
                 out.push(Node::Element(other));
             }
             other => out.push(other),
         }
     }
-    if current != inherited {
-        attribute_codes(current, inherited, opt.braille_fonts, &mut out);
-    }
+    close_codes(&mut out, &mut current, inherited, opt);
     e.children = out;
+}
+
+/// Ends the attributes that are on beside the enclosing element's: inside the run written last when it stands last.
+fn close_codes(out: &mut Vec<Node>, current: &mut u32, inherited: u32, opt: &Options) {
+    let mut codes = Vec::new();
+    attribute_codes(*current, inherited, opt.braille_fonts, &mut codes);
+    *current = inherited;
+    match out.last_mut() {
+        Some(Node::Element(prev)) if prev.name == "text" => prev.children.append(&mut codes),
+        _ => out.append(&mut codes),
+    }
 }
 
 // ------------------------------------------------------------------ the output text
@@ -1586,9 +1721,19 @@ impl StyleMap {
 /// The numbering of the document (word/numbering.xml), for the list numbers the bc:num elements ask for (spec 28
 /// 8a): each num's abstract definition, its levels' formats and texts, and the counters as the numbers are given.
 pub struct Numbering {
-    nums: Vec<(String, String)>,
+    nums: Vec<Num>,
     abstracts: Vec<(String, Vec<Level>)>,
-    counters: Vec<(String, [i64; 9])>,
+    /// The counters of each abstract definition: the lists that share one go on counting.
+    counters: HashMap<String, [Option<i64>; 9]>,
+}
+
+/// A list: its abstract definition, and the levels and starts it has of its own (w:lvlOverride). A start of its own
+/// counts once, at the list's first number of that level.
+struct Num {
+    id: String,
+    definition: String,
+    levels: Vec<Level>,
+    starts: [Option<i64>; 9],
 }
 
 #[derive(Debug, Clone, Default)]
@@ -1597,69 +1742,87 @@ struct Level {
     start: i64,
     fmt: String,
     text: String,
+    /// The level (from 1) whose numbers start this one again (w:lvlRestart); 0 none.
+    restart: Option<usize>,
+}
+
+impl Level {
+    fn read(l: &Element) -> Level {
+        let value = |name: &str| l.element(name).and_then(|s| s.attr("w:val"));
+        Level {
+            ilvl: l.attr("w:ilvl").and_then(|v| v.parse().ok()).unwrap_or(0),
+            start: value("w:start").and_then(|v| v.parse().ok()).unwrap_or(1),
+            fmt: value("w:numFmt").unwrap_or("decimal").to_string(),
+            text: value("w:lvlText").unwrap_or("").to_string(),
+            restart: value("w:lvlRestart").and_then(|v| v.parse().ok()),
+        }
+    }
 }
 
 impl Numbering {
     pub fn new(numbering: Option<&Element>) -> Numbering {
-        let mut n = Numbering { nums: Vec::new(), abstracts: Vec::new(), counters: Vec::new() };
+        let mut n = Numbering { nums: Vec::new(), abstracts: Vec::new(), counters: HashMap::new() };
         let Some(root) = numbering else { return n };
         for a in root.elements("w:abstractNum") {
-            let id = a.attr("w:abstractNumId").unwrap_or("").to_string();
-            let levels = a
-                .elements("w:lvl")
-                .map(|l| Level {
-                    ilvl: l.attr("w:ilvl").and_then(|v| v.parse().ok()).unwrap_or(0),
-                    start: l.element("w:start").and_then(|s| s.attr("w:val")).and_then(|v| v.parse().ok()).unwrap_or(1),
-                    fmt: l.element("w:numFmt").and_then(|s| s.attr("w:val")).unwrap_or("decimal").to_string(),
-                    text: l.element("w:lvlText").and_then(|s| s.attr("w:val")).unwrap_or("").to_string(),
-                })
-                .collect();
-            n.abstracts.push((id, levels));
+            // A definition with no levels names the list style that has them.
+            let link = a.element("w:numStyleLink").and_then(|l| l.attr("w:val"));
+            let styled = link.and_then(|name| root.elements("w:abstractNum").find(|b| b.element("w:styleLink").and_then(|l| l.attr("w:val")) == Some(name)));
+            let levels = styled.unwrap_or(a).elements("w:lvl").map(Level::read).collect();
+            n.abstracts.push((a.attr("w:abstractNumId").unwrap_or("").to_string(), levels));
         }
         for num in root.elements("w:num") {
-            let id = num.attr("w:numId").unwrap_or("").to_string();
-            let abs = num.element("w:abstractNumId").and_then(|a| a.attr("w:val")).unwrap_or("").to_string();
-            n.nums.push((id, abs));
+            let mut starts = [None; 9];
+            let mut levels = Vec::new();
+            for o in num.elements("w:lvlOverride") {
+                let ilvl: usize = o.attr("w:ilvl").and_then(|v| v.parse().ok()).unwrap_or(0);
+                if let Some(s) = starts.get_mut(ilvl) {
+                    *s = o.element("w:startOverride").and_then(|s| s.attr("w:val")).and_then(|v| v.parse().ok());
+                }
+                levels.extend(o.element("w:lvl").map(|l| Level { ilvl, ..Level::read(l) }));
+            }
+            n.nums.push(Num {
+                id: num.attr("w:numId").unwrap_or("").to_string(),
+                definition: num.element("w:abstractNumId").and_then(|a| a.attr("w:val")).unwrap_or("").to_string(),
+                levels,
+                starts,
+            });
         }
         n
     }
 
     fn level(&self, num: &str, ilvl: usize) -> Option<&Level> {
-        let abs = &self.nums.iter().find(|(id, _)| id == num)?.1;
-        self.abstracts.iter().find(|(id, _)| id == abs)?.1.iter().find(|l| l.ilvl == ilvl)
+        let num = self.nums.iter().find(|n| n.id == num)?;
+        let of = |levels: &'_ [Level]| levels.iter().position(|l| l.ilvl == ilvl);
+        if let Some(k) = of(&num.levels) {
+            return num.levels.get(k);
+        }
+        let levels = &self.abstracts.iter().find(|(id, _)| *id == num.definition)?.1;
+        of(levels).and_then(|k| levels.get(k))
     }
 
-    /// The next number of list `num` at level `ilvl`, formatted; a debug text when the list is not
-    /// defined. Deeper levels start again.
+    /// The next number of list `num` at level `ilvl`, formatted; nothing when the list is not defined (list 0 is Word's
+    /// way to say a paragraph has no number). Deeper levels start again.
     pub fn format(&mut self, num: &str, ilvl: usize) -> String {
-        if self.level(num, ilvl).is_none() {
-            let abs = self.nums.iter().find(|(id, _)| id == num).map(|(_, a)| a.clone()).unwrap_or_default();
-            return format!("###{{word value=0, id={num}, abstractId={abs}, lvl={ilvl}}}###");
-        }
         let ilvl = ilvl.min(8);
-        if !self.counters.iter().any(|(id, _)| id == num) {
-            let mut starts = [0i64; 9];
-            for (k, s) in starts.iter_mut().enumerate() {
-                *s = self.level(num, k).map_or(1, |l| l.start) - 1;
-            }
-            self.counters.push((num.to_string(), starts));
+        let Some(level) = self.level(num, ilvl).cloned() else { return String::new() };
+        let Some(at) = self.nums.iter().position(|n| n.id == num) else { return String::new() };
+        let own_start = self.nums[at].starts[ilvl].take();
+        let restarts: Vec<usize> = (ilvl + 1..9).filter(|&k| self.level(num, k).and_then(|l| l.restart).is_none_or(|r| ilvl < r)).collect();
+        let values = self.counters.entry(self.nums[at].definition.clone()).or_default();
+        values[ilvl] = Some(own_start.unwrap_or_else(|| values[ilvl].map_or(level.start, |v| v + 1)));
+        for k in restarts {
+            values[k] = None;
         }
-        let at = self.counters.iter().position(|(id, _)| id == num).unwrap_or(0);
-        self.counters[at].1[ilvl] += 1;
-        for k in ilvl + 1..9 {
-            let start = self.level(num, k).map_or(1, |l| l.start);
-            self.counters[at].1[k] = start - 1;
-        }
-        let values = self.counters[at].1;
-        let level = self.level(num, ilvl).cloned().unwrap_or_default();
+        let values = *values;
         let mut out = String::new();
         let text: Vec<char> = level.text.chars().collect();
         let mut k = 0;
         while k < text.len() {
             if text[k] == '%' && k + 1 < text.len() && text[k + 1].is_ascii_digit() && text[k + 1] != '0' {
-                let n = text[k + 1].to_digit(10).unwrap_or(1) as usize;
-                let fmt = self.level(num, n - 1).map_or("decimal".to_string(), |l| l.fmt.clone());
-                out.push_str(&Self::number_text(values[(n - 1).min(8)], &fmt));
+                let n = text[k + 1].to_digit(10).unwrap_or(1) as usize - 1;
+                let shown = self.level(num, n);
+                let value = values[n].or(shown.map(|l| l.start)).unwrap_or(1);
+                out.push_str(&Self::number_text(value, shown.map_or("decimal", |l| &l.fmt)));
                 k += 2;
             } else {
                 out.push(text[k]);
@@ -1672,10 +1835,10 @@ impl Numbering {
         out
     }
 
-    /// A number in a numbering format (spec 28 8a); the alphabet of the letter formats really ends "xzy".
+    /// A number in a numbering format (spec 28 8a). (The original's alphabet for the letter formats ends "xzy".)
     fn number_text(value: i64, fmt: &str) -> String {
         let letters = |upper: bool| {
-            let alphabet: Vec<char> = "abcdefghijklmnopqrstuvwxzy".chars().collect();
+            let alphabet: Vec<char> = ('a'..='z').collect();
             let v = value.max(1) as usize;
             let c = alphabet[(v - 1) % 26];
             let s: String = std::iter::repeat(c).take((v - 1) / 26 + 1).collect();
@@ -1829,7 +1992,9 @@ impl<'a> Processor<'a> {
             "bc:note" => self.note_mode = !self.note_mode,
             "bc:num" => {
                 let lvl: usize = e.attr("lvl").and_then(|l| l.parse().ok()).unwrap_or(0);
-                if !self.level_written {
+                // In a Word document a level is written only in a style that is aggregated by level.
+                let by_level = self.pkg.is_none() || self.stack.last().and_then(|o| o.entry.as_ref()).is_some_and(|e| e.aggregate == 2);
+                if by_level && !self.level_written {
                     self.code(&format!("hl{}", lvl + 1));
                     self.level_written = true;
                 }
@@ -1889,7 +2054,6 @@ impl<'a> Processor<'a> {
                 self.table_row = 1;
                 self.table_col = 1;
             }
-            "bc:mathtype" | "bc:equation" => {}
             n if n.starts_with("bcml:") => self.code(&n[5..]),
             _ => self.mapped_start(e),
         }
@@ -1917,8 +2081,6 @@ impl<'a> Processor<'a> {
                 | "bc:newline"
                 | "bc:DX_CHSPH"
                 | "bc:xlsheetData"
-                | "bc:mathtype"
-                | "bc:equation"
         ) || name.starts_with("bcml:")
     }
 
@@ -1988,7 +2150,7 @@ impl<'a> Processor<'a> {
             self.level_written = false;
         }
         let level: i64 = e.attr("level").and_then(|l| l.parse().ok()).unwrap_or(entry.level);
-        if level >= 1 && !self.level_written && entry.aggregate != 1 {
+        if level >= 1 && !self.level_written && if self.pkg.is_some() { entry.aggregate == 2 } else { entry.aggregate != 1 } {
             self.code(&format!("hl{level}"));
             self.level_written = true;
         }
@@ -2024,12 +2186,13 @@ impl<'a> Processor<'a> {
             "bc:pagebreak" => {
                 if self.scanned {
                     self.code("run");
-                    self.scanned = self.opt.print_pages == PrintPages::Scanned;
+                    self.scanned = self.opt.print_pages == PrintPages::Internal;
                 }
             }
-            "bc:pageNumLRStart" | "bc:pageNumURStart" => {
+            "bc:pageNumStart" | "bc:pageNumLRStart" | "bc:pageNumURStart" => {
                 if self.scanned {
                     self.code("run");
+                    self.scanned = self.opt.print_pages == PrintPages::Internal;
                 }
             }
             n if Self::by_name(n) => {}
@@ -2090,7 +2253,7 @@ impl<'a> Processor<'a> {
 
     /// The elements handled whole at their start, whose content is not walked.
     fn whole_at_start(name: &str) -> bool {
-        name.starts_with("bc:pageNum") || name == "bc:checkbox" || name == "bc:mathtype" || name == "bc:equation"
+        name.starts_with("bc:pageNum")
     }
 
     /// An element of the tree (the Word chain).
@@ -2135,7 +2298,18 @@ pub struct Processed {
 /// processor reads.
 pub fn transform(pkg: &Package, opt: &Options) -> Element {
     let body = pkg.document.element("w:body").cloned().unwrap_or_default();
-    let t = Transform { pkg, opt, leader: std::cell::Cell::new(false), typeforms: std::array::from_fn(|i| typeform_rule(&opt.typeforms[i])) };
+    let t = Transform {
+        pkg,
+        opt,
+        leader: Default::default(),
+        typeforms: std::array::from_fn(|i| typeform_rule(&opt.typeforms[i])),
+        footnote_numbers: note_numbers(&body, pkg.settings.as_ref(), "w:footnote"),
+        endnote_numbers: note_numbers(&body, pkg.settings.as_ref(), "w:endnote"),
+        note_number: Default::default(),
+        leading: Default::default(),
+        toc_link: Default::default(),
+        in_cell: Default::default(),
+    };
     let mut doc = t.body(&body);
     fix_page_breaks(&mut doc);
     combine_runs(&mut doc, pkg, opt);
@@ -2184,7 +2358,7 @@ fn process_in(tree: &Element, map: &StyleMap, pkg: Option<&Package>, opt: &Optio
         pending_newline: false,
         pending_spaces: 0,
         note_mode: false,
-        scanned: opt.print_pages == PrintPages::Scanned,
+        scanned: matches!(opt.print_pages, PrintPages::Internal | PrintPages::Scanned),
         parity: 1,
         last_lng: String::new(),
         last_font: String::new(),
@@ -2204,7 +2378,29 @@ fn process_in(tree: &Element, map: &StyleMap, pkg: Option<&Package>, opt: &Optio
             }
         }
     }
-    Processed { text: p.out, scrub_rules: map.scrub_rules() }
+    let text = if pkg.is_some() { join_emphasis(&p.out) } else { p.out };
+    Processed { text, scrub_rules: map.scrub_rules() }
+}
+
+/// Takes out an emphasis end directly followed by the same emphasis's start, which runs of two styles leave.
+/// (BrailleCraft's own: the original writes both.)
+fn join_emphasis(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find("\x1cfts~") {
+        out.push_str(&rest[..at]);
+        let end = rest[at..].find(C).map_or(rest.len(), |e| at + e + C.len_utf8());
+        let start = &rest[at..end];
+        let ending = start.replacen("fts~", "fte~", 1);
+        if out.ends_with(&ending) {
+            out.truncate(out.len() - ending.len());
+        } else {
+            out.push_str(start);
+        }
+        rest = &rest[end..];
+    }
+    out.push_str(rest);
+    out
 }
 
 #[cfg(test)]
@@ -2299,10 +2495,10 @@ mod tests {
         let doc = r#"<w:document><w:body><w:tbl><w:tr><w:tc><w:p><w:r><w:t>a</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>b</w:t></w:r></w:p></w:tc></w:tr><w:tr><w:tc><w:p><w:r><w:t>c</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p><w:r><w:t>x</w:t><w:br/><w:t>y</w:t></w:r></w:p></w:body></w:document>"#;
         let out = import(&docx(doc), MAP, &Options::default()).unwrap();
         // Table codes and the line element are not in the processor's own table, so they pass as raw tags for the
-        // recipe's scripts; the cell paragraphs take the paragraph style.
+        // recipe's scripts; the cell paragraphs take no style.
         assert_eq!(
             out.text,
-            "<bc:htbs>r:0:0:b:n:a</bc:htbs>\x1ces~para.\x1fa\x1cee~para.\x1f\x1c>\x1f\x1ces~para.\x1fb\x1cee~para.\x1f\x1c&lt;\x1f\x1ces~para.\x1fc\x1cee~para.\x1f<bc:htbe/>\x1ces~para.\x1fx<bc:l/>y\x1cee~para.\x1f"
+            "<bc:htbs>r:0:0:b:n:a</bc:htbs>a\x1c>\x1fb\x1c&lt;\x1fc<bc:htbe/>\x1ces~para.\x1fx<bc:l/>y\x1cee~para.\x1f"
         );
     }
 
@@ -2314,9 +2510,119 @@ mod tests {
         assert_eq!(n.format("5", 1), "1.a ");
         assert_eq!(n.format("5", 1), "1.b ");
         assert_eq!(n.format("5", 0), "2. ");
-        assert_eq!(Numbering::number_text(26, "lowerLetter"), "y");
+        assert_eq!((25..28).map(|n| Numbering::number_text(n, "lowerLetter")).collect::<String>(), "yzaa");
         assert_eq!(Numbering::number_text(4, "upperRoman"), "IV");
-        assert!(n.format("9", 0).starts_with("###{word value=0, id=9"));
+        assert_eq!(n.format("9", 0), "");
+    }
+
+    #[test]
+    fn lists_of_one_definition_go_on_counting() {
+        let numbering = docx::read_xml(r#"<w:numbering>
+<w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:lvlText w:val="%1."/></w:lvl><w:lvl w:ilvl="1"><w:start w:val="3"/><w:lvlText w:val="%1.%2"/></w:lvl><w:lvl w:ilvl="2"><w:lvlText w:val="(%3)"/><w:lvlRestart w:val="0"/></w:lvl><w:styleLink w:val="Mine"/></w:abstractNum>
+<w:abstractNum w:abstractNumId="1"><w:numStyleLink w:val="Mine"/></w:abstractNum>
+<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num><w:num w:numId="2"><w:abstractNumId w:val="0"/></w:num>
+<w:num w:numId="3"><w:abstractNumId w:val="0"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="7"/></w:lvlOverride></w:num>
+<w:num w:numId="4"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0"><w:lvl w:ilvl="0"><w:numFmt w:val="upperLetter"/><w:lvlText w:val="%1)"/></w:lvl></w:lvlOverride></w:num>
+</w:numbering>"#).unwrap();
+        let mut n = Numbering::new(Some(&numbering));
+        let mut all = |items: &[(&str, usize)]| items.iter().map(|(num, lvl)| n.format(num, *lvl)).collect::<String>();
+        assert_eq!(all(&[("1", 0), ("1", 0), ("1", 0), ("2", 0), ("2", 0)]), "1. 2. 3. 4. 5. ");
+        // A start of the list's own counts once.
+        assert_eq!(all(&[("3", 0), ("3", 0), ("3", 1), ("3", 1), ("3", 0), ("3", 1)]), "7. 8. 8.3 8.4 9. 9.3 ");
+        // A level that does not start again, and a definition by the name of its list style with a level of its own.
+        assert_eq!(all(&[("1", 2), ("1", 0), ("1", 2)]), "(1) 10. (2) ");
+        assert_eq!(all(&[("4", 1), ("4", 0), ("4", 0)]), "A.3 A) B) ");
+    }
+
+    /// The text of a document with styles, notes, lists and relationships of its own; codes in brackets.
+    fn whole(body: &str, more: &[(&str, &[u8])], map: &str, opt: &Options) -> String {
+        let document = format!("<w:document><w:body>{body}</w:body></w:document>");
+        let styles = STYLES.replace("</w:styles>", r#"<w:style w:type="character" w:styleId="Strong"><w:name w:val="Strong"/><w:rPr><w:b/></w:rPr></w:style><w:style w:type="character" w:styleId="Fr"><w:name w:val="French Words"/><w:basedOn w:val="Strong"/><w:rPr><w:i/></w:rPr></w:style></w:styles>"#);
+        let mut parts: Vec<(&str, &[u8])> = vec![("word/document.xml", document.as_bytes()), ("word/styles.xml", styles.as_bytes())];
+        parts.extend(more);
+        import(&docx::stored_zip(&parts), map, opt).unwrap().text.replace(O, "[").replace(C, "]")
+    }
+
+    #[test]
+    fn character_styles_give_emphasis_and_keep_to_their_runs() {
+        let map = format!("{MAP}User \"French Words\"\n{{\n  MappedName = \"french\"\n}}\n");
+        let run = |class: &str, properties: &str, text: &str| format!(r#"<w:r><w:rPr>{}{properties}</w:rPr><w:t xml:space="preserve">{text}</w:t></w:r>"#, if class.is_empty() { String::new() } else { format!(r#"<w:rStyle w:val="{class}"/>"#) });
+        let text = |runs: &[String]| whole(&format!("<w:p>{}</w:p>", runs.concat()), &[], &map, &Options::default()).replace("<text class=\"Strong\">", "").replace("</text>", "").replace("<text>", "");
+        assert!(text(&[run("", "", "a "), run("Strong", "", "b"), run("", "", " c")]).contains("a [fts~b]b[fte~b] c"), "{}", text(&[run("", "", "a "), run("Strong", "", "b"), run("", "", " c")]));
+        // Its own properties win; a style has what the style it is based on has; the codes stand inside the style's.
+        assert!(!text(&[run("Strong", r#"<w:b w:val="0"/>"#, "b")]).contains("fts"));
+        let got = text(&[run("", "", "The "), run("Fr", "", "mots "), run("Fr", "", "deux"), run("", "", " end")]);
+        assert!(got.contains("The [es~french][fts~b][fts~i]mots deux[fte~i][fte~b][ee~french] end"), "{got}");
+        // The runs of a link to a table of contents entry have no style.
+        let toc = format!(r#"<w:p><w:hyperlink w:anchor="_Toc1">{}</w:hyperlink>{}</w:p>"#, run("Fr", "", "One"), run("Fr", "", "two"));
+        let got = whole(&toc, &[], &map, &Options::default());
+        assert!(got.contains("One") && got.matches("es~french").count() == 1, "{got}");
+    }
+
+    #[test]
+    fn emphasis_goes_on_over_a_change_of_style() {
+        let codes = |s: &str| s.replace('[', "\x1c").replace(']', "\x1f");
+        assert_eq!(join_emphasis(&codes("[fts~b][fts~i]a[fte~i][fte~b][fts~b][fts~i]b[fte~i][fts~u]c[fte~u] [fts~u]d")), codes("[fts~b][fts~i]ab[fte~i][fts~u]c[fte~u] [fts~u]d"));
+    }
+
+    #[test]
+    fn notes_have_the_numbers_of_their_marks() {
+        let mark = |kind: &str, id: u32| format!(r#"<w:p><w:r><w:t>t</w:t></w:r><w:r><w:{kind}Reference w:id="{id}"/></w:r></w:p>"#);
+        let note = |kind: &str, id: u32| format!(r#"<w:{kind} w:id="{id}"><w:p><w:r><w:{kind}Ref/></w:r><w:r><w:t xml:space="preserve"> note {id}</w:t></w:r></w:p></w:{kind}>"#);
+        let footnotes = format!("<w:footnotes>{}{}</w:footnotes>", note("footnote", 4), note("footnote", 9));
+        let endnotes = format!("<w:endnotes>{}{}</w:endnotes>", note("endnote", 1), note("endnote", 2));
+        let body = [mark("footnote", 9), mark("footnote", 4), mark("endnote", 2), mark("endnote", 1)].concat();
+        let parts: [(&str, &[u8]); 2] = [("word/footnotes.xml", footnotes.as_bytes()), ("word/endnotes.xml", endnotes.as_bytes())];
+        let got = whole(&body, &parts, MAP, &Options { defer_footnotes: true, defer_endnotes: true, ..Options::default() });
+        let places: Vec<usize> = ["t1", "1 note 9", "t2", "2 note 4", "ti[", "tii[", "i note 2", "ii note 1"].iter().map(|s| got.find(s).unwrap_or_else(|| panic!("{s}: {got}"))).collect();
+        assert!(places.windows(2).all(|w| w[0] < w[1]), "{got}");
+    }
+
+    #[test]
+    fn a_page_break_before_the_text_is_one_page_break() {
+        let opt = Options { hard_pages: true, ..Options::default() };
+        let first = "<w:p><w:r><w:t>a</w:t></w:r></w:p>";
+        for runs in [
+            r#"<w:r><w:br w:type="page"/><w:t>b</w:t></w:r>"#,
+            r#"<w:r><w:br w:type="page"/></w:r><w:r><w:t>b</w:t></w:r>"#,
+            r#"<w:r><w:rPr/></w:r><w:r><w:br w:type="page"/></w:r><w:r><w:t>b</w:t></w:r>"#,
+        ] {
+            assert_eq!(whole(&format!("{first}<w:p>{runs}</w:p>"), &[], MAP, &opt), "[es~para.]a[ee~para.][pg][es~para.]b[ee~para.]", "{runs}");
+        }
+        let after = r#"<w:p><w:r><w:t>b</w:t><w:br w:type="page"/></w:r><w:r><w:t>c</w:t></w:r></w:p>"#;
+        assert_eq!(whole(&format!("{first}{after}"), &[], MAP, &opt), "[es~para.]a[ee~para.][es~para.]b[pg][run]c[ee~para.]");
+    }
+
+    #[test]
+    fn print_page_marks_follow_the_setting() {
+        let comments = r#"<w:comments><w:comment w:id="1"><w:p><w:r><w:t>PageBreak:12</w:t></w:r></w:p></w:comment><w:comment w:id="2"><w:p><w:r><w:t>PageBreak:13</w:t></w:r></w:p></w:comment></w:comments>"#;
+        let mark = |id: u32| format!(r#"<w:p><w:r><w:commentReference w:id="{id}"/></w:r><w:r><w:t>text</w:t></w:r></w:p>"#);
+        let body = format!(r#"{}{}<w:sectPr><w:pgNumType w:start="7"/></w:sectPr>"#, mark(1), mark(2));
+        let marks = |print_pages: PrintPages| whole(&body, &[("word/comments.xml", comments.as_bytes())], MAP, &Options { print_pages, ..Options::default() }).matches("[lea").count();
+        // The document's own pages: every mark; a scanned book: one after each hard page.
+        assert_eq!((marks(PrintPages::Internal), marks(PrintPages::Scanned)), (3, 1));
+    }
+
+    #[test]
+    fn equation_objects_are_read_or_said() {
+        let object = |prog: &str, alt: &str| format!(r#"<w:p><w:r><w:t xml:space="preserve">Solve </w:t></w:r><w:r><w:object><v:shape{alt}/><o:OLEObject ProgID="{prog}" r:id="rId4"/></w:object></w:r><w:r><w:t xml:space="preserve"> now</w:t></w:r></w:p>"#);
+        let rels = br#"<Relationships><Relationship Id="rId4" Target="embeddings/oleObject1.bin"/></Relationships>"#;
+        let data = crate::doc_import::equation_file();
+        let parts: [(&str, &[u8]); 2] = [("word/_rels/document.xml.rels", rels), ("word/embeddings/oleObject1.bin", &data)];
+        let got = whole(&object("Equation.DSMT4", r#" alt="x over y""#), &parts, MAP, &Options::default());
+        let codes = crate::doc_import::embedded_equation(&data).unwrap().replace(O, "[").replace(C, "]");
+        assert!(!codes.is_empty() && got.contains(&format!("Solve [ts]{codes}[te] now")) && !got.contains("x over y"), "{got}");
+        assert!(whole(&object("Equation.3", r#" alt="x over y""#), &parts[..1], MAP, &Options::default()).contains("Solve x over y now"));
+        assert!(whole(&object("Equation.3", ""), &[], MAP, &Options::default()).contains("Math object missing or invalid"));
+    }
+
+    #[test]
+    fn check_boxes_and_lists_in_cells_are_kept() {
+        let numbering = br#"<w:numbering><w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:lvlText w:val="%1."/></w:lvl></w:abstractNum><w:num w:numId="5"><w:abstractNumId w:val="0"/></w:num></w:numbering>"#;
+        let item = |text: &str| format!(r#"<w:p><w:pPr><w:numPr><w:numId w:val="5"/></w:numPr></w:pPr><w:r><w:t>{text}</w:t></w:r></w:p>"#);
+        let body = format!("<w:tbl><w:tr><w:tc>{}{}</w:tc></w:tr></w:tbl>{}<w:p><w:r><w:fldChar><w:ffData><w:checkBox><w:checked/></w:checkBox></w:ffData></w:fldChar></w:r><w:r><w:t>yes</w:t></w:r></w:p>", item("one"), item("two"), item("three"));
+        let got = whole(&body, &[("word/numbering.xml", numbering)], MAP, &Options::default());
+        assert!(got.contains("1. one<bc:l/>2. two<bc:htbe/>") && got.contains("[es~para.]3. three[ee~para.]") && got.contains("(*)yes"), "{got}");
     }
 
     #[test]

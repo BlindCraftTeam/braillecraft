@@ -307,8 +307,10 @@ impl Od<'_> {
                     out.push(Node::Element(h));
                 }
             }
-            // text:c (the count of spaces) is not read: one space.
+            // text:c (the count of spaces) is not read: the recipe's scripts leave one space of several, as for Word.
             (TEXT, "s") => out.push(Node::Text(" ".into())),
+            // (The original's stylesheet writes nothing for a tab.)
+            (TEXT, "tab") => out.push(empty("bc:tab")),
             (TEXT, "line-break") => out.push(empty("br")),
             (TEXT, "list") => self.list(e, out),
             (TABLE, "table") => {
@@ -451,9 +453,8 @@ struct Book<'a> {
 pub fn excel(bytes: &[u8]) -> Result<Element, String> {
     let parts = docx::parts(bytes)?;
     let workbook = docx::xml_part(&parts, "xl/workbook.xml")?.ok_or("xl/workbook.xml was not found in the workbook.")?;
-    // si[n]/t: a string made of rich-text runs (r/t) has no t of its own and gives nothing.
     let shared = docx::xml_part(&parts, "xl/sharedStrings.xml")?
-        .map(|sst| sst.element_children().filter(|si| si.name.ends_with("si")).map(|si| si.element_children().find(|t| local(&t.name) == "t").map(|t| t.text()).unwrap_or_default()).collect())
+        .map(|sst| sst.element_children().filter(|si| si.name.ends_with("si")).map(cell_text).collect())
         .unwrap_or_default();
     let styles = docx::xml_part(&parts, "xl/styles.xml")?;
     let child = |e: &Element, n: &str| e.element_children().find(|c| local(&c.name) == n).cloned();
@@ -468,6 +469,13 @@ pub fn excel(bytes: &[u8]) -> Result<Element, String> {
     let mut root = Element::default();
     book.walk(&workbook, &mut root.children);
     Ok(root)
+}
+
+/// The text of a shared or inline string: its own t, or those of its runs of formatting (r/t); not the readings of East
+/// Asian text (rPh). (The original's stylesheet reads the first kind only.)
+fn cell_text(string: &Element) -> String {
+    let texts = |e: &Element| e.element_children().filter(|t| local(&t.name) == "t").map(|t| t.text()).collect::<String>();
+    string.element_children().filter(|r| local(&r.name) == "r").fold(texts(string), |all, run| all + &texts(run))
 }
 
 fn local(name: &str) -> &str {
@@ -498,7 +506,7 @@ impl Book<'_> {
                     }
                     let id = sheet.attrs.iter().find(|(n, _)| n.ends_with(":id")).map(|(_, v)| v.as_str()).unwrap_or("");
                     let target = self.rels.as_ref().and_then(|r| r.element_children().find(|x| x.attr("Id") == Some(id))).and_then(|x| x.attr("Target")).unwrap_or("").to_string();
-                    if let Ok(Some(part)) = docx::xml_part(self.parts, &format!("xl/{target}")) {
+                    if let Ok(Some(part)) = docx::xml_part(self.parts, &docx::target_name("xl/", &target)) {
                         let saved = std::mem::take(&mut self.ns);
                         self.walk(&part, &mut body.children);
                         self.ns = saved;
@@ -518,7 +526,13 @@ impl Book<'_> {
                 out.push(Node::Element(data));
             }
             (true, "c") => {
-                if let Some(v) = e.element_children().find(|c| local(&c.name) == "v").map(|v| v.text()) {
+                let child = |name: &str| e.element_children().find(|c| local(&c.name) == name);
+                if let Some(inline) = child("is") {
+                    let mut cell = el("bc:xlc");
+                    cell.attrs.push(("r".into(), e.attr("r").unwrap_or("").to_string()));
+                    cell.children.push(Node::Text(cell_text(inline)));
+                    out.push(Node::Element(cell));
+                } else if let Some(v) = child("v").map(|v| v.text()) {
                     let mut cell = el("bc:xlc");
                     cell.attrs.push(("r".into(), e.attr("r").unwrap_or("").to_string()));
                     // xf[@s + 1]: no s, no style.
@@ -1185,6 +1199,42 @@ mod tests {
         assert!(month_first_locale("en_US.UTF-8") && month_first_locale("en-PH") && !month_first_locale("en_GB") && !month_first_locale("de-DE") && !month_first_locale("C"));
         assert_eq!(render("45000", 45000.0, date_for(true)), "3/15/2023");
         assert_eq!(render("45000", 45000.0, date_for(false)), "2023-3-15");
+    }
+
+    /// The text of a tree, a tab element as a tab.
+    fn text_of(e: &Element) -> String {
+        let of = |n: &Node| match n {
+            Node::Text(t) => t.clone(),
+            Node::Element(e) if e.name == "bc:tab" => "\t".into(),
+            Node::Element(e) => text_of(e),
+            Node::Pi(_) => String::new(),
+        };
+        e.children.iter().map(of).collect()
+    }
+
+    #[test]
+    fn excel_reads_formatted_and_inline_text_and_targets_from_the_root() {
+        let ns = r#"xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main""#;
+        let workbook = format!(r#"<workbook {ns} xmlns:r="r"><sheets><sheet name="A" r:id="rId1"/></sheets></workbook>"#);
+        let shared = format!(r#"<sst {ns}><si><t>plain</t></si><si><r><t xml:space="preserve">Total </t></r><r><rPr><b/></rPr><t>due</t></r><rPh><t>x</t></rPh></si></sst>"#);
+        let sheet = format!(r#"<worksheet {ns}><sheetData><row><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="inlineStr"><is><t>inside</t></is></c></row></sheetData></worksheet>"#);
+        for target in ["/xl/worksheets/sheet1.xml", "worksheets/sheet1.xml"] {
+            let rels = format!(r#"<Relationships><Relationship Id="rId1" Target="{target}"/></Relationships>"#);
+            let file = docx::stored_zip(&[
+                ("xl/workbook.xml", workbook.as_bytes()),
+                ("xl/_rels/workbook.xml.rels", rels.as_bytes()),
+                ("xl/sharedStrings.xml", shared.as_bytes()),
+                ("xl/worksheets/sheet1.xml", sheet.as_bytes()),
+            ]);
+            assert_eq!(text_of(&excel(&file).unwrap()), "plainTotal dueinside", "{target}");
+        }
+    }
+
+    #[test]
+    fn opendocument_keeps_tabs() {
+        let content = r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><office:body><office:text><text:p>Name<text:tab/>Age<text:s/>of</text:p></office:text></office:body></office:document-content>"#;
+        let tree = opendocument(&docx::stored_zip(&[("content.xml", content.as_bytes())])).unwrap();
+        assert_eq!(text_of(&tree), "Name\tAge of");
     }
 
     #[test]
