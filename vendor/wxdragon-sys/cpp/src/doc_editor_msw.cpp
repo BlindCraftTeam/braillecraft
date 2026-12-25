@@ -259,8 +259,8 @@ int UnitStart(DocEditor* e, int offset, TextUnit unit)
         const int len = wxMin(e->RowLength(row), (int)text.length());
         int s = wxMin(col, len);
         // Back over the spaces before the word to its start (a column at the row's end stands on its line feed).
-        while (s > 0 && (text[s - 1] == ' ' || text[s - 1] == '\t') && !(s < len && text[s] != ' ')) --s;
-        while (s > 0 && text[s - 1] != ' ' && text[s - 1] != '\t') --s;
+        while (s > 0 && PartsWords(text[s - 1]) && !(s < len && !PartsWords(text[s]))) --s;
+        while (s > 0 && !PartsWords(text[s - 1])) --s;
         return rowStart + s;
     }
     case TextUnit_Line:
@@ -294,8 +294,8 @@ int UnitEnd(DocEditor* e, int offset, TextUnit unit)
         const wxString& text = e->AccessRowText(row);
         const int len = wxMin(e->RowLength(row), (int)text.length());
         int en = wxMin(col, len);
-        while (en < len && text[en] != ' ' && text[en] != '\t') ++en;
-        while (en < len && (text[en] == ' ' || text[en] == '\t')) ++en;
+        while (en < len && !PartsWords(text[en])) ++en;
+        while (en < len && PartsWords(text[en])) ++en;
         // At the row's end the unit is its line feed.
         if (en == len && en == col) return wxMin(rowStart + en + 1, n);
         return rowStart + en;

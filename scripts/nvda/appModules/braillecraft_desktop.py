@@ -144,8 +144,19 @@ def cellName(ch):
 	return ch
 
 
+# The North American ASCII character of each cell, by its Unicode braille pattern from U+2800.
+_NA_CELLS = " a1b'k2l@cif/msp\"e3h9o6r^djg>ntq,*5<-u8v.%[$+x!&;:4\\0z7(_?w]#y)="
+
+
+def plainCells(text):
+	"""`text` with Unicode braille patterns (Report Braille to Screen Readers as Unicode Braille Patterns) as the
+	characters that write the same cells, so a line reads the same either way and its blank cells are spaces."""
+	return "".join(_NA_CELLS[ord(c) - 0x2800] if "\u2800" <= c < "\u2840" else c for c in text)
+
+
 def cellsOf(text):
 	"""`text` spoken cell by cell, runs of two or more spaces as a count."""
+	text = plainCells(text)
 	out = []
 	i = 0
 	n = len(text)
@@ -355,13 +366,20 @@ class EditingWindow(NVDAObject):
 	def _docs(self):
 		return DocWindows(self.windowHandle)
 
+	def _cells(self, text):
+		"""A braille document's patterns as the characters that write the same cells; braille patterns typed in a print
+		document stay what they are."""
+		if any("\u2800" <= c < "\u2840" for c in text) and self._docs().isBraille:
+			return plainCells(text)
+		return text
+
 	def _lineText(self, info=None):
 		try:
 			if info is None:
 				info = self.makeTextInfo(textInfos.POSITION_CARET)
 			info = info.copy()
 			info.expand(textInfos.UNIT_LINE)
-			return info.text.rstrip("\r\n")
+			return self._cells(info.text.rstrip("\r\n"))
 		except Exception:
 			return ""
 
@@ -382,7 +400,7 @@ class EditingWindow(NVDAObject):
 			end = info.copy()
 			end.expand(textInfos.UNIT_LINE)
 			end.setEndPoint(info, "startToStart")
-			return end.text.rstrip("\r\n")
+			return self._cells(end.text.rstrip("\r\n"))
 		except Exception:
 			return ""
 
@@ -519,7 +537,7 @@ class EditingWindow(NVDAObject):
 				word = ""
 			if word:
 				api.setReviewPosition(info.copy(), isCaret=True)
-				speech.speakMessage(cellsOf(word.rstrip()))
+				speech.speakMessage(cellsOf(plainCells(word).rstrip()))
 				braille.handler.handleCaretMove(self)
 				return
 		if speakUnit == textInfos.UNIT_LINE and status.coded and not braille_doc and setting("speakPrintLinesByWord"):
@@ -536,6 +554,16 @@ class EditingWindow(NVDAObject):
 	# Grade 2 translation and 8-dot braille off in a braille document), and the user's table comes back when focus
 	# leaves. With Report Braille to Screen Readers as Unicode Braille Patterns on, the text already comes as
 	# patterns, which every table with the braille patterns mapping shows as their dots.
+	def reportFocus(self):
+		docs = self._docs()
+		if not docs.isBraille:
+			super().reportFocus()
+			return
+		# The window's name and kind, then its line as moving to it speaks it.
+		speech.speakObjectProperties(self, name=True, role=True, description=True, reason=controlTypes.OutputReason.FOCUS)
+		if setting("brailleLineSpeakingLevel"):
+			speech.speakMessage(self._brailleLine(docs) or "blank")
+
 	def event_gainFocus(self):
 		super().event_gainFocus()
 		if self._docs().isBraille:

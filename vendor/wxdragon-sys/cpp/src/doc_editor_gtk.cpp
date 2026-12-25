@@ -121,7 +121,7 @@ gboolean bc_set_caret_offset(AtkText* t, gint offset)
 
 bool IsWordChar(wxUniChar c)
 {
-    return !(c == ' ' || c == '\n' || c == '\t');
+    return !(c == '\n' || PartsWords(c));
 }
 
 // The start and end of the text unit of kind `g` at `offset`. A word never crosses a row (its line feed is not a
@@ -145,7 +145,7 @@ void UnitAt(DocEditor* e, gint offset, AtkTextGranularity g, gint* start, gint* 
         int c1 = col, c2 = col;
         while (c1 > 0 && c1 - 1 < (int)text.length() && IsWordChar(text[c1 - 1])) --c1;
         while (c2 < len && c2 < (int)text.length() && IsWordChar(text[c2])) ++c2;
-        while (c2 < len && c2 < (int)text.length() && text[c2] == ' ') ++c2;
+        while (c2 < len && c2 < (int)text.length() && PartsWords(text[c2])) ++c2;
         s = rowStart + c1;
         en = rowStart + c2;
         break;

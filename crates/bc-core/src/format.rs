@@ -4319,7 +4319,11 @@ pub fn formatted_text(pages: &[Page]) -> String {
 /// multi-byte code page that is CR LF per line; in UTF-16 and UTF-32 it is also what such files hold (a CR
 /// byte before the 0x0A byte of each line end, and of any character holding a 0x0A byte).
 pub fn formatted_text_file(pages: &[Page], code_page: &str) -> Vec<u8> {
-    let text = formatted_text(pages).replace("\r\n", "\n").replace('\u{a0}', " ");
+    let mut text = formatted_text(pages).replace("\r\n", "\n").replace('\u{a0}', " ");
+    // In UTF-8, Korean letters that make a syllable are written as the syllable.
+    if code_page.eq_ignore_ascii_case("UTF-8") {
+        text = korean_syllables(&text);
+    }
     let mut out = Vec::new();
     for b in crate::codepages::encode(code_page, &text) {
         if b == b'\n' {
@@ -4330,9 +4334,35 @@ pub fn formatted_text_file(pages: &[Page], code_page: &str) -> Vec<u8> {
     out
 }
 
+/// The text with its Korean initial, medial and final letters (U+1100, U+1161, U+11A8 on) joined into syllables.
+fn korean_syllables(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut letters = text.chars().peekable();
+    while let Some(c) = letters.next() {
+        let next = letters.peek().map_or(0, |v| *v as u32);
+        if !('\u{1100}'..='\u{1112}').contains(&c) || !(0x1161..=0x1175).contains(&next) {
+            out.push(c);
+            continue;
+        }
+        letters.next();
+        let mut syllable = 0xAC00 + ((c as u32 - 0x1100) * 21 + next - 0x1161) * 28;
+        if let Some(last) = letters.peek().map(|t| *t as u32).filter(|t| (0x11A8..=0x11C2).contains(t)) {
+            letters.next();
+            syllable += last - 0x11A7;
+        }
+        out.extend(char::from_u32(syllable));
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn korean_letters_are_written_as_syllables() {
+        assert_eq!(korean_syllables("\u{1112}\u{1161}\u{11ab}\u{1100}\u{1173}\u{11af} \u{1100}\u{1161}a\u{1100}"), "한글 가a\u{1100}");
+    }
 
     fn texts(page: &Page) -> Vec<&str> {
         page.lines.iter().map(|l| l.text.as_str()).collect()

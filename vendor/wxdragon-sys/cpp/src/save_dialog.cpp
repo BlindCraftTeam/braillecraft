@@ -67,6 +67,8 @@ public:
 
     wxFileDialog* m_dialog = nullptr;
     int m_item = 0;
+    // The extension of each type, without its dot.
+    std::vector<wxString> m_extensions;
 
 private:
     wxString m_labelText;
@@ -85,7 +87,28 @@ void OnFilterChanged(GObject* object, GParamSpec*, gpointer data) {
     GSList* filters = gtk_file_chooser_list_filters(chooser);
     const int type = filter ? g_slist_index(filters, filter) : -1;
     g_slist_free(filters);
-    if (type >= 0) static_cast<ChoiceHook*>(data)->Show(type);
+    if (type < 0) return;
+    auto* hook = static_cast<ChoiceHook*>(data);
+    hook->Show(type);
+    // The name follows the type, as in the other systems' dialogs, which GTK leaves to the program: an extension of
+    // one of the types is replaced, any other name is left as it is (the caller adds the extension).
+    if (type >= static_cast<int>(hook->m_extensions.size())) return;
+    char* current = gtk_file_chooser_get_current_name(chooser);
+    if (!current) return;
+    const wxString name = wxString::FromUTF8(current);
+    g_free(current);
+    const wxString typed = name.AfterLast('.');
+    if (typed == name) return;
+    for (const wxString& e : hook->m_extensions) {
+        if (typed.CmpNoCase(e) == 0) {
+            const wxString& own = hook->m_extensions[type];
+            if (typed.CmpNoCase(own) != 0) {
+                const wxString changed = name.BeforeLast('.') + "." + own;
+                gtk_file_chooser_set_current_name(chooser, changed.utf8_str());
+            }
+            break;
+        }
+    }
 }
 
 #endif
@@ -106,6 +129,8 @@ int wxd_SaveDialog_WithChoice(wxd_Window_t* parent, const char* title, const cha
     dialog.SetFilterIndex(type_index);
     ChoiceHook hook(wxString::FromUTF8(label ? label : ""), list, shown, type_index);
     hook.m_dialog = &dialog;
+    const wxArrayString types = wxStringTokenize(wxString::FromUTF8(wildcard ? wildcard : ""), "|", wxTOKEN_RET_EMPTY_ALL);
+    for (size_t i = 1; i < types.size(); i += 2) hook.m_extensions.push_back(types[i].BeforeFirst(';').AfterLast('.'));
     dialog.SetCustomizeHook(hook);
 #if defined(__WXGTK__)
     if (dialog.m_widget && GTK_IS_FILE_CHOOSER(dialog.m_widget)) {

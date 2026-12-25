@@ -68,7 +68,8 @@ Also added, in cpp/include/core/wxd_save_dialog.h and cpp/src/save_dialog.cpp (l
 included from cpp/include/wxdragon.h):
 - wxd_SaveDialog_WithChoice: a Save As file dialog with a labelled choice in it (through wxFileDialogCustomizeHook),
   shown only for given file types; on Linux the GTK file chooser's "filter" property is watched to follow the type,
-  and the panel holding the controls is fitted to them again when they are shown or hidden.
+  and the panel holding the controls is fitted to them again when they are shown or hidden; there the name's
+  extension also follows the type chosen, as it does on Windows.
 
 Also added, in cpp/include/core/wxd_screenshot.h and cpp/src/screenshot.cpp (listed in cpp/CMakeLists.txt and
 included from cpp/include/wxdragon.h):

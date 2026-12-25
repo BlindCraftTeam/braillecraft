@@ -18,6 +18,9 @@ import sys
 
 HEADER = "-braillecraft-template 1"
 
+# Templates whose file does not give the name they are installed under.
+NAMES = {"niso": "English (BANA Pre-UEB) - XML (Daisy-NISO-NIMAS)"}
+
 
 def slug(name):
     return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
@@ -52,7 +55,7 @@ def main(src, out):
         file = slug(name)
         with open(os.path.join(out, file + ".template"), "w", encoding="utf-8", newline="\n") as w:
             w.write("\n".join(body).rstrip("\n") + "\n")
-        rows.append((f[:-4].lower(), file, name))
+        rows.append((f[:-4].lower(), file, NAMES.get(name, name)))
     names = [r[1] for r in rows]
     if len(set(names)) != len(names):
         raise SystemExit("two templates give the same file name")

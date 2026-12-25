@@ -79,12 +79,14 @@ pub fn new_document(kind: DocKind, name: Option<String>, shown: &Shown) -> u64 {
     let template = crate::translation::default_template();
     let page_numbers = crate::translation::template_page_numbers(&template);
     let styles = crate::translation::template_style_list(&template);
-    let (cells, lines) = if braille { (40, 25) } else { (80, 50) };
+    // The page: the default embosser layout's cells and lines for braille (FUN_008098e0 loads the default setup into a
+    // new document), the Global, Printer Setup page for print (spec A16.2).
+    let (default_layout, default_cells, default_lines) = crate::embosser::default_layout();
+    let print_page = app::with(|a| (a.settings.printer.lines, a.settings.printer.chars));
+    let (cells, lines) = if braille { (default_cells, default_lines) } else { (print_page.1, print_page.0) };
     // Laid out once, with the document's own layout, so a book is not laid out again at its first show (L1).
     let (ed_layout, layout, style_table) = app::layout_for(cells, lines, page_numbers, braille, &styles, Hyphen::Dashes);
     let ed = Editor::new(shown.clone(), layout, Some(style_table), view.codes, if braille { 42 } else { 65 });
-    // A new document's print page is the Global, Printer Setup page size.
-    let print_page = app::with(|a| (a.settings.printer.lines, a.settings.printer.chars));
     let doc = Doc {
         key,
         page,
@@ -108,7 +110,7 @@ pub fn new_document(kind: DocKind, name: Option<String>, shown: &Shown) -> u64 {
         template,
         cells,
         lines,
-        emb_page: { let (_, c, l) = crate::embosser::default_layout(); (c, l) },
+        emb_page: (default_cells, default_lines),
         print_page,
         page_numbers,
         pages: None,
@@ -134,7 +136,7 @@ pub fn new_document(kind: DocKind, name: Option<String>, shown: &Shown) -> u64 {
         last_applied: String::new(),
         printer: None,
         embosser: crate::embosser::default_setup().unwrap_or_default(),
-        layout: crate::embosser::default_layout().0,
+        layout: default_layout,
         file_sections: Vec::new(),
         ebraille: Default::default(),
     };

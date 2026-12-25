@@ -12,7 +12,7 @@
 dialog is titled "Save as:".</p>
 <p>It starts in the save folder set in <a href="../global/file-locations.htm">Global, File Locations</a>, when one
 is set; else in the document's own folder. The name offered is the document's name, with the first type's
-extension. The first type is chosen each time.</p>
+extension. The first type is chosen each time. When you choose another type, the name's extension follows it.</p>
 
 <h2>Types for a print document</h2>
 <ul>
@@ -56,7 +56,8 @@ drawings</a>.</li>
 <p>For formatted text and formatted braille, an <strong>Encoding</strong> box appears. For text it lists code pages.
 For braille it lists the braille encodings, with 12.4 Compatible (CAPS) and Unicode Braille Patterns.</p>
 <p>If you type a name ending in another type's extension, that type is used. Otherwise the chosen type's extension is
-added.</p>
+added: "report 1.2" becomes "report 1.2.dxp". If a file of that longer name is already there, BrailleCraft asks before
+replacing it.</p>
 <p>Saving as a .dxp or .dxb document file in the current format makes that file the document's own; File, Save then
 writes there. Every other type, the older format included, writes a copy. The document keeps its own file and
 name.</p>

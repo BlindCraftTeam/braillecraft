@@ -23,6 +23,10 @@ pub struct TemplateEntry {
 /// The template File, New selects when no default has been chosen.
 pub const BUILT_IN_DEFAULT: &str = "English (UEB) - basic";
 
+/// The template for DAISY and NIMAS files, and the default templates it is offered in place of when one is imported.
+pub const DAISY: &str = "English (BANA Pre-UEB) - XML (Daisy-NISO-NIMAS)";
+pub const DAISY_FROM: [&str; 2] = ["English (BANA Pre-UEB) - Literary Format", "English (BANA Pre-UEB Textbook DE) - Textbook Fmt"];
+
 pub struct Templates {
     folder: PathBuf,
     pub entries: Vec<TemplateEntry>,
@@ -90,10 +94,9 @@ impl Templates {
         Ok(template_text(&bytes, &self.tocdef, &entry.name))
     }
 
-    /// The text and codes a document-file template holds (running text), when it holds any.
-    pub fn body(&self, entry: &TemplateEntry) -> Option<String> {
-        let doc = crate::dxfile::read(&std::fs::read(entry.path.as_ref()?).ok()?).ok()?;
-        (!doc.text.is_empty()).then_some(doc.text)
+    /// The document file a template with setups or text is (None for a text template).
+    pub fn document(&self, entry: &TemplateEntry) -> Option<crate::dxfile::DxDocument> {
+        crate::dxfile::read(&std::fs::read(entry.path.as_ref()?).ok()?).ok()
     }
 
     /// The names in alphabetical order, as File, New lists them; a name in more than one folder once.
@@ -727,8 +730,8 @@ mod tests {
         let text = t.text(binary).unwrap();
         assert!(text.starts_with("| Binary.dxt\n-braillecraft-template 1\n") && text.contains("\nContentsStyle: BANA Textbook\n"), "{text}");
         assert_eq!(styles(&text).lookup(b"q.", 0), Some(b"\x1cq\x1f".to_vec()));
-        assert_eq!(t.body(binary).as_deref(), Some("Hello"));
-        assert_eq!(t.body(mine), None);
+        assert_eq!(t.document(binary).map(|d| d.text).as_deref(), Some("Hello"));
+        assert!(t.document(mine).is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

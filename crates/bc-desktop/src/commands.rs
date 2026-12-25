@@ -255,6 +255,9 @@ enum Kept {
     Folder(i32, &'static str, &'static str, &'static str),
     /// Seconds shown as minutes, or minutes and seconds (the autosave time; seconds_text).
     Seconds(i32, &'static str, &'static str, i64),
+    /// A UEB typeform mapping of the Word Importer: the kind's combo box (its value's text box has the next id),
+    /// kept in section Word as the importer takes it ("textColor:dark red").
+    Typeform(i32, &'static str),
 }
 
 /// The list items of the kept combo boxes, in the order of their setting words.
@@ -296,8 +299,7 @@ const KEPT_WORDPERFECT: &[Kept] = &[
     Kept::Radios(18, "WordPerfect", "Units", &["Inches", "Centimeters"], 0),
 ];
 
-/// Global, Word Importer (1036). The UEB typeform mappings (controls 20 to 36) stay in the dialog memory: they are
-/// kept beside these in the settings block under no key the descriptor table names.
+/// Global, Word Importer (1036).
 const KEPT_WORD: &[Kept] = &[
     Kept::Flag(6, "Word", "CBC", false),
     Kept::Flag(7, "Word", "PreserveHardPageBreaks", true),
@@ -309,7 +311,30 @@ const KEPT_WORD: &[Kept] = &[
     Kept::Flag(15, "Word", "IgnoreItalics", false),
     Kept::Flag(16, "Word", "IgnoreUnderline", false),
     Kept::Flag(17, "Word", "IgnoreLanguageSwitches", true),
+    Kept::Typeform(20, "TypeformS"),
+    Kept::Typeform(23, "Typeform1"),
+    Kept::Typeform(26, "Typeform2"),
+    Kept::Typeform(29, "Typeform3"),
+    Kept::Typeform(32, "Typeform4"),
+    Kept::Typeform(35, "Typeform5"),
 ];
+
+/// How the importer names each of TYPEFORM_KINDS; a value follows the ones ending in ":".
+const TYPEFORM_NAMES: [&str; 7] = ["", "font:", "fontContains:", "highlight:", "textColor:", "dropShadow", "outline"];
+
+/// A kept typeform mapping as the place of its kind and its value.
+fn typeform_parts(mapping: &str) -> (usize, String) {
+    let at = (1..TYPEFORM_NAMES.len()).find(|&i| {
+        let n = TYPEFORM_NAMES[i];
+        if n.ends_with(':') { mapping.get(..n.len()).is_some_and(|m| m.eq_ignore_ascii_case(n)) } else { mapping.eq_ignore_ascii_case(n) }
+    });
+    at.map_or((0, String::new()), |i| (i, mapping[TYPEFORM_NAMES[i].len()..].to_string()))
+}
+
+/// A mapping's value box is used only while its kind takes a value.
+fn typeform_enabling(d: &Dlg, combo: i32) {
+    d.enable(combo + 1, d.chosen_in(combo, TYPEFORM_KINDS).is_some_and(|k| TYPEFORM_NAMES[k].ends_with(':')));
+}
 
 /// Global, File Locations (1060): the two folders and the autosave settings under the AutoSave section
 /// (autosave.rs).
@@ -365,6 +390,12 @@ impl Kept {
                 let s = kept(section, key).and_then(|v| v.parse::<i64>().ok()).unwrap_or(default);
                 d.set_text(cid, &seconds_text(s));
             }
+            Kept::Typeform(cid, key) => {
+                let (kind, value) = typeform_parts(&kept("Word", key).unwrap_or_default());
+                d.select_text(cid, TYPEFORM_KINDS[kind]);
+                d.set_text(cid + 1, &value);
+                typeform_enabling(d, cid);
+            }
         }
     }
 
@@ -386,6 +417,11 @@ impl Kept {
             }
             Kept::Seconds(cid, section, key, default) => {
                 settings_store::set(section, key, &parse_seconds(&d.text(cid)).unwrap_or(default).to_string());
+            }
+            Kept::Typeform(cid, key) => {
+                let name = TYPEFORM_NAMES[d.chosen_in(cid, TYPEFORM_KINDS).unwrap_or(0)];
+                let value = if name.ends_with(':') { d.text(cid + 1) } else { String::new() };
+                settings_store::set("Word", key, &format!("{name}{}", value.trim()));
             }
         }
     }
@@ -472,6 +508,21 @@ mod kept_tests {
         assert_eq!(kept_value_in(KEPT_WORD, 99, &none), None);
     }
 
+    #[test]
+    fn save_as_extensions_of_a_type() {
+        assert!(has_extension("BRF", "brf") && has_extension("html", "htm") && has_extension("Markdown", "md"));
+        assert!(!has_extension("2", "dxp") && !has_extension("htm", "dxp") && !has_extension("htm", "html"));
+    }
+
+    #[test]
+    fn typeform_mappings_come_apart() {
+        assert_eq!(typeform_parts("textColor:dark red"), (4, "dark red".into()));
+        assert_eq!(typeform_parts("FONTCONTAINS:Comic"), (2, "Comic".into()));
+        assert_eq!(typeform_parts("dropshadow"), (5, String::new()));
+        assert_eq!(typeform_parts(""), (0, String::new()));
+        assert_eq!(typeform_parts("é"), (0, String::new()));
+    }
+
     /// Every kept control of the four dialogs has a default its words can show, and the keys are those of the
     /// settings descriptor table (spec 18 sections 18.2b and 18.6).
     #[test]
@@ -484,6 +535,7 @@ mod kept_tests {
                     | Kept::Folder(_, s, k, _)
                     | Kept::Hundredths(_, s, k, _)
                     | Kept::Seconds(_, s, k, _) => (s, k),
+                    Kept::Typeform(_, k) => ("Word", k),
                     Kept::Choice(_, s, k, words, items, default) => {
                         assert!(default < words.len() && words.len() == items.len(), "dialog {dialog}: {s}.{k} words and items");
                         (s, k)
@@ -1009,6 +1061,10 @@ pub fn run(id: i32, checked: bool) {
                 d.set_own_items(10, PRINT_PAGE_ITEMS, Some(0));
                 for combo in [20, 23, 26, 29, 32, 35] {
                     d.set_own_items(combo, TYPEFORM_KINDS, Some(0));
+                    if let Some(c) = d.win(combo).and_then(|w| w.as_widget::<Choice>()) {
+                        let here = Dlg { id: d.id, dialog: d.dialog, page: d.page };
+                        c.on_selection_changed(move |_| typeform_enabling(&here, combo));
+                    }
                 }
             });
         }
@@ -1046,11 +1102,22 @@ struct NewDialogState {
     default: String,
     show_hidden: bool,
     region: u32,
-    /// The names listed now, and the one the list cursor is on. The template list allows several selections;
-    /// the widget gives no way to read a selection there, so the item is followed from the
-    /// list's selection events.
+    /// The names listed now, and the ones chosen: the template list takes several, which Hide Template and Show
+    /// Template Always act on together.
     names: Vec<String>,
-    current: Option<String>,
+    chosen: Vec<String>,
+    /// Whether the rest of the dialog lets OK be pressed.
+    ready: bool,
+}
+
+impl NewDialogState {
+    /// The template chosen, when exactly one is.
+    fn current(&self) -> Option<String> {
+        match &self.chosen[..] {
+            [one] => Some(one.clone()),
+            _ => None,
+        }
+    }
 }
 
 /// The template controls of a dialog: File, New (1017) and the import dialog (1043) have the same ones.
@@ -1062,12 +1129,10 @@ struct TemplateIds {
     show: i32,
     region: i32,
     show_hidden: i32,
-    /// Show Hidden Templates is kept between runs (File, New: ShowAllTemplates).
-    kept: bool,
 }
 
-const NEW_TEMPLATES: TemplateIds = TemplateIds { list: 10, default: 11, hide: 12, show: 13, region: 14, show_hidden: 15, kept: true };
-const IMPORT_TEMPLATES: TemplateIds = TemplateIds { list: 7, default: 8, hide: 9, show: 10, region: 11, show_hidden: 12, kept: false };
+const NEW_TEMPLATES: TemplateIds = TemplateIds { list: 10, default: 11, hide: 12, show: 13, region: 14, show_hidden: 15 };
+const IMPORT_TEMPLATES: TemplateIds = TemplateIds { list: 7, default: 8, hide: 9, show: 10, region: 11, show_hidden: 12 };
 
 const REGION_NAMES: [&str; 6] = [bc_core::mark!("Western Hemisphere"), bc_core::mark!("Europe"), bc_core::mark!("Asia"), bc_core::mark!("Africa"), bc_core::mark!("Pacific"), bc_core::mark!("All Regions/All Languages")];
 
@@ -1080,35 +1145,45 @@ fn region_of(i: usize) -> u32 {
 }
 
 /// The templates listed: a template whose tables are in the table list belongs to that language's regions; one
-/// whose tables are not listed is shown in every region.
+/// whose tables are not listed is shown in every region. Show Hidden Templates shows the hidden ones and those of
+/// the other regions.
 fn new_dialog_names(s: &NewDialogState) -> Vec<String> {
     let names = translation::with_templates(|t| t.map(|t| t.names_sorted()).unwrap_or_default());
     names
         .into_iter()
         .filter(|n| s.show_hidden || !s.hidden.contains(n))
         .filter(|n| {
+            if s.show_hidden {
+                return true;
+            }
             let Some(tables) = translation::template_tables(n) else { return true };
             translation::with_list(|l| l.entry_for(&tables).map_or(true, |(i, _)| l.entries[i].regions & s.region != 0))
         })
         .collect()
 }
 
+/// Fills the list and chooses `keep`, else the default template; none when neither is listed.
 fn fill_new_dialog(d: &Dlg, s: &mut NewDialogState, keep: Option<String>) {
     let names = new_dialog_names(s);
     let items: Vec<&str> = names.iter().map(String::as_str).collect();
-    let want = keep.unwrap_or_else(|| s.default.clone());
-    let sel = names.iter().position(|n| *n == want).or(if names.is_empty() { None } else { Some(0) });
+    let at = |want: &str| names.iter().position(|n| n.eq_ignore_ascii_case(want));
+    let sel = keep.as_deref().and_then(at).or_else(|| at(&s.default));
     d.set_items(s.ids.list, &items, sel.map(|i| i as u32));
-    s.current = sel.map(|i| names[i].clone());
+    s.chosen = sel.map(|i| names[i].clone()).into_iter().collect();
     s.names = names;
-    update_hide_button(d, s);
+    update_template_buttons(d, s);
 }
 
-/// Hide Template and Show Template Always share a place: the second shows for a hidden template.
-fn update_hide_button(d: &Dlg, s: &NewDialogState) {
-    let hidden = s.current.as_ref().is_some_and(|n| s.hidden.contains(n));
+/// OK and Make Default need exactly one template. Hide Template and Show Template Always share a place: the second
+/// shows when every chosen template is a hidden one.
+fn update_template_buttons(d: &Dlg, s: &NewDialogState) {
+    let one = s.chosen.len() == 1;
+    d.enable(1, one && s.ready);
+    d.enable(s.ids.default, one);
+    let hidden = !s.chosen.is_empty() && s.chosen.iter().all(|n| s.hidden.contains(n));
     if let Some(w) = d.win(s.ids.hide) {
         w.show(!hidden);
+        w.enable(!s.chosen.is_empty());
     }
     if let Some(w) = d.win(s.ids.show) {
         w.show(hidden);
@@ -1116,7 +1191,8 @@ fn update_hide_button(d: &Dlg, s: &NewDialogState) {
 }
 
 /// The template list of a dialog and its buttons (make default, hide, show always, region, show hidden), as File, New
-/// has them; what the list shows and its current template.
+/// has them; what the list shows and the templates chosen in it. The hidden templates, the region and Show Hidden
+/// Templates are kept, for both dialogs and later runs.
 fn template_chooser(d: &Dlg, ids: TemplateIds) -> std::rc::Rc<std::cell::RefCell<NewDialogState>> {
     use std::cell::RefCell;
     use std::rc::Rc;
@@ -1124,10 +1200,11 @@ fn template_chooser(d: &Dlg, ids: TemplateIds) -> std::rc::Rc<std::cell::RefCell
         ids,
         hidden: settings_store::load_hidden_templates(),
         default: translation::default_template(),
-        show_hidden: ids.kept && settings_store::load_show_all_templates(),
-        region: bc_core::table_list::ALL_REGIONS,
+        show_hidden: settings_store::load_show_all_templates(),
+        region: settings_store::load_template_region().map_or(bc_core::table_list::ALL_REGIONS, region_of),
         names: Vec::new(),
-        current: None,
+        chosen: Vec::new(),
+        ready: true,
     }));
     d.set_checked(ids.show_hidden, state.borrow().show_hidden);
     fill_new_dialog(d, &mut state.borrow_mut(), None);
@@ -1135,7 +1212,7 @@ fn template_chooser(d: &Dlg, ids: TemplateIds) -> std::rc::Rc<std::cell::RefCell
 
     let (dc, st) = (copy(&d), state.clone());
     d.on_button(ids.default, move || {
-        let Some(name) = st.borrow().current.clone() else { return };
+        let Some(name) = st.borrow().current() else { return };
         if st.borrow().hidden.contains(&name) {
             message("This template is normally hidden, so it cannot be made the default.  You must first use the \"Show Template Always\" button.");
             return;
@@ -1146,21 +1223,32 @@ fn template_chooser(d: &Dlg, ids: TemplateIds) -> std::rc::Rc<std::cell::RefCell
     });
     let (dc, st) = (copy(&d), state.clone());
     d.on_button(ids.hide, move || {
-        let Some(name) = st.borrow().current.clone() else { return };
-        if st.borrow().default == name {
+        let chosen = st.borrow().chosen.clone();
+        if chosen.len() == 1 && st.borrow().default == chosen[0] {
             message("This is the default template.  It cannot be hidden unless you first choose another default.");
             return;
         }
-        st.borrow_mut().hidden.push(name.clone());
-        settings_store::save_hidden_templates(&st.borrow().hidden);
-        fill_new_dialog(&dc, &mut st.borrow_mut(), Some(name));
+        let mut s = st.borrow_mut();
+        for name in chosen {
+            if name != s.default && !s.hidden.contains(&name) {
+                s.hidden.push(name);
+            }
+        }
+        settings_store::save_hidden_templates(&s.hidden);
+        // The hidden ones leave the list, and the default is chosen; while hidden ones are shown nothing moves.
+        if s.show_hidden {
+            update_template_buttons(&dc, &s);
+        } else {
+            fill_new_dialog(&dc, &mut s, None);
+        }
     });
     let (dc, st) = (copy(&d), state.clone());
     d.on_button(ids.show, move || {
-        let Some(name) = st.borrow().current.clone() else { return };
-        st.borrow_mut().hidden.retain(|n| *n != name);
-        settings_store::save_hidden_templates(&st.borrow().hidden);
-        fill_new_dialog(&dc, &mut st.borrow_mut(), Some(name));
+        let mut s = st.borrow_mut();
+        let chosen = s.chosen.clone();
+        s.hidden.retain(|n| !chosen.contains(n));
+        settings_store::save_hidden_templates(&s.hidden);
+        update_template_buttons(&dc, &s);
     });
     let (dc, st) = (copy(&d), state.clone());
     d.on_button(ids.region, move || {
@@ -1171,8 +1259,9 @@ fn template_chooser(d: &Dlg, ids: TemplateIds) -> std::rc::Rc<std::cell::RefCell
         let chosen = r.selection(7);
         r.destroy();
         if let (true, Some(i)) = (ok, chosen) {
+            settings_store::save_template_region(i as usize);
             st.borrow_mut().region = region_of(i as usize);
-            let keep = st.borrow().current.clone();
+            let keep = st.borrow().current();
             fill_new_dialog(&dc, &mut st.borrow_mut(), keep);
         }
     });
@@ -1180,19 +1269,18 @@ fn template_chooser(d: &Dlg, ids: TemplateIds) -> std::rc::Rc<std::cell::RefCell
         let (dc, st) = (copy(&d), state.clone());
         c.on_toggled(move |e| {
             st.borrow_mut().show_hidden = e.is_checked();
-            if ids.kept {
-                settings_store::save_show_all_templates(e.is_checked());
-            }
-            let keep = st.borrow().current.clone();
+            settings_store::save_show_all_templates(e.is_checked());
+            let keep = st.borrow().current();
             fill_new_dialog(&dc, &mut st.borrow_mut(), keep);
         });
     }
     if let Some(l) = d.win(ids.list).and_then(|w| w.as_widget::<ListBox>()) {
         let (dc, st) = (copy(&d), state.clone());
-        l.on_selection_changed(move |e| {
-            let mut s = st.borrow_mut();
-            s.current = e.get_selection().and_then(|i| s.names.get(i as usize).cloned());
-            update_hide_button(&dc, &s);
+        l.on_selection_changed(move |_| {
+            // Filling the list can report a choice while the list is being filled.
+            let Ok(mut s) = st.try_borrow_mut() else { return };
+            s.chosen = (0..s.names.len()).filter(|i| dc.is_selected(ids.list, *i as u32)).map(|i| s.names[i].clone()).collect();
+            update_template_buttons(&dc, &s);
         });
     }
     state
@@ -1211,7 +1299,9 @@ pub(crate) fn apply_template(key: u64, name: &str) {
         4 => app::Hyphen::French113,
         _ => app::Hyphen::DashesHyphens,
     };
+    let mut undefined_setup = None;
     app::with(|a| {
+        let global_page = (a.settings.printer.lines, a.settings.printer.chars);
         if let Some(i) = a.index_of(key) {
             if let Some(t) = tables {
                 a.docs[i].tables = t;
@@ -1222,17 +1312,25 @@ pub(crate) fn apply_template(key: u64, name: &str) {
             a.docs[i].template = name.to_string();
             a.docs[i].last_line_key.clear();
             // The template's Contents* settings (B14), and the text and codes a template made with them holds.
-            if let Some((number, own, body)) = contents {
+            if let Some((number, own, document)) = contents {
                 let s = &mut a.docs[i].file_settings;
                 bc_core::toc::put_settings(s, number, Some(&own));
                 s[84..86].copy_from_slice(&(own.page_numbers.clamp(0, 2) as u16).to_be_bytes());
-                if let Some(body) = body {
-                    a.docs[i].set_shown(&Shown::from_running(&body));
+                // A template made with its setups or text: they are the document's. Text already in the document (a file
+                // imported with this template) stays.
+                if let Some(doc) = document {
+                    undefined_setup = take_setups(&mut a.docs[i], &doc, global_page);
+                    if a.docs[i].ed.doc.text.is_empty() && !doc.text.is_empty() {
+                        a.docs[i].set_shown(&Shown::from_running(&doc.text));
+                    }
                 }
             }
         }
         a.refresh_menus();
     });
+    if let Some(text) = undefined_setup {
+        message(&text);
+    }
 }
 
 fn file_new() {
@@ -1241,7 +1339,7 @@ fn file_new() {
     let state = template_chooser(&d, NEW_TEMPLATES);
     let ok = d.show() == 1;
     let braille = d.radio(&[7, 8]) == Some(1);
-    let template = state.borrow().current.clone();
+    let template = state.borrow().current();
     d.destroy();
     if ok {
         let key = documents::new_document(if braille { DocKind::Braille } else { DocKind::Print }, None, &Shown::default());
@@ -1319,6 +1417,56 @@ fn pick_file(insert: bool) -> Option<std::path::PathBuf> {
     dialog.get_path().map(Into::into)
 }
 
+/// Document `d` takes the embosser setup, the page layout and the Printer Setup page of a document file (its own, or
+/// the template it is made with). Answers message 2358 when the embosser setup it names is no longer kept.
+fn take_setups(d: &mut app::Doc, doc: &bc_core::dxfile::DxDocument, global_page: (u32, u32)) -> Option<String> {
+    let mut undefined: Option<String> = None;
+    // The document's own embosser setup, by name, as the file keeps it; a setup no longer kept gives message
+    // 2358 after the open and leaves the name empty (spec 25 10.1, audit print-emboss E16).
+    if !doc.embosser.is_empty() {
+        if crate::embosser::load_setup(&doc.embosser).is_some() {
+            d.embosser = doc.embosser.clone();
+        } else {
+            let form = doc.layout.as_ref().map(|l| crate::embosser::form_name(&l.form)).unwrap_or_default();
+            let (lines, cells) = doc.layout.as_ref().map_or((d.lines, d.cells), |l| (u32::from(l.lines), u32::from(l.cells)));
+            undefined = Some(bc_core::tr!(
+                "This document is set to use paper size \"{form}\" on an undefined embosser (\"{}\").  You must fix this in the \"Document: Embosser Settings\" dialogue before embossing the document; you should choose an embosser and paper size capable of fitting {lines} lines of {cells} cells to avoid reformatting the document.",
+                doc.embosser, form, lines, cells
+            ));
+        }
+    }
+    // Its embosser page layout, when the file holds one (spec 25 section 10); cells and lines are taken by a
+    // braille document, as Document, Embosser Setup sets them.
+    if let Some(l) = &doc.layout {
+        d.layout = crate::embosser::Layout {
+            form: l.form.clone(),
+            top_margin: u32::from(l.top_margin),
+            binding: u32::from(l.binding),
+            interpoint: l.interpoint,
+            banner: l.banner != 0,
+            interline: u32::from(l.interline),
+            double_size: l.double_size != 0,
+        };
+        if d.kind == DocKind::Braille {
+            d.cells = u32::from(l.cells);
+            d.lines = u32::from(l.lines);
+        } else {
+            d.emb_page = (u32::from(l.cells), u32::from(l.lines));
+        }
+    }
+    // The document's own Printer Setup page (settings +129 and +131), the Global, Printer Setup page size
+    // when the file holds none (spec A16.4 unknown 6). A print document is laid out on it; a braille document
+    // keeps it for Document, Printer Setup and its file (spec A16.2).
+    let (l, c) = bc_core::dxfile::print_page_or(doc.print_page, global_page);
+    if d.kind == DocKind::Braille {
+        d.print_page = (l, c);
+    } else {
+        d.lines = l;
+        d.cells = c;
+    }
+    undefined
+}
+
 /// A .dxp (print) or .dxb (braille) document; its key.
 pub(crate) fn open_dx_document(path: &Path) -> Option<u64> {
     let Ok(bytes) = std::fs::read(path) else {
@@ -1356,60 +1504,14 @@ pub(crate) fn open_dx_document(path: &Path) -> Option<u64> {
             d.path = Some(path.to_path_buf());
             // The document's own styles, as loaded from the file (spec 05-B (c)).
             if !doc.styles.is_empty() {
-                d.styles = doc
-                    .styles
-                    .iter()
-                    .map(|(name, begin, end)| Style { name: name.clone(), nested: !name.ends_with('.'), begin: begin.clone(), end: end.clone() })
-                    .collect();
+                d.styles = styles_of(&doc);
             }
             d.file_styles = doc.styles.iter().map(|s| s.0.clone()).zip(doc.style_index.iter().copied()).collect();
             d.file_settings = doc.settings.clone();
             d.file_sections = doc.sections.clone();
             // The document's eBraille metadata, as the file keeps it.
             d.ebraille = doc.ebraille.as_deref().map(bc_core::ebraille::metadata_from_opf).unwrap_or_default();
-            // The document's own embosser setup, by name, as the file keeps it; a setup no longer kept gives message
-            // 2358 after the open and leaves the name empty (spec 25 10.1, audit print-emboss E16).
-            if !doc.embosser.is_empty() {
-                if crate::embosser::load_setup(&doc.embosser).is_some() {
-                    d.embosser = doc.embosser.clone();
-                } else {
-                    let form = doc.layout.as_ref().map(|l| crate::embosser::form_name(&l.form)).unwrap_or_default();
-                    let (lines, cells) = doc.layout.as_ref().map_or((d.lines, d.cells), |l| (u32::from(l.lines), u32::from(l.cells)));
-                    undefined_setup = Some(bc_core::tr!(
-                        "This document is set to use paper size \"{form}\" on an undefined embosser (\"{}\").  You must fix this in the \"Document: Embosser Settings\" dialogue before embossing the document; you should choose an embosser and paper size capable of fitting {lines} lines of {cells} cells to avoid reformatting the document.",
-                        doc.embosser, form, lines, cells
-                    ));
-                }
-            }
-            // Its embosser page layout, when the file holds one (spec 25 section 10); cells and lines are taken by a
-            // braille document, as Document, Embosser Setup sets them.
-            if let Some(l) = &doc.layout {
-                d.layout = crate::embosser::Layout {
-                    form: l.form.clone(),
-                    top_margin: u32::from(l.top_margin),
-                    binding: u32::from(l.binding),
-                    interpoint: l.interpoint,
-                    banner: l.banner != 0,
-                    interline: u32::from(l.interline),
-                    double_size: l.double_size != 0,
-                };
-                if braille {
-                    d.cells = u32::from(l.cells);
-                    d.lines = u32::from(l.lines);
-                } else {
-                    d.emb_page = (u32::from(l.cells), u32::from(l.lines));
-                }
-            }
-            // The document's own Printer Setup page (settings +129 and +131), the Global, Printer Setup page size
-            // when the file holds none (spec A16.4 unknown 6). A print document is laid out on it; a braille document
-            // keeps it for Document, Printer Setup and its file (spec A16.2).
-            let (l, c) = bc_core::dxfile::print_page_or(doc.print_page, global_page);
-            if braille {
-                d.print_page = (l, c);
-            } else {
-                d.lines = l;
-                d.cells = c;
-            }
+            undefined_setup = take_setups(d, &doc, global_page);
             // The view it was saved in (coded or formatted view, view font, translated line, six-key entry) and its
             // caret are taken only for a file reopened from the recent documents list with a valid view font in it;
             // any other file opens in the Global, Default Views settings (which new_document gave it) with the caret
@@ -1574,7 +1676,7 @@ struct ImportChoice {
 impl ImportChoice {
     /// The choice when no dialog is shown: the kind found, the settings' code page and braille encoding.
     fn of(kind: FileKind) -> ImportChoice {
-        ImportChoice { kind, template: None, code_page: import_code_page(), encoding: app::with(|a| a.settings.encoding.clone()) }
+        ImportChoice { kind, template: None, code_page: import_code_page(), encoding: import_encoding() }
     }
 }
 
@@ -1584,6 +1686,14 @@ fn import_code_page() -> String {
     settings_store::load_code_page()
         .filter(|c| bc_core::codepages::NAMES.contains(&c.as_str()))
         .unwrap_or_else(|| bc_core::codepages::default_import(system_code_page()).to_string())
+}
+
+/// The braille encoding braille files are imported in: the one last chosen in the import dialog, else the one
+/// braille is shown in.
+fn import_encoding() -> String {
+    settings_store::load_import_encoding()
+        .filter(|id| encodings::all().iter().any(|e| e.id == *id))
+        .unwrap_or_else(|| app::with(|a| a.settings.encoding.clone()))
 }
 
 /// The system's code page (Windows); other systems have none of the four.
@@ -1611,6 +1721,10 @@ fn system_code_page() -> Option<&'static str> {
 fn import_dialog(kind: FileKind) -> Option<ImportChoice> {
     let d = open_dialog(1043, None);
     let state = template_chooser(&d, IMPORT_TEMPLATES);
+    // A DAISY or NIMAS file is offered the template made for them when the default is a general BANA one.
+    if kind == FileKind::Daisy && bc_core::templates::DAISY_FROM.contains(&state.borrow().default.as_str()) {
+        fill_new_dialog(&d, &mut state.borrow_mut(), Some(bc_core::templates::DAISY.to_string()));
+    }
     let filters = FileKind::filters();
     let names: Vec<&str> = filters.iter().map(|f| f.1).collect();
     let at = filters.iter().position(|f| f.0 == kind).unwrap_or(filters.len() - 1);
@@ -1618,7 +1732,7 @@ fn import_dialog(kind: FileKind) -> Option<ImportChoice> {
     let code_pages: Vec<&str> = bc_core::codepages::NAMES.to_vec();
     let encodings: Vec<&str> = encodings::all().iter().map(|e| e.name.as_str()).collect();
     let code_page = import_code_page();
-    let encoding = app::with(|a| a.settings.encoding.clone());
+    let encoding = import_encoding();
     let encoding_at = encodings::all().iter().position(|e| e.id == encoding);
     let copy = |d: &Dlg| Dlg { id: d.id, dialog: d.dialog, page: d.page };
     // The code page or braille encoding box, by the filter chosen.
@@ -1641,12 +1755,22 @@ fn import_dialog(kind: FileKind) -> Option<ImportChoice> {
             }
         }
     });
+    // OK is off while the file is said to be of no kind that can be read.
+    let ready = {
+        let (d, state) = (copy(&d), state.clone());
+        move |k: FileKind| {
+            state.borrow_mut().ready = k != FileKind::Unsupported;
+            update_template_buttons(&d, &state.borrow());
+        }
+    };
     show_for(kind);
+    ready(kind);
     if let Some(l) = d.win(14).and_then(|w| w.as_widget::<ListBox>()) {
         let show_for = show_for.clone();
         l.on_selection_changed(move |e| {
             if let Some(f) = e.get_selection().and_then(|i| FileKind::filters().get(i as usize)) {
                 show_for(f.0);
+                ready(f.0);
             }
         });
     }
@@ -1654,7 +1778,7 @@ fn import_dialog(kind: FileKind) -> Option<ImportChoice> {
     let kind = d.chosen_in(14, &names).map_or(kind, |i| filters[i].0);
     let chosen_page = d.chosen_in(16, &code_pages);
     let chosen_encoding = d.chosen_in(16, &encodings);
-    let template = state.borrow().current.clone();
+    let template = state.borrow().current();
     d.destroy();
     if !ok {
         return None;
@@ -1672,6 +1796,7 @@ fn import_dialog(kind: FileKind) -> Option<ImportChoice> {
     } else if kind.asks_braille_encoding() {
         if let Some(i) = chosen_encoding {
             choice.encoding = encodings::all()[i].id.clone();
+            settings_store::save_import_encoding(&choice.encoding);
         }
     }
     Some(choice)
@@ -1948,6 +2073,7 @@ fn word_options(template: &str) -> bc_core::word::Options {
     o.ignore_italics = flag(KEPT_WORD, 15, o.ignore_italics);
     o.ignore_underline = flag(KEPT_WORD, 16, o.ignore_underline);
     o.ignore_lang = flag(KEPT_WORD, 17, o.ignore_lang);
+    o.typeforms = ["TypeformS", "Typeform1", "Typeform2", "Typeform3", "Typeform4", "Typeform5"].map(|k| settings_store::get("Word", k).unwrap_or_default());
     o.hyperlinks = choice(KEPT_IMPORT_OPTIONS, 7, o.hyperlinks as usize).min(3) as u8;
     o.remove_duplicates = flag(KEPT_IMPORT_OPTIONS, 8, o.remove_duplicates);
     o.auto_tag_cbc = flag(KEPT_IMPORT_OPTIONS, 19, o.auto_tag_cbc);
@@ -2014,6 +2140,8 @@ fn insert_file() {
     }
     let braille_doc = app::with(|a| a.doc().map(|d| d.kind == DocKind::Braille)).unwrap_or(false);
     let mut music = Vec::new();
+    // Its styles: a document file's own, an import's template's.
+    let mut styles: Vec<Style> = Vec::new();
     // A document file is inserted with its codes; any other file through the import dialog.
     let (shown, braille) = if detected == FileKind::Document {
         let Ok(doc) = bc_core::dxfile::read(&bytes) else {
@@ -2024,6 +2152,7 @@ fn insert_file() {
         // Its music comes with it, under new numbers where this document has the same ones.
         music = app::with(|a| a.doc().map(|d| d.file_sections.clone())).unwrap_or_default();
         let running = bc_core::music::join(&mut music, &doc.sections, &doc.text);
+        styles = styles_of(&doc);
         (Shown::from_running(&running), braille)
     } else if detected == FileKind::Pef {
         // A PEF file is inserted as braille with no import dialog, as File, Open opens it (BrailleCraft's addition).
@@ -2038,6 +2167,7 @@ fn insert_file() {
     } else {
         let Some(choice) = import_dialog(detected) else { return };
         let Some((shown, forced, _)) = read_import(&bytes, &choice) else { return };
+        styles = translation::template_style_list(&choice.template.clone().unwrap_or_else(translation::default_template));
         (shown, forced.unwrap_or(choice.kind.is_braille()))
     };
     if braille && !braille_doc {
@@ -2055,7 +2185,34 @@ fn insert_file() {
             }
         });
     }
+    // The styles this document lacks come in with the text, in one undo step.
+    app::with(|a| {
+        if let Some(i) = a.active {
+            let (caret, anchor) = (a.docs[i].ed.caret, a.docs[i].ed.anchor);
+            a.docs[i].history.begin(caret, anchor);
+            a.change_styles(i, |own| {
+                for s in styles {
+                    if !own.iter().any(|o| o.name.eq_ignore_ascii_case(&s.name)) {
+                        own.push(s);
+                    }
+                }
+            });
+        }
+    });
     insert_shown(&shown);
+    app::with(|a| {
+        if let Some(d) = a.doc_mut() {
+            d.history.end();
+        }
+    });
+}
+
+/// A document file's styles as a document holds them.
+fn styles_of(doc: &bc_core::dxfile::DxDocument) -> Vec<Style> {
+    doc.styles
+        .iter()
+        .map(|(name, begin, end)| Style { name: name.clone(), nested: !name.ends_with('.'), begin: begin.clone(), end: end.clone() })
+        .collect()
 }
 
 /// Says once a run that music is not translated: before a music file is put in (`asking`, with Cancel; false when it is
@@ -2174,6 +2331,11 @@ fn save_types(braille: bool) -> &'static [(&'static str, &'static str, SaveType)
     }
 }
 
+/// Whether a typed extension is that of a type: the type's own, in any case, or the other usual one of the same kind.
+fn has_extension(typed: &str, own: &str) -> bool {
+    typed.eq_ignore_ascii_case(own) || matches!((own, typed.to_ascii_lowercase().as_str()), ("htm", "html") | ("md", "markdown"))
+}
+
 /// File, Save (`as_new` false) and File, Save As (true) for the document with this key (the active one when None).
 /// A document read from or saved to a document file in the current format is saved there again, whatever the
 /// file's extension; any other is asked about with Save As, titled "Save:" (spec A15.10). Returns false when
@@ -2247,14 +2409,27 @@ fn save(key: Option<u64>, as_new: bool) -> bool {
     let end = buffer.iter().position(|&b| b == 0).unwrap_or(buffer.len());
     let chosen = std::path::PathBuf::from(String::from_utf8_lossy(&buffer[..end]).into_owned());
     // The chosen type, unless the name is typed with the extension of another type, which then gives the first
-    // type with that extension.
+    // type with that extension. (The dialog changes the name's extension when another type is chosen.)
     let filter = types.get(type_index.max(0) as usize).copied().unwrap_or(types[0]);
-    let typed = chosen.extension().and_then(|e| e.to_str()).map(str::to_string);
-    let kind = match typed {
-        Some(e) if !filter.1.eq_ignore_ascii_case(&e) => types.iter().find(|t| t.1.eq_ignore_ascii_case(&e)).copied().unwrap_or(filter),
+    let kind = match chosen.extension().and_then(|e| e.to_str()) {
+        Some(e) if !has_extension(e, filter.1) => types.iter().find(|t| has_extension(e, t.1)).copied().unwrap_or(filter),
         _ => filter,
     };
-    let chosen = if chosen.extension().is_some_and(|e| e.eq_ignore_ascii_case(kind.1)) { chosen } else { chosen.with_extension(kind.1) };
+    // The type's extension is added after the name as typed: "report 1.2" is saved as "report 1.2.dxp". The dialog
+    // asked about the name it gave, so a file of the longer name is asked about here.
+    let chosen = if chosen.extension().and_then(|e| e.to_str()).is_some_and(|e| has_extension(e, kind.1)) {
+        chosen
+    } else {
+        let mut name = chosen.into_os_string();
+        name.push(".");
+        name.push(kind.1);
+        let named = std::path::PathBuf::from(name);
+        let file = named.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        if named.exists() && !yes_no(&bc_core::tr!("{file} already exists. Do you want to replace it?", file)) {
+            return false;
+        }
+        named
+    };
     // Not over the file of another open document.
     if app::with(|a| a.docs.iter().any(|d| d.key != key && d.document_file && d.path.as_deref() == Some(&*chosen))) {
         message("A document with that name is currently open.  You must close it, or choose another name.");
@@ -2469,7 +2644,8 @@ fn brf_bytes(pages: &[bc_core::format::Page], shown_in: &encodings::Encoding, ch
                 };
                 match cell {
                     Some(p) => brf_cell(&mut out, choice, p),
-                    None => out.push(b'*'),
+                    // A character with no cell is the cell of "*", as every other cell in the chosen encoding.
+                    None => brf_cell(&mut out, choice, 0x21),
                 }
             }
             out.extend_from_slice(b"\r\n");

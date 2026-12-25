@@ -5916,6 +5916,10 @@ msgid "EPUB 3"
 msgstr ""
 
 #: crates/bc-desktop/src/commands.rs
+msgid "{file} already exists. Do you want to replace it?"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
 msgid "A document with that name is currently open.  You must close it, or choose another name."
 msgstr ""
 

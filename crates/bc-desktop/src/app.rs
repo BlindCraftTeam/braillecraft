@@ -319,10 +319,10 @@ impl Default for Settings {
             encoding: encodings::DEFAULT.to_string(),
             six_key_set: "fdsjkl".to_string(),
             default_views: DefaultViews {
-                // The defaults (spec 18): translated line in the print font, braille
+                // The defaults (spec 18): translated line in the SimBraille font, braille
                 // documents with the translated line and six-key entry on, status line Segoe UI 12. Braille
                 // documents open in the braille font (owner direction, queue line T4).
-                translated_font: ViewFont::Print,
+                translated_font: ViewFont::SimBraille,
                 print_full_page: false,
                 print_codes: false,
                 print_translated: false,
@@ -357,7 +357,7 @@ impl Default for Settings {
             view_prefs: ViewPrefs::default(),
             printer: crate::print::PrinterSetup::default(),
             prefer_patterns: false,
-            access_patterns: false,
+            access_patterns: true,
         }
     }
 }

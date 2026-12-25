@@ -260,13 +260,13 @@ pub fn tocdef_path() -> Option<std::path::PathBuf> {
 }
 
 /// A template's Table of Contents settings (its Contents* keys) and its text and codes, by its name.
-pub fn template_contents(name: &str) -> Option<(i64, bc_core::toc::TocStyle, Option<String>)> {
+pub fn template_contents(name: &str) -> Option<(i64, bc_core::toc::TocStyle, Option<bc_core::dxfile::DxDocument>)> {
     with_templates(|t| {
         let t = t?;
         let e = t.by_name(name)?;
         let header = templates::DxtHeader::from_text(&t.text(e).ok()?);
         let (number, own) = bc_core::toc::from_header(&header, &t.tocdef);
-        Some((number, own, t.body(e)))
+        Some((number, own, t.document(e)))
     })
 }
 

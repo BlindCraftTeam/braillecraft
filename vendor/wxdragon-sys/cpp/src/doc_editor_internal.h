@@ -8,6 +8,12 @@
 #include <vector>
 #include "../include/wxdragon.h"
 
+// Whether `c` parts words in the text given to screen readers: a space or tab, or the blank cell of Unicode braille.
+inline bool PartsWords(wxUniChar c)
+{
+    return c == ' ' || c == '\t' || c == wxUniChar(0x2800);
+}
+
 class DocEditor : public wxScrolledCanvas {
 public:
     DocEditor(wxWindow* parent, void* data, wxd_DocEditor_KeyFn key, wxd_DocEditor_CharFn chr,

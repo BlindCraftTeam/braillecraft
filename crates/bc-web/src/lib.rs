@@ -2363,12 +2363,6 @@ pub fn formatted_text(text: &str, cells: u32, lines: u32, code_page: &str) -> Ve
     bc_core::format::formatted_text_file(&pages, code_page)
 }
 
-/// Save As formatted braille (.brf): a braille document laid out `cells` by `lines` (spec 04d-B). Each line loses its
-/// trailing spaces; each character goes to its cell through `shown_cells` (JSON: the 64 cells' characters as the
-/// shown encoding lists them, "aA" for a cell shown as a or A), a space and a hard space being the blank cell and a
-/// character with no cell written '*'; each cell is written as `codes` gives it (one code point per cell, written as
-/// one byte when it is 0 to 255 and '#' otherwise), or as Unicode braille in UTF-8 when `codes` is empty; CR LF ends
-/// each line and a form feed each page.
 /// Save As Markdown for a print document (BrailleCraft's own addition): the HTML export turned into Markdown.
 #[wasm_bindgen]
 pub fn markdown(text: &str, tags: &[u8], italics: &[u8], styles: &[u8], fix: &[u8]) -> Result<Vec<u8>, JsError> {
@@ -2399,6 +2393,12 @@ pub fn pef(text: &str, cells: u32, lines: u32, shown_cells: &str, duplex: bool, 
     Ok(bc_core::pef::write(&laid_out(text, cells, lines, true), cells as usize, lines as usize, duplex, title, identifier, date, cell))
 }
 
+/// Save As formatted braille (.brf): a braille document laid out `cells` by `lines` (spec 04d-B). Each line loses its
+/// trailing spaces; each character goes to its cell through `shown_cells` (JSON: the 64 cells' characters as the
+/// shown encoding lists them, "aA" for a cell shown as a or A), a space and a hard space being the blank cell and a
+/// character with no cell that of '*'; each cell is written as `codes` gives it (one code point per cell, written as
+/// one byte when it is 0 to 255 and '#' otherwise), or as Unicode braille in UTF-8 when `codes` is empty; CR LF ends
+/// each line and a form feed each page.
 #[wasm_bindgen]
 pub fn formatted_braille(text: &str, cells: u32, lines: u32, shown_cells: &str, codes: Vec<u32>) -> Result<Vec<u8>, JsError> {
     let shown: Vec<String> = serde_json::from_str(shown_cells).map_err(error)?;
@@ -2407,14 +2407,13 @@ pub fn formatted_braille(text: &str, cells: u32, lines: u32, shown_cells: &str, 
     for page in laid_out(text, cells, lines, true).iter() {
         for line in &page.lines {
             for c in line.text.trim_end_matches(' ').chars() {
-                let cell = if c == ' ' || c == '\u{a0}' { Some(0) } else { cell_of(c) };
+                let cell = if c == ' ' || c == '\u{a0}' { 0 } else { cell_of(c).unwrap_or(0x21) };
                 match cell {
-                    Some(p) if codes.is_empty() => {
+                    p if codes.is_empty() => {
                         let mut buf = [0u8; 4];
                         out.extend_from_slice(char::from_u32(0x2800 + p as u32).unwrap_or(' ').encode_utf8(&mut buf).as_bytes());
                     }
-                    Some(p) => out.push(codes.get(p).copied().filter(|c| *c <= 0xFF).map_or(b'#', |c| c as u8)),
-                    None => out.push(b'*'),
+                    p => out.push(codes.get(p).copied().filter(|c| *c <= 0xFF).map_or(b'#', |c| c as u8)),
                 }
             }
             out.extend_from_slice(b"\r\n");

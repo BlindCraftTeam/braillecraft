@@ -2376,7 +2376,9 @@ var
 	let sNextWord = GetToEndOfLine ()
 	PriorWordSelectIfOn ()
 	while (i <= StringLength (sBrailleText))
-		if SubString (sBrailleText, i, 1) == " " || StringChopLeft (sBrailleText, i-1) == sNextWord then
+		if SubString (sBrailleText, i, 1) == " "
+		|| GetCharacterValue (SubString (sBrailleText, i, 1)) == 10240
+		|| StringChopLeft (sBrailleText, i-1) == sNextWord then
 			return
 		endIf
 		SayBrailleChar (VCTX_PCCURSOR, SubString (sBrailleText, i, 1))
@@ -2408,7 +2410,8 @@ var
 		endIf
 	else
 		JAWSHome ()
-		if GetCharacterValue (GetCharacter ()) == 32 then
+		if GetCharacterValue (GetCharacter ()) == 32
+		|| GetCharacterValue (GetCharacter ()) == 10240 then
 			NextWord ()
 			SpeakSpaces (CountPrecedingSpaces ())
 		endIf
@@ -2452,6 +2455,15 @@ var
 			Say (IntToString (j)+msgMultipleSpaces, OT_MESSAGE, FALSE)
 			;Say (IntToString (j)+"spaces", FALSE)
 			let i = i+j
+		elif GetCharacterValue (Substring (sBrailleText, i, 1)) == 10240
+		&& GetCharacterValue (Substring (sBrailleText, i+1, 1)) == 10240 then
+			let j = 0
+			while i <= iStringLength
+			&& GetCharacterValue (Substring (sBrailleText, i, 1)) == 10240
+				let j = j+1
+				let i = i+1
+			endWhile
+			Say (IntToString (j)+msgMultipleSpaces, OT_MESSAGE, FALSE)
 		else
 			SayBrailleChar (VCTX, Substring(sBrailleText, i, 1))
 			Delay (3)
@@ -2476,6 +2488,7 @@ var
 	let sChar = GetCharacter ()
 	let iCount = 0
 	while GetCharacterValue (GetCharacter ()) == 32
+	|| GetCharacterValue (GetCharacter ()) == 10240
 		let iCount = iCount+1
 		PriorCharacter ()
 	endWhile
@@ -2506,6 +2519,7 @@ var
 		PriorCharacter ()
 	endIf
 	while GetCharacterValue (GetCharacter ()) == 32
+	|| GetCharacterValue (GetCharacter ()) == 10240
 		let iCount = iCount+1
 		PriorCharacter ()
 	endWhile

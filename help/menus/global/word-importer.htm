@@ -24,8 +24,10 @@ codes. Checked at first.</li>
 <li><strong>Ignore</strong>: <strong>bold</strong>, <strong>italics</strong>, <strong>underline</strong> and
 <strong>language switches</strong>. Only language switches is checked at first.</li>
 <li><strong>UEB Typeform Mappings</strong>: rows for Script and Transcriber-defined #1 to #5. Each has a kind and
-a value. The kinds are (Unused), Font Is, Font Contains, Highlight Is, Text Color Is, Drop Shadow and Outline. The
-rows are remembered while BrailleCraft runs, but the import does not use them yet.</li>
+a value. The kinds are (Unused), Font Is, Font Contains, Highlight Is, Text Color Is, Drop Shadow and Outline. Words of
+that kind come in with that typeform: with Transcriber-defined #1 set to Text Color Is, dark red, the dark red words
+are marked as transcriber-defined typeform 1. A color is a name Word shows (red, dark red, blue) or its six-digit
+code, such as C00000. Drop Shadow and Outline take no value.</li>
 </ul>
 <p>The style map a Word document is read with comes from the template chosen when it is opened; see
 <a href="../document/create-template.htm">Document, Create Template</a>. Links, unknown characters and Han script

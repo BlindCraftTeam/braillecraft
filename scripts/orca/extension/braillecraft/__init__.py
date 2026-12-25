@@ -31,7 +31,7 @@ import gi
 gi.require_version("Atspi", "2.0")
 from gi.repository import Atspi, GLib
 
-from orca import keybindings
+from orca import input_event_manager, keybindings
 from orca.command import Command, KeyboardCommand
 from orca.extension import (
     ActivePresentationMode,
@@ -122,8 +122,19 @@ def cell_name(ch):
     return ch
 
 
+# The North American ASCII character of each cell, by its Unicode braille pattern from U+2800.
+_NA_CELLS = " a1b'k2l@cif/msp\"e3h9o6r^djg>ntq,*5<-u8v.%[$+x!&;:4\\0z7(_?w]#y)="
+
+
+def plain_cells(text):
+    """`text` with Unicode braille patterns (Report Braille to Screen Readers as Unicode Braille Patterns) as the
+    characters that write the same cells, so a line reads the same either way and its blank cells are spaces."""
+    return "".join(_NA_CELLS[ord(c) - 0x2800] if "\u2800" <= c < "\u2840" else c for c in text)
+
+
 def cells_of(text):
     """`text` spoken cell by cell, runs of two or more spaces as a count."""
+    text = plain_cells(text)
     out = []
     i = 0
     n = len(text)
@@ -321,9 +332,25 @@ def caret_line(editor):
         offset = t.get_caret_offset()
         r = t.get_string_at_offset(offset, Atspi.TextGranularity.LINE)
         line = (r.content or "").rstrip("\n")
+        # Patterns are the cells of a braille document; braille patterns typed in a print document stay what they are.
+        if any("\u2800" <= c < "\u2840" for c in line) and DocParts(editor).is_braille:
+            line = plain_cells(line)
         return line, offset - r.start_offset + 1
     except Exception:
         return "", 1
+
+
+def word_moved_over(editor):
+    """The word the caret has just gone over with Ctrl+Left or Ctrl+Right, "" after any other key. Orca takes a braille
+    pattern, and some characters that write a cell, for punctuation, and then speaks only the blank after the word or
+    leaves out the last cell."""
+    manager = input_event_manager.get_manager()
+    forward = manager.last_event_was_next_word_navigation()
+    if not forward and not manager.last_event_was_previous_word_navigation():
+        return ""
+    line, column = caret_line(editor)
+    parts = line[:column - 1].split() if forward else line[column - 1:].split()
+    return (parts[-1] if forward else parts[0]) if parts else ""
 
 
 LINE_LEVELS = (("silent", "Silent"), ("cells", "Braille characters"), ("translated", "Translated line"))
@@ -726,8 +753,10 @@ class BrailleCraft(Extension):
             return None
         line, _col = caret_line(obj)
         # Only the document's own text: the names and roles Orca speaks with it (the tab, the window) stay words.
-        if text.strip("\n") not in line and text.strip("\n") not in _text_of(obj):
+        own = text.strip("\n")
+        if plain_cells(own) not in line and own not in _text_of(obj):
             return None
+        text = plain_cells(text)
         if line and text.rstrip("\n") == line:
             level = self._line_level()
             if level == "silent":
@@ -738,6 +767,7 @@ class BrailleCraft(Extension):
                     return SpeechOutputResult.replace(trans)
             return SpeechOutputResult.replace(cells_of(line.rstrip()))
         if self.settings.get("speak-cells", default=True) and len(text) <= 200:
+            text = word_moved_over(obj) or text
             return SpeechOutputResult.replace(cells_of(text.rstrip("\n")))
         return None
 

@@ -149,6 +149,7 @@ mod backend {
     const KEY_READ: u32 = 0x20019;
     const KEY_WRITE: u32 = 0x20006;
     const REG_SZ: u32 = 1;
+    const ERROR_MORE_DATA: i32 = 234;
     /// The vendor key and the program's key under it.
     const PRODUCT: &str = "Software\\BrailleCraft\\BrailleCraft";
 
@@ -196,17 +197,24 @@ mod backend {
         if unsafe { RegOpenKeyExW(root, wide(&path(section)).as_ptr(), 0, KEY_READ, &mut h) } != 0 {
             return None;
         }
-        let mut buf = vec![0u16; 2048];
-        let mut len = (buf.len() * 2) as u32;
-        let mut kind = 0u32;
-        let r = unsafe {
-            RegQueryValueExW(h, wide(key).as_ptr(), std::ptr::null_mut(), &mut kind, buf.as_mut_ptr() as *mut u8, &mut len)
-        };
+        // The value's size first, then the value; again when it grew in between.
+        let name = wide(key);
+        let mut buf: Vec<u16> = Vec::new();
+        let (mut kind, mut r, mut len) = (0u32, ERROR_MORE_DATA, 0u32);
+        for _ in 0..4 {
+            len = (buf.len() * 2) as u32;
+            let data = if buf.is_empty() { std::ptr::null_mut() } else { buf.as_mut_ptr() as *mut u8 };
+            r = unsafe { RegQueryValueExW(h, name.as_ptr(), std::ptr::null_mut(), &mut kind, data, &mut len) };
+            if (r == 0 && !buf.is_empty()) || (r != 0 && r != ERROR_MORE_DATA) {
+                break;
+            }
+            buf = vec![0u16; len as usize / 2 + 1];
+        }
         unsafe { RegCloseKey(h) };
         if r != 0 || kind != REG_SZ {
             return None;
         }
-        buf.truncate((len as usize / 2).min(2048));
+        buf.truncate(len as usize / 2);
         Some(OsString::from_wide(&buf).to_string_lossy().trim_end_matches('\0').to_string())
     }
 
@@ -354,7 +362,7 @@ pub fn load(s: &mut Settings) {
         ("StatusLineFontSize", &mut f.status_size),
     ];
     for (key, field) in sizes {
-        if let Some(n) = get_number("Fonts", key).filter(|n| (6..=72).contains(n)) {
+        if let Some(n) = get_number("Fonts", key).filter(|n| (5..=180).contains(n)) {
             *field = n as i32;
         }
     }
@@ -363,7 +371,7 @@ pub fn load(s: &mut Settings) {
     }
     let output: [(&str, &mut i32); 2] = [("PrintOutputSize", &mut f.print_output_size), ("BrailleOutputSize", &mut f.braille_output_size)];
     for (key, field) in output {
-        if let Some(n) = get_number("Fonts", key).filter(|n| (1..=72).contains(n)) {
+        if let Some(n) = get_number("Fonts", key).filter(|n| (5..=180).contains(n)) {
             *field = n as i32;
         }
     }
@@ -465,6 +473,24 @@ pub fn load_show_all_templates() -> bool {
 
 pub fn save_show_all_templates(on: bool) {
     set(ROOT, "ShowAllTemplates", yes_no(on));
+}
+
+/// The region chosen with Select Region for the template lists: its place in the dialog's list, 5 for all.
+pub fn load_template_region() -> Option<usize> {
+    get(ROOT, "TemplateRegion")?.trim().parse().ok()
+}
+
+pub fn save_template_region(place: usize) {
+    set(ROOT, "TemplateRegion", &place.to_string());
+}
+
+/// The braille encoding last chosen in the import dialog.
+pub fn load_import_encoding() -> Option<String> {
+    get_text(ROOT, "ImportBrailleEncoding")
+}
+
+pub fn save_import_encoding(id: &str) {
+    set(ROOT, "ImportBrailleEncoding", id);
 }
 
 /// The templates hidden from File, New (Hide Template), kept as one value with the names separated by "|".

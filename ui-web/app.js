@@ -461,7 +461,7 @@ const european = () => {
 
 // Global settings, as the desktop program keeps them; the defaults are those of spec 18.
 const DEFAULT_VIEWS = {
-  translated_font: "print",
+  translated_font: "simbraille",
   print_full_page: false,
   print_codes: false,
   print_translated: false,
@@ -501,7 +501,7 @@ const settings = {
   uia: store.get("uia") === "1",
   // Global, Internationalization: braille shown as Unicode braille patterns, and reported to screen readers so.
   preferPatterns: store.get("PreferBraillePatterns") === "1",
-  accessPatterns: store.get("AccessUseBraillePatterns") === "1",
+  accessPatterns: store.get("AccessUseBraillePatterns") !== "0",
   verbose: store.get("verbose") === "1",
   sixKeySet: store.get("sixkey.set") || "fdsjkl",
   // Global, View Preferences: line numbers beside a braille page (printed; spec 24 3d), the margin bell position,
@@ -567,11 +567,12 @@ function embosserDefaults() {
   doc.doubleSize = 0;
 }
 
-// The page a new document is laid out on: the default embosser layout's for braille, 80 characters by 50 lines for print
-// (as in the desktop program).
+// The page a new document is laid out on: the default embosser layout's for braille, the Global, Printer Setup page's for
+// print (as in the desktop program).
 function newPage() {
   const [, cells, lines] = defaultLayout();
-  [doc.cells, doc.lines] = doc.kind === "braille" ? [cells, lines] : [80, 50];
+  const [printLines, printChars] = globalPrintPage();
+  [doc.cells, doc.lines] = doc.kind === "braille" ? [cells, lines] : [printChars, printLines];
 }
 
 // The Global, Printer Setup page size, [lines per page, characters per line] (54 and 65 until it is changed).
@@ -1674,8 +1675,6 @@ const KEPT_SETTINGS = {
     ["hundredths", 16, "Wordperfect.Indent", null, 25],
     ["radios", 18, "WordPerfect.Units", ["Inches", "Centimeters"], 0],
   ],
-  // The UEB typeform mappings (controls 20 to 36) stay in the dialog memory: they are kept under
-  // no key the descriptor table names.
   1036: [
     ["flag", 6, "Word.CBC", null, false],
     ["flag", 7, "Word.PreserveHardPageBreaks", null, true],
@@ -1687,6 +1686,12 @@ const KEPT_SETTINGS = {
     ["flag", 15, "Word.IgnoreItalics", null, false],
     ["flag", 16, "Word.IgnoreUnderline", null, false],
     ["flag", 17, "Word.IgnoreLanguageSwitches", null, true],
+    ["typeform", 20, "Word.TypeformS"],
+    ["typeform", 23, "Word.Typeform1"],
+    ["typeform", 26, "Word.Typeform2"],
+    ["typeform", 29, "Word.Typeform3"],
+    ["typeform", 32, "Word.Typeform4"],
+    ["typeform", 35, "Word.Typeform5"],
   ],
   // Global, File Locations. The two folders are kept as settings only: the browser's file pickers cannot be
   // started in a typed folder, and the autosaved documents are kept by the browser (IndexedDB), not in a folder.
@@ -1698,6 +1703,12 @@ const KEPT_SETTINGS = {
     ["seconds", 14, "AutoSave.Time", null, 300],
   ],
 };
+
+// The kinds a UEB typeform mapping of the Word Importer can be, and how the importer names each; a value (the text
+// box after the kind's) follows the ones ending in ":".
+const TYPEFORM_KINDS = [mark("(Unused)"), mark("Font Is"), mark("Font Contains"), mark("Highlight Is"), mark("Text Color Is"), mark("Drop Shadow"), mark("Outline")];
+const TYPEFORM_NAMES = ["", "font:", "fontContains:", "highlight:", "textColor:", "dropShadow", "outline"];
+const typeformEnabling = (d, id) => d.enable(id + 1, (TYPEFORM_NAMES[d.get(id)?.selectedIndex] ?? "").endsWith(":"));
 
 const two = (n) => String(n).padStart(2, "0");
 
@@ -1757,6 +1768,14 @@ function restoreKept(d, kept) {
       case "seconds":
         d.setText(id, secondsText(v !== null && /^-?\d+$/.test(v.trim()) ? Number(v) : dflt));
         break;
+      case "typeform": {
+        const kept = (v ?? "").toLowerCase();
+        const at = Math.max(0, TYPEFORM_NAMES.findIndex((n) => n && (n.endsWith(":") ? kept.startsWith(n.toLowerCase()) : kept === n.toLowerCase())));
+        if (d.get(id)) d.get(id).selectedIndex = at;
+        d.setText(id + 1, (v ?? "").slice(TYPEFORM_NAMES[at].length));
+        typeformEnabling(d, id);
+        break;
+      }
     }
   }
 }
@@ -1789,6 +1808,11 @@ function saveKept(d, kept) {
       case "seconds":
         store.set(key, String(parseSeconds(d.text(id)) ?? dflt));
         break;
+      case "typeform": {
+        const name = TYPEFORM_NAMES[Math.max(0, d.get(id)?.selectedIndex ?? 0)];
+        store.set(key, name + (name.endsWith(":") ? d.text(id + 1).trim() : ""));
+        break;
+      }
     }
   }
 }
@@ -3551,17 +3575,14 @@ async function templateFileText(t) {
   const kept = store.get(userTemplateKey(t.name, t.shared)) ?? "";
   return kept.startsWith("b64:") ? core.template_file_text(base64ToBytes(kept.slice(4)), await tocdefText(), t.name) : kept;
 }
-// The text (running form) of a user's document-file template `t`, or "" (a text template, a shipped one, or none).
-function templateBody(t) {
+// A user's document-file template `t` as a document; null for a text template, a shipped one, or none.
+function templateDocument(t) {
   const kept = t?.user ? store.get(userTemplateKey(t.name, t.shared)) ?? "" : "";
-  if (!kept.startsWith("b64:")) return "";
+  if (!kept.startsWith("b64:")) return null;
   try {
-    const d = core.read_document(base64ToBytes(kept.slice(4)));
-    const running = d.running;
-    d.free();
-    return running;
+    return core.read_document(base64ToBytes(kept.slice(4)));
   } catch {
-    return "";
+    return null;
   }
 }
 // tocdef.txt beside the templates (the contents styles of Layout, Table of Contents), read once; "" when missing.
@@ -3586,49 +3607,60 @@ function userTemplatesChanged() {
 // The template list of a dialog and its buttons (make default, hide, show always, region, show hidden), as File,
 // New has them in the desktop program; `ids` names the controls. Kept between runs as the desktop program keeps
 // them: the default template (DefaultTemplate), the hidden ones (HiddenTemplates, names separated by |) and Show
-// Hidden Templates (ShowAllTemplates, File New only). Returns the state; `current` is the template under the cursor.
-const NEW_TEMPLATES = { list: 10, default: 11, hide: 12, show: 13, region: 14, showHidden: 15, kept: true };
-const IMPORT_TEMPLATES = { list: 7, default: 8, hide: 9, show: 10, region: 11, showHidden: 12, kept: false };
+// Hidden Templates (ShowAllTemplates), and the region (TemplateRegion). Returns the state; `current` is the template
+// chosen, null unless exactly one is. The list takes several, which Hide Template and Show Template Always act on
+// together; `ready` says whether the rest of the dialog lets OK be pressed.
+const NEW_TEMPLATES = { list: 10, default: 11, hide: 12, show: 13, region: 14, showHidden: 15 };
+const IMPORT_TEMPLATES = { list: 7, default: 8, hide: 9, show: 10, region: 11, showHidden: 12 };
 const REGION_NAMES = [mark("Western Hemisphere"), mark("Europe"), mark("Asia"), mark("Africa"), mark("Pacific"), mark("All Regions/All Languages")];
 const DEFAULT_TEMPLATE = "English (UEB) - basic";
+// The template for DAISY and NIMAS files, and the default templates it is offered in place of when one is imported.
+const DAISY_TEMPLATE = "English (BANA Pre-UEB) - XML (Daisy-NISO-NIMAS)";
+const DAISY_FROM = ["English (BANA Pre-UEB) - Literary Format", "English (BANA Pre-UEB Textbook DE) - Textbook Fmt"];
 function templateChooser(d, ids, all) {
   const allRegions = core.LanguageList.region_bit(5);
+  const region = Number.parseInt(store.get("TemplateRegion") ?? "5", 10);
   const s = {
     hidden: (store.get("HiddenTemplates") ?? "").split("|").filter(Boolean),
     default: store.get("DefaultTemplate") ?? DEFAULT_TEMPLATE,
-    showHidden: ids.kept && store.get("ShowAllTemplates") === "yes",
-    region: allRegions,
-    names: [],
-    current: null,
+    showHidden: store.get("ShowAllTemplates") === "yes",
+    region: core.LanguageList.region_bit(region >= 0 && region <= 5 ? region : 5),
+    chosen: [],
+    ready: true,
+    get current() {
+      return this.chosen.length === 1 ? this.chosen[0] : null;
+    },
   };
-  // A template whose table is a listed language's belongs to its regions; any other is listed in every region.
+  const list = d.get(ids.list);
+  if (list) list.multiple = true;
+  // A template whose table is a listed language's belongs to its regions; any other is listed in every region. Show
+  // Hidden Templates shows the hidden ones and those of the other regions.
   const regionsOf = (t) => (languageList ? languageList.template_regions(t.code) : allRegions);
   const listed = () =>
-    all
-      .filter((t) => s.showHidden || !s.hidden.includes(t.name))
-      .filter((t) => (regionsOf(t) & s.region) !== 0)
-      .map((t) => t.name);
-  // Hide Template and Show Template Always share a place: the second shows for a hidden template.
-  const updateHide = () => {
-    const hidden = s.current !== null && s.hidden.includes(s.current);
+    all.filter((t) => s.showHidden || (!s.hidden.includes(t.name) && (regionsOf(t) & s.region) !== 0)).map((t) => t.name);
+  // OK and Make Default need exactly one template. Hide Template and Show Template Always share a place: the second
+  // shows when every chosen template is a hidden one.
+  s.update = () => {
+    d.enable(1, s.current !== null && s.ready);
+    d.enable(ids.default, s.current !== null);
+    const hidden = s.chosen.length > 0 && s.chosen.every((n) => s.hidden.includes(n));
     d.show(ids.hide, !hidden);
+    d.enable(ids.hide, s.chosen.length > 0);
     d.show(ids.show, hidden);
   };
-  const fill = (keep) => {
+  // Fills the list and chooses `keep`, else the default template; none when neither is listed.
+  s.fill = (keep) => {
     const names = listed();
-    const want = keep ?? s.default;
-    let sel = names.indexOf(want);
-    if (sel < 0 && names.length) sel = 0;
-    d.setItems(ids.list, names, sel >= 0 ? sel : -1);
-    s.names = names;
-    s.current = sel >= 0 ? names[sel] : null;
-    updateHide();
+    const chosen = [keep, s.default].find((n) => names.includes(n));
+    d.setItems(ids.list, names, names.indexOf(chosen));
+    s.chosen = chosen === undefined ? [] : [chosen];
+    s.update();
   };
   d.setChecked(ids.showHidden, s.showHidden);
-  fill(null);
-  d.get(ids.list)?.addEventListener("change", () => {
-    s.current = d.selected(ids.list) ?? null;
-    updateHide();
+  s.fill(null);
+  list?.addEventListener("change", () => {
+    s.chosen = [...list.selectedOptions].map((o) => o.value);
+    s.update();
   });
   d.get(ids.default)?.addEventListener("click", async () => {
     const name = s.current;
@@ -3639,39 +3671,40 @@ function templateChooser(d, ids, all) {
     }
     store.set("DefaultTemplate", name);
     s.default = name;
-    fill(name);
+    s.fill(name);
   });
   d.get(ids.hide)?.addEventListener("click", async () => {
-    const name = s.current;
-    if (name === null) return;
-    if (s.default === name) {
+    if (s.current !== null && s.current === s.default) {
       await message("This is the default template.  It cannot be hidden unless you first choose another default.");
       return;
     }
-    s.hidden.push(name);
+    s.hidden.push(...s.chosen.filter((n) => n !== s.default && !s.hidden.includes(n)));
     store.set("HiddenTemplates", s.hidden.join("|"));
-    fill(name);
+    // The hidden ones leave the list, and the default is chosen; while hidden ones are shown nothing moves.
+    if (s.showHidden) s.update();
+    else s.fill(null);
+    list?.focus();
   });
   d.get(ids.show)?.addEventListener("click", () => {
-    const name = s.current;
-    if (name === null) return;
-    s.hidden = s.hidden.filter((n) => n !== name);
+    s.hidden = s.hidden.filter((n) => !s.chosen.includes(n));
     store.set("HiddenTemplates", s.hidden.join("|"));
-    fill(name);
+    s.update();
+    list?.focus();
   });
   d.get(ids.region)?.addEventListener("click", async () => {
     const current = [0, 1, 2, 3, 4, 5].find((i) => core.LanguageList.region_bit(i) === s.region) ?? 5;
     const { result, d: r } = await showDialog(1018, { setup: (r) => r.setItems(7, REGION_NAMES, current) });
     const chosen = r.chosenIn(7, REGION_NAMES);
     if (result === "ok" && chosen !== null) {
+      store.set("TemplateRegion", String(chosen));
       s.region = core.LanguageList.region_bit(chosen);
-      fill(s.current);
+      s.fill(s.current);
     }
   });
   d.get(ids.showHidden)?.addEventListener("change", () => {
     s.showHidden = d.checked(ids.showHidden);
-    if (ids.kept) store.set("ShowAllTemplates", s.showHidden ? "yes" : "no");
-    fill(s.current);
+    store.set("ShowAllTemplates", s.showHidden ? "yes" : "no");
+    s.fill(s.current);
   });
   return s;
 }
@@ -3709,16 +3742,50 @@ async function newDocument(braille, template) {
   doc.view = newView(braille);
   setEditorText("");
   core?.editor_load_plain("");
-  // A document-file template's text and codes go into the new document, as the desktop program's File, New does.
-  const body = templateBody(template);
-  if (body) {
-    const text = core.editor_load(body);
-    setEditorText(braille ? fromNA(text) : text);
-    if (braille) core.editor_convert(editorText());
+  // A document-file template's setups, text and codes go into the new document, as the desktop program's File, New does.
+  const made = templateDocument(template);
+  let undefinedSetup = null;
+  if (made) {
+    undefinedSetup = takeSetups(made);
+    if (made.running) {
+      const text = core.editor_load(made.running);
+      setEditorText(braille ? fromNA(text) : text);
+      if (braille) core.editor_convert(editorText());
+    }
+    made.free();
   }
   showTitle();
   editor.focus();
   applyView();
+  if (undefinedSetup) await message(undefinedSetup);
+}
+
+// The document takes the embosser setup, the page layout and the Printer Setup page of a document file (its own, or
+// the template it is made with). Answers message 2358 when the embosser setup it names is no longer kept (its name
+// is then left out; spec 25 10.1).
+function takeSetups(d) {
+  const braille = doc.kind === "braille";
+  const l = d.embosser_layout ? JSON.parse(d.embosser_layout) : null;
+  let undefinedSetup = null;
+  if (d.embosser) {
+    if (loadSetup(d.embosser)) doc.embosser = d.embosser;
+    else
+      undefinedSetup = tr`This document is set to use paper size "${l ? core.formName(l.layout.form) : ""}" on an undefined embosser ("${d.embosser}").  You must fix this in the "Document: Embosser Settings" dialogue before embossing the document; you should choose an embosser and paper size capable of fitting ${l?.lines ?? doc.lines} lines of ${l?.cells ?? doc.cells} cells to avoid reformatting the document.`;
+  }
+  // The page layout: cells and lines are taken by a braille document.
+  if (l) {
+    doc.layout = l.layout;
+    // The DoubleSizePrint byte (layout +11), for File, Print's Interline Print box.
+    doc.doubleSize = l.double_size ?? 0;
+    if (braille) [doc.cells, doc.lines] = [l.cells, l.lines];
+    else doc.embPage = [l.cells, l.lines];
+  }
+  // The Printer Setup page, the Global, Printer Setup page size when the file holds none (spec A16.4 unknown 6). A
+  // print document is laid out on it; a braille document keeps it (spec A16.2).
+  const [lines, chars] = d.print_page(...globalPrintPage());
+  if (braille) doc.printPage = [lines, chars];
+  else [doc.lines, doc.cells] = [lines, chars];
+  return undefinedSetup;
 }
 
 // The import dialog (1043): the templates, the import filters with the kind found chosen, and the code page (text
@@ -3738,7 +3805,9 @@ async function importDialog(detected) {
   const encs = await encodings();
   const encodingLabels = encs.map((e) => e.name);
   const codePage = store.get("CodePage") ?? core.default_import_code_page();
-  const encodingAt = encs.findIndex((e) => e.id === encodingNow().id);
+  // The braille encoding last chosen here, else the one braille is shown in.
+  const importEncoding = encs.find((e) => e.id === store.get("ImportBrailleEncoding"))?.id ?? encodingNow().id;
+  const encodingAt = encs.findIndex((e) => e.id === importEncoding);
   const showFor = (d, name) => {
     const marks = filters.find((f) => f.name === name)?.marks ?? "";
     const [label, items, at] = marks.includes("c")
@@ -3752,10 +3821,15 @@ async function importDialog(detected) {
       const el = d.get(id);
       if (el) (el.closest(".row") ?? el).hidden = items.length === 0;
     }
+    // OK is off while the file is said to be of no kind that can be read.
+    chooser.ready = filters.find((f) => f.name === name)?.kind !== "Unsupported";
+    chooser.update();
   };
   const { result, d } = await showDialog(1043, {
     setup(d) {
       chooser = templateChooser(d, IMPORT_TEMPLATES, templates);
+      // A DAISY or NIMAS file is offered the template made for them when the default is a general BANA one.
+      if (detected === "Daisy" && DAISY_FROM.includes(chooser.default)) chooser.fill(DAISY_TEMPLATE);
       const at = filters.findIndex((f) => f.kind === detected);
       d.setItems(14, names, at >= 0 ? at : names.length - 1);
       showFor(d, d.selected(14));
@@ -3774,7 +3848,7 @@ async function importDialog(detected) {
     filter,
     braille: marks.includes("b"),
     codePage,
-    encoding: encodingNow().id,
+    encoding: importEncoding,
     template: templates.find((t) => t.name === chooser?.current) ?? null,
   };
   if (marks.includes("c") && d.selected(16)) {
@@ -3782,7 +3856,10 @@ async function importDialog(detected) {
     store.set("CodePage", choice.codePage);
   } else if (marks.includes("e")) {
     const i = d.chosenIn(16, encodingLabels);
-    if (i !== null) choice.encoding = encs[i].id;
+    if (i !== null) {
+      choice.encoding = encs[i].id;
+      store.set("ImportBrailleEncoding", choice.encoding);
+    }
   }
   // Formatted braille read with interpretation may be laid out again: the notice, until it is turned off.
   if (kind === "FormattedBraille" && !braideSettings().preserve && !(await reformatNotice())) return null;
@@ -4202,6 +4279,7 @@ function wordOptions(forwardTable = "", styles = []) {
     remove_duplicates: flag(i, 8, true),
     auto_tag_cbc: flag(i, 19, true),
     codes: flag(w, 12, true),
+    typeforms: ["S", "1", "2", "3", "4", "5"].map((c) => store.get(`Word.Typeform${c}`) ?? ""),
     add_spaces: flag(i, 20, false),
     remove_dash_spaces: flag(i, 21, false),
     // The Han script: the language by the document's print-to-braille table (HanScriptAuto), else HanScriptLanguage.
@@ -4410,39 +4488,9 @@ async function openBytes(name, bytes, recovered = null, choice = null) {
     // is taken (see below); else the start.
     const at = core.restores_view(inRecentList, d.view_font) ? d.caret : 0;
     editor.setSelectionRange(at, at);
-    // The document's own embosser setup and page layout, as the file keeps them; cells and lines are taken by a
-    // braille document.
-    // A setup no longer kept gives message 2358 and leaves the name empty (spec 25 10.1).
-    if (d.embosser) {
-      if (loadSetup(d.embosser)) doc.embosser = d.embosser;
-      else {
-        const l = d.embosser_layout ? JSON.parse(d.embosser_layout) : null;
-        await message(
-          tr`This document is set to use paper size "${l ? core.formName(l.layout.form) : ""}" on an undefined embosser ("${d.embosser}").  You must fix this in the "Document: Embosser Settings" dialogue before embossing the document; you should choose an embosser and paper size capable of fitting ${l?.lines ?? doc.lines} lines of ${l?.cells ?? doc.cells} cells to avoid reformatting the document.`,
-        );
-      }
-    }
-    if (d.embosser_layout) {
-      const l = JSON.parse(d.embosser_layout);
-      doc.layout = l.layout;
-      // The DoubleSizePrint byte (layout +11), for File, Print's Interline Print box.
-      doc.doubleSize = l.double_size ?? 0;
-      if (d.braille) {
-        doc.cells = l.cells;
-        doc.lines = l.lines;
-      } else {
-        doc.embPage = [l.cells, l.lines];
-      }
-    }
-    // The document's own Printer Setup page, the Global, Printer Setup page size when the file holds none (spec
-    // A16.4 unknown 6). A print document is laid out on it; a braille document keeps it (spec A16.2).
-    const [lines, chars] = d.print_page(...globalPrintPage());
-    if (d.braille) {
-      doc.printPage = [lines, chars];
-    } else {
-      doc.lines = lines;
-      doc.cells = chars;
-    }
+    // The document's own embosser setup, page layout and Printer Setup page, as the file keeps them.
+    const undefinedSetup = takeSetups(d);
+    if (undefinedSetup) await message(undefinedSetup);
   } else {
     doc.kind = read.braille ? "braille" : "print";
     newPage();
@@ -4461,6 +4509,12 @@ async function openBytes(name, bytes, recovered = null, choice = null) {
     // An imported file is not a document file: File, Save asks (spec A15.10).
     doc.documentFile = false;
     doc.template = read.template ?? null;
+    const made = templateDocument(doc.template);
+    if (made) {
+      const undefinedSetup = takeSetups(made);
+      made.free();
+      if (undefinedSetup) await message(undefinedSetup);
+    }
     // An imported file is a new document: the caret at its start, as in the desktop program (setting a text
     // field's value leaves the caret at the end).
     editor.setSelectionRange(0, 0);
@@ -6195,10 +6249,13 @@ function insertFile() {
       return;
     }
     let from = null;
+    // Its styles: a document file's own, an import's template's.
+    let styles = [];
     if (core.detect_file(file.name, bytes) === "Document") {
       try {
         from = core.read_document(bytes);
         read = { braille: from.braille, running: from.running };
+        styles = JSON.parse(from.styles_json);
       } catch {
         await message("This document cannot be imported into BrailleCraft.  It appears to be in an unsupported file format.");
         return;
@@ -6216,6 +6273,10 @@ function insertFile() {
       if (!choice) return;
       read = await readImport(bytes, choice);
       if (!read) return;
+      const source = choice.template ? await templateFileText(choice.template) : await templateText();
+      const made = core.new_document(false, "", source);
+      styles = JSON.parse(made.styles_json);
+      made.free();
     }
     const braille = doc.kind === "braille";
     if (read.braille && !braille) {
@@ -6226,12 +6287,24 @@ function insertFile() {
       await message("You cannot insert a print document into a Braille document.");
       return;
     }
+    const own = await documentFile();
+    beginStep();
+    // The styles this document lacks come in with the text, in one undo step.
+    const has = JSON.parse(own.styles_json);
+    const names = new Set(has.map((s) => s[0].toLowerCase()));
+    const more = styles.filter((s) => !names.has(s[0].toLowerCase()));
+    if (more.length) {
+      holdStyles(own);
+      own.styles_json = JSON.stringify([...has, ...more]);
+      lastLine = null;
+    }
     if (read.running !== undefined) {
       // A document's music comes with it, under new numbers where this document has the same ones.
-      insertRunning(from?.holds_music ? (await documentFile()).join_music(from) : read.running);
+      insertRunning(from?.holds_music ? own.join_music(from) : read.running);
     } else {
       insertText(braille ? fromNA(read.plain) : read.plain);
     }
+    endStep();
   });
   input.click();
 }
@@ -8114,8 +8187,10 @@ const COMMANDS = {
       memory: "",
       setup(d) {
         d.setItems(10, [mark("Ignore"), mark("Mark from Word document"), mark("Treat hard page breaks as print page breaks"), mark("Use publishers' <ipp no=#> reference page tags")], 0);
-        // The kinds a UEB typeform mapping can be.
-        for (const combo of [20, 23, 26, 29, 32, 35]) d.setItems(combo, [mark("(Unused)"), mark("Font Is"), mark("Font Contains"), mark("Highlight Is"), mark("Text Color Is"), mark("Drop Shadow"), mark("Outline")], 0);
+        for (const combo of [20, 23, 26, 29, 32, 35]) {
+          d.setItems(combo, TYPEFORM_KINDS, 0);
+          d.get(combo)?.addEventListener("change", () => typeformEnabling(d, combo));
+        }
       },
     }),
   3110: pythonOptions,

@@ -130,8 +130,19 @@ def cell_name(ch):
     return ch
 
 
+# The North American ASCII character of each cell, by its Unicode braille pattern from U+2800.
+_NA_CELLS = " a1b'k2l@cif/msp\"e3h9o6r^djg>ntq,*5<-u8v.%[$+x!&;:4\\0z7(_?w]#y)="
+
+
+def plain_cells(text):
+    """`text` with Unicode braille patterns (Report Braille to Screen Readers as Unicode Braille Patterns) as the
+    characters that write the same cells, so a line reads the same either way and its blank cells are spaces."""
+    return "".join(_NA_CELLS[ord(c) - 0x2800] if "\u2800" <= c < "\u2840" else c for c in text)
+
+
 def cells_of(text):
     """`text` spoken cell by cell, runs of two or more spaces as a count."""
+    text = plain_cells(text)
     out = []
     i = 0
     n = len(text)
@@ -335,7 +346,11 @@ class Script(gtk.Script):
         """The caret line's text and the caret's column from 1."""
         offset = AXText.get_caret_offset(editor)
         line, start, _end = AXText.get_line_at_offset(editor, offset)
-        return line.rstrip("\n"), offset - start + 1
+        line = line.rstrip("\n")
+        # Patterns are the cells of a braille document; braille patterns typed in a print document stay what they are.
+        if any("\u2800" <= c < "\u2840" for c in line) and DocParts(editor).is_braille:
+            line = plain_cells(line)
+        return line, offset - start + 1
 
     def _twice(self, key):
         """True when `key` was pressed again within 0.7 seconds (the second form of a key)."""
@@ -711,7 +726,7 @@ class Script(gtk.Script):
         word = AXText.get_word_at_offset(obj)[0].strip("\r\n")
         if not word:
             return False
-        self._speak(cells_of(word.rstrip()))
+        self._speak(cells_of(plain_cells(word).rstrip()))
         return True
 
     def _say_line_cells(self, obj):

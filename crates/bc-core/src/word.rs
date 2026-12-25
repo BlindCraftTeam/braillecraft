@@ -69,6 +69,41 @@ pub struct Options {
     pub styles: Vec<String>,
     /// A PowerPoint presentation's speaker notes come in after each slide (BrailleCraft's own, plan line D8).
     pub slide_notes: bool,
+    /// Global, Word Importer, UEB Typeform Mappings: what stands for Script and Transcriber-defined #1 to #5, each
+    /// "font:", "fontContains:", "highlight:" or "textColor:" and a value, "dropShadow" or "outline"; empty for none.
+    pub typeforms: [String; 6],
+}
+
+/// The attribute letter of each typeform mapping, in the order of `Options::typeforms`.
+const TYPEFORM_LETTERS: [char; 6] = ['c', '1', '2', '3', '4', '5'];
+
+/// The names the typeform mappings may give for colors, and what a Word file holds for them.
+const TYPEFORM_NAMES: &str = include_str!("../../../tables/word-styles/typeform-attributes.txt");
+
+/// A typeform mapping as (kind, value), a color's name turned into what the file holds.
+fn typeform_rule(mapping: &str) -> (String, String) {
+    let named = TYPEFORM_NAMES
+        .lines()
+        .filter_map(|l| l.split_once("->"))
+        .find(|(name, _)| name.trim().eq_ignore_ascii_case(mapping.trim()))
+        .map_or(mapping.trim(), |(_, value)| value.trim());
+    let (kind, value) = named.split_once(':').unwrap_or((named, ""));
+    (kind.to_string(), value.trim().to_string())
+}
+
+/// Whether a run or style with the properties `pr` has the typeform of a rule. The font kinds are looked at when
+/// the runs are combined (`font_bits`).
+fn has_typeform((kind, value): &(String, String), pr: Option<&Element>) -> bool {
+    let val = |name: &str| pr.and_then(|p| p.element(name)).and_then(|e| e.attr("w:val"));
+    match kind.as_str() {
+        "textColor" => val("w:color") == Some(value),
+        // Word's standard red became a darker one in 2025, so red is a range.
+        "textColorIsRed" => val("w:color").and_then(|c| u32::from_str_radix(c, 16).ok().filter(|_| c.len() == 6)).is_some_and(|c| c >> 16 >= 220 && (c >> 8) & 255 <= 5 && c & 255 <= 5),
+        "highlight" => val("w:highlight") == Some(value),
+        "dropShadow" => pr.is_some_and(|p| p.element("w14:shadow").is_some()),
+        "outline" => pr.is_some_and(|p| p.element("w14:textOutline").is_some()),
+        _ => false,
+    }
 }
 
 impl Default for Options {
@@ -102,6 +137,7 @@ impl Default for Options {
             han_language: 0,
             forward_table: String::new(),
             styles: Vec::new(),
+            typeforms: Default::default(),
             slide_notes: false,
         }
     }
@@ -411,6 +447,8 @@ struct Transform<'a> {
     opt: &'a Options,
     /// Whether the paragraph being written has a right tab stop with dot leaders (its tabs are leader tabs).
     leader: std::cell::Cell<bool>,
+    /// The typeform mappings (`typeform_rule`).
+    typeforms: [(String, String); 6],
 }
 
 fn el(name: &str) -> Element {
@@ -974,6 +1012,11 @@ impl<'a> Transform<'a> {
         if vertical == Some("subscript") {
             set.push('s');
         }
+        // Each typeform is turned on or off by every run (a placeholder with no mapping gives off).
+        let typeform = |i: usize| has_typeform(&self.typeforms[i], pr);
+        if !self.opt.ignore_typeforms {
+            set.extend((0..6).filter(|i| typeform(*i)).map(|i| TYPEFORM_LETTERS[i]));
+        }
         if !set.is_empty() {
             target.attrs.push(("attribset".into(), set));
         }
@@ -993,10 +1036,8 @@ impl<'a> Transform<'a> {
         if vertical.is_some_and(|v| v != "subscript") {
             reset.push('s');
         }
-        // Typeforms are not ignored: with no mapping set, each typeform is reset (the placeholder functions give
-        // nothing).
         if !self.opt.ignore_typeforms {
-            reset.push_str("c12345");
+            reset.extend((0..6).filter(|i| !typeform(*i)).map(|i| TYPEFORM_LETTERS[i]));
         }
         if !reset.is_empty() {
             target.attrs.push(("attribreset".into(), reset));
@@ -1168,6 +1209,18 @@ fn font_bits(font: &str, opt: &Options) -> u32 {
         let french = ["braille fran", "braillecraft french", "braillecraft sim french"].iter().any(|n| f.contains(n));
         bits |= if french { 0x02 } else { 0x01 };
     }
+    if !font.is_empty() && !opt.ignore_typeforms {
+        for (mapping, letter) in opt.typeforms.iter().zip(TYPEFORM_LETTERS) {
+            let on = match mapping.split_once(':') {
+                Some(("font", face)) => !face.trim().is_empty() && f == face.trim().to_lowercase(),
+                Some(("fontContains", part)) => !part.trim().is_empty() && f.contains(&part.trim().to_lowercase()),
+                _ => false,
+            };
+            if on {
+                bits |= attribute_bits(letter.encode_utf8(&mut [0; 4]));
+            }
+        }
+    }
     bits
 }
 
@@ -1191,7 +1244,9 @@ fn combine_in(e: &mut Element, inherited: u32, style_bits: &[(String, u32)], pkg
             Node::Element(mut run) if run.name == "text" => {
                 let set = attribute_bits(run.attr("attribset").unwrap_or("")) | font_bits(run.attr("font").unwrap_or(""), opt);
                 let reset = attribute_bits(run.attr("attribreset").unwrap_or(""));
-                let bits = (flags | set) & !reset;
+                // What the run sets wins over what it resets: a font gives a typeform that the run's other
+                // properties turn off.
+                let bits = (flags & !reset) | set;
                 let lng = run.attr("lng").map(str::to_string);
                 // A run of tabs only is kept as it is.
                 let tabs_only = !run.children.is_empty() && run.children.iter().all(|c| matches!(c, Node::Element(t) if t.name == "bc:tab"));
@@ -2080,7 +2135,7 @@ pub struct Processed {
 /// processor reads.
 pub fn transform(pkg: &Package, opt: &Options) -> Element {
     let body = pkg.document.element("w:body").cloned().unwrap_or_default();
-    let t = Transform { pkg, opt, leader: std::cell::Cell::new(false) };
+    let t = Transform { pkg, opt, leader: std::cell::Cell::new(false), typeforms: std::array::from_fn(|i| typeform_rule(&opt.typeforms[i])) };
     let mut doc = t.body(&body);
     fix_page_breaks(&mut doc);
     combine_runs(&mut doc, pkg, opt);
@@ -2192,6 +2247,32 @@ mod tests {
             assert_eq!(has(&opt), (true, true), "{font}");
             assert!(!has(&Options::default()).1, "{font}");
         }
+    }
+
+    /// Global, Word Importer's typeform mappings: colors by the names the dialog takes, fonts, shadow and outline.
+    #[test]
+    fn typeform_mappings_mark_their_runs() {
+        let run = |properties: &str, mapping: &str| {
+            let doc = format!(r#"<w:document><w:body><w:p><w:r><w:t xml:space="preserve">a </w:t></w:r><w:r><w:rPr>{properties}</w:rPr><w:t>b</w:t></w:r></w:p></w:body></w:document>"#);
+            let mut opt = Options::default();
+            opt.typeforms[1] = mapping.into();
+            import(&docx(&doc), MAP, &opt).unwrap().text
+        };
+        for (properties, mapping) in [
+            (r#"<w:color w:val="C00000"/>"#, "textColor:Dark Red"),
+            (r#"<w:color w:val="123456"/>"#, "textColor:123456"),
+            (r#"<w:color w:val="EE0000"/>"#, "textColor:red"),
+            (r#"<w:highlight w:val="cyan"/>"#, "highlight:turquoise"),
+            (r#"<w:rFonts w:ascii="Comic Sans MS"/>"#, "font:comic sans ms"),
+            (r#"<w:rFonts w:ascii="Comic Sans MS"/>"#, "fontContains:Comic"),
+            (r#"<w14:shadow/>"#, "dropShadow"),
+            (r#"<w14:textOutline/>"#, "outline"),
+        ] {
+            assert!(run(properties, mapping).contains("a \x1cfts~1\x1fb\x1cfte~1\x1f"), "{mapping}: {:?}", run(properties, mapping));
+            assert!(!run("", mapping).contains("fts"), "{mapping}");
+        }
+        assert!(!run(r#"<w:color w:val="C00000"/>"#, "").contains("fts"));
+        assert!(!run(r#"<w:rFonts w:ascii="Comic Sans MS"/>"#, "font:comic").contains("fts"));
     }
 
     const STYLES: &str = r#"<w:styles><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:rPr><w:b/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Normal"><w:name w:val="Normal"/></w:style></w:styles>"#;
