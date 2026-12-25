@@ -1777,7 +1777,7 @@
 {
 "page": "menus/edit/redo.htm",
 "title": "Edit, Redo",
-"text": "edit redo ctrl y puts back the last change that undo took choose it again to put one before works only right after once you make a new changes can no longer be each document has its own and steps"
+"text": "edit redo ctrl y puts back the last change that undo took choose it again to put one before works until you make a new changes can then no longer be moving caret or saving does not matter is dimmed when there nothing each document has its own and steps"
 },
 {
 "page": "menus/edit/replace.htm",
@@ -1797,7 +1797,7 @@
 {
 "page": "menus/edit/undo.htm",
 "title": "Edit, Undo",
-"text": "edit undo ctrl z takes back the last change to document you are in choose it again take before that caret goes where was each is one step even typed character braillecraft keeps up 100 steps for with a very large may keep fewer dropping oldest first some commands make many changes as all replacements of spell check and so made replace them what took can be put redo new after clears could web version characters less than second apart"
+"text": "edit undo ctrl z takes back the last change to document you are in choose it again take before that caret and selection go where they were these one step each what type without a break key moves enter tab delete or menu command ends so does typing another place characters taken out with backspace together right after them whatever changes all replacements of spell check made replace single replacement is its own also s styles style added changed renamed deleted still works save braillecraft keeps 100 steps for until close took can be put redo new clears could dimmed when there nothing"
 },
 {
 "page": "menus/file/close.htm",
@@ -2237,7 +2237,7 @@
 {
 "page": "menus/macro/index.htm",
 "title": "The Macro menu",
-"text": "the macro menu a is small python program that changes document in front macros are written by you or someone trust and put folder braillecraft reads them when it starts on bar between global only at least one installed has item for each order were registered choosing an runs where go every file named __init__ py these folders this your settings beside subfolders read too s before those of its name hidden whose with dot skipped other files run imports script fails rest not still scripts once time so restart after changing writing module registers function takes no arguments import def fix_teh doc get_topmost_doc if none is_print content replace teh register_macro fix label marks access key already whatever capitals added again most 99 fit adds must be as open wx_log level message box shown ends levels logging 10 debug to standard error 20 information 30 warning 40 50 answers true false any nothing set_progress n set_progress_total accepted do done show progress is_braille 1 0 whether braille print title window shows whole text code marked characters u 001c 001f around character outside given unicode cell 2800 setting replaces cells become dots 7 8 left out replacement step edit undo styles new dictionary style list beginning ending codes ones entries value cannot undone which waits until there way stop part raises was raised together anything logged messages logs while start up can computer install web build see also options"
+"text": "the macro menu a is small python program that changes document in front macros are written by you or someone trust and put folder braillecraft reads them when it starts on bar between global only at least one installed has item for each order were registered choosing an runs where go every file named __init__ py these folders this your settings beside subfolders read too s before those of its name hidden whose with dot skipped other files run imports script fails rest not still scripts once time so restart after changing writing module registers function takes no arguments import def fix_teh doc get_topmost_doc if none is_print content replace teh register_macro fix label marks access key already whatever capitals added again most 99 fit adds must be as open wx_log level message box shown ends levels logging 10 debug to standard error 20 information 30 warning 40 50 answers true false any nothing set_progress n set_progress_total accepted do done show progress is_braille 1 0 whether braille print title window shows whole text code marked characters u 001c 001f around character outside given unicode cell 2800 setting replaces cells become dots 7 8 left out all step edit undo styles new dictionary style list beginning ending codes ones entries value cannot undone which waits until there way stop part raises was raised together anything logged messages logs while start up can computer install web build see also options"
 },
 {
 "page": "menus/table/create.htm",

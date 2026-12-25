@@ -430,7 +430,7 @@ impl Document {
         })
     }
 
-    /// Replaces the whole text, one Edit, Undo step.
+    /// Replaces the whole text; all a macro changes is one Edit, Undo step.
     #[setter]
     fn set_content(&self, value: &Bound<'_, PyAny>) -> PyResult<()> {
         let text = value.cast::<PyString>().map_err(|_| no_document())?.to_str()?.to_string();

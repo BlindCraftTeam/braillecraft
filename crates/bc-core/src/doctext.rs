@@ -279,6 +279,71 @@ impl Shown {
         self.inner.extend(other.inner.iter().map(|c| (c.0 + at, c.1 + at)));
     }
 
+    /// This with each of `hunks` (in order, not overlapping, none cutting a code) put in, and what takes them back.
+    pub fn splice(&self, hunks: &[Hunk]) -> (Shown, Vec<Hunk>) {
+        let mut out = Shown { text: String::with_capacity(self.text.len() + hunks.iter().map(|h| h.put.text.len()).sum::<usize>()), ..Shown::default() };
+        let mut len = 0;
+        let mut back = Vec::with_capacity(hunks.len());
+        let mut rest = Rest { of: self, byte: 0, pos: 0, code: 0, inner: 0 };
+        for h in hunks {
+            len += rest.take(h.at, &mut out, len);
+            let mut gone = Shown::default();
+            rest.take(h.at + h.len, &mut gone, 0);
+            let n = h.put.text.chars().count();
+            out.text.push_str(&h.put.text);
+            out.codes.extend(h.put.codes.iter().map(|c| (c.0 + len, c.1 + len)));
+            out.inner.extend(h.put.inner.iter().map(|c| (c.0 + len, c.1 + len)));
+            back.push(Hunk { at: len, len: n, put: gone });
+            len += n;
+        }
+        rest.take(usize::MAX, &mut out, len);
+        (out, back)
+    }
+
+    /// The places where `new` differs from this, as the pieces that make it `new`: a code counts as one unit, and
+    /// between two places at least SAME units are the same.
+    pub fn changes_to(&self, new: &Shown) -> Vec<Hunk> {
+        const SAME: usize = 16;
+        /// How many units, here and in `new` together, are gone over to find where the two go on alike.
+        const REACH: usize = 160;
+        let (a, b) = (Units::new(self), Units::new(new));
+        let (na, nb) = (a.at.len() - 1, b.at.len() - 1);
+        let same = |i: usize, j: usize| a.unit(i) == b.unit(j);
+        let mut tail = 0;
+        while tail < na.min(nb) && same(na - 1 - tail, nb - 1 - tail) {
+            tail += 1;
+        }
+        let (ea, eb) = (na - tail, nb - tail);
+        // From here on both are alike: to the end of the changed part, or for SAME units.
+        let alike = |i: usize, j: usize| {
+            (0..SAME).all(|k| match (i + k < na, j + k < nb) {
+                (true, true) => same(i + k, j + k),
+                (x, y) => x == y,
+            })
+        };
+        let mut hunks = Vec::new();
+        let mut rest = Rest { of: new, byte: 0, pos: 0, code: 0, inner: 0 };
+        let (mut i, mut j) = (0, 0);
+        while i < ea || j < eb {
+            if i < ea && j < eb && same(i, j) {
+                i += 1;
+                j += 1;
+                continue;
+            }
+            let found = (1..=REACH)
+                .flat_map(|d| (0..=d).map(move |x| (x, d - x)))
+                .map(|(x, y)| (i + x, j + y))
+                .find(|&(x, y)| x <= ea && y <= eb && (x == ea) == (y == eb) && (x == ea || alike(x, y)));
+            let (x, y) = found.unwrap_or((ea, eb));
+            rest.take(b.at[j], &mut Shown::default(), 0);
+            let mut put = Shown::default();
+            rest.take(b.at[y], &mut put, 0);
+            hunks.push(Hunk { at: a.at[i], len: a.at[x] - a.at[i], put });
+            (i, j) = (x, y);
+        }
+        hunks
+    }
+
     /// The code whose range starts at character `pos`: its name, without the brackets.
     pub fn code_at(&self, pos: usize) -> Option<String> {
         let span = self.codes.iter().find(|c| c.0 == pos)?;
@@ -453,6 +518,100 @@ impl Shown {
     }
 }
 
+/// The piece that makes `old` into `new` when a key changed it and left the caret at place `caret` of `new`: a letter
+/// typed beside the same letter is then the one before the caret. None when the change is not that one piece.
+pub fn change_at_caret(old: &Shown, new: &Shown, caret: usize) -> Option<Hunk> {
+    let (n_old, n_new) = (old.text.chars().count(), new.text.chars().count());
+    let after = n_new.checked_sub(caret)?;
+    let end = n_old.checked_sub(after)?;
+    let at = old.text.chars().take(end).zip(new.text.chars().take(caret)).take_while(|(a, b)| a == b).count();
+    let hunk = Hunk { at, len: end - at, put: new.slice(at, caret) };
+    (old.splice(std::slice::from_ref(&hunk)).0 == *new).then_some(hunk)
+}
+
+/// A piece of a text to change: `len` characters from `at` become `put`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Hunk {
+    pub at: usize,
+    pub len: usize,
+    pub put: Shown,
+}
+
+/// What is left of a text while it is gone through once from start to end (`Shown::splice`).
+struct Rest<'a> {
+    of: &'a Shown,
+    byte: usize,
+    pos: usize,
+    code: usize,
+    inner: usize,
+}
+
+impl Rest<'_> {
+    /// The text up to place `to` put at the end of `out`, which has `len` characters; how many there were.
+    fn take(&mut self, to: usize, out: &mut Shown, len: usize) -> usize {
+        let from = self.pos;
+        let text = &self.of.text[self.byte..];
+        let mut bytes = text.len();
+        for (k, (b, _)) in text.char_indices().enumerate() {
+            if from + k >= to {
+                bytes = b;
+                break;
+            }
+            self.pos += 1;
+        }
+        out.text.push_str(&text[..bytes]);
+        self.byte += bytes;
+        let to = self.pos;
+        let spans = |all: &[(usize, usize)], next: &mut usize, out: &mut Vec<(usize, usize)>| {
+            while let Some(c) = all.get(*next).filter(|c| c.0 < to) {
+                if c.0 >= from && c.1 <= to {
+                    out.push((c.0 - from + len, c.1 - from + len));
+                }
+                *next += 1;
+            }
+        };
+        spans(&self.of.codes, &mut self.code, &mut out.codes);
+        spans(&self.of.inner, &mut self.inner, &mut out.inner);
+        to - from
+    }
+}
+
+/// A text as units, each a code or one character outside the codes, with the marks of each character.
+struct Units {
+    chars: Vec<(char, u8)>,
+    /// Where each unit starts, and the end of the text.
+    at: Vec<usize>,
+}
+
+impl Units {
+    fn new(s: &Shown) -> Units {
+        let mut chars: Vec<(char, u8)> = s.text.chars().map(|c| (c, 0)).collect();
+        for &(from, to) in &s.inner {
+            chars[from].1 |= 2;
+            chars[to - 1].1 |= 4;
+        }
+        let mut at = Vec::with_capacity(chars.len() + 1);
+        let mut i = 0;
+        let mut codes = s.codes.iter().peekable();
+        while i < chars.len() {
+            at.push(i);
+            match codes.next_if(|c| c.0 == i) {
+                Some(&(_, to)) => {
+                    chars[i].1 |= 1;
+                    i = to;
+                }
+                None => i += 1,
+            }
+        }
+        at.push(chars.len());
+        Units { chars, at }
+    }
+
+    fn unit(&self, k: usize) -> &[(char, u8)] {
+        &self.chars[self.at[k]..self.at[k + 1]]
+    }
+}
+
 /// What an edit of the editor's text did to its codes (`after_edit`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Edited {
@@ -463,23 +622,30 @@ pub struct Edited {
     pub remains: Vec<(usize, usize)>,
     /// The text the edit took out, when it held whole codes: kept so that pasting the same text puts its codes back.
     pub removed: Option<Shown>,
-    /// Codes that have gone, each with the place it stood (a code with the editor's line break after it): when the
-    /// same text stands at that place again (an undo puts it back, perhaps a piece at a time), it is a code again.
-    pub taken: Vec<(usize, Shown)>,
 }
 
 /// The codes of `before` after its text became `text`: the edit is the one changed stretch between the two texts.
 /// Codes before it stay, codes after it move with the text, a code edited inside (both its brackets kept) stays a
 /// code, and a code that lost a bracket is listed in `remains`. When the stretch put in is the text of one of
-/// `known` (text taken out or copied earlier, with codes), those codes come back with it; when the text of a code in
-/// `taken` stands at its place again, it is a code again.
-pub fn after_edit(before: &Shown, text: &str, known: &[Shown], taken: &[(usize, Shown)]) -> Edited {
+/// `known` (text taken out or copied earlier, with codes), those codes come back with it.
+pub fn after_edit(before: &Shown, text: &str, known: &[Shown]) -> Edited {
     let a: Vec<char> = before.text.chars().collect();
     let b: Vec<char> = text.chars().collect();
     let p = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
     let max_suffix = a.len().min(b.len()) - p;
     let s = a.iter().rev().zip(b.iter().rev()).take(max_suffix).take_while(|(x, y)| x == y).count();
-    let (old_end, new_end) = (a.len() - s, b.len() - s);
+    let (mut p, mut old_end, mut new_end) = (p, a.len() - s, b.len() - s);
+    // Text put in or taken out beside text like it can stand in several places ("[fte~b]" with "[fts~b]" before it
+    // may have gained "s~b][ft"): the place that cuts no code is the one.
+    let cut = |x: usize| before.codes.iter().any(|&(st, en)| st < x && x < en);
+    if (p == old_end || p == new_end) && (cut(p) || cut(old_end)) {
+        let gained = if p == old_end { &b[..new_end] } else { &a[..old_end] };
+        let len = gained.len() - p;
+        let back = (1..=p).take_while(|k| a[p - k] == gained[p + len - k]).find(|k| !cut(p - k) && !cut(old_end - k));
+        if let Some(k) = back {
+            (p, old_end, new_end) = (p - k, old_end - k, new_end - k);
+        }
+    }
     let delta = b.len() as i64 - a.len() as i64;
     let shift = |x: usize| (x as i64 + delta) as usize;
     let mut remains = Vec::new();
@@ -507,22 +673,13 @@ pub fn after_edit(before: &Shown, text: &str, known: &[Shown], taken: &[(usize, 
     };
     let mut codes = fix(&before.codes, true);
     let mut inner = fix(&before.inner, false);
-    // Codes taken earlier keep their place as the text moves.
-    // Text put in exactly at the place leaves the place where it is: that is where an undo puts the code back.
-    let mut gone: Vec<(usize, Shown)> = taken
-        .iter()
-        .map(|(at, s)| (if *at > old_end || (*at == old_end && old_end > p) { shift(*at) } else { *at }, s.clone()))
-        .collect();
-    // A [p] or [l] code that goes takes the editor's line break after it along; each code that goes is kept with
-    // its place.
+    // A [p] or [l] code that goes takes the editor's line break after it along.
     for &(st, en) in &broken {
         let name: String = a[(st + 1).min(en)..en.saturating_sub(1).max(st + 1)].iter().collect();
         let own_break = breaks_line(&name) && a.get(en) == Some(&'\n');
         if own_break && en >= old_end {
             remains.push((shift(en), shift(en) + 1));
         }
-        let at = if st >= old_end { shift(st) } else { st };
-        gone.push((at, before.slice(st, if own_break { en + 1 } else { en })));
     }
     // Codes inside a broken code go with it.
     inner.retain(|&(st, en)| {
@@ -539,30 +696,10 @@ pub fn after_edit(before: &Shown, text: &str, known: &[Shown], taken: &[(usize, 
             inner.extend(k.inner.iter().map(|c| (c.0 + p, c.1 + p)));
         }
     }
-    // A code taken earlier whose text stands at its place again, where no code is, is a code again; the ones that
-    // came back this edit (in `broken`) wait for the next.
-    let fresh = gone.len() - broken.len();
-    let mut kept = Vec::new();
-    for (k, (at, frag)) in gone.into_iter().enumerate() {
-        let len = frag.text.chars().count();
-        let back = k < fresh
-            && at + len <= b.len()
-            && b[at..at + len].iter().copied().eq(frag.text.chars())
-            && !codes.iter().any(|&(st, en)| st < at + len && at < en);
-        if back {
-            codes.extend(frag.codes.iter().map(|c| (c.0 + at, c.1 + at)));
-            inner.extend(frag.inner.iter().map(|c| (c.0 + at, c.1 + at)));
-        } else {
-            kept.push((at, frag));
-        }
-    }
-    if kept.len() > 32 {
-        kept.drain(..kept.len() - 32);
-    }
     codes.sort_unstable();
     inner.sort_unstable();
     remains.sort_unstable_by(|x, y| y.cmp(x));
-    Edited { shown: Shown { text: text.to_string(), codes, inner }, remains, removed, taken: kept }
+    Edited { shown: Shown { text: text.to_string(), codes, inner }, remains, removed }
 }
 
 /// The closing bracket matching the one at `i`, when the run between them holds no space or line break.
@@ -1027,40 +1164,53 @@ mod tests {
     }
 
     #[test]
+    fn a_change_is_found_at_the_caret_and_whole_codes_in_it() {
+        let (old, new) = (Shown::marked("aa[ind5]b"), Shown::marked("aaa[ind5]b"));
+        let h = change_at_caret(&old, &new, 2).unwrap();
+        assert_eq!((h.at, h.len, h.put.text.as_str()), (1, 0, "a"));
+        // The text the same and a code made text: no single piece by the caret, but found all the same.
+        let plain = Shown::plain("aa[ind5]b");
+        assert_eq!(change_at_caret(&old, &plain, 8), None);
+        let c = old.changes_to(&plain);
+        assert_eq!(c, [Hunk { at: 2, len: 6, put: Shown::plain("[ind5]") }]);
+        let (there, back) = old.splice(&c);
+        assert_eq!((&there, there.splice(&back).0), (&plain, old));
+    }
+
+    #[test]
     fn codes_follow_edits_and_go_as_a_whole() {
         let doc = Shown::marked("ab[ind5]cd");
         // Typing before a code moves it; typing a bracket makes no code.
-        let e = after_edit(&doc, "x[ab[ind5]cd", &[], &[]);
+        let e = after_edit(&doc, "x[ab[ind5]cd", &[]);
         assert_eq!(e.shown.codes, [(4, 10)]);
         assert!(e.remains.is_empty());
         // Changing the number inside keeps the code.
-        let e = after_edit(&doc, "ab[ind7]cd", &[], &[]);
+        let e = after_edit(&doc, "ab[ind7]cd", &[]);
         assert_eq!(e.shown.codes, [(2, 8)]);
+        // A code put in or taken out before one that begins alike, and a bracket typed before a code.
+        let pair = Shown::marked("[fts~b][fte~b]");
+        let e = after_edit(&Shown::marked("[fte~b]"), &pair.text, &[]);
+        assert_eq!(e.shown.codes, [(7, 14)]);
+        let e = after_edit(&pair, "[fte~b]", &[]);
+        assert_eq!((e.shown.codes, e.remains), (vec![(0, 7)], vec![]));
+        assert_eq!(after_edit(&doc, "ab[[ind5]cd", &[]).shown.codes, [(3, 9)]);
         // Deleting its closing bracket breaks it: what is left of it is to go, and the deleted text is kept.
-        let e = after_edit(&doc, "ab[ind5cd", &[], &[]);
+        let e = after_edit(&doc, "ab[ind5cd", &[]);
         assert!(e.shown.codes.is_empty());
         assert_eq!(e.remains, [(2, 7)]);
         assert!(e.removed.is_none());
-        // Deleting the whole code keeps it, and putting the same text back (undo, paste) brings the code back.
-        let e = after_edit(&doc, "abcd", &[], &[]);
+        // Deleting the whole code keeps it, and putting the same text back (a paste) brings the code back.
+        let e = after_edit(&doc, "abcd", &[]);
         let taken = e.removed.clone().unwrap();
         assert_eq!(taken.text, "[ind5]");
-        let back = after_edit(&e.shown, "ab[ind5]cd", &[taken], &[]);
+        let back = after_edit(&e.shown, "ab[ind5]cd", &[taken]);
         assert_eq!(back.shown.codes, [(2, 8)]);
         // The same text typed by hand, with nothing known, is text.
-        assert!(after_edit(&e.shown, "ab[ind5]cd", &[], &[]).shown.codes.is_empty());
+        assert!(after_edit(&e.shown, "ab[ind5]cd", &[]).shown.codes.is_empty());
         // Deleting a paragraph code's closing bracket takes the code and the line break after it.
         let doc = Shown::marked("Title[p]\nNext");
         assert_eq!(doc.text, "Title[p]\nNext");
-        let e = after_edit(&doc, "Title[p\nNext", &[], &[]);
+        let e = after_edit(&doc, "Title[p\nNext", &[]);
         assert_eq!(e.remains, [(7, 8), (5, 7)]);
-        // The program takes what is left; an undo then puts the pieces back one at a time, and the code is back.
-        let steps = ["Title[pNext", "TitleNext", "Title[pNext", "Title[p\nNext", "Title[p]\nNext"];
-        let mut now = e;
-        for s in steps {
-            now = after_edit(&now.shown, s, &[], &now.taken);
-        }
-        assert_eq!(now.shown.codes, [(5, 8)]);
-        assert!(now.shown.is_own_break(8));
     }
 }

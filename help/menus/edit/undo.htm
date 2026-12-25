@@ -9,14 +9,19 @@
 <main>
 <h1>Edit, Undo</h1>
 <p><strong>Edit, Undo</strong> (Ctrl+Z) takes back the last change to the document you are in. Choose it again to
-take back the change before that. The caret goes back to where it was before the change.</p>
-<p>Each change is one step, even one typed character. BrailleCraft keeps up to 100 steps for each document. With a
-very large document it may keep fewer, dropping the oldest first.</p>
-<p>Some commands make many changes as one step. All the replacements of one Spell Check are one step, and so are
-the replacements made with All in Replace. One Undo takes them all back.</p>
+take back the change before that. The caret and the selection go back to where they were before the change.</p>
+<p>These are one step each:</p>
+<ul>
+<li>What you type without a break. A key that moves the caret, Enter, Tab, Delete or a menu command ends it, and so
+does typing in another place.</li>
+<li>Characters taken out with Backspace, together with what you type right after them.</li>
+<li>A menu command, whatever it changes. All the replacements of one Spell Check are one step, and so are the
+replacements made with All in Replace. Each single replacement in Replace is a step of its own.</li>
+</ul>
+<p>Undo also takes back a change to the document's styles: a style added, changed, renamed or deleted. It still
+works after you save. BrailleCraft keeps the last 100 steps for each document until you close it.</p>
 <p>What Undo took back can be put back with <a href="redo.htm">Edit, Redo</a>. A new change after Undo clears what
-Redo could put back.</p>
-<p>In the web version, characters typed less than a second apart make one step.</p>
+Redo could put back. Undo is dimmed when there is nothing to take back.</p>
 </main>
 </body>
 </html>

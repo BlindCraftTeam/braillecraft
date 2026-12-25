@@ -59,7 +59,7 @@ only).</li>
 <li><code>content</code>: the whole text, with each code marked by the characters U+001C and U+001F around it. In a
 braille document each braille character outside a code is given as its Unicode braille cell (U+2800 and on).
 Setting <code>content</code> replaces the whole text, and Unicode braille cells become braille characters again
-(dots 7 and 8 are left out). The replacement is one step of Edit, Undo.</li>
+(dots 7 and 8 are left out). All that one macro changes is one step of Edit, Undo.</li>
 <li><code>styles</code>: a new dictionary each time, of style name to a list of its beginning and ending codes.
 Setting <code>styles</code> to a dictionary replaces every style of the document, hidden ones too; entries whose
 value is not a list are left out. This cannot be undone.</li>

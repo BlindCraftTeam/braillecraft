@@ -9,6 +9,7 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 
 use bc_core::doctext::Shown;
+use bc_core::undo::Kind;
 use wxdragon::prelude::*;
 
 use crate::dlg::Memory;
@@ -47,7 +48,7 @@ pub enum Hyphen {
     French113,
 }
 
-#[derive(Clone, Debug, Hash)]
+#[derive(Clone, Debug, Hash, PartialEq)]
 pub struct Style {
     pub name: String,
     pub nested: bool,
@@ -125,10 +126,8 @@ pub struct Doc {
     pub ed: bc_core::editor::Editor,
     /// What the editor was laid out by (page size, numbering, styles); laid out again when it changes.
     pub ed_layout: u64,
-    /// Document states to go back to (Edit, Undo) and forward to (Edit, Redo), each with its caret; at most 100 are
-    /// kept, one per edit (spec 30).
-    pub undo: Vec<(Shown, usize)>,
-    pub redo: Vec<(Shown, usize)>,
+    /// The steps of Edit, Undo and Edit, Redo.
+    pub history: bc_core::undo::History<Vec<Style>>,
     /// What the editing window was last given; the document changed from outside an edit (`area_stale`).
     pub area_rows: crate::editor_view::ShownRows,
     pub area_stale: bool,
@@ -197,8 +196,9 @@ impl Doc {
         self.ed.doc.clone()
     }
 
-    /// Puts `shown` in the document, codes and all (a translation, a file, a style renamed): the caret stays at its
-    /// place where it can, and the editing window is given the new rows (App::show_area).
+    /// Puts `shown` in the document, codes and all (a template's text, cells in another encoding), which is not an
+    /// edit: the caret stays at its place where it can, and the editing window is given the new rows
+    /// (App::show_area).
     pub fn set_shown(&mut self, shown: &Shown) {
         let caret = self.ed.caret;
         self.ed.set_doc(shown.clone(), caret);
@@ -688,6 +688,7 @@ impl App {
             self.menus.enable(1220, false);
             self.menus.enable(1221, false);
             self.menus.enable(1413, false);
+            self.enable_undo();
             return;
         };
         let print = d.kind == DocKind::Print;
@@ -708,6 +709,7 @@ impl App {
         m.enable(1221, print);
         // Layout, Generate Table of Contents works on a braille document only (spec 27 117).
         m.enable(1413, !print);
+        self.enable_undo();
         m.check(
             match hyphen {
                 Hyphen::None => 2901,
@@ -1022,26 +1024,73 @@ impl App {
         bc_core::memory::note("show (rows given to the window)");
     }
 
-    /// Edits document `i` by `change` on its editor (typing, Backspace, Delete, a code put in): the document before
-    /// it is kept for Edit, Undo (one step per edit, at most 100, spec 30), what it took out is kept with its codes
-    /// for pasting, and the editing window shows the result.
+    /// Edits document `i` by `change` on its editor (Delete, a code put in): what it changed is kept for Edit, Undo
+    /// (bc_core::undo), what it took out is kept with its codes for pasting, and the editing window shows the result.
     pub fn edit_by(&mut self, i: usize, change: impl FnOnce(&mut bc_core::editor::Editor) -> Shown) {
+        self.edit_as(i, Kind::Other, change);
+    }
+
+    /// As `edit_by`, for an edit of the kind `kind`: typing goes on with the step before it.
+    pub fn edit_as(&mut self, i: usize, kind: Kind, change: impl FnOnce(&mut bc_core::editor::Editor) -> Shown) {
         let d = &mut self.docs[i];
-        let before = (d.ed.doc.clone(), d.ed.caret);
+        let (caret, anchor) = (d.ed.caret, d.ed.anchor);
         let removed = change(&mut d.ed);
-        if d.ed.doc == before.0 {
+        let log = std::mem::take(&mut d.ed.log);
+        if log.is_empty() {
             self.show_area(i, None);
             return;
         }
-        push_undo(&mut d.undo, before);
-        d.redo.clear();
+        d.history.record(kind, log, caret, anchor);
         d.dirty = true;
         d.last_line_key.clear();
         self.remember(removed);
         self.show_area(i, None);
         if self.active == Some(i) {
+            self.enable_undo();
             self.update_status();
         }
+    }
+
+    /// A command starts (`start`) or ends: all it changes in a document is one step of Edit, Undo (spec B46 1.3).
+    pub fn command_step(&mut self, start: bool) {
+        for d in &mut self.docs {
+            if start {
+                d.history.begin(d.ed.caret, d.ed.anchor);
+            } else {
+                d.history.end();
+            }
+        }
+    }
+
+    /// Makes the text of document `i` `new`, as an edit.
+    pub fn put_text(&mut self, i: usize, new: &Shown) {
+        self.edit_by(i, |e| {
+            e.put_doc(new);
+            Shown::default()
+        });
+    }
+
+    /// Changes the style list of document `i` by `change`, which Edit, Undo takes back.
+    pub fn change_styles(&mut self, i: usize, change: impl FnOnce(&mut Vec<Style>)) {
+        let d = &mut self.docs[i];
+        let before = d.styles.clone();
+        change(&mut d.styles);
+        if d.styles == before {
+            return;
+        }
+        d.history.record_styles(before, d.ed.caret, d.ed.anchor);
+        d.dirty = true;
+        d.last_line_key.clear();
+        if self.active == Some(i) {
+            self.enable_undo();
+        }
+    }
+
+    /// Edit, Undo and Edit, Redo are greyed when the active document has nothing to undo or redo (spec B46 1.8).
+    fn enable_undo(&self) {
+        let (undo, redo) = self.doc().map_or((false, false), |d| (d.history.can_undo(), d.history.can_redo()));
+        self.menus.enable(1201, undo);
+        self.menus.enable(1202, redo);
     }
 
     /// Edits document `i`: document places `from` to `to` become `put` (a code the range cuts into goes as a whole,
@@ -1051,32 +1100,17 @@ impl App {
         self.edit_by(i, move |e| e.replace(from, to, &put));
     }
 
-    /// As `edit`, kept for Edit, Undo together with the edit before it when `join` (the replacements of one spell
-    /// check are one undo step, spec 37 6.3): the state before that edit stays the one Undo goes back to.
-    pub fn edit_joined(&mut self, i: usize, from: usize, to: usize, put: &Shown, join: bool) {
-        let kept = if join { self.docs[i].undo.pop() } else { None };
-        let n = self.docs[i].undo.len();
-        self.edit(i, from, to, put);
-        if let Some(k) = kept {
-            let u = &mut self.docs[i].undo;
-            if u.len() > n {
-                u.pop();
-            }
-            u.push(k);
-        }
-    }
-
-    /// Edit, Undo (or Redo with `redo`): the document as it was before the last edit (or after the last one undone).
-    /// False when there is none.
+    /// Edit, Undo (or Redo with `redo`): the last step taken back (or the last one taken back done again), its text,
+    /// styles, caret and selection. False when there is none.
     pub fn undo(&mut self, i: usize, redo: bool) -> bool {
         let d = &mut self.docs[i];
-        let Some((model, at)) = (if redo { d.redo.pop() } else { d.undo.pop() }) else { return false };
-        let current = (d.ed.doc.clone(), d.ed.caret);
-        if redo { push_undo(&mut d.undo, current) } else { push_undo(&mut d.redo, current) }
-        d.ed.set_doc(model, at);
+        if !d.history.turn_editor(redo, &mut d.ed, &mut d.styles) {
+            return false;
+        }
         d.dirty = true;
         d.last_line_key.clear();
         self.show_area(i, None);
+        self.enable_undo();
         self.update_status();
         true
     }
@@ -1152,24 +1186,6 @@ mod tests {
         assert_eq!(char_field(&Shown::marked("[p]\nb"), 3, false), "b");
         // Brackets typed in the text are text, even when they look like a code.
         assert_eq!(char_field(&Shown::plain("x[pg]y"), 1, false), "[");
-    }
-}
-
-/// At most about this many bytes of undo or redo states are kept for one document.
-const UNDO_BUDGET: usize = 128 * 1024 * 1024;
-
-/// What a kept document state holds: its text and its code ranges.
-fn shown_bytes(s: &Shown) -> usize {
-    s.text.capacity() + (s.codes.capacity() + s.inner.capacity()) * std::mem::size_of::<(usize, usize)>()
-}
-
-/// Keeps a document state for Edit, Undo or Edit, Redo: one per edit, at most 100 (spec 30), and together at most
-/// about UNDO_BUDGET bytes, the oldest dropped first, so that a book's history stays within what the machine holds
-/// (plan line L1: a state is the whole text with its codes until B46 keeps the edits instead).
-fn push_undo(stack: &mut Vec<(Shown, usize)>, state: (Shown, usize)) {
-    stack.push(state);
-    while stack.len() > 100 || (stack.len() > 1 && stack.iter().map(|(s, _)| shown_bytes(s)).sum::<usize>() > UNDO_BUDGET) {
-        stack.remove(0);
     }
 }
 

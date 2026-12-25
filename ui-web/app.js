@@ -522,10 +522,6 @@ function setEditorText(t) {
   patternsShown = patternsOn();
   editor.value = patternsShown ? toPatterns(t) : t;
   shownText = editor.value;
-  // Text put in whole starts the undo steps afresh (a switch of document gives its own back after this).
-  undoState.undo = [];
-  undoState.redo = [];
-  undoState.last = { text: editor.value, sel: [editor.selectionStart, editor.selectionEnd] };
 }
 // After an edit in the field: the document takes the change, and the field shows the patterns again with the
 // caret where it was.
@@ -720,6 +716,7 @@ function showStatus() {
   for (const id of [1220, 1221]) menubar.querySelector(`[data-id="${id}"]`)?.setAttribute("aria-disabled", String(doc.kind !== "print"));
   // Layout, Generate Table of Contents: braille documents only.
   menubar.querySelector('[data-id="1413"]')?.setAttribute("aria-disabled", String(doc.kind !== "braille"));
+  enableUndo();
 }
 
 // Edit, Highlight: from where it was turned on, the selection follows the caret.
@@ -789,8 +786,7 @@ async function showTranslatedLine() {
 let editorChord = null;
 function sixKeyTyped(r, field) {
   const c = r === 64 ? " " : cellChar(r);
-  field.setRangeText(c, field.selectionStart, field.selectionEnd, "end");
-  field.dispatchEvent(new Event("input"));
+  keyEdit(field, "insertText", c, field.selectionStart, field.selectionEnd);
 }
 function sixKeyDown(e, field, chord) {
   if (!core || !chord || e.ctrlKey || e.altKey || e.metaKey) return;
@@ -878,44 +874,75 @@ async function askText(prompt, def, max) {
 
 editor.addEventListener("keyup", (e) => sixKeyUp(e, editor, editorChord));
 
-// Undo and Redo (Edit, Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z), kept by the page for each document, so each open document
-// keeps its own steps (the desktop program keeps 100 a document; a browser keeps one list for the whole page). A step
-// is the editing area's text and selection before a change; typing runs into one step until a pause of a second or
-// another kind of change, as the browser's own undo groups it. Undoing puts the text back and the edit goes through the codes as any edit does.
-const UNDO_STEPS = 100;
-const newUndo = () => ({ undo: [], redo: [], last: { text: "", sel: [0, 0] }, kind: null, at: 0, quiet: false });
-let undoState = newUndo();
+// Undo and Redo (Edit, Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z): the core keeps the steps of each document, as the desktop
+// program's (bc_core::undo): a run of typing, a key, a whole command. An edit by a key tells it so by its input
+// type; the program's own edits (input events without one) are kept together when the command that makes them ends.
+const UNKNOWN = -1;
+// The commands running, and the caret, anchor and style list as they were before what they changed.
+const held = { depth: 0, places: null, styles: "" };
+// The caret and anchor before the key's edit now coming.
+let keyPlaces = null;
+// The caret and the anchor.
+function places() {
+  const [from, to] = [editor.selectionStart, editor.selectionEnd];
+  return editor.selectionDirection === "backward" ? [from, to] : [to, from];
+}
+// What the running command has changed so far is a step.
+function keepHeld() {
+  if (core) {
+    const styles = held.styles && held.styles !== doc.file?.styles_json ? held.styles : "";
+    core.editor_step("", ...(held.places ?? [UNKNOWN, UNKNOWN]), UNKNOWN, styles);
+  }
+  held.places = null;
+  held.styles = "";
+}
+// Before a command changes the document's styles.
+function holdStyles(file) {
+  if (!held.styles) held.styles = file.styles_json;
+}
+// Runs `act`; all it changes in the document is one step.
+async function oneStep(act) {
+  beginStep();
+  try {
+    return await act();
+  } finally {
+    endStep();
+  }
+}
+function beginStep() {
+  if (held.depth++ > 0) return;
+  held.places = places();
+  core?.editor_run_ends();
+}
+function endStep() {
+  if (--held.depth > 0) return;
+  keepHeld();
+  enableUndo();
+}
+// The menu items are greyed when there is nothing to undo or redo.
+function enableUndo() {
+  for (const [id, redo] of [[1201, false], [1202, true]]) {
+    menubar.querySelector(`[data-id="${id}"]`)?.setAttribute("aria-disabled", String(active < 0 || !core?.editor_can_undo(redo)));
+  }
+}
+const stepKind = (inputType) =>
+  inputType === "insertText" ? "typed"
+  : inputType === "insertCompositionText" ? "composed"
+  : /^delete(Content|Word|SoftLine|HardLine)Backward$/.test(inputType) ? "backspace"
+  : "";
 editor.addEventListener("beforeinput", (e) => {
   if (e.inputType === "historyUndo" || e.inputType === "historyRedo") {
     e.preventDefault();
     undoStep(e.inputType === "historyUndo");
     return;
   }
-  undoState.kind = e.inputType;
+  // A key while a command still runs (a save waiting for the browser): what the command changed is a step already.
+  if (held.depth > 0) keepHeld();
+  keyPlaces = places();
 });
-editor.addEventListener("input", () => {
-  const u = undoState;
-  const now = { text: editor.value, sel: [editor.selectionStart, editor.selectionEnd] };
-  if (u.quiet || now.text === u.last.text) {
-    u.last = now;
-    return;
-  }
-  const typing = u.kind === "insertText";
-  const run = typing && u.typing && Date.now() - u.at < 1000;
-  if (!run) {
-    u.undo.push(u.last);
-    if (u.undo.length > UNDO_STEPS) u.undo.shift();
-  }
-  u.typing = typing;
-  u.kind = null;
-  u.at = Date.now();
-  u.redo = [];
-  u.last = now;
-});
-editor.addEventListener("select", () => {
-  undoState.last = { text: editor.value, sel: [editor.selectionStart, editor.selectionEnd] };
-});
+// The keys that move the caret end a run of typing.
 editor.addEventListener("keydown", (e) => {
+  if (/^(Arrow|Home$|End$|Page)/.test(e.key)) core?.editor_run_ends();
   if (!e.ctrlKey || e.altKey || e.metaKey) return;
   const k = e.key.toLowerCase();
   if (k === "z" || k === "y") {
@@ -923,42 +950,50 @@ editor.addEventListener("keydown", (e) => {
     undoStep(k === "z" && !e.shiftKey);
   }
 });
+// A character typed or Backspace, from the program's own keys (six-key entry, the braille keyboard), as a key's edit.
+function keyEdit(field, inputType, text, from, to) {
+  if (field === editor) keyPlaces = places();
+  field.setRangeText(text, from, to, "end");
+  field.dispatchEvent(new InputEvent("input", { inputType, bubbles: true }));
+}
 // One step back (`back`) or forward again; nothing when there is none.
 function undoStep(back) {
-  const u = undoState;
-  const from = back ? u.undo : u.redo;
-  const to = back ? u.redo : u.undo;
-  const step = from.pop();
-  if (!step) return;
-  to.push({ text: editor.value, sel: [editor.selectionStart, editor.selectionEnd] });
-  u.quiet = true;
-  try {
-    editor.value = step.text;
-    editor.setSelectionRange(...step.sel);
-    editor.dispatchEvent(new Event("input"));
-  } finally {
-    u.quiet = false;
+  if (!core || active < 0) return;
+  keepHeld();
+  const answer = core.editor_undo(!back, ...places(), doc.file?.styles_json ?? "");
+  if (!answer) return;
+  const step = JSON.parse(answer);
+  if (step.text !== undefined) {
+    if (patternsShown) {
+      docText = docText.slice(0, step.from) + step.text + docText.slice(step.to);
+      editor.value = toPatterns(docText);
+      shownText = editor.value;
+    } else editor.setRangeText(step.text, step.from, step.to);
   }
-  u.typing = false;
-  u.last = { text: editor.value, sel: [editor.selectionStart, editor.selectionEnd] };
+  if (step.styles && doc.file) doc.file.styles_json = step.styles;
+  const { caret, anchor } = step;
+  editor.setSelectionRange(Math.min(caret, anchor), Math.max(caret, anchor), caret < anchor ? "backward" : "forward");
+  doc.dirty = true;
+  lastLine = null;
+  enableUndo();
+  showStatus();
+  showTranslatedLine();
 }
 
-editor.addEventListener("input", () => {
+editor.addEventListener("input", (e) => {
   // The document takes the edit (the field may show braille patterns), then the codes follow it
-  // (bc_core::doctext, as in the desktop program); a code that lost a bracket goes as a whole, last first, and
-  // that change comes back here.
+  // (bc_core::doctext, as in the desktop program); a code that lost a bracket goes as a whole, last first.
   takeEdit();
   if (core) {
-    const remains = core.editor_edit(editorText());
-    if (remains.length) {
+    for (let remains = core.editor_edit(editorText()); remains.length; remains = core.editor_edit(editorText())) {
       for (let k = 0; k < remains.length; k += 2) editor.setRangeText("", remains[k], remains[k + 1], "end");
-      // The code taken away whole is part of the same undo step.
-      const quiet = undoState.quiet;
-      undoState.quiet = true;
-      editor.dispatchEvent(new Event("input"));
-      undoState.quiet = quiet;
-      return;
+      takeEdit();
     }
+    if (e.inputType || held.depth === 0) {
+      core.editor_step(stepKind(e.inputType), ...(keyPlaces ?? [UNKNOWN, UNKNOWN]), editor.selectionStart, "");
+      enableUndo();
+    }
+    keyPlaces = null;
   }
   doc.dirty = true;
   showStatus();
@@ -2755,8 +2790,7 @@ function brailleKey(data) {
   const textField = field && (field.tagName === "TEXTAREA" || (field.tagName === "INPUT" && /^(text|search|number|)$/.test(field.type)));
   if (a.char !== undefined) {
     if (!textField) return;
-    field.setRangeText(a.char, field.selectionStart, field.selectionEnd, "end");
-    field.dispatchEvent(new Event("input", { bubbles: true }));
+    keyEdit(field, "insertText", a.char, field.selectionStart, field.selectionEnd);
   } else if (a.key) {
     // A key the page's own handlers see as pressed; the browser does no default action for it, so a text field's
     // caret moves and Backspace deletes here (INFERENCE: Up, Down, Tab, Escape and Enter are left to the handlers).
@@ -2769,9 +2803,8 @@ function brailleKey(data) {
     if (a.key === "ArrowLeft") field.setSelectionRange(Math.max(0, at - 1), Math.max(0, at - 1));
     else if (a.key === "ArrowRight") field.setSelectionRange(at + 1, at + 1);
     else if (a.key === "Backspace") {
-      if (field.selectionStart === field.selectionEnd && at > 0) field.setRangeText("", at - 1, at, "end");
-      else field.setRangeText("", field.selectionStart, field.selectionEnd, "end");
-      field.dispatchEvent(new Event("input", { bubbles: true }));
+      const from = field.selectionStart === field.selectionEnd && at > 0 ? at - 1 : at;
+      keyEdit(field, "deleteContentBackward", "", from, field.selectionEnd);
     }
   } else if (a.altF) {
     openMenu(tops[0], true);
@@ -4920,13 +4953,16 @@ async function internationalization() {
   store.set("AccessUseBraillePatterns", settings.accessPatterns ? "1" : "0");
   const chosen = all.find((e) => e.name === d.selected(10));
   if (chosen && chosen.id !== current) {
+    // Every open braille document keeps its cells, written in the characters of the encoding chosen.
+    const cells = [JSON.stringify(encodingNow().cells), JSON.stringify(chosen.cells)];
+    if (core) docs.forEach((slot, i) => {
+      if (i !== active && slot.state?.kind === "braille") slot.text = core.editor_change_encoding(slot.id, ...cells);
+    });
     if (doc.kind === "braille" && core) {
-      const text = core.convert_braille(editorText(), JSON.stringify(encodingNow().cells), JSON.stringify(chosen.cells));
+      const text = core.editor_change_encoding(-1, ...cells);
       settings.encoding = chosen.id;
       currentEncoding = chosen;
       setEditorText(text);
-      // Converted cell for cell: the codes stay where they are.
-      core.editor_convert(text);
     }
     settings.encoding = chosen.id;
     store.set("encoding", chosen.id);
@@ -5629,7 +5665,9 @@ function addPicture() {
     const alt = await askText("Describe the picture for readers who cannot see it:", file.name.replace(/\.[^.]*$/, ""), 1000);
     if (alt === null) return;
     if (drawn) return insertRunningCode(drawn(alt));
+    beginStep();
     for (const code of JSON.parse(core.picture_file(file.name, bytes, alt)).codes) insertRunningCode(code);
+    endStep();
   });
   input.click();
 }
@@ -5637,9 +5675,11 @@ function addPicture() {
 // Puts one code, brackets as the document holds them (0x1C and 0x1F), in place of the selection; the caret goes
 // after it.
 function insertRunningCode(code) {
+  beginStep();
   const at = editor.selectionStart;
   insertText(code);
   core.editor_mark_running(at, code, code);
+  endStep();
   lastLine = null;
   showStatus();
   showTranslatedLine();
@@ -5670,9 +5710,11 @@ function insertText(text) {
 // [l] code with the editor's line break after it): its codes are codes. The caret goes after it.
 function insertCodes(codes) {
   if (!core) return insertText(codes);
+  beginStep();
   const at = editor.selectionStart;
   insertText(core.marked_text(codes));
   core.editor_mark(at, codes);
+  endStep();
   lastLine = null;
   showStatus();
   showTranslatedLine();
@@ -5685,12 +5727,14 @@ function wrapSelection(before, after) {
   editor.focus();
   const [from, to] = [editor.selectionStart, editor.selectionEnd];
   const [b, a] = core ? [core.marked_text(before), core.marked_text(after)] : [before, after];
+  beginStep();
   editor.setRangeText(a, to, to, "preserve");
   editor.dispatchEvent(new Event("input"));
   core?.editor_mark(to, after);
   editor.setRangeText(b, from, from, "preserve");
   editor.dispatchEvent(new Event("input"));
   core?.editor_mark(from, before);
+  endStep();
   editor.setSelectionRange(from + b.length, to + b.length);
   lastLine = null;
   showStatus();
@@ -5843,9 +5887,11 @@ function insertFile() {
 function insertRunning(running) {
   const text = core.running_text(running);
   const shown = doc.kind === "braille" ? fromNA(text) : text;
+  beginStep();
   const at = editor.selectionStart;
   insertText(shown);
   core.editor_mark_running(at, running, shown);
+  endStep();
 }
 
 // Says once a visit that music is not translated: before a music file is put in (`asking`, with Cancel; false when it
@@ -6108,6 +6154,11 @@ async function runReplace(spec, withText) {
     editor.setSelectionRange(out.from, out.to);
     showStatus();
     const answer = (await showDialog(1024, { closes: [5, 6, 7] })).result;
+    // Each single replacement is a step of its own, All one together.
+    if (answer === "5" || answer === "7") {
+      keepHeld();
+      held.places = places();
+    }
     if (answer === "5") {
       const r = replaceOne(out);
       out = await runSearch(r.spec, { from: r.caret });
@@ -6204,9 +6255,6 @@ async function spellCheck() {
   const selected = caret0 !== anchor0;
   let end = selected ? Math.max(caret0, anchor0) : editor.value.length;
   const endMessage = selected ? SPELL_END_SELECTION : SPELL_END_DOCUMENT;
-  const original = editor.value;
-  const originalSel = [editor.selectionStart, editor.selectionEnd];
-  const steps = undoState.undo.length;
   const replaced = []; // [place, old length, new length]
   let word = nextMisspelling(Math.min(caret0, anchor0), end);
   let done = false;
@@ -6256,13 +6304,6 @@ async function spellCheck() {
     if (result === "ok" && done) await noteBox(endMessage);
   }
   const moved = (p) => replaced.reduce((q, [at, old, now]) => (q >= at + old ? q + now - old : q), p);
-  if (replaced.length) {
-    // One undo step for them all: the steps the replacements made give way to the text before the first.
-    undoState.undo.length = Math.min(undoState.undo.length, steps);
-    undoState.undo.push({ text: original, sel: originalSel });
-    undoState.redo = [];
-    undoState.typing = false;
-  }
   const [a, c] = [moved(anchor0), moved(caret0)];
   editor.focus();
   editor.setSelectionRange(Math.min(a, c), Math.max(a, c), a <= c ? "forward" : "backward");
@@ -6436,6 +6477,7 @@ async function addStyle() {
     await message("Unable to add style to style list.");
     return;
   }
+  holdStyles(file);
   file.add_style(name, "", codes.d.text(9), codes.d.text(11));
   doc.dirty = true;
   lastLine = null;
@@ -6492,6 +6534,7 @@ async function modifyStyle() {
         });
         const name = r.d.text(7).trim();
         if (r.result !== "ok" || !name) return;
+        holdStyles(file);
         file.rename_style(old, name);
         if (r.d.checked(8)) {
           // The style's codes are renamed in the text.
@@ -6513,6 +6556,7 @@ async function modifyStyle() {
   // Changed codes are asked about first (1002).
   const changed = d.text(12) !== shownCodes[0] || d.text(14) !== shownCodes[1];
   if (changed && !(await yesNo(`Are you sure you want to change the codes associated with style "${d.selected(8)}"?`))) return;
+  holdStyles(file);
   file.set_style_codes(d.selected(8), d.text(12), d.text(14));
   if (changed) doc.dirty = true;
   lastLine = null;
@@ -6536,6 +6580,7 @@ async function deleteStyle() {
     return;
   }
   if (!(await yesNo(`Are you sure you want to remove style "${d.selected(7)}"?`))) return;
+  holdStyles(file);
   file.remove_style(d.selected(7));
   doc.dirty = true;
   lastLine = null;
@@ -6599,6 +6644,7 @@ async function tocRpCheck(file) {
   const family = file.toc_rp_family();
   if (family < 0) return;
   if (!(await yesNo("This document does not have the rp codes in the header styles needed to generate a table of contents. Choose Yes to have BrailleCraft add them."))) return;
+  holdStyles(file);
   file.add_rp_codes(family);
   doc.dirty = true;
   lastLine = null;
@@ -6673,6 +6719,7 @@ async function tocDialog(file) {
   own.numpos = place === 0 ? "Right" : `Last${place + 1}`;
   own.end_codes = d.text(44);
   own.name = "Custom";
+  holdStyles(file);
   file.set_toc(number, JSON.stringify(own), [32, 34, 36].map((id) => d.text(id)));
   doc.dirty = true;
   lastLine = null;
@@ -6883,13 +6930,13 @@ async function confirmDiscard() {
 // core; while it is changed, the bytes of its document file, which autosave writes while it is not active.
 async function parkActive() {
   if (active < 0) return;
+  keepHeld();
   const slot = docs[active];
   slot.bytes = core && doc.dirty ? await documentBytes(1).catch(() => null) : null;
   slot.state = { ...doc };
   slot.text = editorText();
   slot.sel = [editor.selectionStart, editor.selectionEnd];
   slot.scroll = editor.scrollTop;
-  slot.undo = undoState;
   core?.editor_park(slot.id);
 }
 
@@ -6902,10 +6949,7 @@ function showSlot(i) {
   slot.state = null;
   slot.bytes = null;
   core?.editor_resume(slot.id);
-  undoState = slot.undo ?? newUndo();
-  const steps = [undoState.undo, undoState.redo];
   setEditorText(slot.text);
-  [undoState.undo, undoState.redo] = steps;
   editor.setSelectionRange(...slot.sel);
   editor.scrollTop = slot.scroll;
   lastLine = null;
@@ -6924,7 +6968,6 @@ async function addDocument() {
   for (const k of Object.keys(doc)) delete doc[k];
   Object.assign(doc, { kind: "print", name: "", file: null, view: newView(false), ebraille: null, saved: false, documentFile: false, printer: null, hyphen: 2902, template: null, highlight: null, dirty: false });
   embosserDefaults();
-  undoState = newUndo();
   setEditorText("");
   core?.editor_load_plain("");
   lastLine = null;
@@ -7681,15 +7724,19 @@ const COMMANDS = {
   },
 };
 
-async function run(id, menuLabel, itemLabel) {
+// Runs a menu command; all it changes in the document is one step of Edit, Undo.
+function run(id, menuLabel, itemLabel) {
   closeMenus();
+  return oneStep(() => runCommand(id, menuLabel, itemLabel));
+}
+async function runCommand(id, menuLabel, itemLabel) {
   // With no document open only the commands that need none run (their items are greyed, and so are the keys).
   if (active < 0 && !NEEDS_NO_DOCUMENT(id)) return;
   // The Layout menu's code items and the pictures items (ranges, as in the desktop program).
   if (id >= WINDOW_FIRST && id < WINDOW_FIRST + WINDOW_MAX) {
     await bringToFront(id - WINDOW_FIRST);
   } else if (id >= 1701 && id <= 2404) {
-    insertCode(id);
+    await insertCode(id);
   } else if (id === 2501) {
     addPicture();
   } else if (id >= 2503 && id <= 2511) {

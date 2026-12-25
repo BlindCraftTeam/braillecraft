@@ -8,7 +8,7 @@
 //! Delete before it takes the whole code (with the editor's own line break after a [p] or [l]), though the formatted
 //! view does not show it (spec 27 5a).
 
-use crate::doctext::Shown;
+use crate::doctext::{Hunk, Shown};
 use crate::engine::StyleTable;
 use crate::format::{format_traced, locate, position_of, reformat, Layout, Page, Trail};
 use crate::fview::View;
@@ -66,6 +66,8 @@ pub struct Editor {
     len: usize,
     /// What lets the formatted view be laid out again from the page an edit is on.
     trail: Trail,
+    /// What takes back each change of the text since this was last emptied, for Edit, Undo (crate::undo).
+    pub log: Vec<crate::undo::Change>,
 }
 
 impl Editor {
@@ -84,6 +86,7 @@ impl Editor {
             page_rows: Vec::new(),
             len: 0,
             trail: Trail::default(),
+            log: Vec::new(),
         };
         e.relayout();
         e
@@ -143,8 +146,50 @@ impl Editor {
     /// Puts another document in, the caret at `caret`.
     pub fn set_doc(&mut self, doc: Shown, caret: usize) {
         self.doc = doc;
+        self.log.clear();
         self.relayout();
         self.set_caret(caret);
+    }
+
+    /// Makes the document `doc`, an edit: what differs is changed and laid out again, and the rest stays as it is.
+    pub fn put_doc(&mut self, doc: &Shown) {
+        let hunks = self.doc.changes_to(doc);
+        self.change(&hunks);
+        self.want = None;
+    }
+
+    /// Puts `put` in at each of `places` (none inside a code), the caret after the first.
+    pub fn put_at(&mut self, places: &[usize], put: &Shown) {
+        let mut places = places.to_vec();
+        places.sort_unstable();
+        let hunks: Vec<Hunk> = places.iter().map(|&at| Hunk { at, len: 0, put: put.clone() }).collect();
+        self.change(&hunks);
+        if let Some(first) = places.first() {
+            self.set_caret(first + put.text.chars().count());
+        }
+    }
+
+    /// Puts `hunks` in the document and lays it out again from there.
+    fn change(&mut self, hunks: &[Hunk]) {
+        if hunks.is_empty() {
+            return;
+        }
+        let (doc, back) = self.doc.splice(hunks);
+        self.doc = doc;
+        self.relayout_edit(crate::undo::stretch_of(&back));
+        if hunks.iter().zip(&back).any(|(h, b)| h.put != b.put) {
+            self.log.push(back);
+        }
+    }
+
+    /// Takes back changes this logged, last first, and lays the document out again once; what takes each of these
+    /// back, in the order they were applied.
+    pub(crate) fn take_back(&mut self, changes: Vec<crate::undo::Change>) -> Vec<crate::undo::Change> {
+        let (back, stretch) = crate::undo::take_back(&mut self.doc, changes);
+        if stretch.is_some() {
+            self.relayout_edit(stretch);
+        }
+        back
     }
 
     pub fn set_view(&mut self, coded: bool) {
@@ -534,11 +579,7 @@ impl Editor {
             from = s;
         }
         let removed = self.doc.slice(from, to);
-        let mut doc = self.doc.slice(0, from);
-        doc.push(put);
-        doc.push(&self.doc.slice(to, self.len));
-        self.doc = doc;
-        self.relayout_edit(Some((from, to, from + put.text.chars().count())));
+        self.change(&[Hunk { at: from, len: to.saturating_sub(from), put: put.clone() }]);
         self.caret = from + put.text.chars().count();
         self.anchor = self.caret;
         self.want = None;

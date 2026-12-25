@@ -86,6 +86,7 @@ pub mod table_list;
 pub mod templates;
 pub mod toc;
 pub mod translated_line;
+pub mod undo;
 pub mod unimap;
 
 /// The two kinds of document. A print document holds ink text; a braille document holds braille cells.

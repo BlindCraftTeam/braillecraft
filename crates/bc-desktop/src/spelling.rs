@@ -188,8 +188,7 @@ fn ok(d: &Dlg, c: &RefCell<Check>) -> bool {
         3 => {
             let with: String = d.text(16).chars().take(REPLACE_MAX).collect();
             let n = with.chars().count();
-            let join = !c.borrow().replaced.is_empty();
-            app::with(|a| a.edit_joined(i, f.start, f.end, &Shown::plain(&with), join));
+            app::with(|a| a.edit(i, f.start, f.end, &Shown::plain(&with)));
             let mut c = c.borrow_mut();
             c.replaced.push((f.start, f.end - f.start, n));
             // BrailleCraft difference: the range's end follows the change (spec 37 6.1, the original keeps it).

@@ -343,6 +343,9 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   editing keeps the preview as edited), and Global, PDF Importer its General, Headers, Footers, Fonts and Scraping
   Setup pages, as tabs. The About box gives the build date. Global, Fonts lists the computer's fonts where the
   browser lets the page read them (else the common fonts it has) and checks the sizes as the desktop dialog does.
+- **Undo and Redo.** A step is a run of typing, the Backspaces after it with what is typed next, one other key, or
+  one menu command with all it changes, a changed style list too; it brings the caret and the selection back. The last
+  100 steps of each document are kept, also after a save. A step holds only what changed, so it costs little in a book.
 - **Find and Replace.** Each document keeps its own Find and Replace. A search looks in the
   selection first, then offers the rest of the document and the other end of it; it can search for codes, for a
   style by its name (Replace renames a style's codes, or takes them out), or with a `*` at the end of a code standing
@@ -506,7 +509,7 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   ```
 
   `Document` has `is_print` and `is_braille`, `title`, `content` (the whole text, codes marked by the characters
-  U+001C to U+001F, a braille document's cells as Unicode braille; setting it is one Edit, Undo step) and `styles`
+  U+001C to U+001F, a braille document's cells as Unicode braille; all a macro changes is one Edit, Undo step) and `styles`
   (a dict of name: [beginning codes, ending codes]; setting it replaces every style). `wx_log(level, text)` puts a
   message in the box the program shows after a macro (levels 10, 20, 30, 40, 50 as Python's logging). Python
   starts isolated: no Python installed on the computer and no PYTHON variable is used. Scripts are read once per

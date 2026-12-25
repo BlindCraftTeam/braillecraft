@@ -3,6 +3,7 @@
 //! shipped table sources and hands them in as text.
 
 use bc_core::doctext::Shown;
+use bc_core::undo::{History, Kind};
 use bc_core::dxfile::{self, DxDocument};
 use bc_core::engine::{LanguageSource, Languages, Translator};
 use bc_core::printer_setup::{parse_margin, PrinterSetup, PAPERS};
@@ -17,13 +18,17 @@ fn error(e: impl std::fmt::Display) -> JsError {
 
 /// The editor's text with its codes kept apart from it, as the desktop program keeps them (bc_core::doctext): a code
 /// is a code because the program put it in (a menu code, a style, a document file's codes), never because the text
-/// has brackets in it. `known` holds text taken out or copied with codes, `taken` codes that went, as the desktop's
+/// has brackets in it. `known` holds text taken out or copied with codes, as the desktop's
 /// own. The browser counts positions in UTF-16 units; they are converted here.
+type Styles = Vec<(String, String, String)>;
+
 #[derive(Default)]
 struct Tracker {
     shown: Shown,
     known: Vec<Shown>,
-    taken: Vec<(usize, Shown)>,
+    /// The steps of Edit, Undo and Edit, Redo, and the text as the last of them left it.
+    history: History<Styles>,
+    stepped: Shown,
     /// The editor's text converted cell for cell (`editor_alias`).
     alias: Option<String>,
     /// Texts made from the editor's since its last change, with its codes: a line of it (`editor_slice`) and braille
@@ -597,6 +602,7 @@ pub fn editor_convert(text: &str) -> bool {
             return false;
         }
         e.shown.text = text.to_string();
+        e.stepped = e.shown.clone();
         e.alias = None;
         e.derived.clear();
         true
@@ -876,7 +882,8 @@ pub fn editor_load(running: &str) -> String {
     EDITOR.with(|e| {
         let mut e = e.borrow_mut();
         e.shown = Shown::from_running(running);
-        e.taken.clear();
+        e.history = History::default();
+        e.stepped = e.shown.clone();
         e.alias = None;
         e.derived.clear();
         e.shown.text.clone()
@@ -925,7 +932,8 @@ pub fn editor_load_plain(text: &str) {
     EDITOR.with(|e| {
         let mut e = e.borrow_mut();
         e.shown = Shown::plain(text);
-        e.taken.clear();
+        e.history = History::default();
+        e.stepped = e.shown.clone();
         e.alias = None;
         e.derived.clear();
     })
@@ -941,16 +949,123 @@ pub fn editor_edit(text: &str) -> Vec<u32> {
         if e.shown.text == text {
             return Vec::new();
         }
-        let taken = std::mem::take(&mut e.taken);
-        let edited = bc_core::doctext::after_edit(&e.shown, text, &e.known, &taken);
+        let edited = bc_core::doctext::after_edit(&e.shown, text, &e.known);
         e.shown = edited.shown;
-        e.taken = edited.taken;
         e.alias = None;
         e.derived.clear();
         if let Some(r) = edited.removed {
             remember(&mut e, r);
         }
         edited.remains.iter().flat_map(|&(s, t)| [utf16_pos(text, s), utf16_pos(text, t)]).collect()
+    })
+}
+
+/// What the editor's text became since its last step is a step of Edit, Undo (bc_core::undo), when it differs. `kind`
+/// is "typed", "composed" (an input method's text put in place of what it put in), "backspace" or, for anything else,
+/// empty; `caret` and `anchor` the places before the change, and `now` the caret after it (UTF-16, -1 when not
+/// known). `styles` is the document's style list before it (DocumentFile styles_json) when that changed too, else
+/// empty.
+#[wasm_bindgen]
+pub fn editor_step(kind: &str, caret: i32, anchor: i32, now: i32, styles: &str) {
+    EDITOR.with(|e| {
+        let e = &mut *e.borrow_mut();
+        let kind = match kind {
+            "typed" => Kind::Typed,
+            "composed" => Kind::Composed,
+            "backspace" => Kind::Backspace,
+            _ => Kind::Other,
+        };
+        let one = (kind != Kind::Other && now >= 0)
+            .then(|| bc_core::doctext::change_at_caret(&e.stepped, &e.shown, char_pos(&e.shown.text, now as u32)))
+            .flatten();
+        let mut hunks = one.map_or_else(|| e.stepped.changes_to(&e.shown), |h| vec![h]);
+        hunks.retain(|h| h.len > 0 || !h.put.text.is_empty());
+        // Where the caret was is not known: at the end of what was taken out, or of the selection it was.
+        let end = hunks.last().map_or(0, |h| h.at + h.len);
+        let start = if kind == Kind::Backspace { end } else { hunks.first().map_or(0, |h| h.at) };
+        let place = |p: i32, other: usize| if p >= 0 { char_pos(&e.stepped.text, p as u32) } else { other };
+        let (caret, anchor) = (place(caret, end), place(anchor, start));
+        let changes = if hunks.is_empty() {
+            Vec::new()
+        } else {
+            let (now, back) = e.stepped.splice(&hunks);
+            e.stepped = now;
+            vec![back]
+        };
+        match serde_json::from_str::<Styles>(styles) {
+            Ok(before) => {
+                e.history.begin(caret, anchor);
+                e.history.record(kind, changes, caret, anchor);
+                e.history.record_styles(before, caret, anchor);
+                e.history.end();
+            }
+            Err(_) => e.history.record(kind, changes, caret, anchor),
+        }
+    })
+}
+
+/// A key that moved the caret, or a command: what is typed next is a step of its own.
+#[wasm_bindgen]
+pub fn editor_run_ends() {
+    EDITOR.with(|e| e.borrow_mut().history.close())
+}
+
+/// Whether there is something to undo (or, with `redo`, to redo).
+#[wasm_bindgen]
+pub fn editor_can_undo(redo: bool) -> bool {
+    EDITOR.with(|e| {
+        let h = &e.borrow().history;
+        if redo { h.can_redo() } else { h.can_undo() }
+    })
+}
+
+/// Edit, Undo (or Redo with `redo`): the last step taken back, the caret and anchor being where given and `styles` the
+/// document's style list (styles_json, empty when it has none). Answers JSON: "from", "to" and "text", the UTF-16
+/// stretch of the text to replace and what goes there (left out when only the styles changed), "caret" and "anchor",
+/// and "styles", the style list when it changed; an empty string when there is no step.
+#[wasm_bindgen]
+pub fn editor_undo(redo: bool, caret: u32, anchor: u32, styles: &str) -> String {
+    EDITOR.with(|e| {
+        let e = &mut *e.borrow_mut();
+        let mut list: Styles = serde_json::from_str(styles).unwrap_or_default();
+        let before = list.clone();
+        let old = e.shown.text.clone();
+        let (caret, anchor) = (char_pos(&old, caret), char_pos(&old, anchor));
+        let Some(((caret, anchor), stretch)) = e.history.turn_text(redo, &mut e.shown, &mut list, caret, anchor) else { return String::new() };
+        e.stepped = e.shown.clone();
+        e.alias = None;
+        e.derived.clear();
+        let new = &e.shown.text;
+        let mut out = serde_json::json!({ "caret": utf16_pos(new, caret), "anchor": utf16_pos(new, anchor) });
+        if let Some((from, old_to, new_to)) = stretch {
+            out["from"] = utf16_pos(&old, from).into();
+            out["to"] = utf16_pos(&old, old_to).into();
+            out["text"] = new.chars().skip(from).take(new_to - from).collect::<String>().into();
+        }
+        if list != before {
+            out["styles"] = serde_json::to_string(&list).unwrap_or_default().into();
+        }
+        out.to_string()
+    })
+}
+
+/// The braille document put aside under `slot` (the active one when it is negative) shown in another encoding, cell
+/// for cell: its text and what its steps hold. `from` and `to` as `convert_braille` takes them. Answers its text.
+#[wasm_bindgen]
+pub fn editor_change_encoding(slot: i32, from: &str, to: &str) -> Result<String, JsError> {
+    let from: Vec<String> = serde_json::from_str(from).map_err(error)?;
+    let to: Vec<String> = serde_json::from_str(to).map_err(error)?;
+    let change = |t: &mut Tracker| {
+        t.shown = convert_cells(&t.shown, &from, &to);
+        t.stepped = t.shown.clone();
+        t.history.change_texts(|s| convert_cells(s, &from, &to));
+        t.alias = None;
+        t.derived.clear();
+        t.shown.text.clone()
+    };
+    Ok(match u32::try_from(slot) {
+        Ok(slot) => PARKED.with(|p| p.borrow_mut().get_mut(&slot).map(change)).unwrap_or_default(),
+        Err(_) => EDITOR.with(|e| change(&mut e.borrow_mut())),
     })
 }
 
@@ -1075,7 +1190,6 @@ pub fn editor_rename_style(old: &str, new: &str) -> String {
         let (o, c) = (bc_core::doctext::OPEN, bc_core::doctext::CLOSE);
         let running = e.shown.to_running().replace(&format!("{o}es~{old}{c}"), &format!("{o}es~{new}{c}")).replace(&format!("{o}ee~{old}{c}"), &format!("{o}ee~{new}{c}"));
         e.shown = Shown::from_running(&running);
-        e.taken.clear();
         e.alias = None;
         e.derived.clear();
         e.shown.text.clone()
@@ -1353,6 +1467,19 @@ impl Document {
     #[wasm_bindgen(getter)]
     pub fn style_names(&self) -> Vec<String> {
         self.0.styles.iter().map(|s| s.0.clone()).collect()
+    }
+
+    /// The document's style list, as Edit, Undo keeps it (`editor_step`, `editor_undo`), and set again.
+    #[wasm_bindgen(getter)]
+    pub fn styles_json(&self) -> String {
+        serde_json::to_string(&self.0.styles).unwrap_or_default()
+    }
+
+    #[wasm_bindgen(setter)]
+    pub fn set_styles_json(&mut self, styles: &str) {
+        if let Ok(s) = serde_json::from_str(styles) {
+            self.0.styles = s;
+        }
     }
 
     /// Whether the document's translated line shows, as the file keeps it.
@@ -2265,6 +2392,18 @@ pub fn docx(kind: &str, text: &str, tags: &[u8], italics: &[u8], styles: &[u8], 
 pub fn convert_braille(text: &str, from: &str, to: &str) -> Result<String, JsError> {
     let from: Vec<String> = serde_json::from_str(from).map_err(error)?;
     let to: Vec<String> = serde_json::from_str(to).map_err(error)?;
+    let known = tracked(text);
+    let out = convert_cells(&known.clone().unwrap_or_else(|| Shown::marked(text)), &from, &to);
+    let text = out.text.clone();
+    // A conversion of the editor's text (or of a text made from it) keeps its codes for the calls given it.
+    if known.is_some() {
+        derive(out);
+    }
+    Ok(text)
+}
+
+/// `shown` with its cells written as the encoding `to` writes them instead of `from`; its codes stay as they are.
+fn convert_cells(shown: &Shown, from: &[String], to: &[String]) -> Shown {
     let convert = |c: char| {
         let cell = match c as u32 {
             n @ 0x2800..=0x283F => Some((n - 0x2800) as usize),
@@ -2275,8 +2414,6 @@ pub fn convert_braille(text: &str, from: &str, to: &str) -> Result<String, JsErr
             None => c,
         }
     };
-    let known = tracked(text);
-    let shown = known.clone().unwrap_or_else(|| Shown::marked(text));
     let chars: Vec<char> = shown.text.chars().collect();
     let mut out = String::with_capacity(shown.text.len());
     let mut at = 0;
@@ -2286,11 +2423,7 @@ pub fn convert_braille(text: &str, from: &str, to: &str) -> Result<String, JsErr
         at = end;
     }
     out.extend(chars[at.min(chars.len())..].iter().map(|&c| convert(c)));
-    // A conversion of the editor's text (or of a text made from it) keeps its codes for the calls given it.
-    if let Some(k) = known {
-        derive(Shown { text: out.clone(), codes: k.codes, inner: k.inner });
-    }
-    Ok(out)
+    Shown { text: out, codes: shown.codes.clone(), inner: shown.inner.clone() }
 }
 
 /// The status line for the caret at `position` of a document (editor form) laid out `cells` by `lines`, as the
@@ -3522,6 +3655,33 @@ mod tests {
         assert_eq!(EDITOR.with(|e| e.borrow().shown.codes.len()), 1);
         editor_drop(8);
         assert!(PARKED.with(|p| p.borrow().is_empty()));
+    }
+
+    #[test]
+    fn undo_gives_text_codes_styles_and_places_back() {
+        editor_load(&Shown::marked("ab[ind5]cd").to_running());
+        let step = |text: &str, kind: &str, caret: i32, now: i32| {
+            editor_edit(text);
+            editor_step(kind, caret, caret, now, "");
+        };
+        assert!(!editor_can_undo(false));
+        // Letters typed beside the same letters are one run.
+        step("aab[ind5]cd", "typed", 1, 2);
+        step("aaab[ind5]cd", "typed", 2, 3);
+        // The code taken out, with a style list changed in the same command.
+        editor_edit("aaabcd");
+        editor_step("", 4, 10, -1, r#"[["a","b","c"]]"#);
+        let undone = |styles: &str| -> serde_json::Value { serde_json::from_str(&editor_undo(false, 4, 4, styles)).unwrap() };
+        let u = undone("[]");
+        assert_eq!(u, serde_json::json!({"caret": 4, "anchor": 10, "from": 4, "to": 4, "text": "[ind5]", "styles": r#"[["a","b","c"]]"#}));
+        assert_eq!(EDITOR.with(|e| e.borrow().shown.codes.clone()), [(4, 10)]);
+        assert_eq!(undone("[]"), serde_json::json!({"caret": 1, "anchor": 1, "from": 1, "to": 3, "text": ""}));
+        assert_eq!(editor_undo(false, 0, 0, ""), "");
+        assert!(editor_can_undo(true));
+        // Typed at the end of a line of emoji: places are UTF-16.
+        editor_load_plain("\u{1F600}x");
+        step("\u{1F600}xy", "typed", 3, 4);
+        assert_eq!(undone(""), serde_json::json!({"caret": 3, "anchor": 3, "from": 3, "to": 4, "text": ""}));
     }
 
     #[test]

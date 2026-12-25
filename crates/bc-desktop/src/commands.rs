@@ -607,11 +607,7 @@ fn change_running(change: impl FnOnce(&str, usize, usize) -> Option<(String, usi
     let caret = Shown::from_running(&new.chars().take(caret_r).collect::<String>()).text.chars().count();
     app::with(|a| {
         if let Some(i) = a.active {
-            a.edit_by(i, |e| {
-                let len = e.doc.text.chars().count();
-                e.replace(0, len, &new_shown);
-                Shown::default()
-            });
+            a.put_text(i, &new_shown);
         }
     });
     select_range(caret as i64, caret as i64);
@@ -655,7 +651,7 @@ pub fn prompt(which: Prompt) {
                 let i = a.active?;
                 match range {
                     Some((from, to)) => a.edit(i, from, to, &s),
-                    None => documents::type_in(a, i, &s),
+                    None => a.edit_by(i, |e| e.insert(&s)),
                 }
                 Some(a.docs[i].area)
             });
@@ -689,13 +685,9 @@ fn insert_each_line(code: &Shown) {
             return Some(a.docs[i].area);
         }
         let places = bc_core::menu_codes::each_line_places(&a.docs[i].shown().text, from, to);
-        let code = code.clone();
-        a.edit_by(i, move |e| {
-            let mut removed = Shown::plain("");
-            for p in places {
-                removed = e.replace(p, p, &code);
-            }
-            removed
+        a.edit_by(i, |e| {
+            e.put_at(&places, code);
+            Shown::default()
         });
         Some(a.docs[i].area)
     });
@@ -827,7 +819,10 @@ pub fn run(id: i32, checked: bool) {
     if app::with(|a| std::mem::replace(&mut a.busy, true)) {
         return;
     }
-    let has_doc = app::with(|a| a.active.is_some());
+    let has_doc = app::with(|a| {
+        a.command_step(true);
+        a.active.is_some()
+    });
     match id {
         1101 => file_new(),
         1102 => open_file(),
@@ -1016,6 +1011,7 @@ pub fn run(id: i32, checked: bool) {
         _ => {}
     }
     app::with(|a| {
+        a.command_step(false);
         a.busy = false;
         a.refresh_menus();
         a.update_status();
@@ -3723,15 +3719,15 @@ fn toggle_highlight() {
 fn change_case() {
     let Some(((from_c, to_c), doc)) = app::with(|a| a.doc().map(|d| (d.selection(), d.shown()))) else { return };
     let Some((start, _, changes)) = doc.change_case(from_c, to_c) else { return };
-    // Each changed letter is replaced on its own, so the codes stay as they are; all of it is one undo step.
+    // Letter for letter, so the codes stay where they are.
+    let mut chars: Vec<char> = doc.text.chars().collect();
+    for &(p, c) in &changes {
+        chars[p] = c;
+    }
+    let new = Shown { text: chars.into_iter().collect(), ..doc };
     app::with(|a| {
         if let Some(i) = a.active {
-            a.edit_by(i, |e| {
-                for &(p, c) in changes.iter().rev() {
-                    e.replace(p, p + 1, &Shown::plain(&c.to_string()));
-                }
-                Shown::default()
-            });
+            a.put_text(i, &new);
         }
     });
     select_range(start as i64, start as i64);
@@ -3847,11 +3843,7 @@ fn put_running(running: &str) {
     let new_shown = Shown::from_running(running);
     app::with(|a| {
         if let Some(i) = a.active {
-            a.edit_by(i, |e| {
-                let len = e.doc.text.chars().count();
-                e.replace(0, len, &new_shown);
-                Shown::default()
-            });
+            a.put_text(i, &new_shown);
         }
     });
 }
@@ -4081,6 +4073,12 @@ fn run_replace(cx: &FindContext, mut s: find::Search, with: &str) {
                 s.caret = done.moved(s.caret);
                 s.anchor = done.moved(s.anchor);
                 running = done.text;
+                // Each single replacement is a step of its own (spec B46 1.3).
+                app::with(|a| {
+                    if let Some(d) = a.doc_mut() {
+                        d.history.next_step();
+                    }
+                });
                 put_running(&running);
                 count += 1;
                 next = find::find(&running, done.caret, &mut s, cx.print, false, &mut search_question);
@@ -4092,6 +4090,11 @@ fn run_replace(cx: &FindContext, mut s: find::Search, with: &str) {
                 next = find::find(&running, from, &mut s, cx.print, false, &mut search_question);
             }
             7 => {
+                app::with(|a| {
+                    if let Some(d) = a.doc_mut() {
+                        d.history.next_step();
+                    }
+                });
                 let mut all = Some(m);
                 while let Some(x) = all {
                     let done = find::replace_match(&running, &x, &s, with, braille);
@@ -5414,23 +5417,17 @@ fn add_style() {
             message("Unable to add style to style list.");
             return;
         }
-        app::with(|a| {
-            if let Some(doc) = a.doc_mut() {
-                doc.styles.remove(at);
-            }
+        change_styles(|styles| {
+            styles.remove(at);
         });
     }
-    app::with(|a| {
-        if let Some(doc) = a.doc_mut() {
-            doc.styles.push(Style {
-                nested: !name.ends_with('.'),
-                name,
-                begin: codes_from_dialog(&begin),
-                end: codes_from_dialog(&end),
-            });
-            doc.dirty = true;
-            doc.last_line_key.clear();
-        }
+    change_styles(|styles| {
+        styles.push(Style {
+            nested: !name.ends_with('.'),
+            name,
+            begin: codes_from_dialog(&begin),
+            end: codes_from_dialog(&end),
+        })
     });
 }
 
@@ -5488,21 +5485,21 @@ fn modify_style() {
         if !ok || new.is_empty() {
             return;
         }
+        change_styles(|styles| {
+            if let Some(s) = styles.iter_mut().find(|s| s.name == old) {
+                s.name = new.clone();
+            }
+        });
         app::with(|a| {
-            if let Some(doc) = a.doc_mut() {
-                if let Some(s) = doc.styles.iter_mut().find(|s| s.name == old) {
-                    s.name = new.clone();
-                }
-                doc.last_line_key.clear();
-                if everywhere {
-                    // The style's codes are renamed, in the running text where codes are marked; text that only
-                    // reads like the code is left as it is.
-                    let (o, c) = (bc_core::doctext::OPEN, bc_core::doctext::CLOSE);
-                    let running = doc.shown().to_running()
-                        .replace(&format!("{o}es~{old}{c}"), &format!("{o}es~{new}{c}"))
-                        .replace(&format!("{o}ee~{old}{c}"), &format!("{o}ee~{new}{c}"));
-                    doc.set_shown(&Shown::from_running(&running));
-                }
+            if let Some(i) = a.active.filter(|_| everywhere) {
+                // The style's codes are renamed, in the running text where codes are marked; text that only
+                // reads like the code is left as it is.
+                let (o, c) = (bc_core::doctext::OPEN, bc_core::doctext::CLOSE);
+                let running = a.docs[i].shown().to_running()
+                    .replace(&format!("{o}es~{old}{c}"), &format!("{o}es~{new}{c}"))
+                    .replace(&format!("{o}ee~{old}{c}"), &format!("{o}ee~{new}{c}"));
+                let new = Shown::from_running(&running);
+                a.put_text(i, &new);
             }
         });
         // The list is filled again in its order, the renamed style chosen where it now stands.
@@ -5525,19 +5522,16 @@ fn modify_style() {
         if changed && !yes_no(&format!("Are you sure you want to change the codes associated with style \"{name}\"?")) {
             return;
         }
-        app::with(|a| {
-            if let Some(doc) = a.doc_mut() {
-                if let Some(s) = doc.styles.iter_mut().find(|s| s.name == name) {
-                    // A field is taken back only when it was changed, so text in a style that reads like a bracket
-                    // (a braille cell in a contents title) is not made into a code by showing it.
-                    if begin != codes_for_dialog(&s.begin) {
-                        s.begin = codes_from_dialog(&begin);
-                    }
-                    if end != codes_for_dialog(&s.end) {
-                        s.end = codes_from_dialog(&end);
-                    }
+        change_styles(|styles| {
+            if let Some(s) = styles.iter_mut().find(|s| s.name == name) {
+                // A field is taken back only when it was changed, so text in a style that reads like a bracket
+                // (a braille cell in a contents title) is not made into a code by showing it.
+                if begin != codes_for_dialog(&s.begin) {
+                    s.begin = codes_from_dialog(&begin);
                 }
-                doc.last_line_key.clear();
+                if end != codes_for_dialog(&s.end) {
+                    s.end = codes_from_dialog(&end);
+                }
             }
         });
     }
@@ -5554,12 +5548,7 @@ fn delete_style() {
         if !yes_no(&format!("Are you sure you want to remove style \"{}\"?", s.name)) {
             return;
         }
-        app::with(|a| {
-            if let Some(d) = a.doc_mut() {
-                d.styles.retain(|x| x.name != s.name);
-                d.last_line_key.clear();
-            }
-        });
+        change_styles(|styles| styles.retain(|x| x.name != s.name));
     }
 }
 
@@ -5572,14 +5561,33 @@ fn style_end(name: &str) -> Option<String> {
 /// Sets the active document's style `name` to these codes, added at the end when it has none; both empty removes it
 /// (spec B14.6).
 fn put_style(name: &str, begin: &str, end: &str) {
+    change_styles(|styles| set_style(styles, name, begin, end));
+}
+
+fn set_style(styles: &mut Vec<Style>, name: &str, begin: &str, end: &str) {
+    styles.retain(|s| !s.name.eq_ignore_ascii_case(name));
+    if !begin.is_empty() || !end.is_empty() {
+        styles.push(Style { name: name.to_string(), nested: !name.ends_with('.'), begin: begin.to_string(), end: end.to_string() });
+    }
+}
+
+/// The active document's Word style map while Create Template is open, which puts it back: nothing for Edit, Undo.
+fn template_map(begin: &str, end: &str) {
     app::with(|a| {
-        let Some(d) = a.doc_mut() else { return };
-        d.styles.retain(|s| !s.name.eq_ignore_ascii_case(name));
-        if !begin.is_empty() || !end.is_empty() {
-            d.styles.push(Style { name: name.to_string(), nested: !name.ends_with('.'), begin: begin.to_string(), end: end.to_string() });
+        if let Some(d) = a.doc_mut() {
+            set_style(&mut d.styles, "word:mws", begin, end);
+            d.dirty = true;
+            d.last_line_key.clear();
         }
-        d.dirty = true;
-        d.last_line_key.clear();
+    });
+}
+
+/// Changes the active document's style list by `change`, which Edit, Undo takes back.
+fn change_styles(change: impl FnOnce(&mut Vec<Style>)) {
+    app::with(|a| {
+        if let Some(i) = a.active {
+            a.change_styles(i, change);
+        }
     });
 }
 
@@ -5613,15 +5621,12 @@ fn toc_rp_check() {
     if !yes_no(bc_core::toc::RP_QUESTION) {
         return;
     }
-    app::with(|a| {
-        let Some(d) = a.doc_mut() else { return };
+    change_styles(|styles| {
         for (i, name) in bc_core::toc::RP_STYLES[k].iter().enumerate() {
-            if let Some(s) = d.styles.iter_mut().find(|s| s.name.eq_ignore_ascii_case(name)) {
+            if let Some(s) = styles.iter_mut().find(|s| s.name.eq_ignore_ascii_case(name)) {
                 (s.begin, s.end) = bc_core::toc::with_rp_codes(i + 1, &s.begin, &s.end);
             }
         }
-        d.dirty = true;
-        d.last_line_key.clear();
     });
 }
 
@@ -5901,8 +5906,8 @@ fn create_template() {
     d.check_on_ok(move |d| {
         // The Word style map, put in the document for the template only (it is put back afterwards).
         match d.checked(15).then(|| d.selection(17).and_then(|k| maps2.get(k as usize))).flatten() {
-            Some(m) => put_style("word:mws", m, ""),
-            None => put_style("word:mws", "", ""),
+            Some(m) => template_map(m, ""),
+            None => template_map("", ""),
         }
         let name = d.text(8);
         if let Some(problem) = bc_core::templates::name_problem(&name).filter(|p| p != bc_core::templates::INVALID_NAME) {
@@ -5939,8 +5944,8 @@ fn create_template() {
     d.destroy();
     // The document's word:mws style as it was before (B13.1 item 2).
     match saved_map {
-        Some(s) => put_style("word:mws", &s.begin, &s.end),
-        None => put_style("word:mws", "", ""),
+        Some(s) => template_map(&s.begin, &s.end),
+        None => template_map("", ""),
     }
 }
 
@@ -6092,6 +6097,7 @@ fn internationalization() {
         for doc in a.docs.iter_mut().filter(|d| d.kind == DocKind::Braille) {
             let shown = translation::convert_braille(&doc.shown(), before, after);
             doc.set_shown(&shown);
+            doc.history.change_texts(|s| translation::convert_braille(s, before, after));
         }
         a.settings.encoding = new;
         for doc in a.docs.iter_mut() {

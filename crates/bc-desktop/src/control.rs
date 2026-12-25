@@ -885,12 +885,9 @@ fn execute(p: &Value) -> Result<Value, String> {
                             if from != to {
                                 let places = bc_core::menu_codes::each_line_places(&a.docs[i].shown().text, from, to);
                                 let code = Shown::marked(t);
-                                a.edit_by(i, move |e| {
-                                    let mut removed = Shown::plain("");
-                                    for p in places {
-                                        removed = e.replace(p, p, &code);
-                                    }
-                                    removed
+                                a.edit_by(i, |e| {
+                                    e.put_at(&places, &code);
+                                    Shown::default()
                                 });
                                 return;
                             }

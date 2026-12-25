@@ -10,6 +10,7 @@ use std::collections::HashSet;
 
 use bc_core::doctext::Shown;
 use bc_core::editor::{Editor, Move, Row};
+use bc_core::undo::Kind;
 use wxdragon::prelude::*;
 
 use crate::app::{self, Doc, DocKind, Hyphen, View};
@@ -109,8 +110,7 @@ pub fn new_document(kind: DocKind, name: Option<String>, shown: &Shown) -> u64 {
         pages: None,
         ed,
         ed_layout,
-        undo: Vec::new(),
-        redo: Vec::new(),
+        history: Default::default(),
         area_rows: editor_view::ShownRows::default(),
         area_stale: true,
         view,
@@ -581,17 +581,19 @@ pub fn area_key(key: u64, code: i32, _unicode: i32, mods: i32) -> bool {
         };
         if let Some((m, extend)) = movement {
             a.docs[i].ed.move_caret(m, extend);
+            a.docs[i].history.close();
             caret_moved(a, i);
             done = true;
             return;
         }
         done = match code {
             PAGE_UP | PAGE_DOWN | NUMPAD_PAGE_UP | NUMPAD_PAGE_DOWN => {
+                a.docs[i].history.close();
                 page_move(a, i, matches!(code, PAGE_DOWN | NUMPAD_PAGE_DOWN), control, extend);
                 true
             }
             BACK => {
-                a.edit_by(i, |e| e.backspace(control));
+                a.edit_as(i, Kind::Backspace, |e| e.backspace(control));
                 true
             }
             DELETE | NUMPAD_DELETE => {
@@ -763,7 +765,9 @@ pub(crate) fn caret_moved(a: &mut app::App, i: usize) {
 pub fn type_in(a: &mut app::App, i: usize, s: &Shown) {
     let s = s.clone();
     let typed = s.codes.is_empty() && s.text.chars().count() == 1;
-    a.edit_by(i, move |e| e.insert(&s));
+    // Tab is a step of its own (spec B46 1.3).
+    let kind = if typed && s.text != "\t" { Kind::Typed } else { Kind::Other };
+    a.edit_as(i, kind, move |e| e.insert(&s));
     if typed {
         a.margin_bell(i);
     }
