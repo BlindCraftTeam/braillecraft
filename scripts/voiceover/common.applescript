@@ -161,15 +161,15 @@ end statusText
 on afterLabel(s, lab)
 	set p to offset of lab in s
 	if p is 0 then return ""
-	set rest to text (p + (length of lab)) thru -1 of s
-	repeat while rest starts with " "
-		if (length of rest) is 1 then return ""
-		set rest to text 2 thru -1 of rest
+	set tail to text (p + (length of lab)) thru -1 of s
+	repeat while tail starts with " "
+		if (length of tail) is 1 then return ""
+		set tail to text 2 thru -1 of tail
 	end repeat
-	set q to offset of "  " in rest
-	if q is 0 then return rest
+	set q to offset of "  " in tail
+	if q is 0 then return tail
 	if q is 1 then return ""
-	return text 1 thru (q - 1) of rest
+	return text 1 thru (q - 1) of tail
 end afterLabel
 
 -- The coded view leaves Page, Line and Column off the status line.

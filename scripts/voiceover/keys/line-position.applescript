@@ -14,7 +14,7 @@ on run
 	end if
 	set total to length of rowText
 	if my pressedTwice("position") then
-		my speak(((length of my trimRight(rowText)) - pos) as text) & " to last nonspace character"
+		my speak((((length of (my trimRight(rowText))) - pos) as text) & " to last nonspace character")
 	else if total - pos + 1 is 0 then
 		my speak("position " & pos & " end of line")
 	else

@@ -40,6 +40,13 @@ on run
 		end if
 		return
 	else
+		-- A row of guide dots of any length is one parting.
+		repeat while rowText contains (dot & dot & dot)
+			set AppleScript's text item delimiters to dot & dot & dot
+			set pieces to text items of rowText
+			set AppleScript's text item delimiters to dot & dot
+			set rowText to pieces as text
+		end repeat
 		set AppleScript's text item delimiters to {" " & dot & dot, dot & dot, "  "}
 	end if
 	set parts2 to text items of rowText
@@ -47,12 +54,6 @@ on run
 	set cells to {}
 	repeat with p in parts2
 		set e to my trimRight(my trimLeft(p as text))
-		-- The last of an odd number of guide dots.
-		if e is dot then
-			set e to ""
-		else if e starts with (dot & " ") then
-			set e to my trimLeft(text 2 thru -1 of e)
-		end if
 		if e is not "" then set end of cells to e
 	end repeat
 	-- The right-hand page of a two-page table counts its columns from the end of the line.

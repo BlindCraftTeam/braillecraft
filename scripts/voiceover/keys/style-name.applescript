@@ -13,8 +13,8 @@ on run
 	if my inTable(s) then
 		my speak(my tableName(s))
 	else
-		set style to my afterLabel(s, my uiWord("Current Style:"))
-		if style is "" then set style to "not in document window"
-		my speak(style)
+		set styleName to my afterLabel(s, my uiWord("Current Style:"))
+		if styleName is "" then set styleName to "not in document window"
+		my speak(styleName)
 	end if
 end run
