@@ -279,6 +279,12 @@ fn main() {
         // F1: the page of the highlighted menu item (Windows), else the help's first page with the contents.
         help::on_help_key(&frame, |id| if id > 0 { help::command(id) } else { help::show(bc_core::help_map::HOME, help::Tab::Contents) });
         frame.on_menu(|e| {
+            // macOS, Quit (Cmd+Q): wxWidgets ends the program itself, asking nothing, when this event is left unhandled.
+            if cfg!(target_os = "macos") && e.get_id() == wxdragon_sys::WXD_ID_EXIT as i32 {
+                e.skip(false);
+                commands::exit_program();
+                return;
+            }
             let id = menu::command_id(e.get_id());
             let checked = e.is_checked().unwrap_or_else(|| app::with(|a| a.menus.is_checked(id)));
             commands::run(id, checked);
