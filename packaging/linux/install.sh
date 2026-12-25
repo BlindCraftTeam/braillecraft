@@ -20,6 +20,7 @@ bin=$HOME/.local/bin
 program=$data/braillecraft
 apps=$data/applications
 mime=$data/mime
+menus=$data/kio/servicemenus
 hicolor=$data/icons/hicolor
 fonts=$data/fonts/braillecraft
 sizes="16 24 32 48 64 128 256 512"
@@ -49,7 +50,8 @@ if [ "${1:-}" = --uninstall ]; then
   for link in "$bin/braillecraft" "$bin/braillecraft-cli"; do
     case "$(readlink "$link" 2> /dev/null)" in "$program"/*) rm "$link" ;; esac
   done
-  rm -f "$apps/braillecraft.desktop" "$mime/packages/braillecraft.xml"
+  rm -f "$apps/braillecraft.desktop" "$mime/packages/braillecraft.xml" "$menus/braillecraft-print-document.desktop" \
+    "$menus/braillecraft-braille-document.desktop"
   rm -rf "$fonts"
   for size in $sizes; do
     rm -f "$hicolor/${size}x$size/apps/braillecraft.png" "$hicolor/${size}x$size/mimetypes/application-x-braillecraft-print.png" \
@@ -108,11 +110,17 @@ if [ -d "$program/templates/Shared" ]; then mv "$program/templates/Shared" "$cac
 rm -rf "$program"
 mv "$cache/program" "$program"
 
-mkdir -p "$bin" "$apps" "$mime/packages" "$fonts"
+mkdir -p "$bin" "$apps" "$mime/packages" "$menus" "$fonts"
 ln -sfn "$program/braillecraft-desktop" "$bin/braillecraft"
 ln -sfn "$program/braillecraft-cli" "$bin/braillecraft-cli"
 # The full path, so the menu entry works when ~/.local/bin is not on the desktop's PATH.
 sed "s|^Exec=braillecraft |Exec=\"$bin/braillecraft\" |" "$src/packaging/linux/braillecraft.desktop" > "$apps/braillecraft.desktop"
+# KDE's file manager takes a user's own menu files only when they are marked as programs.
+for kind in print braille; do
+  sed "s|^Exec=braillecraft |Exec=\"$bin/braillecraft\" |" "$src/packaging/linux/braillecraft-$kind-document.desktop" \
+    > "$menus/braillecraft-$kind-document.desktop"
+  chmod 755 "$menus/braillecraft-$kind-document.desktop"
+done
 install -m 644 "$src/packaging/linux/braillecraft-mime.xml" "$mime/packages/braillecraft.xml"
 install -m 644 "$program"/fonts/*.ttf "$fonts/"
 for size in $sizes; do

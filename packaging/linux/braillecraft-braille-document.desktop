@@ -1,0 +1,16 @@
+# The Emboss and Print choices of a braille document's (.dxb) menu in KDE's file manager; Print prints its braille as
+# simulated braille, as the document type's Print does on Windows.
+[Desktop Entry]
+Type=Service
+MimeType=application/x-braillecraft-braille;
+Actions=emboss;print;
+
+[Desktop Action emboss]
+Name=Emboss with BrailleCraft
+Icon=braillecraft
+Exec=braillecraft -braille %F
+
+[Desktop Action print]
+Name=Print with BrailleCraft
+Icon=document-print
+Exec=braillecraft -simulate %F

@@ -18,6 +18,9 @@ import struct
 import sys
 
 
+FONTS_USER = "$LOCALAPPDATA\\Microsoft\\Windows\\Fonts"
+
+
 def full_name(path):
     """The font's full name (name ID 4) from its name table, the Windows (platform 3) record first."""
     with open(path, "rb") as f:
@@ -95,16 +98,21 @@ def main():
     for f in fonts:
         value = nsis(full_name(os.path.join(fonts_dir, f)) + " (TrueType)")
         source = nsis(win(os.path.join(os.path.abspath(fonts_dir), f)))
-        out.append('  ${If} $MultiUser.InstallMode == "AllUsers"')
-        out.append('    SetOutPath "$FONTS"')
-        out.append(f'    File "{source}"')
-        out.append(f'    WriteRegStr HKLM "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Fonts" "{value}" "{f}"')
-        out.append(f'    System::Call "gdi32::AddFontResourceW(w \'$FONTS\\{f}\')"')
-        out.append("  ${Else}")
-        out.append('    SetOutPath "$LOCALAPPDATA\\Microsoft\\Windows\\Fonts"')
-        out.append(f'    File "{source}"')
-        out.append(f'    WriteRegStr HKCU "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Fonts" "{value}" "$LOCALAPPDATA\\Microsoft\\Windows\\Fonts\\{f}"')
-        out.append(f'    System::Call "gdi32::AddFontResourceW(w \'$LOCALAPPDATA\\Microsoft\\Windows\\Fonts\\{f}\')"')
+        for test, folder, hive, data in (
+            ('${If} $MultiUser.InstallMode == "AllUsers"', "$FONTS", "HKLM", f),
+            ("${Else}", FONTS_USER, "HKCU", f"{FONTS_USER}\\{f}"),
+        ):
+            out.append(f"  {test}")
+            out.append(f'    SetOutPath "{folder}"')
+            out.append("    ClearErrors")
+            out.append(f'    File "{source}"')
+            # A program that shows the font keeps its file locked: the old file is moved aside and the new one put there.
+            out.append("    ${If} ${Errors}")
+            out.append(f'      !insertmacro MoveFontAside "{folder}\\{f}"')
+            out.append(f'      File "{source}"')
+            out.append("    ${EndIf}")
+            out.append(f'    WriteRegStr {hive} "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Fonts" "{value}" "{data}"')
+            out.append(f'    System::Call "gdi32::AddFontResourceW(w \'{folder}\\{f}\')"')
         out.append("  ${EndIf}")
     out.append("  SetOverwrite on")
     out.append('  SetOutPath "$INSTDIR"')

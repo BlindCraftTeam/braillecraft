@@ -67,6 +67,8 @@ cp -a $root/. %{buildroot}/
 /usr/bin/braillecraft-cli
 /usr/share/applications/braillecraft.desktop
 /usr/share/mime/packages/braillecraft.xml
+/usr/share/kio/servicemenus/braillecraft-print-document.desktop
+/usr/share/kio/servicemenus/braillecraft-braille-document.desktop
 /usr/share/fonts/truetype/braillecraft
 /usr/share/icons/hicolor/*/apps/braillecraft.png
 /usr/share/icons/hicolor/*/mimetypes/application-x-braillecraft-*.png

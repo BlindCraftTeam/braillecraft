@@ -380,17 +380,18 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $setup = (Get-ChildItem installers\*-setup.exe).FullName
           function Arp { @(Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*','HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -eq 'BrailleCraft' }) }
-          function Fonts($hive, $folder) { $r = Get-ItemProperty "$hive`:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts" -ErrorAction SilentlyContinue; @($r.PSObject.Properties | Where-Object { $_.Name -like 'BrailleCraft*' }).Count, @(Get-ChildItem "$folder\BrailleCraft-*" -ErrorAction SilentlyContinue).Count }
+          function Fonts($hive, $folder) { $r = Get-ItemProperty "$hive`:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts" -ErrorAction SilentlyContinue; @($r.PSObject.Properties | Where-Object { $_.Name -like 'BrailleCraft*' }).Count, @(Get-ChildItem "$folder\BrailleCraft-*.ttf" -ErrorAction SilentlyContinue).Count }
           function Check($what, $ok) { if (-not $ok) { throw "installer check failed: $what" } ; "ok: $what" }
           function Run($file, $arguments) { $p = Start-Process $file -ArgumentList $arguments -Wait -PassThru; if ($p.ExitCode -ne 0) { throw "$file $arguments ended with $($p.ExitCode)" } }
           function Uninstall($dir) { Run "$dir\Uninstall.exe" "/S _?=$dir"; Remove-Item "$dir" -Recurse -Force }
-          # The .msi of 0.2.0, for this user, then setup.exe over it.
+          # The .msi of 0.2.0, for this user, with no desktop shortcut, then setup.exe over it, which keeps that choice.
           Invoke-WebRequest https://github.com/BlindCraftTeam/braillecraft/releases/download/v0.2.0/BrailleCraft-0.2.0-x64.msi -OutFile old.msi
-          $p = Start-Process msiexec -ArgumentList '/i old.msi ALLUSERS=2 MSIINSTALLPERUSER=1 /qn' -Wait -PassThru
+          $p = Start-Process msiexec -ArgumentList '/i old.msi ALLUSERS=2 MSIINSTALLPERUSER=1 ADDLOCAL=Program,Fonts,Jaws,Nvda /qn' -Wait -PassThru
           Check "the 0.2.0 .msi installed (exit $($p.ExitCode))" ($p.ExitCode -eq 0 -and @(Arp).Count -eq 1)
           Run $setup '/S /CurrentUser'
           $dir = "$env:LOCALAPPDATA\Programs\BrailleCraft"
           Check 'the .msi removed, one BrailleCraft in Settings, Apps' (@(Arp).Count -eq 1 -and @(Arp)[0].PSChildName -eq 'BrailleCraft')
+          Check 'no desktop shortcut, as in the .msi' (-not (Test-Path "$env:USERPROFILE\Desktop\BrailleCraft.lnk"))
           Check 'the program for the user' (Test-Path "$dir\braillecraft-desktop.exe")
           Check 'the JAWS scripts and the NVDA add-on' ((Test-Path "$dir\jaws") -and (Test-Path "$dir\nvda"))
           $f = Fonts 'HKCU' "$env:LOCALAPPDATA\Microsoft\Windows\Fonts"
@@ -409,6 +410,16 @@ jobs:
           Check 'the .dxp document type for everyone' ((Get-ItemProperty 'HKLM:\Software\Classes\.dxp').'(default)' -eq 'BrailleCraft.dxp')
           Run $setup '/S'
           Check 'an update keeps the scope' ((Test-Path "$dir\Uninstall.exe") -and -not (Test-Path "$env:LOCALAPPDATA\Programs\BrailleCraft") -and @(Arp).Count -eq 1)
+          # A part left out before stays out, and what the version before had is gone; /D= moves the program.
+          Check 'the desktop shortcut' (Test-Path "$env:PUBLIC\Desktop\BrailleCraft.lnk")
+          Set-ItemProperty HKLM:\Software\BrailleCraft\Installer Jaws 0
+          Set-ItemProperty HKLM:\Software\BrailleCraft\Installer Desktop 0
+          Run $setup "/S /D=C:\BrailleCraft moved"
+          Check 'the program moved' ((Test-Path 'C:\BrailleCraft moved\braillecraft-desktop.exe') -and -not (Test-Path $dir))
+          $dir = 'C:\BrailleCraft moved'
+          Check 'the parts left out' ((Test-Path "$dir\nvda") -and -not (Test-Path "$dir\jaws") -and -not (Test-Path "$env:PUBLIC\Desktop\BrailleCraft.lnk"))
+          $f = Fonts 'HKLM' "$env:WINDIR\Fonts"
+          Check "the fonts after the update ($f)" ($f[0] -eq 30 -and $f[1] -eq 30)
           Uninstall $dir
           $f = Fonts 'HKLM' "$env:WINDIR\Fonts"
           Check "uninstalled for everyone ($f)" (@(Arp).Count -eq 0 -and $f[0] -eq 0 -and $f[1] -eq 0 -and -not (Test-Path 'HKLM:\Software\Classes\.dxp'))

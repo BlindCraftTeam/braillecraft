@@ -1,0 +1,15 @@
+# The Print and Emboss choices of a print document's (.dxp) menu in KDE's file manager.
+[Desktop Entry]
+Type=Service
+MimeType=application/x-braillecraft-print;
+Actions=print;emboss;
+
+[Desktop Action print]
+Name=Print with BrailleCraft
+Icon=document-print
+Exec=braillecraft -print %F
+
+[Desktop Action emboss]
+Name=Emboss with BrailleCraft
+Icon=braillecraft
+Exec=braillecraft -braille %F
