@@ -109,6 +109,7 @@ fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync + 'static>> {
     }
 
     patch_wayland_seat(&wxwidgets_dir)?;
+    patch_box_title(&wxwidgets_dir)?;
 
     // --- 1. Generate FFI Bindings ---
     println!("info: Generating FFI bindings...");
@@ -1395,4 +1396,30 @@ fn patch_wayland_seat(wx: &std::path::Path) -> std::io::Result<()> {
         .replace(listener, &format!("{events}{listener}"))
         .replace(last, &format!("{last}    pointer_handle_frame,\n    pointer_handle_axis_source,\n    pointer_handle_axis_stop,\n    pointer_handle_axis_discrete,\n"));
     std::fs::write(&file, text)
+}
+
+/// GTK: a group box's or radio box's title would be made the label of the next control outside the box ("Page range OK
+/// button" in a screen reader); it stays the box's own. A line of text before a check box or radio button would be made
+/// its label too, though those have their own.
+fn patch_box_title(wx: &std::path::Path) -> std::io::Result<()> {
+    for (file, class) in [("statbox", "wxStaticBox"), ("radiobox", "wxRadioBox")] {
+        replace_in(
+            &wx.join(format!("src/gtk/{file}.cpp")),
+            &format!("void {class}::GTKWidgetDoSetMnemonic(GtkWidget* w)\n{{\n    GTKFrameSetMnemonicWidget(GTK_FRAME(m_widget), w);\n}}"),
+            &format!("void {class}::GTKWidgetDoSetMnemonic(GtkWidget* WXUNUSED(w))\n{{\n}}"),
+        )?;
+    }
+    replace_in(
+        &wx.join("src/gtk/stattext.cpp"),
+        "\n    gtk_label_set_mnemonic_widget(GTK_LABEL(m_widget), w);",
+        "\n    if ( !GTK_IS_CHECK_BUTTON(w) )\n        gtk_label_set_mnemonic_widget(GTK_LABEL(m_widget), w);",
+    )
+}
+
+/// Puts `new` in place of `old` in a file that has it; a file already changed stays as it is.
+fn replace_in(file: &std::path::Path, old: &str, new: &str) -> std::io::Result<()> {
+    match std::fs::read_to_string(file) {
+        Ok(text) if text.contains(old) => std::fs::write(file, text.replace(old, new)),
+        _ => Ok(()),
+    }
 }

@@ -41,7 +41,7 @@ wxd_DataViewTreeCtrl_new(
 
     wxDataViewTreeCtrl* ctrl =
         new wxDataViewTreeCtrl(parent, static_cast<wxWindowID>(id), wxd_cpp_utils::to_wx(pos_rust),
-                               wxd_cpp_utils::to_wx(size_rust), static_cast<long>(style),
+                               wxd_cpp_utils::to_wx(size_rust), static_cast<long>(style) | wxDV_NO_HEADER,
                                wxDefaultValidator // Pass default validator for the 6th argument
                                                   // name_str is not passed to this constructor
         );

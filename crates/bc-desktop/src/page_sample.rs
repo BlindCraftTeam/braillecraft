@@ -37,6 +37,11 @@ impl PageSample {
             .with_pos(Point::new(p.x, p.y))
             .with_size(Size::new(s.width + SHADOW, s.height + SHADOW))
             .build();
+        // Only a picture: the Tab key goes past it (Windows passes over a disabled window; it is drawn here all the same).
+        panel.set_can_focus(false);
+        if cfg!(windows) {
+            panel.enable(false);
+        }
         panel.set_background_style(BackgroundStyle::Paint);
         // Around the paper the dialog shows through, as around the resource's three controls.
         panel.set_background_color(d.container().get_background_color());

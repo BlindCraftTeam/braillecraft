@@ -127,6 +127,9 @@ cpp/include/wxdragon.h):
 - wxd_Log_NoDebug: wxWidgets' debugging messages turned off, as wxIMPLEMENT_APP does in a release build.
 - wxd_Window_OnPlainKey: one key with no modifier anywhere in a window handed to the program (F6 and Escape in the
   help window); wxd_Window_HasFocusWithin: whether the focus is in a window or inside it.
+- wxd_Picker_SetName: a file or date field's label as the accessible name of its text box (GTK: as its button's
+  description where there is no text box; the window around GTK's Save file button no longer keeps the Tab key's focus
+  from the button).
 - wxd_HtmlPage_Create, _Load, _Back, _Forward, _Opened and _Print: the help page as a wxHtmlWindow, where no browser
   engine is present (Windows without the WebView2 runtime); it sets the system option filesys.no-mimetypesmanager so
   .htm pages are read as HTML where the system's type list says otherwise.
@@ -137,10 +140,16 @@ Also added, in cpp/include/dialogs/wxd_dialogs.h and cpp/src/progressdialog.cpp:
   before the main loop runs (with its own temporary event loop) is not deleted later under another loop, which
   wxGenericProgressDialog's destructor asserts against.
 
+Changed in cpp/src/dataviewtreectrl.cpp: a data view tree has no header, as wxDataViewTreeCtrl's own default; the empty
+header of its one column took the Tab key's focus.
+
 Changed in build.rs: a Linux machine with MinGW builds the Windows (gnu) target, as a Mac already could.
 
 Changed in build.rs (patch_wayland_seat), in the wxWidgets source it downloads:
 - src/gtk/wayland.cpp binds wl_seat at version 5 and takes its pointer events, as wxWidgets does after 3.3.3. At version 2
   the compositor ended the program when a mouse, keyboard or touch screen was plugged in.
+- src/gtk/statbox.cpp, radiobox.cpp and stattext.cpp (patch_box_title): a group box's or radio box's title is no longer
+  the label of the control after the box, nor a line of text that of a check box or radio button after it; screen readers
+  read them as those controls' names.
 - cpp/src/core/sound.cpp: wxd_Sound_Play answers false on a computer with no sound device without wxWidgets' error
   box, so the caller can fall back to the system bell.

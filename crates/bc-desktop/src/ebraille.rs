@@ -59,6 +59,25 @@ fn set_radio(d: &Dlg, name: &str, n: u8) {
     }
 }
 
+/// The lists and boxes with a drop-down of the eBraille dialogs, each named by the label above it: GTK links a label
+/// neither to a list nor to the button of a box one can type in.
+fn name_lists(d: &Dlg) {
+    for (label, control) in [
+        ("lblAvailableProperties", "cbAvailableProperties"),
+        ("lblDefinedProperties", "lbDefinedProperties"),
+        ("lblOptionalAttributes", "cbAvailableAttributes"),
+        ("lblDefinedAttributes", "lbDefinedAttributes"),
+        ("lblAvailableBrailleSystemLanguages", "cbAvailableBrailleSystemLanguages"),
+        ("lblDefinedBrailleSystems", "lbDefinedBrailleSystems"),
+        ("lblAvailableLanguages", "cbAvailableLanguages"),
+        ("lblDefinedLanguages", "lbDefinedLanguages"),
+    ] {
+        if let (Some(text), Some(w)) = (named(d, label).and_then(|l| l.get_label()), named(d, control)) {
+            crate::speech::set_name(&w, text.replace('&', "").trim_end_matches(':'));
+        }
+    }
+}
+
 /// The date a picker shows. A date it cannot show (`old`: a year alone, as in many books) is kept while the picker still
 /// has today's.
 fn date(d: &Dlg, name: &str, old: &str) -> String {
@@ -77,6 +96,10 @@ fn date(d: &Dlg, name: &str, old: &str) -> String {
 
 fn set_date(d: &Dlg, name: &str, value: &str) {
     let Some(p) = named(d, name).and_then(|w| w.as_widget::<DatePickerCtrl>()) else { return };
+    // Its label is the control "lbl…" beside the picker "dp…".
+    if let Some(label) = named(d, &name.replacen("dp", "lbl", 1)).and_then(|l| l.get_label()) {
+        crate::speech::set_picker_name(&p, label.replace('&', "").trim_end_matches(':'));
+    }
     if let Some((y, m, day)) = whole_date(value).or_else(|| whole_date(&ebraille::today())) {
         p.set_value(&DateTime::new(y, m, day, 0, 0, 0));
     }
@@ -245,6 +268,7 @@ type Rows = Vec<(String, Attributes)>;
 /// fills the name and the value. Returns the attributes on OK.
 fn attributes_dialog(what: &str, field: &str, current: &[(String, String)]) -> Option<Attributes> {
     let d = Rc::new(Dlg::open_xrc(&app::frame(), 26061));
+    name_lists(&d);
     d.dialog.set_label(&bc_core::tr!("Attributes for {}", what));
     fill_combo(&d, "cbAvailableAttributes", ebraille_form::attribute_names(field));
     let rows = Rc::new(RefCell::new(current.to_vec()));
@@ -319,6 +343,7 @@ struct ListDialog {
 fn list_dialog(c: ListDialog, names: &[&str], current: Rows, picked: impl Fn(&Dlg) + 'static, value: impl Fn(&Dlg) -> String + 'static) -> Option<Rows> {
     let ListDialog { id, field, combo: box_name, list, options, none } = c;
     let d = Rc::new(Dlg::open_xrc(&app::frame(), id));
+    name_lists(&d);
     fill_combo(&d, box_name, names);
     if let Some(c) = named(&d, box_name).and_then(|w| w.as_widget::<ComboBox>()) {
         let dd = d.clone();
@@ -497,6 +522,7 @@ fn edit_metadata(key: u64) -> bool {
     let (language, system) = table_defaults(&tables);
     let meta = stored.with_defaults(language.as_deref(), system.as_deref());
     let d = Rc::new(Dlg::open_xrc(&app::frame(), 2606));
+    name_lists(&d);
     on_button(&d, "wxID_HELP", || crate::help::dialog(2606));
     let state = Rc::new(RefCell::new(meta.clone()));
     set_text(&d, "tcTitle", &meta.titles.join("\n"));

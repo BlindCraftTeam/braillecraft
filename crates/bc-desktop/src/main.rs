@@ -13,6 +13,7 @@ mod bell;
 mod codes;
 mod command_line;
 mod commands;
+mod contents_tree;
 mod control;
 mod crash;
 mod dialog_table;
@@ -235,6 +236,7 @@ fn main() {
             unsafe { wxdragon_sys::wxd_Log_NoDebug() };
         }
         set_program_name();
+        speech::describe_message_boxes();
         let fonts = early.unwrap_or_else(load_fonts);
         ui_language::start();
         // The Excel import's built-in date format follows the system locale's short date (spec B23).

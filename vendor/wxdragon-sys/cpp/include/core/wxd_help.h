@@ -33,6 +33,11 @@ WXD_EXPORTED void wxd_Log_NoDebug(void);
 // Whether the focus is in `window` or a window inside it (F6 between the help viewer's panes).
 WXD_EXPORTED bool wxd_Window_HasFocusWithin(wxd_Window_t* window);
 
+// A file or date field's label, for screen readers: the name of its text box, and the description of its button where
+// the button is the whole field (GTK). GTK's Save file button stands in a window that takes the Tab key's focus and
+// does nothing with it; the focus goes on to the button.
+WXD_EXPORTED void wxd_Picker_SetName(wxd_Window_t* picker, const char* name);
+
 // The help page as a wxHtmlWindow, for a system with no browser engine (Windows without the WebView2 runtime). It
 // follows the links in its pages itself and keeps its own history. Load takes a file path (UTF-8); Opened gives the
 // file path of the page shown (UTF-8, at most `len` bytes with the 0; the full length is returned).

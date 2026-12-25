@@ -335,6 +335,18 @@ void bc_text_init(AtkTextIface* iface)
     iface->get_run_attributes = bc_get_run_attributes;
 }
 
+// GTK tells screen readers of a widget's focus from a handler that runs last, and wxWidgets ends the loss of the focus
+// before it: the editor said that it has the focus and never that it lost it, and Orca kept silent about the document
+// tabs, which hold it. "event" comes before the focus's own signal. The state is no longer there when the reader asks,
+// since GTK clears it first.
+gboolean bc_focus_lost(GtkWidget*, GdkEvent* event, gpointer accessible)
+{
+    if (event->type == GDK_FOCUS_CHANGE && !event->focus_change.in) {
+        atk_object_notify_state_change(ATK_OBJECT(accessible), ATK_STATE_FOCUSED, FALSE);
+    }
+    return FALSE;
+}
+
 // The get_accessible every wxWidgets window's widget class had before ours.
 AtkObject* (*g_widgetGetAccessible)(GtkWidget*) = nullptr;
 
@@ -350,6 +362,7 @@ AtkObject* bc_get_accessible(GtkWidget* widget)
         atk_object_initialize(acc, widget);
         atk_object_set_description(acc, UiText("Type text here. Use Control-[ to enter codes or Control-< to start or end a style.").utf8_str());
         g_object_set_data_full(G_OBJECT(widget), kAccessibleKey, acc, g_object_unref);
+        g_signal_connect_object(widget, "event", G_CALLBACK(bc_focus_lost), acc, (GConnectFlags)0);
     }
     return acc;
 }

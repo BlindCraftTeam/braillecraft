@@ -225,7 +225,15 @@ pub fn dialog() {
     check(&d, "DETECT_LEDGER_FORMAT", s.detect_ledgers);
     check(&d, "FIX_LEADER_DOTS", s.fix_leader_dots);
     if let Some(p) = named(&d, "FILEPICKER_PDF_SCRIPT").and_then(|w| w.as_widget::<FilePickerCtrl>()) {
+        crate::speech::set_picker_name(&p, &bc_core::tr!("Custom Python Script"));
         p.set_path(&s.script);
+    }
+    // Shown and named as on the web page; the heights are read in inches whatever they say (the help page tells it).
+    for name in ["PDF_HEADER_HEIGHT_UNITS", "PDF_FOOTER_HEIGHT_UNITS"] {
+        if let Some(c) = named(&d, name).and_then(|w| w.as_widget::<Choice>()) {
+            c.set_selection(0);
+            crate::speech::set_name(&c, bc_core::tr!("Units:").trim_end_matches(':'));
+        }
     }
     set_field(&d, "PDF_HEADER_HEIGHT", &shown(s.header_height));
     set_field(&d, "PDF_FOOTER_HEIGHT", &shown(s.footer_height));

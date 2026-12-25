@@ -44,6 +44,9 @@ def xrc_dialogs(path, mapping_path):
             # The program's own window classes behind a dialog or panel are not ours; the plain class is loaded.
             e.attrib.pop("subclass", None)
         obj.set("name", "dlg%d" % wanted[name])
+        # The title is what a screen reader says when the dialog opens; one is the name of its class.
+        for title in obj.findall("title"):
+            title.text = {"EBrailleMetaDialog": "eBraille Metadata"}.get(title.text, title.text)
         ET.indent(obj, space="  ", level=1)
         out.append("  " + ET.tostring(obj, encoding="unicode").rstrip())
     if len(out) != len(wanted):

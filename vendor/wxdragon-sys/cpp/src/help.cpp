@@ -191,7 +191,59 @@ bool wxd_Window_HasFocusWithin(wxd_Window_t* window) {
     for (wxWindow* f = wxWindow::FindFocus(); f && w; f = f->GetParent()) {
         if (f == w) return true;
     }
+#ifdef __WXGTK__
+    // wxWidgets does not hear of the focus a web page got from the Tab key.
+    if (w && w->GetHandle()) {
+        GtkWidget* top = gtk_widget_get_toplevel(w->GetHandle());
+        GtkWidget* focus = GTK_IS_WINDOW(top) ? gtk_window_get_focus(GTK_WINDOW(top)) : nullptr;
+        return focus && (focus == w->GetHandle() || gtk_widget_is_ancestor(focus, w->GetHandle()));
+    }
+#endif
     return false;
+}
+
+#ifdef __WXGTK__
+static void describe_focusable(GtkWidget* w, gpointer text) {
+    if (gtk_widget_get_can_focus(w)) atk_object_set_description(gtk_widget_get_accessible(w), static_cast<const char*>(text));
+    if (GTK_IS_CONTAINER(w)) gtk_container_forall(GTK_CONTAINER(w), describe_focusable, text);
+}
+#endif
+
+// Names the text boxes in `w`; false when it has none.
+static bool name_text_in(wxWindow* w, const char* name) {
+    bool text = false;
+    for (wxWindow* child : w->GetChildren()) {
+        if (!wxDynamicCast(child, wxTextCtrl)) {
+#ifdef __WXGTK__
+            if (wxDynamicCast(child, wxButton) && !child->GetChildren().empty()) {
+                child->SetCanFocus(false);
+                gtk_widget_set_can_focus(child->GetHandle(), FALSE);
+            }
+#endif
+            text = name_text_in(child, name) || text;
+            continue;
+        }
+        text = true;
+#if defined(__WXGTK__)
+        atk_object_set_name(gtk_widget_get_accessible(child->GetHandle()), name);
+#elif defined(__WXMSW__)
+        wxd_Window_SetAccessibleName(reinterpret_cast<wxd_Window_t*>(child), name);
+#elif defined(__WXOSX__)
+        wxd_Window_SetAccessibilityLabel(reinterpret_cast<wxd_Window_t*>(child), name);
+#endif
+    }
+    return text;
+}
+
+void wxd_Picker_SetName(wxd_Window_t* picker, const char* name) {
+    wxWindow* w = reinterpret_cast<wxWindow*>(picker);
+    if (!w || !name) return;
+    const bool text = name_text_in(w, name);
+#ifdef __WXGTK__
+    if (!text) describe_focusable(w->GetHandle(), const_cast<char*>(name));
+#else
+    (void)text;
+#endif
 }
 
 wxd_Window_t* wxd_HtmlPage_Create(wxd_Window_t* parent) {

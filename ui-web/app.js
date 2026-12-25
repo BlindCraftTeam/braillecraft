@@ -1584,6 +1584,13 @@ function addButtons(rid, dialog, form, controls, onOk) {
     buttons.append(button);
     controls.set(c.id, button);
   }
+  // Buttons on OK's row that the resource gives before every other control (Rename style, Code List's Help) come after
+  // Cancel, as the Tab key reaches them in the desktop program; the dialog opens on its first field.
+  const others = DIALOGS[rid].controls.filter((c) => c.id !== 1 && c.id !== 2);
+  const okRow = DIALOGS[rid].controls.find((c) => c.id === 1)?.y;
+  for (const c of others.slice(0, Math.max(0, others.findIndex((c) => c.kind !== "button")))) {
+    if (c.y === okRow && controls.get(c.id)) buttons.append(controls.get(c.id));
+  }
   form.append(buttons);
   let busy = false;
   form.addEventListener("submit", async (e) => {
@@ -5527,8 +5534,11 @@ async function ebrailleMetadata() {
     fields.producers = area(required, "ebr-producer", tr("Producers (1 per line):"), m.producers.join("\n"));
     fields.languages = area(required, "ebr-languages", tr("Languages (1 per line):"), m.languages.join("\n"));
     const pick = (list) => (name) => list.find(([n]) => n === name)[1];
+    // Codes, not words: no spelling marks.
+    fields.languages.spellcheck = false;
     adder(required, "ebr-language-names", tr("Language:"), choices.languages.map(([n]) => n), fields.languages, pick(choices.languages));
     fields.systems = area(required, "ebr-systems", tr("Braille systems (language grade specialization, 1 per line):"), m.braille_systems.map((s) => [s.language, s.grade, s.grade && s.specialization !== "None" ? s.specialization : ""].filter(Boolean).join(" ")).join("\n"));
+    fields.systems.spellcheck = false;
     adder(required, "ebr-system-names", tr("Braille system:"), choices.systems.map(([n]) => n), fields.systems, pick(choices.systems));
     fields.date = input(required, "ebr-date", tr("Date:"), m.date, dateField(m.date));
     fields.idType = choice(required, "ebr-idtype", tr("ID type:"), ["ISBN", "DOI", "UUID"], m.id_type);
@@ -6066,9 +6076,9 @@ async function viewPreferences() {
       d.setText(7, String(settings.bellPosition));
       d.setChecked(9, settings.verbose);
       d.setChecked(10, settings.lineNumbers);
-      // 12 and 13 both show the locator on open, as the desktop dialog fills them.
+      // 13 stands in the same place as 12 and is not shown (dlg.rs, HIDDEN_AT_START).
+      d.hide(13);
       d.setChecked(12, settings.locatorOnOpen);
-      d.setChecked(13, settings.locatorOnOpen);
       d.setChecked(14, settings.locatorOnViewSwitch);
       d.setChecked(15, settings.locatorOnShift);
       d.setItems(17, [mark("Hide All"), mark("Hide Idle"), mark("Show All")], settings.lineCodes);

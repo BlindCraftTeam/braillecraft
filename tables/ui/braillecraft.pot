@@ -3058,7 +3058,8 @@ msgid "&Chosen languages:"
 msgstr ""
 
 #: ui-native/dialogs.xrc
-msgid "EBrailleMetaDialog"
+#: ui-web/app.js
+msgid "eBraille Metadata"
 msgstr ""
 
 #: ui-native/dialogs.xrc
@@ -6871,6 +6872,19 @@ msgstr ""
 msgid "The PDF could not be read."
 msgstr ""
 
+#: crates/bc-desktop/src/pdf_options.rs
+msgid "Custom Python Script"
+msgstr ""
+
+#: crates/bc-desktop/src/pdf_options.rs
+#: ui-web/app.js
+msgid "Units:"
+msgstr ""
+
+#: crates/bc-desktop/src/python_options.rs
+msgid "Logging Destination (Leave Blank for Internal Dialog)"
+msgstr ""
+
 #: crates/bc-desktop/src/spelling.rs
 #: ui-web/app.js
 msgid "The spell checker was not properly initialized."
@@ -7180,10 +7194,6 @@ msgid "Add"
 msgstr ""
 
 #: ui-web/app.js
-msgid "eBraille Metadata"
-msgstr ""
-
-#: ui-web/app.js
 msgid "Titles (1 per line):"
 msgstr ""
 
@@ -7285,10 +7295,6 @@ msgstr ""
 
 #: ui-web/app.js
 msgid "Include damper pedal marks"
-msgstr ""
-
-#: ui-web/app.js
-msgid "Units:"
 msgstr ""
 
 #: ui-web/app.js

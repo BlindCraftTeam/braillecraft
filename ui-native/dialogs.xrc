@@ -5432,7 +5432,7 @@
   </object>
   <object class="wxDialog" name="dlg2606">
     <size>250,230</size>
-    <title>EBrailleMetaDialog</title>
+    <title>eBraille Metadata</title>
     <object class="wxBoxSizer" name="vSizer">
       <orient>wxVERTICAL</orient>
       <object class="sizeritem">

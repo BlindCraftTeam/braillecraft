@@ -68,6 +68,7 @@ pub fn dialog() {
         c.set_selection(s.log_level);
     }
     if let Some(p) = named(&d, "FILEPICKER_PDF_LOG").and_then(|w| w.as_widget::<FilePickerCtrl>()) {
+        crate::speech::set_picker_name(&p, &bc_core::tr!("Logging Destination (Leave Blank for Internal Dialog)"));
         p.set_path(&s.log_file);
     }
     if d.show() == 1 {

@@ -25,9 +25,11 @@ use std::rc::Rc;
 
 use bc_core::help_map;
 use wxdragon::prelude::*;
+use wxdragon::widgets::webview::WebViewUserScriptInjectionTime;
 use wxdragon::widgets::{WebView, WebViewBackend};
 use wxdragon_sys as ffi;
 
+use crate::contents_tree::ContentsTree;
 use crate::settings_store;
 
 /// The tabs a command opens the window on (Contents, Index, Search and Favorites are tabs 0 to 3).
@@ -86,6 +88,29 @@ fn page_of(url: &str) -> Option<String> {
 
 // ------------------------------------------------------------------ the page
 
+/// WebKit on Linux: coming to a page puts the focus on its heading. With the focus on no element at all, Orca says
+/// "grayed" and does not begin to read.
+const FOCUS_HEADING: &str = "(() => {
+  const h = document.querySelector('h1');
+  if (!h) return;
+  h.tabIndex = -1;
+  h.style.outline = 'none';
+  const go = () => {
+    const e = document.activeElement;
+    if (e && e !== document.body && e !== h) return;
+    h.blur();
+    h.focus({ preventScroll: true });
+  };
+  addEventListener('focus', go);
+  if (document.hasFocus()) go();
+})();";
+
+/// F6 gives WebKit the focus without the element that had it saying so: it is given the focus anew.
+const FOCUS_AGAIN: &str = "(() => {
+  const e = document.activeElement && document.activeElement !== document.body ? document.activeElement : document.querySelector('h1');
+  if (e) { e.blur(); e.focus({ preventScroll: true }); }
+})();";
+
 /// The page pane: the browser engine or, without one, the wxHtmlWindow (vendor wxd_help.h).
 #[derive(Clone, Copy)]
 enum PageView {
@@ -108,6 +133,9 @@ impl PageView {
         if WebView::is_backend_available(engine) {
             let web = WebView::builder(parent).with_backend(engine).build();
             web.enable_context_menu(true);
+            if cfg!(target_os = "linux") {
+                web.add_user_script(FOCUS_HEADING, WebViewUserScriptInjectionTime::AtDocumentEnd);
+            }
             PageView::Web(web)
         } else {
             PageView::Html(HtmlPage(unsafe { ffi::wxd_HtmlPage_Create(parent.handle_ptr()) }))
@@ -221,10 +249,9 @@ struct Viewer {
     locating: Cell<bool>,
     tabs: Notebook,
     page: PageView,
-    contents: TreeCtrl,
-    /// The page of each contents entry, by the number its tree item carries, and the tree item.
+    contents: ContentsTree,
+    /// The page of each contents entry, by its number in the tree.
     contents_pages: Vec<String>,
-    contents_items: Vec<TreeItemId>,
     index_find: TextCtrl,
     index_list: ListBox,
     index: Vec<help_map::Topic>,
@@ -269,7 +296,7 @@ pub fn show(page: &str, tab: Tab) {
     v.frame.enable(true);
     v.frame.raise();
     match tab {
-        Tab::Contents => v.contents.set_focus(),
+        Tab::Contents => v.contents.tree.set_focus(),
         Tab::Favorites => v.favorites_list.set_focus(),
     }
 }
@@ -365,10 +392,13 @@ extern "C" fn on_f6(_data: *mut c_void, _id: c_int) {
                 1 => v.index_find.set_focus(),
                 2 => v.search_text.set_focus(),
                 3 => v.favorites_list.set_focus(),
-                _ => v.contents.set_focus(),
+                _ => v.contents.tree.set_focus(),
             }
         } else {
             v.page.widget().set_focus();
+            if let (PageView::Web(w), true) = (&v.page, cfg!(target_os = "linux")) {
+                w.run_script(FOCUS_AGAIN);
+            }
         }
     }
 }
@@ -432,25 +462,12 @@ fn build(dir: &std::path::Path) -> Viewer {
     // Contents: the books and pages of contents.hhc as a tree.
     let p = Panel::builder(&tabs).build();
     let s = BoxSizer::builder(Orientation::Vertical).build();
-    let contents = TreeCtrl::builder(&p).with_style(TreeCtrlStyle::HasButtons | TreeCtrlStyle::HideRoot | TreeCtrlStyle::LinesAtRoot).build();
-    labelled(&s, &p, bc_core::mark!("Contents:"), &contents, true);
+    let entries = help_map::sitemap(&read(dir, help_map::CONTENTS));
+    let contents = ContentsTree::build(&p, &entries.iter().map(|t| (t.depth, t.name.clone())).collect::<Vec<_>>());
+    labelled(&s, &p, bc_core::mark!("Contents:"), &contents.tree, true);
     p.set_sizer(s, true);
     tabs.add_page(&p, &bc_core::tr!("Contents"), true, None);
-    let mut contents_pages = Vec::new();
-    let mut contents_items = Vec::new();
-    if let Some(root) = contents.add_root("Help", None, None) {
-        let mut parents = vec![root];
-        for t in help_map::sitemap(&read(dir, help_map::CONTENTS)) {
-            parents.truncate(t.depth + 1);
-            let Some(parent) = parents.last().cloned() else { continue };
-            let n = contents_pages.len();
-            contents_pages.push(t.page.clone());
-            if let Some(item) = contents.append_item_with_data(&parent, &t.name, n, None, None) {
-                contents_items.push(item.clone());
-                parents.push(item);
-            }
-        }
-    }
+    let contents_pages = entries.into_iter().map(|t| t.page).collect();
 
     // Index: the keywords of index.hhk, narrowed as a word is typed.
     let p = Panel::builder(&tabs).build();
@@ -501,7 +518,8 @@ fn build(dir: &std::path::Path) -> Viewer {
     p.set_sizer(s, true);
     tabs.add_page(&p, &bc_core::tr!("Favorites"), false, None);
 
-    split.split_vertically(&left, &right, 340);
+    // Wide enough for all four tabs; GTK puts the last behind an arrow when they do not fit.
+    split.split_vertically(&left, &right, if cfg!(target_os = "linux") { 420 } else { 340 });
     split.set_minimum_pane_size(150);
 
     let v = Viewer {
@@ -517,7 +535,6 @@ fn build(dir: &std::path::Path) -> Viewer {
         page,
         contents,
         contents_pages,
-        contents_items,
         index_find,
         index_list,
         index,
@@ -550,18 +567,26 @@ fn build(dir: &std::path::Path) -> Viewer {
     if let Some(open) = open {
         open.on_click(|_| emboss_page(true));
     }
-    let open_contents = |item: Option<TreeItemId>| {
+    v.contents.on_choice(|| {
         with(|v| {
             if v.locating.get() {
                 return;
             }
-            let n = item.and_then(|i| v.contents.get_custom_data(&i)).and_then(|d| d.downcast_ref::<usize>().copied());
-            if let Some(page) = n.and_then(|n| v.contents_pages.get(n)).filter(|p| !p.is_empty()) {
+            if let Some(page) = v.contents.chosen().and_then(|n| v.contents_pages.get(n)).filter(|p| !p.is_empty()) {
                 v.page.load(page);
             }
         })
-    };
-    v.contents.on_selection_changed(move |e| open_contents(e.get_item()));
+    });
+    #[cfg(target_os = "linux")]
+    v.contents.tree.on_key_down(|e| {
+        let WindowEventData::Keyboard(k) = &e else { return };
+        let plain = !k.control_down() && !k.alt_down() && !k.shift_down();
+        let mut done = false;
+        if let Some(right) = [(WXK_RIGHT, true), (WXK_LEFT, false)].iter().find(|(c, _)| plain && k.get_key_code() == Some(*c)).map(|(_, r)| *r) {
+            with(|v| done = v.contents.arrow(right));
+        }
+        k.event.skip(!done);
+    });
     v.index_find.on_text_updated(|_| with(|v| v.fill_index(&v.index_find.get_value())));
     index_show.on_click(|_| with(|v| v.show_index()));
     v.index_list.on_item_double_clicked(|_| with(|v| v.show_index()));
@@ -668,12 +693,10 @@ impl Viewer {
             self.hide_or_show();
         }
         self.tabs.set_selection(Tab::Contents as usize);
-        let item = &self.contents_items[n];
         self.locating.set(true);
-        self.contents.ensure_visible(item);
-        self.contents.select_item(item);
+        self.contents.choose(n);
         self.locating.set(false);
-        self.contents.set_focus();
+        self.contents.tree.set_focus();
     }
 
     fn fill_index(&self, typed: &str) {

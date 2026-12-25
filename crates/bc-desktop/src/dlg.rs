@@ -329,6 +329,7 @@ impl Dlg {
             self.wire_label_mnemonics();
         }
         self.name_fields();
+        self.name_groups();
         self.fit_lists();
         if cfg!(target_os = "macos") {
             self.mac_button_order();
@@ -472,7 +473,41 @@ impl Dlg {
             if let Some(b) = self.win(cid).and_then(|w| w.as_widget::<Button>()) {
                 let text = b.get_label().replace(['&', '_'], "");
                 b.set_label(&text);
+                crate::speech::plain_button(&b, &text);
             }
+        }
+    }
+
+    /// Each control's group for Orca (speech::set_group): the smallest box with a title that holds it.
+    fn name_groups(&self) {
+        if !cfg!(target_os = "linux") {
+            return;
+        }
+        let place = |cid: i32| self.win(cid).map(|w| (w.get_position(), w.get_size()));
+        let boxes: Vec<(Point, Size, String)> = self
+            .controls()
+            .iter()
+            .filter(|(_, k)| *k == Ctl::Box)
+            .filter_map(|(cid, _)| {
+                let title = self.win(*cid)?.get_label().unwrap_or_default().replace('&', "");
+                place(*cid).filter(|_| !title.trim().is_empty()).map(|(p, s)| (p, s, title.trim().trim_end_matches(':').to_string()))
+            })
+            .collect();
+        for (cid, kind) in self.controls() {
+            if matches!(kind, Ctl::Static | Ctl::Box) {
+                continue;
+            }
+            let (Some(w), Some((p, s))) = (self.win(*cid), place(*cid)) else { continue };
+            let (x, y) = (p.x + s.width / 2, p.y + s.height / 2);
+            let own = self.label_of(*cid).and_then(|l| self.win(l)).and_then(|l| l.get_label()).unwrap_or_default().replace('&', "");
+            let around = boxes
+                .iter()
+                .filter(|(bp, bs, _)| (bp.x..bp.x + bs.width).contains(&x) && (bp.y..bp.y + bs.height).contains(&y))
+                .min_by_key(|(_, bs, _)| i64::from(bs.width) * i64::from(bs.height))
+                .map(|(_, _, title)| title.as_str())
+                // A box whose title is the control's own name already.
+                .filter(|t| *t != own.trim().trim_end_matches(':'));
+            crate::speech::set_group(&w, around);
         }
     }
 
