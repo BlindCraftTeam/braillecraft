@@ -3405,6 +3405,14 @@ msgid "Puma-style (0x83)"
 msgstr ""
 
 #: crates/bc-core/src/emboss_setup.rs
+msgid "Single"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
+msgid "Double"
+msgstr ""
+
+#: crates/bc-core/src/emboss_setup.rs
 msgid "Lowercase"
 msgstr ""
 
@@ -6012,6 +6020,11 @@ msgstr ""
 #: crates/bc-desktop/src/commands.rs
 #: ui-web/app.js
 msgid "Please re-insert the stack of embossed sheets to emboss the second side."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Please insert the next braille sheet."
 msgstr ""
 
 #: crates/bc-desktop/src/commands.rs

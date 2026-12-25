@@ -81,7 +81,7 @@ pub fn with_catalog<R>(f: impl FnOnce(Result<&Catalog, &str>) -> R) -> R {
     })
 }
 
-pub use bc_core::emboss_setup::{find_model, form_name, form_name_with_prefix, Layout, Output, Setup, TranSendPrinters, BAUDS, CASES, HANDSHAKING, LINE_ENDS, PAGE_ENDS, PARITIES, TRANSEND_FILTERS};
+pub use bc_core::emboss_setup::{find_model, form_name, form_name_with_prefix, Layout, Output, Setup, TranSendPrinters, BAUDS, CASES, HANDSHAKING, LINE_ENDS, PAGE_ENDS, PARITIES, SPACINGS, TRANSEND_FILTERS};
 
 /// Whether new setups take the European order of default forms (spec 25 12.3): the user locale's country
 /// code decides; here the region of the system's language (its canonical name, such as en_GB: the user locale on
@@ -285,7 +285,7 @@ fn run_tool(exe: &std::path::Path, text: &[u8], copies: u32, vshift: u32, form: 
 /// takes the setup's serial settings and `model`'s serial port block for its handshaking (spec A17.10).
 pub fn target(s: &Setup, model: &Model) -> Option<bc_core::emboss_out::Target> {
     use bc_core::embossers::Value;
-    use bc_core::emboss_out::{Serial, Target};
+    use bc_core::emboss_out::{Serial, Slow, Target};
     let block = match s.handshaking {
         0 => model.get("HardwareDCB"),
         1 => model.get("SoftwareDCB"),
@@ -309,6 +309,11 @@ pub fn target(s: &Setup, model: &Model) -> Option<bc_core::emboss_out::Target> {
                 stop_bits: s.stop_bits,
                 handshaking: s.handshaking,
                 block,
+            }),
+            slow: s.one_at_a_time.then(|| Slow {
+                text: s.text_delay,
+                control: s.control_delay,
+                has_controls: !["Emb_PumaEmbosserDriver", "Emb_ElekulEmbosserDriver"].contains(&s.driver(model)),
             }),
         },
     })
@@ -426,7 +431,11 @@ fn fill_sheet(general: &Dlg, device: &Dlg, advanced: &Dlg, s: &Setup, cat: &Cata
     device.set_checked(52, s.z_fold);
     // The page's other fields as the setup has them; one it does not hold is empty (after a change of model those
     // the model gives, spec 25 18.3).
-    for cid in [16, 21, 23, 27, 30, 33, 43] {
+    for cid in bc_core::emboss_setup::DEVICE_CHECKS {
+        device.set_checked(cid, s.device_number(cid) != 0);
+    }
+    device.set_own_items(18, SPACINGS, Some(s.device_number(18).min(1)));
+    for cid in bc_core::emboss_setup::DEVICE_TEXTS {
         let value = s.device_other.iter().find(|(c, _)| *c == cid).map_or("", |(_, v)| v.as_str());
         device.set_text(cid, value);
     }
@@ -436,7 +445,8 @@ fn fill_sheet(general: &Dlg, device: &Dlg, advanced: &Dlg, s: &Setup, cat: &Cata
     advanced.set_text(7, &s.start_codes);
     advanced.set_text(9, &s.end_codes);
     advanced.set_own_items(12, LINE_ENDS, Some(s.end_of_line.min(2) as u32));
-    advanced.set_own_items(14, PAGE_ENDS, Some(s.end_of_page.min(5) as u32));
+    // Control-R (6, the Elekul 03) is not in the list: nothing is chosen, and it is kept.
+    advanced.set_own_items(14, PAGE_ENDS, (s.end_of_page < 6).then_some(s.end_of_page as u32));
     advanced.set_checked(15, s.eol_on_full_line);
     advanced.set_checked(16, s.eop_on_full_page);
     advanced.set_checked(17, s.pad_lines);
@@ -882,12 +892,17 @@ fn read_sheet(p: &[Dlg], base: &Setup, cat: &Catalog, model: &str) -> Setup {
     s.reverse_order = device.checked(44);
     s.vshift = device.chosen_in(46, bc_core::emboss_p55::VSHIFTS).unwrap_or(s.vshift);
     s.z_fold = device.checked(52);
-    s.device_other = [16, 21, 23, 27, 30, 33, 43].iter().map(|c| (*c, device.text(*c))).collect();
+    // Page 1 facing down, the serial number, the separator sheet and binding signatures, as 1 or 0.
+    let flag = |on: bool| u8::from(on).to_string();
+    s.device_other = bc_core::emboss_setup::DEVICE_TEXTS.iter().map(|c| (*c, device.text(*c))).collect();
+    bc_core::emboss_setup::clamp_device_numbers(&mut s.device_other);
+    s.device_other.extend(bc_core::emboss_setup::DEVICE_CHECKS.iter().map(|c| (*c, flag(device.checked(*c)))));
+    s.device_other.push((18, flag(device.chosen_in(18, SPACINGS) == Some(1))));
     s.custom_codes = advanced.checked(5);
     s.start_codes = advanced.text(7);
     s.end_codes = advanced.text(9);
     s.end_of_line = advanced.chosen_in(12, LINE_ENDS).unwrap_or(0);
-    s.end_of_page = advanced.chosen_in(14, PAGE_ENDS).unwrap_or(0);
+    s.end_of_page = advanced.chosen_in(14, PAGE_ENDS).unwrap_or(if base.end_of_page == 6 { 6 } else { 0 });
     s.eol_on_full_line = advanced.checked(15);
     s.eop_on_full_page = advanced.checked(16);
     s.pad_lines = advanced.checked(17);

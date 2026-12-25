@@ -16,6 +16,8 @@ pub enum LineEnd {
     Puma,
 }
 
+use crate::emboss_braillo::Braillo;
+
 /// Everything a job needs from the embosser setup and model.
 #[derive(Debug, Clone)]
 pub struct Options {
@@ -47,9 +49,11 @@ pub struct Options {
     pub line_end: LineEnd,
     /// End of page indicator, 0 to 6 (section 4d).
     pub end_of_page: u8,
-    /// Send the line end after a full line; send the page end after a full page.
+    /// Send the line end after a full line.
     pub eol_on_full_line: bool,
-    pub eop_on_full_page: bool,
+    /// A single-sided job on an embosser set for interpoint with no escape codes to tell it: each side's page end goes
+    /// twice, so the back of the sheet stays blank (FUN_1003d7b0).
+    pub blank_backs: bool,
     /// Add a blank side to an odd number of interpoint sides.
     pub make_up_sides: bool,
     /// The job start sequence (the driver's, then the custom codes) and the custom end codes.
@@ -63,12 +67,18 @@ pub struct Options {
     pub copies_by_embosser: bool,
     /// The Typewriter driver (spec 25 section 21): the job goes as messages (typewriter_job), not as a byte stream.
     pub typewriter: bool,
-    /// The form's line count and the setup's PageWrap (its full page choice off), which the Typewriter driver's page
-    /// end looks at.
+    /// The lines the form holds (FUN_1001d380) and the setup's PageWrap (its full page choice off): a page that fills
+    /// the form gets no page end on an embosser that wraps pages itself.
     pub form_lines: u32,
     pub page_wrap: bool,
     /// What the embosser does with a picture's rows (spec 06 section 9).
     pub graphics: Graphics,
+    /// The Braillo driver's own job, page and copy codes.
+    pub braillo: Option<Braillo>,
+    /// A driver that sends whole pages of its own form.
+    pub own: Option<crate::emboss_ink::Own>,
+    /// The print between the braille lines, on an embosser that prints it itself; none when it is off.
+    pub ink: Option<crate::emboss_ink::Ink>,
 }
 
 /// The model's picture flags and the driver's picture behaviour (spec 06 section 9, spec 39 section 8). A model with
@@ -90,8 +100,9 @@ pub struct Graphics {
     pub index_level: Option<u32>,
     /// The Enabling driver (an empty 1.6 mm row's extra byte).
     pub enabling: bool,
-    /// The Braillo driver: a page with a picture as a dot bitmap cut back into cells.
-    pub braillo: bool,
+    /// What an empty 1.6 mm row is sent as on an Enabling embosser (FUN_1003aaa0): 7F in the North American and the
+    /// Italian encoding, a space in the Spanish one, else nothing.
+    pub empty_row: Option<u8>,
     /// The setup's Customize (setup+0x3f0, the model's Customize line copied in on a change of model, spec 25
     /// 18.3): for the Index SI form, the low byte the place of the resolution (27 when 0) and byte 1 the count of
     /// places (40 when 0); a low byte of 1 sends the one byte 0x05 instead (the string at 0x1050a00e is 05 00).
@@ -99,7 +110,7 @@ pub struct Graphics {
 }
 
 impl Graphics {
-    pub fn of(model: &crate::embossers::Model, driver: &str, index_level: u32) -> Graphics {
+    pub fn of(model: &crate::embossers::Model, driver: &str, index_level: u32, encoding: &str) -> Graphics {
         Graphics {
             vp: model.flag("VPGraphics"),
             index20: model.flag("Index20Graphics"),
@@ -111,7 +122,11 @@ impl Graphics {
             mountbatten: driver == "Emb_MountbattenEmbosserDriver",
             index_level: driver.contains("Index").then_some(index_level),
             enabling: driver.contains("Enabling"),
-            braillo: driver.contains("Braillo"),
+            empty_row: match encoding.to_ascii_lowercase().as_str() {
+                "north american english" | "italian" if driver.contains("Enabling") => Some(0x7f),
+                "spanish" if driver.contains("Enabling") => Some(b' '),
+                _ => None,
+            },
             customize: model.number("Customize").map_or(0, |n| n as u32),
         }
     }
@@ -136,15 +151,22 @@ pub fn dot_geometry(mode: u8) -> (u32, u32, u32) {
 
 /// The dots of a side as points (x, y) in hundredths of a millimetre from the first cell's top left: each line's
 /// characters as their cells' dots, a picture row placed left, centred or right on the page width
-/// (cells - 1) * 6.0 mm + 2.5 mm (the Index dot mode, FUN_1003eda0; the Tiger's drawn page takes the same).
+/// (cells - 1) * 6.0 mm + 2.5 mm (the Index dot mode, FUN_1003eda0).
 /// INFERENCE: the point order (x, y) inside FUN_1003eda0 (spec 39 STILL UNKNOWN 7).
 pub fn side_dots(cells: u32, lines: &[String]) -> Vec<(u32, u32)> {
-    let width = (cells.max(1) - 1) * 600 + 250;
+    dots_of(cells, lines, &dot_geometry)
+}
+
+/// side_dots with the dot distance, character width and row height that `geometry` gives for each graphics mode (1
+/// text).
+fn dots_of(cells: u32, lines: &[String], geometry: &dyn Fn(u8) -> (u32, u32, u32)) -> Vec<(u32, u32)> {
+    let (pitch, cell, _) = geometry(1);
+    let width = (cells.max(1) - 1) * cell + pitch;
     let mut out = Vec::new();
     let mut y = 0u32;
     for l in lines {
         let (mode, align, row) = crate::picture::read_graphic_line(l).unwrap_or((1, 0, l.as_str()));
-        let (pitch, charw, rowh) = dot_geometry(mode);
+        let (pitch, charw, rowh) = geometry(mode);
         let len = row.chars().count() as u32 * charw;
         let mut x = match align {
             1 => width.saturating_sub(len) / 2,
@@ -185,7 +207,7 @@ impl Default for Options {
             line_end: LineEnd::CrLf,
             end_of_page: 0,
             eol_on_full_line: true,
-            eop_on_full_page: true,
+            blank_backs: false,
             make_up_sides: true,
             start: Vec::new(),
             end: Vec::new(),
@@ -197,6 +219,9 @@ impl Default for Options {
             form_lines: 25,
             page_wrap: false,
             graphics: Graphics::default(),
+            braillo: None,
+            own: None,
+            ink: None,
         }
     }
 }
@@ -285,12 +310,20 @@ struct Writer<'a> {
     o: &'a Options,
     t: [u8; 128],
     out: Vec<u8>,
-    /// End of page mode 1: the line end of the last line is held back until another line follows.
-    held: bool,
+    /// End of page mode 1: the line end of the last line is held back until another line follows, with the byte that
+    /// goes before it, if any.
+    held: Option<Option<u8>>,
+    /// The lines sent on this side, and the sides of this copy so far with this one (job[0xa0] and job[0xa1]).
+    sent: u32,
+    opened: u32,
+    /// The text sides (all but blank ones made up at the end) of a copy.
+    count: u32,
     /// The mode the embosser is in (1 text, 2, 4, 8 a picture's resolution) and whether the Index resolution
     /// command went out (once a job).
     mode: u8,
     index_sent: bool,
+    /// Braillo: the kind of the sheet's front page.
+    kind: u8,
 }
 
 impl Writer<'_> {
@@ -311,10 +344,23 @@ impl Writer<'_> {
     }
 
     fn release(&mut self) {
-        if self.held {
-            self.held = false;
+        if let Some(before) = self.held.take() {
+            self.out.extend(before);
             self.line_end();
         }
+    }
+
+    /// The end of a line that reaches to `column`: held back in end of page mode 1; else sent, but not after a line
+    /// that reaches the rightmost cell when the embosser wraps lines itself. `before` goes just before it.
+    fn end_line(&mut self, column: u32, before: Option<u8>) {
+        let o = self.o;
+        if o.end_of_page == 1 {
+            self.held = Some(before);
+        } else if column + o.device_left < self.rightmost() || o.eol_on_full_line {
+            self.out.extend(before);
+            self.line_end();
+        }
+        self.sent += 1;
     }
 
     /// The rightmost cell the embosser places: the setup's setting as it is, 0 included (spec A17.1).
@@ -345,7 +391,6 @@ impl Writer<'_> {
     fn line(&mut self, text: &str, odd: bool) {
         self.release();
         self.switch(1);
-        let o = self.o;
         let pad = self.pad(odd);
         for _ in 0..pad {
             self.byte(b' ');
@@ -361,99 +406,115 @@ impl Writer<'_> {
             self.byte(c);
         }
         let len = cells.len() as u32;
-        // The line end goes after a line that ends before the rightmost cell, or after every line when the setup
-        // sends it after a full line.
-        let column = pad + len;
-        if column + o.device_left >= self.rightmost() && !o.eol_on_full_line {
-            return;
-        }
-        if o.end_of_page == 1 {
-            self.held = true;
-        } else {
+        self.end_line(pad + len, None);
+    }
+
+    /// The page end code (FUN_1001cd50): a side with no line gets two spaces and a line end first, so the embosser
+    /// feeds the sheet.
+    fn page_code(&mut self) {
+        if self.sent < 1 {
+            self.out.extend_from_slice(b"  ");
             self.line_end();
         }
+        match self.o.end_of_page {
+            2 | 4 => {}
+            3 => self.byte(0x0b),
+            5 => self.out.push(0x83),
+            6 => self.out.push(0x12),
+            _ => self.byte(0x0c),
+        }
     }
 
-    /// The end of a side that sent `sent` lines.
-    fn page_end(&mut self, sent: u32) {
-        // A page never ends in a picture's mode (the Generic close page).
+    /// The end of a side (FUN_1003d7b0); `picture` is a side with a picture on it.
+    fn page_end(&mut self, picture: bool) {
+        self.held = None;
+        // A page never ends in a picture's mode.
         self.switch(1);
         let o = self.o;
-        let full = sent >= o.lines;
-        if full && !o.eop_on_full_page {
-            self.release();
-            return;
-        }
-        match o.end_of_page {
-            1 => {
-                self.held = false;
-                self.byte(0x0c);
+        let enabling = o.graphics.enabling;
+        if matches!(o.end_of_page, 2 | 6) {
+            while o.top_margin + self.sent < o.form_lines {
+                self.line_end();
+                self.sent += 1;
             }
-            2 | 6 => {
-                self.release();
-                for _ in sent..o.lines {
-                    self.line_end();
+            if o.end_of_page == 6 {
+                self.page_code();
+            }
+        } else if o.page_wrap && o.top_margin + self.sent == o.form_lines && !(enabling && !o.interpoint && picture) {
+            // The embosser goes to the next page by itself.
+        } else {
+            if o.braillo.as_ref().is_some_and(|b| b.serial_after(self.opened, self.count, o)) {
+                self.out.extend_from_slice(b"\x1b4");
+            }
+            if o.interpoint && picture && enabling {
+                self.out.extend_from_slice(b"\x1bi@\x1bSA");
+            } else {
+                // PORT CHOICE: the reference sends no page end after a picture side of an interpoint job on any other
+                // embosser either (Braillo apart), which would run the next page on; BrailleCraft sends it.
+                self.page_code();
+            }
+            if o.blank_backs && !o.interpoint {
+                if o.braillo.is_some() {
+                    self.sent = 0;
                 }
-                if o.end_of_page == 6 {
-                    self.byte(0x12);
-                }
-            }
-            3 => {
-                self.release();
-                self.byte(0x0b);
-            }
-            4 => self.release(),
-            5 => {
-                self.release();
-                self.out.push(0x83);
-            }
-            _ => {
-                self.release();
-                self.byte(0x0c);
+                self.page_code();
             }
         }
+        self.sent = 0;
     }
 
-    fn side(&mut self, page: Option<&[String]>, odd: bool) {
+    /// A side opened, for the page `kind` (1 text, 2 with a picture, 0 a Braillo separator).
+    fn open(&mut self, kind: u8) {
         let o = self.o;
+        if o.interpoint && kind > 1 && o.graphics.enabling {
+            self.out.extend_from_slice(b"\x1biA\x1bS@");
+        }
         // The top margin is blank lines, less the embosser's own top margin setting (the Generic driver's open
         // page).
         for _ in 0..o.top_margin.saturating_sub(o.device_top) {
             self.line_end();
         }
-        match page {
-            Some(lines) => {
-                // Trailing blank lines are not sent; a page with no text is a blank side.
-                let last = lines.iter().rposition(|l| !l.trim().is_empty());
-                let picture = lines.iter().any(|l| crate::picture::read_graphic_line(l).is_some());
-                if picture && o.graphics.index_level.is_some_and(|v| v >= 6) {
-                    return self.dot_side(&lines[..last.map_or(0, |l| l + 1)]);
-                }
-                if picture && o.graphics.braillo {
-                    return self.braillo_side(&lines[..last.map_or(0, |l| l + 1)], odd);
-                }
-                match last {
-                    Some(last) => {
-                        let mut sent = 0;
-                        for l in &lines[..=last] {
-                            match crate::picture::read_graphic_line(l) {
-                                Some((mode, align, row)) => {
-                                    if self.graphic(mode, align, row, odd) {
-                                        sent += 1;
-                                    }
-                                }
-                                None => {
-                                    self.line(l.trim_end(), odd);
-                                    sent += 1;
-                                }
-                            }
-                        }
-                        self.page_end(sent);
-                    }
-                    None => self.blank_side(),
-                }
+        self.opened += 1;
+        self.sent = 0;
+    }
+
+    /// One side: page `number` (from 1, 0 a blank side) with its lines.
+    fn side(&mut self, page: Option<&[String]>, number: u32, odd: bool) {
+        let o = self.o;
+        // Trailing blank lines are not sent; a page with no text is a blank side.
+        let lines = page.unwrap_or(&[]);
+        let lines = &lines[..lines.iter().rposition(|l| !l.trim().is_empty()).map_or(0, |l| l + 1)];
+        let picture = lines.iter().any(|l| crate::picture::read_graphic_line(l).is_some());
+        if let Some(b) = &o.braillo {
+            return self.braillo_page(b, lines, odd, if picture { 2 } else { 1 });
+        }
+        self.open(if picture { 2 } else { 1 });
+        if picture && o.graphics.index_level.is_some_and(|v| v >= 6) {
+            self.dot_side(lines);
+            self.sent = 0;
+            return;
+        }
+        self.lines(lines, odd, number);
+        if o.graphics.index_level.is_some_and(|v| v >= 6) {
+            // From level 6 an Index page always ends in a form feed (FUN_1003eb30).
+            self.held = None;
+            self.out.push(0x0c);
+            self.sent = 0;
+            return;
+        }
+        self.page_end(picture);
+    }
+
+    fn lines(&mut self, lines: &[String], odd: bool, number: u32) {
+        for (n, l) in lines.iter().enumerate() {
+            match crate::picture::read_graphic_line(l) {
+                Some((mode, align, row)) => self.graphic(mode, align, row, odd),
+                None => self.line(l.trim_end(), odd),
             }
-            None => self.blank_side(),
+            // The line's print, for an Index that prints it (FUN_1003e5a0).
+            if let (Some(ink), Some(side)) = (&self.o.ink, (number as usize).checked_sub(1)) {
+                self.out.extend(ink.index_line(side, n));
+            }
         }
     }
 
@@ -524,12 +585,11 @@ impl Writer<'_> {
     /// One picture row (the Generic send line with a mode above 1): dropped, nothing sent, when the model has no
     /// picture flag; else the mode switch, the line's padding with the alignment on 1.5 picture characters a cell
     /// added (it may go below none), the row through the character table, and the line end as a text line has it.
-    /// Answers whether the row went out (it then counts as a line of the page).
-    fn graphic(&mut self, mode: u8, align: u8, row: &str, odd: bool) -> bool {
+    fn graphic(&mut self, mode: u8, align: u8, row: &str, odd: bool) {
         self.release();
         let o = self.o;
         if !o.graphics.any() {
-            return false;
+            return;
         }
         self.switch(mode);
         let len = row.chars().count() as i64;
@@ -546,20 +606,9 @@ impl Writer<'_> {
         for c in row.chars() {
             self.byte(if c.is_ascii() { c as u8 } else { b' ' });
         }
-        // An empty 1.6 mm row on an Enabling embosser in the North American encoding gets one 0x7F (FUN_1003aaa0).
-        if o.graphics.enabling && mode == 8 && len == 0 && o.encoding.is_none() {
-            self.out.push(0x7f);
-        }
-        let column = pad.max(0) as u32 + len as u32;
-        if column + o.device_left >= self.rightmost() && !o.eol_on_full_line {
-            return true;
-        }
-        if o.end_of_page == 1 {
-            self.held = true;
-        } else {
-            self.line_end();
-        }
-        true
+        // An empty 1.6 mm row on an Enabling embosser gets one byte before its line end (FUN_1003aaa0).
+        let before = if mode == 8 && len == 0 { o.graphics.empty_row } else { None };
+        self.end_line(pad.max(0) as u32 + len as u32, before);
     }
 
     /// An Index page with a picture at level 6 and above (FUN_1003eda0, FUN_1003eb30): ESC F, every dot of the page
@@ -573,16 +622,40 @@ impl Writer<'_> {
         self.out.extend_from_slice(b";\x0c");
     }
 
-    /// A Braillo page with a picture (FUN_1002ed90, FUN_1002ee80): ESC N0 ESC M08 (no extra line spacing), each
+    /// A Braillo page of `kind` 1 text, 2 with a picture or 0 the separator sheet (FUN_1002ea10, FUN_1002ed90,
+    /// FUN_1002ee80): with signatures, the sheets of the signature that starts here; on a front (or any side of a
+    /// single-sided job) of a BrailloHGapGraphics model, the line spacing codes: the setup's for text, else ESC N0
+    /// ESC M08. A back side goes the way its front went, as the spacing holds for the sheet.
+    fn braillo_page(&mut self, b: &Braillo, lines: &[String], odd: bool, kind: u8) {
+        let o = self.o;
+        if let Some(sheets) = b.signature_starting(self.opened, self.count, o) {
+            self.out.extend(format!("\x1bP{sheets:02}").bytes());
+        }
+        if self.opened % 2 == 0 || !o.interpoint {
+            self.kind = kind;
+            if o.graphics.braillo_hgap {
+                let codes = if kind == 1 { format!("\x1bN{}\x1bM{:02}", b.double, b.spacing) } else { "\x1bN0\x1bM08".into() };
+                self.out.extend(codes.bytes());
+            }
+        }
+        self.open(self.kind);
+        if self.kind == 1 {
+            self.lines(lines, odd != b.page_1_down, 0);
+        } else {
+            self.braillo_dots(lines, odd != b.page_1_down);
+        }
+        self.page_end(self.kind > 1);
+    }
+
+    /// The lines of a Braillo page with a picture on it: each
     /// character's dots set in a page bitmap (text 2 dots wide plus the vertical gap, on lines 3 dots plus the
     /// horizontal gap apart; a picture row 2 by 3 dots), then the bitmap cut back into cells, at most 100 a row,
     /// sent as text lines (trailing spaces dropped, an empty row as two spaces, trailing empty rows dropped).
     /// INFERENCE: a gap of 1 dot row between text lines with BrailloHGapGraphics and 1 dot column with
     /// BrailloVGapGraphics (spec 39 section 8.7: the Braillo text lines are 4 dot rows apart).
-    fn braillo_side(&mut self, lines: &[String], odd: bool) {
+    fn braillo_dots(&mut self, lines: &[String], odd: bool) {
         let g = &self.o.graphics;
         let (hgap, vgap) = (usize::from(g.braillo_hgap), usize::from(g.braillo_vgap));
-        self.out.extend_from_slice(b"\x1bN0\x1bM08");
         let mut dots: Vec<Vec<bool>> = Vec::new();
         let mut set = |x: usize, y: usize| {
             if dots.len() <= y {
@@ -631,14 +704,26 @@ impl Writer<'_> {
         for r in &rows {
             self.line(r, odd);
         }
-        self.page_end(rows.len() as u32);
     }
 
-    /// A blank side: two spaces and a line end, then the page end, so the embosser feeds the sheet (section 4d).
-    fn blank_side(&mut self) {
-        self.out.extend_from_slice(b"  ");
-        self.line_end();
-        self.page_end(1);
+    /// The end of a copy (FUN_1003dc80): an odd side of a job on both sides or on folded sheets gets a blank one,
+    /// then a folded sheet with only one half used gets two more; not for a model that makes them up itself. The
+    /// blank sides made here are given by themselves, each its own piece.
+    fn end_copy(&mut self) -> Vec<Vec<u8>> {
+        let o = self.o;
+        let mut blanks = Vec::new();
+        if o.make_up_sides && (o.interpoint || o.booklet) {
+            let mut n = self.opened % 2;
+            if o.booklet && (self.opened + n + 1) / 2 % 2 == 1 {
+                n += 2;
+            }
+            for _ in 0..n {
+                self.page_code();
+                self.opened += 1;
+                blanks.push(std::mem::take(&mut self.out));
+            }
+        }
+        blanks
     }
 }
 
@@ -680,38 +765,62 @@ pub struct JobPieces {
 }
 
 pub fn job_pieces(o: &Options, pages: &[Option<Vec<String>>], copies: u32, which: Sides) -> JobPieces {
-    let mut w = Writer { o, t: char_table(o), out: Vec::new(), held: false, mode: 1, index_sent: false };
-    w.out.extend_from_slice(&o.start);
-    if o.end_of_page == 6 {
-        w.byte(0x12);
+    if let Some(own) = &o.own {
+        return own.pieces(o, pages, copies, which);
     }
+    let count = pages.len() as u32;
+    let mut w = Writer { o, t: char_table(o), out: Vec::new(), held: None, sent: 0, opened: 0, count, mode: 1, index_sent: false, kind: 1 };
+    w.out.extend_from_slice(&o.start);
     let start = std::mem::take(&mut w.out);
     let mut out_sides = Vec::new();
-    let mut sides: Vec<Option<&[String]>> = pages.iter().map(|p| p.as_deref()).collect();
-    if o.interpoint && sides.len() % 2 == 1 && o.make_up_sides {
-        sides.push(None);
-    }
+    // The order the sides go in: page numbers from 1, 0 a blank side.
+    let order: Vec<u32> = match &o.braillo {
+        Some(b) => b.order(count, o),
+        None => {
+            let blank = o.interpoint && count % 2 == 1 && o.make_up_sides;
+            (1..=count).chain(blank.then_some(0)).collect()
+        }
+    };
     let copies = if o.copies_by_embosser { 1 } else { copies.max(1) };
     let mut front = true;
-    let mut last_dropped = false;
-    for _ in 0..copies {
-        for (i, side) in sides.iter().enumerate() {
-            w.side(*side, i % 2 == 0);
-            last_dropped = match which {
-                Sides::All => false,
-                Sides::Fronts => !front,
-                Sides::Backs => front,
-            };
-            let piece = std::mem::take(&mut w.out);
-            if !last_dropped {
-                out_sides.push((i + 1, piece));
-            }
-            front = !front;
+    let mut push = |front: &mut bool, number: usize, piece: Vec<u8>| {
+        let dropped = match which {
+            Sides::All => false,
+            Sides::Fronts => !*front,
+            Sides::Backs => *front,
+        };
+        if !dropped {
+            out_sides.push((number, piece));
         }
-    }
-    w.release();
-    if last_dropped {
-        w.out.clear();
+        *front = !*front;
+    };
+    for _ in 0..copies {
+        w.opened = 0;
+        w.sent = 0;
+        if let Some(b) = &o.braillo {
+            w.out.extend(b.copy_start(count, o));
+        }
+        for (i, &n) in order.iter().enumerate() {
+            let page = (n as usize).checked_sub(1).and_then(|n| pages.get(n)).and_then(|p| p.as_deref());
+            w.side(page, n, i % 2 == 0);
+            let piece = std::mem::take(&mut w.out);
+            push(&mut front, i + 1, piece);
+        }
+        let mut number = order.len();
+        for blank in w.end_copy() {
+            number += 1;
+            push(&mut front, number, blank);
+        }
+        if let Some(b) = o.braillo.as_ref().filter(|b| b.separator) {
+            // The separator sheet: a blank page of a form a little longer, then the form again (FUN_1002ef60).
+            w.out.extend(b.start(o, true));
+            let odd = w.opened % 2 == 0;
+            w.braillo_page(b, &[], odd, 0);
+            let mut piece = std::mem::take(&mut w.out);
+            piece.extend(w.end_copy().concat());
+            piece.extend(b.start(o, false));
+            push(&mut front, number + 1, piece);
+        }
     }
     w.out.extend_from_slice(&o.end);
     if o.control_d {
@@ -822,18 +931,131 @@ pub fn typewriter_job(o: &Options, pages: &[Option<Vec<String>>], copies: u32, w
     out
 }
 
-/// A Tiger job (spec 06 section 9.6): the Tiger is driven through the system's printer driver, which embosses what
-/// is drawn, so each side is drawn as its dots, text and pictures alike (no picture flag is looked at), in
-/// hundredths of a millimetre from the printable area's top left, after the binding margin and the top margin.
-/// INFERENCE: the text dots at the 2.5 mm, 6.0 mm cell, 10.0 mm line geometry (the driver this follows draws text in
-/// its braille font and the picture rows 0x14 units apart, units not known; spec 39 STILL UNKNOWN 8).
-pub fn tiger_pages(o: &Options, pages: &[Option<Vec<String>>]) -> Vec<Vec<(u32, u32)>> {
-    let (dx, dy) = (o.binding * 600, o.top_margin * 1000);
+/// The paper a Tiger job is drawn for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TigerSheet {
+    /// The form's width and length (tenths of an inch) and the most cells it takes.
+    pub width: u32,
+    pub length: u32,
+    pub cells: u32,
+    /// A Columbia or BrailleTrac, which cannot emboss at the top edge: with no top margin its first line stands half
+    /// an inch down, with a margin of one line a quarter of an inch.
+    pub top_edge: bool,
+}
+
+impl TigerSheet {
+    const CELL: u32 = 635;
+    const LINE: u32 = 1016;
+    /// Where a cell's first dot stands in its cell and line. INFERENCE: from the room the driver leaves for the print,
+    /// whose box starts a tenth of an inch down and ends as much below the line.
+    const DOT: (u32, u32) = (127, 254);
+
+    /// The place of the first dot of a front and of a back, and of the first line.
+    fn place(&self, o: &Options) -> (u32, u32, u32) {
+        // On a back the binding margin is what the page leaves of the form's width.
+        let mirrored = (self.cells + o.device_left).saturating_sub(o.cells + o.binding) * Self::CELL;
+        let edge = match o.top_margin {
+            0 if self.top_edge => 1270,
+            1 if self.top_edge => 635,
+            _ => 0,
+        };
+        (o.binding.saturating_sub(o.device_left) * Self::CELL + Self::DOT.0, mirrored + Self::DOT.0, o.top_margin.saturating_sub(o.device_top) * Self::LINE + edge + Self::DOT.1)
+    }
+}
+
+/// dot_geometry on a Tiger.
+fn tiger_geometry(mode: u8) -> (u32, u32, u32) {
+    match mode {
+        1 => (254, TigerSheet::CELL, TigerSheet::LINE),
+        _ => {
+            let pitch = dot_geometry(mode).0 * 254 / 250;
+            (pitch, 2 * pitch, 3 * pitch)
+        }
+    }
+}
+
+/// The print of a Tiger job's sides (Options::ink), in twips, for a Tiger that prints ink (FUN_10042a00): each run from
+/// its cell, against the bottom of a box a line high that starts a tenth of an inch below the top of its line. No
+/// Tiger that prints ink takes folded sheets; those get none.
+pub fn tiger_prints(o: &Options, sheet: &TigerSheet, pages: &[Option<Vec<String>>]) -> Vec<Vec<crate::ink::Item>> {
+    let Some(ink) = o.ink.as_ref().filter(|_| !o.booklet) else { return Vec::new() };
+    let twips = |v: u32| (i64::from(v) * 1440 / 2540) as i32;
+    let (binding, mirrored, top) = sheet.place(o);
     pages
         .iter()
-        .map(|p| {
-            let lines: &[String] = p.as_deref().unwrap_or(&[]);
-            side_dots(o.cells, lines).into_iter().map(|(x, y)| (x + dx, y + dy)).collect()
+        .enumerate()
+        .map(|(n, page)| {
+            let left = if o.interpoint && n % 2 == 1 { mirrored } else { binding };
+            let mut items = Vec::new();
+            let mut y = top;
+            for (i, line) in page.as_deref().unwrap_or(&[]).iter().enumerate() {
+                for (at, text) in ink.sides.get(n).and_then(|s| s.get(i)).into_iter().flatten() {
+                    // The first dot's height, a tenth of an inch below the top of the line, is the top of the box.
+                    let top = twips(y);
+                    items.push(crate::ink::Item {
+                        x: twips(left - TigerSheet::DOT.0 + *at as u32 * TigerSheet::CELL),
+                        top,
+                        bottom: top + twips(TigerSheet::LINE),
+                        width: sheet.width as i32 * 144,
+                        text: text.clone(),
+                    });
+                }
+                y += tiger_geometry(crate::picture::read_graphic_line(line).map_or(1, |g| g.0)).2;
+            }
+            items
+        })
+        .collect()
+}
+
+/// A Tiger job (spec 06 section 9.6): the Tiger is driven through the system's printer driver, which embosses what
+/// is drawn, so each printed side is drawn as its dots, text and pictures alike (no picture flag is looked at), in
+/// hundredths of a millimetre from the printable area's top left. A cell is a quarter of an inch wide and a line 0.4
+/// inch high (FUN_10043d20, FUN_10043d50). The binding margin is on the left of a front and on the right of a back
+/// (FUN_10043d80). A folded sheet takes two pages a side (FUN_10043010): the last page beside the first, and on the
+/// back, turned over the short edge and so drawn half a turn round, the second beside the last but one.
+/// INFERENCE: the dots of a cell and of a picture on a grid of a tenth of an inch (the driver this follows draws text
+/// in its braille font and the picture's characters 20 by 30 device units apart; spec 39 STILL UNKNOWN 8).
+/// PORT CHOICE: a one-sided job on folded sheets puts its pages side by side too, all upright; the driver this
+/// follows draws them over each other.
+pub fn tiger_pages(o: &Options, sheet: &TigerSheet, pages: &[Option<Vec<String>>]) -> Vec<Vec<(u32, u32)>> {
+    const CELL: u32 = TigerSheet::CELL;
+    const LINE: u32 = TigerSheet::LINE;
+    let (binding, mirrored, top) = sheet.place(o);
+    let dots = |n: usize| {
+        let lines: &[String] = n.checked_sub(1).and_then(|n| pages.get(n)).and_then(|p| p.as_deref()).unwrap_or(&[]);
+        dots_of(o.cells, lines, &tiger_geometry)
+    };
+    if !o.booklet {
+        let blank = o.interpoint && pages.len() % 2 == 1 && o.make_up_sides;
+        return (1..=pages.len() + usize::from(blank))
+            .map(|n| {
+                let left = if o.interpoint && n % 2 == 0 { mirrored } else { binding };
+                dots(n).into_iter().map(|(x, y)| (x + left, y + top)).collect()
+            })
+            .collect();
+    }
+    let half = sheet.width * 254 / 2;
+    let whole = pages.len().div_ceil(4) * 4;
+    (0..whole / 4)
+        .flat_map(|k| {
+            let (first, last) = (2 * k + 1, whole - 2 * k);
+            // The front: the last page on the left, the first on the right.
+            let mut front: Vec<(u32, u32)> = dots(last).into_iter().map(|(x, y)| (x + binding, y + top)).collect();
+            front.extend(dots(first).into_iter().map(|(x, y)| (x + binding + half, y + top)));
+            // The back as it is read: the second page on the left, the last but one on the right; then half a turn.
+            let mut back: Vec<(u32, u32)> = Vec::new();
+            for (n, at) in [(first + 1, half), (last - 1, 0)] {
+                for (x, y) in dots(n) {
+                    if o.interpoint {
+                        let x = ((o.cells.max(1) - 1) * CELL + 254).saturating_sub(x);
+                        let y = (sheet.length * 254 + 508 + 2 * TigerSheet::DOT.1).saturating_sub(y + top + LINE);
+                        back.push((x + mirrored + at, y));
+                    } else {
+                        back.push((x + binding + (half - at), y + top));
+                    }
+                }
+            }
+            [front, back]
         })
         .collect()
 }
@@ -1189,7 +1411,7 @@ mod tests {
         for o in [
             Options::default(),
             Options { interpoint: true, make_up_sides: true, ..Options::default() },
-            Options { end_of_page: 6, eop_on_full_page: true, control_d: true, ..Options::default() },
+            Options { end_of_page: 6, control_d: true, ..Options::default() },
         ] {
             for which in [Sides::All, Sides::Fronts, Sides::Backs] {
                 let p = job_pieces(&o, &pages, 2, which);
@@ -1298,11 +1520,43 @@ mod tests {
         assert_eq!(dots, b"\x1bF;0.00:0.00\n0.00:7.50\n6.00:7.50\n6.00:10.00;\x0c");
         // Braillo: ESC N0 ESC M08, then the page bitmap cut back into cells: the row "a" (dot 1 at 0,0) and the text
         // "ab" a dot row lower (dots 1 at 3, 1-2 at 3..4 of the second cell), cut on 3-dot rows.
-        let br = job(&o(Graphics { braillo_hgap: true, braillo: true, ..Graphics::default() }), &picture_page(&[(2, 0, "a")]), 1);
+        let br = job(&Options { braillo: Some(Braillo::default()), ..o(Graphics { braillo_hgap: true, ..Graphics::default() }) }, &picture_page(&[(2, 0, "a")]), 1);
         assert_eq!(br, b"\x1bN0\x1bM08a\r\nab\r\n\x0c");
-        // Tiger: the same dots, after the binding and top margins.
-        let t = tiger_pages(&Options { cells: 4, binding: 1, ..Options::default() }, &picture_page(&[(2, 0, "a")]));
-        assert_eq!(t[0][0], (600, 0));
+    }
+
+    #[test]
+    fn tiger_sides() {
+        let sheet = TigerSheet { width: 85, length: 110, cells: 34, top_edge: false };
+        let o = Options { cells: 30, binding: 1, booklet: false, interpoint: false, make_up_sides: true, ..Options::default() };
+        let pages = |n: usize| vec![Some(vec!["a".to_string(), "l".into()]); n];
+        // The picture's rows, then the text: a cell to the left of it as binding margin.
+        assert_eq!(tiger_pages(&o, &sheet, &picture_page(&[(2, 0, "a")]))[0][0], (635 + 127, 254));
+        // Dot 1 of "a", then dots 1, 2 and 3 of "l" a line lower.
+        let one = tiger_pages(&o, &sheet, &pages(2));
+        assert_eq!(one[0], [(762, 254), (762, 1270), (762, 1524), (762, 1778)]);
+        assert_eq!(one[1], one[0]);
+        // Both sides: the binding margin on the right of a back, and an odd job made up to whole sheets.
+        let both = tiger_pages(&Options { interpoint: true, ..o.clone() }, &sheet, &pages(3));
+        assert_eq!((both.len(), both[0][0], both[1][0], both[2][0], both[3].len()), (4, (762, 254), (3 * 635 + 127, 254), (762, 254), 0));
+        // The print of a line, from its cell, a tenth of an inch below the line's top and against the bottom.
+        let ink = crate::emboss_ink::Ink { sides: vec![vec![vec![], vec![(2, "cat".into())]]], drawn: Vec::new() };
+        let prints = tiger_prints(&Options { ink: Some(ink), ..o.clone() }, &sheet, &pages(2));
+        assert_eq!((prints[0].len(), prints[0][0].x, prints[0][0].top, prints[0][0].bottom, prints[1].len()), (1, 1080, 720, 1296, 0));
+        // The top edge a Columbia cannot reach.
+        let columbia = TigerSheet { top_edge: true, ..sheet };
+        assert_eq!(tiger_pages(&o, &columbia, &pages(1))[0][0], (762, 1524));
+        assert_eq!(tiger_pages(&Options { top_margin: 1, ..o.clone() }, &columbia, &pages(1))[0][0], (762, 1905));
+        // A folded sheet, 32 cells a page: 4 and 1 on the front; 2 and 3 on the back, half a turn round.
+        let folded = TigerSheet { width: 170, length: 110, cells: 32, top_edge: false };
+        let named: Vec<Option<Vec<String>>> = (1..=4).map(|n| Some(vec![" ".repeat(n) + "a"])).collect();
+        let f = tiger_pages(&Options { booklet: true, interpoint: true, ..o.clone() }, &folded, &named);
+        let half = 170 * 254 / 2;
+        assert_eq!(f[0], [(635 * 5 + 127, 254), (half + 635 * 2 + 127, 254)]);
+        let turned = |cell: u32| 127 + 635 + 29 * 635 + 254 - 635 * cell;
+        assert_eq!(f[1], [(half + turned(2), 110 * 254 + 254 + 508 - 1016), (turned(3), 110 * 254 + 254 + 508 - 1016)]);
+        // One side only: all upright, still side by side.
+        let f = tiger_pages(&Options { booklet: true, ..o }, &folded, &named);
+        assert_eq!(f[1], [(635 * 3 + 127, 254), (half + 635 * 4 + 127, 254)]);
     }
 
     fn page(lines: &[&str]) -> Option<Vec<String>> {
@@ -1372,22 +1626,48 @@ mod tests {
 
     #[test]
     fn full_lines_and_page_end_modes() {
-        let base = Options { cells: 2, lines: 2, device_right: 2, ..Options::default() };
-        // A full line without the line end; a full page without the page end.
-        let o = Options { eol_on_full_line: false, eop_on_full_page: false, ..base.clone() };
+        let base = Options { cells: 2, lines: 2, form_lines: 2, device_right: 2, ..Options::default() };
+        // A full line without the line end; a page that fills the form without the page end, the top margin counted.
+        let o = Options { eol_on_full_line: false, page_wrap: true, ..base.clone() };
         assert_eq!(job(&o, &[page(&["AB", "C"])], 1), b"abc\r\n".to_vec());
-        // Mode 1: no line end before the form feed.
+        assert_eq!(job(&Options { top_margin: 1, ..o.clone() }, &[page(&["C"])], 1), b"\r\nc\r\n".to_vec());
+        // A page that fills the document's lines and not the form's keeps its page end.
+        assert_eq!(job(&Options { form_lines: 3, ..o }, &[page(&["AB", "C"])], 1), b"abc\r\n\x0c".to_vec());
+        // Mode 1: no line end before the form feed; a full line's too waits for the next line.
         let o = Options { end_of_page: 1, ..base.clone() };
         assert_eq!(job(&o, &[page(&["A", "B"])], 1), b"a\r\nb\x0c".to_vec());
-        // Mode 2: line ends to the page length, no form feed.
-        let o = Options { end_of_page: 2, lines: 3, ..base.clone() };
+        assert_eq!(job(&Options { eol_on_full_line: false, ..o }, &[page(&["AB", "B"])], 1), b"ab\r\nb\x0c".to_vec());
+        // Mode 2: line ends to the form's length, no form feed; a blank side is only line ends.
+        let o = Options { end_of_page: 2, form_lines: 3, ..base.clone() };
         assert_eq!(job(&o, &[page(&["A"])], 1), b"a\r\n\r\n\r\n".to_vec());
+        assert_eq!(job(&o, &[None], 1), b"\r\n\r\n\r\n".to_vec());
         // Mode 3 Control-K; mode 5 the Puma byte with the Puma line end.
         assert_eq!(job(&Options { end_of_page: 3, ..base.clone() }, &[page(&["A"])], 1), b"a\r\n\x0b".to_vec());
         let o = Options { end_of_page: 5, line_end: LineEnd::Puma, ..base.clone() };
         assert_eq!(job(&o, &[page(&["A"])], 1), b"a\x81\x83".to_vec());
-        // Mode 6: Control-R at the start and after the padded page.
+        // Mode 6: Control-R after the padded page.
         let o = Options { end_of_page: 6, ..base };
-        assert_eq!(job(&o, &[page(&["A"])], 1), b"\x12a\r\n\r\n\x12".to_vec());
+        assert_eq!(job(&o, &[page(&["A"])], 1), b"a\r\n\r\n\x12".to_vec());
+    }
+
+    #[test]
+    fn backs_left_blank_and_folded_sheets_filled() {
+        // One side of an embosser set for interpoint: the page end twice, and a blank side's two spaces with each.
+        let o = Options { blank_backs: true, ..Options::default() };
+        assert_eq!(job(&o, &[page(&["A"]), None], 1), b"a\r\n\x0c\x0c  \r\n\x0c  \r\n\x0c".to_vec());
+        // Folded sheets: a copy ends on a whole sheet, four sides.
+        let o = Options { booklet: true, ..Options::default() };
+        let blanks = |n: usize| job(&o, &vec![page(&["A"]); n], 1).windows(5).filter(|w| w == b"  \r\n\x0c").count();
+        assert_eq!([1, 2, 3, 4, 5].map(blanks), [3, 2, 1, 0, 3]);
+        assert_eq!(job(&Options { make_up_sides: false, ..o.clone() }, &[page(&["A"])], 1), b"a\r\n\x0c".to_vec());
+        // Each copy fills its own sheets.
+        assert_eq!(job_pieces(&o, &[page(&["A"]), page(&["B"])], 2, Sides::All).sides.iter().map(|s| s.0).collect::<Vec<_>>(), [1, 2, 3, 4, 1, 2, 3, 4]);
+    }
+
+    #[test]
+    fn index_from_level_6_ends_a_page_with_a_form_feed() {
+        let g = Graphics { index_level: Some(6), ..Graphics::default() };
+        let o = Options { graphics: g, end_of_page: 1, ..Options::default() };
+        assert_eq!(job(&o, &[page(&["A"]), None], 1), b"a\x0c\x0c".to_vec());
     }
 }

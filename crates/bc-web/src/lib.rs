@@ -37,6 +37,8 @@ struct Tracker {
 }
 
 thread_local! {
+    /// The font file a Super Gemini's print is drawn with (Embossers::set_ink_font).
+    static INK_FONT: std::cell::RefCell<Vec<u8>> = const { std::cell::RefCell::new(Vec::new()) };
     static EDITOR: std::cell::RefCell<Tracker> = std::cell::RefCell::new(Tracker::default());
 }
 
@@ -331,6 +333,14 @@ pub fn default_import_code_page() -> String {
 #[wasm_bindgen]
 pub fn detect_file(name: &str, bytes: &[u8]) -> String {
     format!("{:?}", bc_core::filekind::detect(name, bytes))
+}
+
+/// The setup dialog's Device Settings fields ([[control, text]]) with the Braillo numbers in their ranges.
+#[wasm_bindgen]
+pub fn clamp_device_numbers(device: &str) -> Result<String, JsError> {
+    let mut device: Vec<(i32, String)> = serde_json::from_str(device).map_err(error)?;
+    bc_core::emboss_setup::clamp_device_numbers(&mut device);
+    serde_json::to_string(&device).map_err(error)
 }
 
 /// The ink text of a run's back-translation (running text with codes): its codes as the ink shows them
@@ -3322,9 +3332,9 @@ impl Embossers {
     /// the braille pass's sides (spec 25 19.2): 0 every side, 1 the fronts, 2 the backs. `month` is this month (0
     /// January), which the Interpoint 55's Auto Rotate vertical shift follows.
     #[allow(clippy::too_many_arguments)]
-    pub fn job(&self, setup: &str, layout: &str, text: &str, braille: bool, cells: u32, lines: u32, copies: u32, pages: Vec<i32>, encoding: Vec<u8>, pass_sides: u8, month: u32) -> Result<Vec<u8>, JsError> {
+    pub fn job(&self, setup: &str, layout: &str, text: &str, braille: bool, cells: u32, lines: u32, copies: u32, pages: Vec<i32>, encoding: Vec<u8>, pass_sides: u8, month: u32, ink: &str) -> Result<Vec<u8>, JsError> {
         let (options, sides, which) =
-            self.job_input(setup, layout, text, braille, (cells, lines, copies), pages, encoding, pass_sides)?;
+            self.job_input(setup, layout, text, braille, (cells, lines, copies), pages, encoding, pass_sides, ink)?;
         if let Some(bytes) = self.elekul_job(setup, layout, &options, &sides, copies, month)? {
             return Ok(bytes);
         }
@@ -3339,18 +3349,24 @@ impl Embossers {
     /// A Tiger setup (not in Legacy Mode) whose output is a printer is driven through the system's printer driver,
     /// which embosses what is drawn (spec 06 section 9.6), as the desktop program draws it: JSON {"pages": [[x, y,
     /// ...] for each side, in hundredths of a millimetre from the printable area's top left], "dot": the dot's
-    /// width}, which the page draws and prints through the browser; empty for any other setup.
+    /// width, "ink": the print of each side, on a Tiger that prints it}, which the page draws and prints through the
+    /// browser; empty for any other setup.
     #[allow(clippy::too_many_arguments)]
-    pub fn tiger_job(&self, setup: &str, layout: &str, text: &str, braille: bool, cells: u32, lines: u32, copies: u32, pages: Vec<i32>, encoding: Vec<u8>, pass_sides: u8, _month: u32) -> Result<String, JsError> {
-        let (s, _) = parse(setup, layout)?;
+    pub fn tiger_job(&self, setup: &str, layout: &str, text: &str, braille: bool, cells: u32, lines: u32, copies: u32, pages: Vec<i32>, encoding: Vec<u8>, pass_sides: u8, _month: u32, ink: &str) -> Result<String, JsError> {
+        let (s, l) = parse(setup, layout)?;
         let model = find_model(&self.0, &s.model).ok_or_else(|| JsError::new("Embosser not found."))?;
         if s.driver(model) != bc_core::emboss_setup::TIGER_DRIVER || !matches!(s.output, bc_core::emboss_setup::Output::Printer(_)) {
             return Ok(String::new());
         }
-        let (options, sides, _) = self.job_input(setup, layout, text, braille, (cells, lines, copies), pages, encoding, pass_sides)?;
-        let pages: Vec<Vec<u32>> = bc_core::emboss::tiger_pages(&options, &sides).into_iter().map(|p| p.into_iter().flat_map(|(x, y)| [x, y]).collect()).collect();
+        let (options, sides, _) = self.job_input(setup, layout, text, braille, (cells, lines, copies), pages, encoding, pass_sides, ink)?;
+        let pages: Vec<Vec<u32>> = bc_core::emboss::tiger_pages(&options, &bc_core::emboss_setup::tiger_sheet(model, &l), &sides).into_iter().map(|p| p.into_iter().flat_map(|(x, y)| [x, y]).collect()).collect();
+        // The print, on a Tiger that prints ink, in twips.
+        let ink: Vec<Vec<serde_json::Value>> = bc_core::emboss::tiger_prints(&options, &bc_core::emboss_setup::tiger_sheet(model, &l), &sides)
+            .into_iter()
+            .map(|side| side.into_iter().map(|i| serde_json::json!({ "x": i.x, "top": i.top, "bottom": i.bottom, "width": i.width, "text": i.text })).collect())
+            .collect();
         // INFERENCE: 1.5 mm dots, as the desktop program draws them; the driver turns what is drawn into its own dots.
-        Ok(serde_json::json!({ "pages": pages, "dot": 150 }).to_string())
+        Ok(serde_json::json!({ "pages": pages, "ink": ink, "dot": 150 }).to_string())
     }
 
     /// The same job as `job`, in the pieces it is sent in a page at a time (the progress window shows each page and
@@ -3370,9 +3386,10 @@ impl Embossers {
         encoding: Vec<u8>,
         pass_sides: u8,
         month: u32,
+        ink: &str,
     ) -> Result<String, JsError> {
         let (options, sides, which) =
-            self.job_input(setup, layout, text, braille, (cells, lines, copies), pages, encoding, pass_sides)?;
+            self.job_input(setup, layout, text, braille, (cells, lines, copies), pages, encoding, pass_sides, ink)?;
         // The Interpoint 55 job is built whole and sent in one piece (spec B30).
         if let Some(all) = self.elekul_job(setup, layout, &options, &sides, copies, month)? {
             return Ok(serde_json::json!({ "pages": [], "pieces": [all] }).to_string());
@@ -3410,6 +3427,7 @@ impl Embossers {
         pages: Vec<i32>,
         encoding: Vec<u8>,
         pass_sides: u8,
+        ink: &str,
     ) -> Result<(bc_core::emboss::Options, Vec<Option<Vec<String>>>, bc_core::emboss::Sides), JsError> {
         let (s, l) = parse(setup, layout)?;
         let model = find_model(&self.0, &s.model).ok_or_else(|| JsError::new("Embosser not found."))?;
@@ -3422,7 +3440,18 @@ impl Embossers {
             pages.iter().map(|&i| usize::try_from(i).ok().and_then(|i| laid.get(i)).map(side)).collect()
         };
         let encoding = <[u8; 64]>::try_from(encoding.as_slice()).ok();
-        let options = bc_core::emboss_setup::job_options(&s, model, &l, cells, lines, copies, encoding);
+        let mut options = bc_core::emboss_setup::job_options(&s, model, &l, cells, lines, copies, encoding);
+        if options.ink.is_some() && !ink.is_empty() {
+            // Each side's lines, each run of print with its cell (own_ink in the page).
+            let sides: Vec<Vec<Vec<(usize, String)>>> = serde_json::from_str(ink).map_err(error)?;
+            let drawn = options.own.as_ref().and_then(|o| o.strips()).map_or_else(Vec::new, |strips| {
+                INK_FONT.with_borrow(|font| {
+                    let font = (!font.is_empty()).then_some((font.as_slice(), 0));
+                    sides.iter().map(|side| side.iter().map(|line| bc_core::emboss_ink::draw_line(font, line, strips)).collect()).collect()
+                })
+            });
+            options.ink = Some(bc_core::emboss_ink::Ink { sides, drawn });
+        }
         let which = match pass_sides {
             1 => bc_core::emboss::Sides::Fronts,
             2 => bc_core::emboss::Sides::Backs,
@@ -3472,13 +3501,14 @@ impl Embossers {
             adjust_v: s.ink_adjust_v,
             vshift,
         };
-        let chosen: Vec<usize> = if pages.is_empty() { (0..laid.len()).collect() } else { pages.iter().filter_map(|&i| usize::try_from(i).ok()).collect() };
+        // A side with no page (a blank one of a chosen range) keeps its place, with no ink.
+        let chosen: Vec<Option<usize>> = if pages.is_empty() { (0..laid.len()).map(Some).collect() } else { pages.iter().map(|&i| usize::try_from(i).ok()).collect() };
         let end_of = |p: usize| Some((p + 1).min(chars.len()));
         let out: Vec<serde_json::Value> = chosen
             .iter()
             .enumerate()
             .map(|(k, &p)| {
-                let Some(page) = laid.get(p) else { return serde_json::json!([]) };
+                let Some(page) = p.and_then(|p| laid.get(p)) else { return serde_json::json!([]) };
                 let back = l.interpoint && (k + 1) % 2 == 0;
                 let side = bc_core::picture::side_lines(page, |t| t.to_string());
                 let mut items = Vec::new();
@@ -3488,6 +3518,7 @@ impl Embossers {
                         let fill = run.fill().filter(|_| run.source.is_none());
                         let spaced = run.source.and_then(|(_, e)| e.checked_sub(1)).and_then(|i| chars.get(i)) == Some(&' ');
                         items.push(serde_json::json!({
+                            "line": n, "cell": run.start,
                             "x": place.x(place.column(run.start as i32, back)), "top": top, "bottom": bottom, "width": place.width(),
                             "fill": fill, "source": run.source.map_or_else(|| Shown::plain(&run.cells), |(a, b)| shown.slice(a, b)).to_running(), "spaced": spaced,
                         }));
@@ -3497,6 +3528,24 @@ impl Embossers {
             })
             .collect();
         Ok(serde_json::json!({ "face": s.interline_font, "height": height, "pages": out }).to_string())
+    }
+
+    /// How the embosser prints each braille line's print itself with this setup and layout (bc_core::emboss_ink): 0 it
+    /// does not, 1 it does, 2 it takes the print as a picture, drawn with the font given to set_ink_font.
+    pub fn own_ink(&self, setup: &str, layout: &str) -> Result<u8, JsError> {
+        let (s, l) = parse(setup, layout)?;
+        let Some(model) = find_model(&self.0, &s.model) else { return Ok(0) };
+        let options = bc_core::emboss_setup::job_options(&s, model, &l, 0, 0, 1, None);
+        Ok(match options.own.as_ref().and_then(|o| o.strips()) {
+            _ if options.ink.is_none() => 0,
+            Some(_) => 2,
+            None => 1,
+        })
+    }
+
+    /// The font file the print is drawn with.
+    pub fn set_ink_font(&self, font: Vec<u8>) {
+        INK_FONT.set(font);
     }
 
     /// Whether a job through this setup and layout is embossed in two passes, fronts then backs (spec 25 19.1): a
@@ -3577,7 +3626,7 @@ pub fn setup_lists() -> String {
     use bc_core::emboss_setup::*;
     serde_json::json!({
         "bauds": BAUDS, "parities": PARITIES, "handshaking": HANDSHAKING, "versions": VERSIONS,
-        "lineEnds": LINE_ENDS, "pageEnds": PAGE_ENDS, "cases": CASES, "transendFilters": TRANSEND_FILTERS,
+        "lineEnds": LINE_ENDS, "pageEnds": PAGE_ENDS, "cases": CASES, "spacings": SPACINGS, "transendFilters": TRANSEND_FILTERS,
     })
     .to_string()
 }
@@ -3967,7 +4016,7 @@ mod tests {
         let shown = "ab[l]\ncd[l]\nef";
         assert_eq!(page_of(shown, 40, 2, true, 12), 2);
         assert_eq!(page_of(shown, 40, 2, true, 1), 1);
-        let job = emb.job(&setup, layout, text, true, 40, 2, 1, vec![1], Vec::new(), 0, 0).ok().unwrap();
+        let job = emb.job(&setup, layout, text, true, 40, 2, 1, vec![1], Vec::new(), 0, 0, "").ok().unwrap();
         assert!(job.starts_with(b"\x1bD"), "{:?}", String::from_utf8_lossy(&job));
         assert!(String::from_utf8_lossy(&job).contains("ef"));
         assert!(!String::from_utf8_lossy(&job).contains("ab"));

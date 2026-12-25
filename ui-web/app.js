@@ -1991,12 +1991,17 @@ async function editSetup(setup, cat) {
     s.reverse_order = device.checked(44);
     s.vshift = device.chosenIn(46, VSHIFTS) ?? s.vshift ?? 0;
     s.z_fold = device.checked(52);
-    s.device_other = [16, 21, 23, 27, 30, 33, 43].map((c) => [c, device.text(c)]);
+    // Page 1 facing down, the serial number, the separator sheet and binding signatures, as 1 or 0.
+    s.device_other = [
+      ...JSON.parse(core.clamp_device_numbers(JSON.stringify([16, 21, 23, 27, 30, 33, 43].map((c) => [c, device.text(c)])))),
+      ...[12, 13, 14, 19].map((c) => [c, device.checked(c) ? "1" : "0"]),
+      [18, device.chosenIn(18, lists.spacings) === 1 ? "1" : "0"],
+    ];
     s.custom_codes = advanced.checked(5);
     s.start_codes = advanced.text(7);
     s.end_codes = advanced.text(9);
     s.end_of_line = advanced.chosenIn(12, lists.lineEnds) ?? 0;
-    s.end_of_page = advanced.chosenIn(14, lists.pageEnds) ?? 0;
+    s.end_of_page = advanced.chosenIn(14, lists.pageEnds) ?? (base.end_of_page === 6 ? 6 : 0);
     s.eol_on_full_line = advanced.checked(15);
     s.eop_on_full_page = advanced.checked(16);
     s.pad_lines = advanced.checked(17);
@@ -2189,13 +2194,17 @@ function fillSheet(general, device, advanced, s, cat, lists, models) {
   device.setItems(46, VSHIFTS, Math.min(s.vshift ?? 0, 4));
   device.setChecked(52, s.z_fold);
   // The page's other fields as the setup has them; one it does not hold is empty (spec 25 18.3).
-  for (const cid of [16, 21, 23, 27, 30, 33, 43]) device.setText(cid, s.device_other.find(([c]) => c === cid)?.[1] ?? "");
+  const other = (cid) => s.device_other.find(([c]) => c === cid)?.[1] ?? "";
+  for (const cid of [16, 21, 23, 27, 30, 33, 43]) device.setText(cid, other(cid));
+  for (const cid of [12, 13, 14, 19]) device.setChecked(cid, Number(other(cid)) > 0);
+  device.setItems(18, lists.spacings, other(18) === "1" ? 1 : 0);
   showDevice(device, cat, s.model, s.version, s.escape_codes);
   advanced.setChecked(5, s.custom_codes);
   advanced.setText(7, s.start_codes);
   advanced.setText(9, s.end_codes);
   advanced.setItems(12, lists.lineEnds, Math.min(s.end_of_line, 2));
-  advanced.setItems(14, lists.pageEnds, Math.min(s.end_of_page, 5));
+  // Control-R (6, the Elekul 03) is not in the list: nothing is chosen, and it is kept.
+  advanced.setItems(14, lists.pageEnds, s.end_of_page < 6 ? s.end_of_page : -1);
   advanced.setChecked(15, s.eol_on_full_line);
   advanced.setChecked(16, s.eop_on_full_page);
   advanced.setChecked(17, s.pad_lines);
@@ -2832,6 +2841,13 @@ async function sendSerial(setup, job, progress) {
   }
 }
 
+// Advanced, Prompt for new sheet: message 3783 before each page; false when Cancel is chosen, which ends the job. A
+// SuppressFeedPrompts setting that is not 0 skips it.
+async function nextSheet(setup) {
+  if (!setup.prompt_new_sheet || !["", "0"].includes((store.get("SuppressFeedPrompts") ?? "").trim())) return true;
+  return okCancel("Please insert the next braille sheet.");
+}
+
 async function sendSerialTo(port, setup, job, progress) {
   const options = { baudRate: setup.baud, dataBits: setup.data_bits, stopBits: setup.stop_bits };
   const software = setup.serial_init && setup.handshaking === 1;
@@ -2867,7 +2883,20 @@ async function sendSerialTo(port, setup, job, progress) {
       })().catch(() => {});
     }
     const writer = port.writable.getWriter();
+    // One character at a time: each byte by itself, then the setup's wait for a text or a control byte
+    // (core emboss_out::Slow).
+    const ownCodes = /^(brailletec|interpoint nv elekul 55)/i.test(setup.model);
+    const slowly = async (bytes) => {
+      for (const b of bytes) {
+        if (progress.cancelled) return;
+        while (paused) await new Promise((r) => (resume = r));
+        await writer.write(Uint8Array.of(b));
+        const wait = !ownCodes && (b < 0x20 || b > 0x7f) ? setup.control_delay : setup.text_delay;
+        if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+      }
+    };
     const write = async (bytes) => {
+      if (setup.one_at_a_time) return slowly(bytes);
       if (!software) return writer.write(bytes);
       for (let at = 0; at < bytes.length; at += 64) {
         while (paused) await new Promise((r) => (resume = r));
@@ -2879,7 +2908,7 @@ async function sendSerialTo(port, setup, job, progress) {
       const last = pieces.length - 1;
       await write(pieces[0]);
       for (let k = 1; k < last; k++) {
-        if (progress.cancelled) {
+        if (progress.cancelled || !(await nextSheet(setup))) {
           progress.status(28004, 0);
           break;
         }
@@ -3157,9 +3186,10 @@ async function emboss() {
   // two braille passes, each a whole job (side 1 the fronts, 2 the backs; 0 every side).
   const sides = cat.manual_interpoint(setupJson, layoutJson) && (job.flags & 8) !== 0 ? [1, 2] : [0];
   const codes = await encodingCodes(setup.encoding);
+  const ink = await ownInk(cat, setupJson, layoutJson, text, braille, job);
   // A Tiger (not in Legacy Mode) to a printer is driven through the system's printer driver, which embosses what is
   // drawn (spec 06 section 9.6): its sides are drawn and go through the browser's print dialog.
-  const tiger = cat.tiger_job(setupJson, layoutJson, text, braille, doc.cells, doc.lines, job.copies, Int32Array.from(job.pages), codes, 0, new Date().getMonth());
+  const tiger = cat.tiger_job(setupJson, layoutJson, text, braille, doc.cells, doc.lines, job.copies, Int32Array.from(job.pages), codes, 0, new Date().getMonth(), ink);
   if (tiger) {
     printTiger(JSON.parse(tiger), job.copies);
     return;
@@ -3173,14 +3203,14 @@ async function emboss() {
   try {
     for (const [n, side] of sides.entries()) {
       if (n > 0 && !suppressed && !(await okCancel("Please re-insert the stack of embossed sheets to emboss the second side."))) return;
-      const args = [setupJson, layoutJson, text, braille, doc.cells, doc.lines, job.copies, Int32Array.from(job.pages), codes, side, new Date().getMonth()];
+      const args = [setupJson, layoutJson, text, braille, doc.cells, doc.lines, job.copies, Int32Array.from(job.pages), codes, side, new Date().getMonth(), ink];
       if (progress) {
         if (progress.cancelled) return;
         progress.status(28000, 0);
         const pieces = JSON.parse(cat.job_pieces(...args));
         try {
           if (serial) await sendSerial(bluetooth ? { ...setup, serial_init: false } : setup, pieces, progress);
-          else await sendUsb(target, pieces, progress);
+          else await sendUsb(setup, target, pieces, progress);
         } catch (err) {
           if (err?.name === "NotFoundError") return; // no port or device was chosen
           progress.close();
@@ -3251,18 +3281,7 @@ async function inkPrint(cat, setupJson, layoutJson, text, braille, job) {
       const page = document.createElement("section");
       page.className = "printed-page ink-page";
       for (const it of items) {
-        let t = it.fill;
-        if (t === null) {
-          try {
-            // The run's text taken with its codes (running_text keeps them for the translation).
-            const out = back?.e ? await translateText(back.e, core.running_text(it.source), back.file, true, true) : "";
-            t = core.ink_text(out);
-          } catch {
-            t = "";
-          }
-          // One space at its end goes unless the document has a space before the span's end (spec A17.8).
-          if (!it.spaced && t.endsWith(" ")) t = t.slice(0, -1);
-        }
+        const t = await inkText(back, it);
         if (!t.trim()) continue;
         const box = document.createElement("div");
         box.className = "printed-ink-run";
@@ -3282,6 +3301,42 @@ async function inkPrint(cat, setupJson, layoutJson, text, braille, job) {
   area.replaceChildren();
 }
 
+// The print of one run of cells (an item of the core's ink_pass): its back-translation with codes as the ink shows
+// them, or a fill row's full stops.
+async function inkText(back, it) {
+  if (it.fill !== null) return it.fill;
+  let t = "";
+  try {
+    // The run's text taken with its codes (running_text keeps them for the translation).
+    t = back?.e ? core.ink_text(await translateText(back.e, core.running_text(it.source), back.file, true, true)) : "";
+  } catch {
+    return "";
+  }
+  // One space at its end goes unless the document has a space before the span's end (spec A17.8).
+  return !it.spaced && t.endsWith(" ") ? t.slice(0, -1) : t;
+}
+
+// The print of the job for an embosser that prints it itself (core emboss_ink), as JSON: for each side, for each of
+// its lines, the runs of print, each with its cell; empty for any other embosser or with interline print off.
+async function ownInk(cat, setupJson, layoutJson, text, braille, job) {
+  const how = cat.own_ink(setupJson, layoutJson);
+  if (how === 0) return "";
+  if (how === 2) cat.set_ink_font(await fetchBytes("fonts/print/LiberationSans-Regular.ttf"));
+  const { pages } = JSON.parse(cat.ink_pass(setupJson, layoutJson, text, braille, doc.cells, doc.lines, Int32Array.from(job.pages), -1, -1));
+  const back = await documentEngine(true);
+  const sides = [];
+  for (const items of pages) {
+    const side = [];
+    for (const it of items) {
+      while (side.length <= it.line) side.push([]);
+      const t = await inkText(back, it);
+      if (t.trim()) side[it.line].push([it.cell, t]);
+    }
+    sides.push(side);
+  }
+  return JSON.stringify(sides);
+}
+
 // A Tiger job through the browser's print dialog, where the Tiger's printer is chosen: each side's dots (hundredths of
 // a millimetre from the printable area's top left, core tiger_job) as filled circles on a canvas at 12 pixels a
 // millimetre, printed at their size, `copies` times, as the desktop program draws them on the printer.
@@ -3290,7 +3345,7 @@ function printTiger(tiger, copies) {
   area.replaceChildren();
   const px = 0.12;
   for (let copy = 0; copy < copies; copy++) {
-    for (const dots of tiger.pages) {
+    for (const [n, dots] of tiger.pages.entries()) {
       const page = document.createElement("section");
       page.className = "printed-page";
       let [w, h] = [1, 1];
@@ -3302,7 +3357,7 @@ function printTiger(tiger, copies) {
       c.setAttribute("aria-hidden", "true");
       const g = c.getContext("2d");
       if (g) {
-        g.fillStyle = "#000";
+        g.fillStyle = "#060708";
         for (let i = 0; i + 1 < dots.length; i += 2) {
           g.beginPath();
           g.arc(dots[i] * px, dots[i + 1] * px, Math.max((tiger.dot / 2) * px, 1), 0, 2 * Math.PI);
@@ -3310,6 +3365,17 @@ function printTiger(tiger, copies) {
         }
       }
       page.append(c);
+      // The print, on a Tiger that prints ink: 12 point Times New Roman, dots and ink each in the black the Tiger's
+      // driver knows them by (the desktop program's print.rs).
+      const pt = (twips) => `${twips / 20}pt`;
+      for (const it of tiger.ink[n] ?? []) {
+        page.classList.add("ink-page");
+        const box = document.createElement("div");
+        box.className = "printed-ink-run";
+        Object.assign(box.style, { left: pt(it.x), top: pt(it.top), height: pt(it.bottom - it.top), width: pt(it.width), fontFamily: '"Times New Roman", serif', fontSize: "12pt", color: "#050607" });
+        box.textContent = it.text;
+        page.append(box);
+      }
       area.append(page);
     }
   }
@@ -3328,7 +3394,7 @@ function printTiger(tiger, copies) {
 // The Typewriter driver's status and answer are not waited for (its messages go as bytes, spec 25 21.3).
 // INFERENCE: the FTDI requests (reset 0, baud rate 3, data characteristics 4, the divisor 0xC04E for 3 MHz / 38400)
 // are those of the chips' published USB protocol, not checked on a device here.
-async function sendUsb(target, job, progress) {
+async function sendUsb(setup, target, job, progress) {
   const device = await navigator.usb.requestDevice({ filters: [] });
   await device.open();
   try {
@@ -3355,7 +3421,7 @@ async function sendUsb(target, job, progress) {
     };
     await write(pieces[0]);
     for (let k = 1; k < last; k++) {
-      if (progress.cancelled) {
+      if (progress.cancelled || !(await nextSheet(setup))) {
         progress.status(28004, 0);
         break;
       }

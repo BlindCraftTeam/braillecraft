@@ -226,6 +226,34 @@ pub struct Item {
     pub text: String,
 }
 
+/// The print of a page's lines, each run's text at the cell it starts at, for an embosser that prints it itself
+/// (bc_core::emboss_ink); the texts as page_items has them.
+pub fn prints(
+    lines: &[Vec<Run>],
+    source_char: impl Fn(usize) -> Option<char>,
+    mut print: impl FnMut(usize, &Run) -> String,
+) -> Vec<Vec<(usize, String)>> {
+    let mut out = Vec::new();
+    for (n, line) in lines.iter().enumerate() {
+        let texts = line.iter().map(|run| {
+            let text = match run.fill().filter(|_| run.source.is_none()) {
+                Some(dots) => dots,
+                None => {
+                    let mut text = print(n, run);
+                    let spaced = run.source.and_then(|(_, e)| e.checked_sub(1)).and_then(&source_char) == Some(' ');
+                    if !spaced && text.ends_with(' ') {
+                        text.pop();
+                    }
+                    text
+                }
+            };
+            (run.start, text)
+        });
+        out.push(texts.filter(|(_, t)| !t.trim().is_empty()).collect());
+    }
+    out
+}
+
 /// The ink of one braille page (`back` for an interpoint back page) whose lines (from 0) are given as North American
 /// ASCII braille, each with its runs (from `runs_mapped`, or `runs` for none): each run given its print by `print`
 /// (it is given the line number and the run: the back-translation of the run's span of document text, or of its cells
@@ -238,28 +266,12 @@ pub fn page_items(
     place: &Placement,
     back: bool,
     source_char: impl Fn(usize) -> Option<char>,
-    mut print: impl FnMut(usize, &Run) -> String,
+    print: impl FnMut(usize, &Run) -> String,
 ) -> Vec<Item> {
     let mut items = Vec::new();
-    for (n, line) in lines.iter().enumerate() {
-        for run in line.iter().cloned() {
-            let text = match run.fill().filter(|_| run.source.is_none()) {
-                Some(dots) => dots,
-                None => {
-                    let mut text = print(n, &run);
-                    let spaced = run.source.and_then(|(_, e)| e.checked_sub(1)).and_then(&source_char) == Some(' ');
-                    if !spaced && text.ends_with(' ') {
-                        text.pop();
-                    }
-                    text
-                }
-            };
-            if text.trim().is_empty() {
-                continue;
-            }
-            let (top, bottom) = place.rows(n as i32);
-            items.push(Item { x: place.x(place.column(run.start as i32, back)), top, bottom, width: place.width(), text });
-        }
+    for (n, line) in prints(lines, source_char, print).into_iter().enumerate() {
+        let (top, bottom) = place.rows(n as i32);
+        items.extend(line.into_iter().map(|(start, text)| Item { x: place.x(place.column(start as i32, back)), top, bottom, width: place.width(), text }));
     }
     items
 }

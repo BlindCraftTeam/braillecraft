@@ -141,6 +141,9 @@ pub fn fit<C: Canvas>(c: &mut C, job: &Job, width: i32, height: i32) -> Fit {
 /// Draws page `n` (from 1) of the job with its text starting at `left` and `top` (the margin area's top left).
 pub fn draw_page<C: Canvas>(c: &mut C, job: &Job, f: &Fit, left: i32, top: i32, n: usize) {
     let Some(Some(page)) = job.pages.get(n - 1) else { return };
+    // The first baseline stands on the top margin: the page starts the font's ascent above it, but not above the
+    // printable area (FUN_0083ccd0).
+    let top = (top - f.metrics.ascent).max(0);
     // The text font in each attribute style met (bold, italic, underline: the Print font only), built once.
     let mut text_fonts: HashMap<u8, Option<C::Font>> = HashMap::new();
     let number_font = c.font(&job.number_face, job.number_size, 0);

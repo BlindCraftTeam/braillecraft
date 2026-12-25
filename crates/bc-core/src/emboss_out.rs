@@ -142,13 +142,46 @@ impl Dcb {
     }
 }
 
+/// The setup's One character at a time (FUN_10022fb0): each byte is written by itself, then waited after, for as many
+/// milliseconds as its kind has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Slow {
+    pub text: u32,
+    pub control: u32,
+    /// Bytes below 0x20 are control codes; false for an embosser whose encoding uses them for cells (Puma, Elekul).
+    pub has_controls: bool,
+}
+
+impl Slow {
+    pub fn delay(&self, byte: u8) -> std::time::Duration {
+        // The byte is looked at as a signed character, so one from 0x80 up counts as a control code too.
+        let control = self.has_controls && (byte as i8) < 0x20;
+        std::time::Duration::from_millis(u64::from(if control { self.control } else { self.text }))
+    }
+
+    /// Writes `bytes` so, `keep` asked before each whether to go on.
+    pub fn write(&self, to: &mut dyn Write, bytes: &[u8], keep: Keep) -> Result<(), Failure> {
+        for b in bytes {
+            if !keep() {
+                return Err(Failure::Cancelled);
+            }
+            to.write_all(std::slice::from_ref(b)).and_then(|_| to.flush()).map_err(|_| Failure::Port)?;
+            let wait = self.delay(*b);
+            if !wait.is_zero() {
+                std::thread::sleep(wait);
+            }
+        }
+        Ok(())
+    }
+}
+
 /// Where the bytes go.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Target {
     File(PathBuf),
     /// A port by the name the setup lists (lpt1, com1, usb); serial settings for a com port when the setup
     /// initializes it.
-    Port { name: String, serial: Option<Serial> },
+    Port { name: String, serial: Option<Serial>, slow: Option<Slow> },
     /// A printer queue by name; empty for the system's default printer.
     Printer(String),
     /// An embosser on the network by its name or address, and its TCP port (emboss_net).
@@ -195,8 +228,11 @@ const STALL: std::time::Duration = std::time::Duration::from_secs(60);
 pub fn send(target: &Target, title: &str, bytes: &[u8]) -> Result<(), Failure> {
     match target {
         Target::File(path) => std::fs::write(path, bytes).map_err(|_| Failure::File),
-        Target::Port { name, serial } => {
+        Target::Port { name, serial, slow } => {
             let mut f = open_port(name, serial.as_ref())?;
+            if let Some(s) = slow {
+                return s.write(&mut f, bytes, &mut || true);
+            }
             f.write_all(bytes).and_then(|_| f.flush()).map_err(|_| Failure::Port)
         }
         Target::Printer(name) => send_to_printer(name, title, bytes),
@@ -221,7 +257,7 @@ pub fn send(target: &Target, title: &str, bytes: &[u8]) -> Result<(), Failure> {
 /// `keep` whether to go on (emboss_net). Joined, the pieces go out as `send` would send them.
 pub enum Output {
     File(std::fs::File),
-    Port(std::fs::File),
+    Port(std::fs::File, Option<Slow>),
     Printer { name: String, title: String, bytes: Vec<u8> },
     Network(Connection),
 }
@@ -231,8 +267,8 @@ impl Output {
     pub fn open_with(target: &Target, title: &str, keep: Keep) -> Result<Output, Failure> {
         match target {
             Target::File(path) => std::fs::File::create(path).map(Output::File).map_err(|_| Failure::File),
-            Target::Port { name, serial } => {
-                open_port(name, serial.as_ref()).map(Output::Port)
+            Target::Port { name, serial, slow } => {
+                open_port(name, serial.as_ref()).map(|f| Output::Port(f, *slow))
             }
             Target::Printer(name) => {
                 Ok(Output::Printer { name: name.clone(), title: title.to_string(), bytes: Vec::new() })
@@ -245,7 +281,8 @@ impl Output {
     pub fn write_with(&mut self, piece: &[u8], keep: Keep) -> Result<(), Failure> {
         match self {
             Output::File(f) => f.write_all(piece).map_err(|_| Failure::File),
-            Output::Port(f) => f.write_all(piece).and_then(|_| f.flush()).map_err(|_| Failure::Port),
+            Output::Port(f, Some(slow)) => slow.write(f, piece, keep),
+            Output::Port(f, None) => f.write_all(piece).and_then(|_| f.flush()).map_err(|_| Failure::Port),
             Output::Printer { bytes, .. } => {
                 bytes.extend_from_slice(piece);
                 Ok(())
@@ -258,7 +295,7 @@ impl Output {
     pub fn finish_with(self, keep: Keep) -> Result<(), Failure> {
         match self {
             Output::File(mut f) => f.flush().map_err(|_| Failure::File),
-            Output::Port(mut f) => f.flush().map_err(|_| Failure::Port),
+            Output::Port(mut f, _) => f.flush().map_err(|_| Failure::Port),
             Output::Printer { name, title, bytes } => send_to_printer(&name, &title, &bytes),
             Output::Network(c) => c.finish(keep),
         }
@@ -723,6 +760,24 @@ mod tests {
         assert_eq!(port_device("rfcomm0 (Bluetooth)"), Some(PathBuf::from("/dev/rfcomm0")));
         assert_eq!(port_device("../etc/x (Bluetooth)"), None);
         assert!(is_com("COM3") && !is_com("com12 (Bluetooth)") && !is_com("rfcomm0 (Bluetooth)"));
-        assert_eq!(send(&Target::Port { name: "lpt9".into(), serial: None }, "t", b"a"), Err(Failure::Port));
+        assert_eq!(send(&Target::Port { name: "lpt9".into(), serial: None, slow: None }, "t", b"a"), Err(Failure::Port));
+    }
+
+    #[test]
+    fn one_character_at_a_time() {
+        let s = Slow { text: 0, control: 3, has_controls: true };
+        assert_eq!([b'a', 0x0d, 0x1b, 0x80].map(|b| s.delay(b).as_millis()), [0, 3, 3, 3]);
+        assert_eq!(Slow { has_controls: false, text: 1, ..s }.delay(0x0d).as_millis(), 1);
+        let mut out = Vec::new();
+        assert_eq!(s.write(&mut out, b"ab\r", &mut || true), Ok(()));
+        assert_eq!(out, b"ab\r");
+        // Given up between two bytes.
+        let mut left = 2;
+        let mut keep = || {
+            left -= 1;
+            left >= 0
+        };
+        let mut out = Vec::new();
+        assert_eq!((s.write(&mut out, b"abc", &mut keep), out), (Err(Failure::Cancelled), b"ab".to_vec()));
     }
 }

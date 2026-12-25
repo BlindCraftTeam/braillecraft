@@ -425,14 +425,17 @@ fn draw_ink_page<D: DeviceContext>(job: &InkJob, dc: &D, ppi: (i32, i32), n: usi
     dc.set_font(&font);
     let text_h = dc.get_char_height();
     let Some(items) = job.pages.get(n) else { return };
+    // A Tiger's driver is given its ink and its dots in two blacks of their own (FUN_10042a00, FUN_100433d0).
+    let tiger = job.dots.get(n).is_some();
+    dc.set_text_foreground(if tiger { Colour::new(5, 6, 7, 255) } else { Colour::new(0, 0, 0, 255) });
     for item in items {
         dc.set_clipping_region(item.x, item.top, item.width, item.bottom - item.top);
         dc.draw_text(&item.text, item.x, item.bottom - text_h);
         dc.destroy_clipping_region();
     }
     if let Some(dots) = job.dots.get(n).filter(|d| !d.is_empty()) {
-        dc.set_brush(Colour::new(0, 0, 0, 255), BrushStyle::Solid);
-        dc.set_pen(Colour::new(0, 0, 0, 255), 1, PenStyle::Solid);
+        dc.set_brush(Colour::new(6, 7, 8, 255), BrushStyle::Solid);
+        dc.set_pen(Colour::new(6, 7, 8, 255), 1, PenStyle::Solid);
         for &(x, y) in dots {
             dc.draw_circle(x, y, (job.dot / 2).max(1));
         }

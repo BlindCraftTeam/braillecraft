@@ -3345,7 +3345,10 @@ pub fn emboss_with(skip: Option<u32>) {
     if !braille_pass {
         return;
     }
-    let options = emb::job_options(&setup, &model, &layout, cells, lines, copies);
+    let mut options = emb::job_options(&setup, &model, &layout, cells, lines, copies);
+    if options.ink.is_some() {
+        options.ink = Some(own_ink(i, &options, &layout, &pages, &chosen, &sides));
+    }
     // The Interpoint 55 renders its own dots (spec B30); its job goes in one piece.
     if setup.driver(&model) == bc_core::emboss_p55::DRIVER {
         if let Some(form) = model.forms.iter().find(|f| f.id.eq_ignore_ascii_case(&layout.form)).or(model.forms.first()) {
@@ -3361,11 +3364,16 @@ pub fn emboss_with(skip: Option<u32>) {
     if let (bc_core::emboss_setup::TIGER_DRIVER, bc_core::emboss_setup::Output::Printer(printer)) = (setup.driver(&model), &setup.output) {
         // Hundredths of a millimetre to twips (1440 to the inch, 2540 hundredths).
         let twips = |v: u32| (i64::from(v) * 1440 / 2540) as i32;
-        let dots = bc_core::emboss::tiger_pages(&options, &sides).into_iter().map(|p| p.into_iter().map(|(x, y)| (twips(x), twips(y))).collect()).collect::<Vec<_>>();
+        let sheet = bc_core::emboss_setup::tiger_sheet(&model, &layout);
+        let dots = bc_core::emboss::tiger_pages(&options, &sheet, &sides).into_iter().map(|p| p.into_iter().map(|(x, y)| (twips(x), twips(y))).collect()).collect::<Vec<_>>();
+        // The print, on a Tiger that prints ink: 12 point Times New Roman (FUN_10042010).
+        let mut ink_pages = bc_core::emboss::tiger_prints(&options, &sheet, &sides);
+        ink_pages.resize_with(dots.len(), Vec::new);
         // INFERENCE: 1.5 mm dots; the driver turns what is drawn into its own dots.
-        let job = crate::print::InkJob { title: name.clone(), pages: vec![Vec::new(); dots.len()], face: String::new(), height: 240, dots, dot: twips(150) };
+        let job = crate::print::InkJob { title: name.clone(), pages: ink_pages, face: String::new(), height: 240, dots, dot: twips(150) };
         if !matches!(crate::print::run_ink(printer, job, copies), crate::print::Outcome::Printed | crate::print::Outcome::Cancelled) {
             message(&bc_core::emboss_out::Failure::Printer(bc_core::tr!("the printer \"{printer}\" could not be printed to", printer)).message());
+            message("Printing failed.");
         }
         return;
     }
@@ -3378,6 +3386,10 @@ pub fn emboss_with(skip: Option<u32>) {
     // "Embossing Page N" before each page, "Cancelling..." once cancelled. Cancel, the close box, Enter, Space and
     // Escape cancel; the job stops at the next page.
     let progress = EmbossProgress::open(&name);
+    // Advanced, Prompt for new sheet: message 3783 before each page; Cancel ends the job (FUN_1003d050).
+    // PORT CHOICE: a PED-30 (PlateLoadByte) tells over its port when a plate is in, which the reference waits for in
+    // place of the message; BrailleCraft gives the message for it too.
+    let prompt = setup.prompt_new_sheet && !suppressed;
     let mut failed = false;
     for (n, &which) in passes.iter().enumerate() {
         if n > 0 && !suppressed && !ok_cancel("Please re-insert the stack of embossed sheets to emboss the second side.") {
@@ -3410,7 +3422,7 @@ pub fn emboss_with(skip: Option<u32>) {
                 }
             }
         } else {
-            send_by_page(&progress, &target, ftdi.as_deref(), &name, bc_core::emboss::job_pieces(&options, &sides, copies, which))
+            send_by_page(&progress, &target, ftdi.as_deref(), &name, prompt, bc_core::emboss::job_pieces(&options, &sides, copies, which))
         };
         // Cancelled while the job waited on a network embosser: the job ends there, with nothing said.
         if sent == Err(bc_core::emboss_out::Failure::Cancelled) {
@@ -3494,7 +3506,7 @@ impl EmbossProgress {
 }
 
 /// Sends a braille pass a page at a time to `target` (or the FTDI device `ftdi`): before each page the progress
-/// window shows "Embossing Page N" and Cancel is looked at; a cancelled job shows "Cancelling..." and is ended
+/// window shows "Embossing Page N" (after the message asking for a new sheet, with `prompt`) and Cancel is looked at; a cancelled job shows "Cancelling..." and is ended
 /// with what was sent. A network embosser that is not taking data is waited for with Cancel looked at too
 /// (Failure::Cancelled).
 fn send_by_page(
@@ -3502,6 +3514,7 @@ fn send_by_page(
     target: &bc_core::emboss_out::Target,
     ftdi: Option<&str>,
     title: &str,
+    prompt: bool,
     job: bc_core::emboss::JobPieces,
 ) -> Result<(), bc_core::emboss_out::Failure> {
     use bc_core::emboss_out::Output;
@@ -3524,7 +3537,7 @@ fn send_by_page(
     };
     write(&job.start)?;
     for (page, bytes) in &job.sides {
-        if progress.cancelled() {
+        if progress.cancelled() || (prompt && !ok_cancel(bc_core::mark!("Please insert the next braille sheet."))) {
             progress.cancel();
             break;
         }
@@ -3574,7 +3587,38 @@ fn ink_job(
         adjust_v: setup.ink_adjust_v,
         vshift,
     };
-    let ink_pages = app::with(|a| {
+    let ink_pages = with_ink_runs(i, layout, pages, chosen, sides, |runs, back, char_at, print| ink::page_items(runs, &place, back, char_at, print));
+    crate::print::InkJob { title: name.to_string(), pages: ink_pages, face: setup.interline_font.clone(), height, dots: Vec::new(), dot: 0 }
+}
+
+/// The print of each side's lines, for an embosser that prints it itself (bc_core::emboss_ink), each run at its cell;
+/// for one that takes the print as a picture, drawn too: in Tahoma, as its driver has it, or a face close to it.
+fn own_ink(i: usize, options: &bc_core::emboss::Options, layout: &crate::embosser::Layout, pages: &[bc_core::format::Page], chosen: &[Option<usize>], sides: &[Option<Vec<String>>]) -> bc_core::emboss_ink::Ink {
+    let prints = with_ink_runs(i, layout, pages, chosen, sides, |runs, _, char_at, print| bc_core::ink::prints(runs, char_at, print));
+    let drawn = match options.own.as_ref().and_then(|o| o.strips()) {
+        Some(strips) => {
+            let catalog = crate::fonts::catalog();
+            let face = ["Tahoma", "Verdana", "Liberation Sans"].iter().find_map(|f| catalog.resolve(f, "Regular")).and_then(|(info, _)| catalog.face_data(&info).ok());
+            let font = face.as_ref().map(|d| (d.bytes(), d.index()));
+            prints.iter().map(|side| side.iter().map(|line| bc_core::emboss_ink::draw_line(font, line, strips)).collect()).collect()
+        }
+        None => Vec::new(),
+    };
+    bc_core::emboss_ink::Ink { sides: prints, drawn }
+}
+
+/// What `place` makes of each side's runs of cells, given the runs, whether the side is a back, the document's
+/// character at a place and the print of a run (spec 25 20.2 and 20.3); nothing for a blank side.
+fn with_ink_runs<T>(
+    i: usize,
+    layout: &crate::embosser::Layout,
+    pages: &[bc_core::format::Page],
+    chosen: &[Option<usize>],
+    sides: &[Option<Vec<String>>],
+    place: impl Fn(&[Vec<bc_core::ink::Run>], bool, &dyn Fn(usize) -> Option<char>, &mut dyn FnMut(usize, &bc_core::ink::Run) -> String) -> Vec<T>,
+) -> Vec<Vec<T>> {
+    use bc_core::ink;
+    app::with(|a| {
         let doc = &a.docs[i];
         let enc = a.encoding();
         let styles = translation::style_table(&doc.styles);
@@ -3598,7 +3642,7 @@ fn ink_job(
                     .map(|(n, line)| ink::runs_mapped(line, page.lines.get(n).map(|l| &l.sources), &end_of))
                     .collect();
                 let back = layout.interpoint && (k + 1) % 2 == 0;
-                ink::page_items(&runs, &place, back, |p| chars.get(p).copied(), |n, run| {
+                place(&runs, back, &|p| chars.get(p).copied(), &mut |n, run| {
                     // A run of document text: the back-translation of its span of the text, codes and all; else the
                     // run's cells as the document shows them (spec 25 20.3). Codes then give their ink text (20.4).
                     let source = match run.source {
@@ -3609,8 +3653,7 @@ fn ink_job(
                 })
             })
             .collect()
-    });
-    crate::print::InkJob { title: name.to_string(), pages: ink_pages, face: setup.interline_font.clone(), height, dots: Vec::new(), dot: 0 }
+    })
 }
 
 /// File, Translate: a NEW document made from the open one, which is left untouched. A print document becomes a

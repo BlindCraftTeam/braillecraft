@@ -10,7 +10,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::emboss::{enabling_start, index_start, parse_codes, EnablingStart, IndexStart, LineEnd, Options};
-use crate::embossers::{Catalog, Model};
+use crate::emboss_braillo::Braillo;
+use crate::embossers::{Catalog, Form, Model};
 
 /// Where a setup's output goes.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -104,6 +105,27 @@ pub struct Setup {
     /// (emboss_p55::vertical_shift). INFERENCE: a new setup has 0, the list's first entry.
     #[serde(default)]
     pub vshift: usize,
+}
+
+/// The Device Settings page's text fields kept in `Setup::device_other`, and its check boxes kept there as 1 or 0
+/// (Braillo: Page 1 facing down, Emboss Serial Number, Include separator sheet, Divide output into binding signatures).
+/// Line single/double (18) is kept there too, 1 for double.
+pub const DEVICE_TEXTS: [i32; 7] = [16, 21, 23, 27, 30, 33, 43];
+pub const DEVICE_CHECKS: [i32; 4] = [12, 13, 14, 19];
+
+/// The Braillo numbers as OK on the setup's dialog keeps them: the line space (16) from 1 to 16, the target sheets of a
+/// signature (21) from 1 to 99 and its minimum (23) from 1 to the target; one that is not a number as the least.
+pub fn clamp_device_numbers(device: &mut [(i32, String)]) {
+    let mut most = 99;
+    for (cid, top) in [(16, Some(16)), (21, Some(99)), (23, None)] {
+        if let Some((_, v)) = device.iter_mut().find(|(c, _)| *c == cid) {
+            let n = v.trim().parse::<u32>().unwrap_or(1).clamp(1, top.unwrap_or(most));
+            if cid == 21 {
+                most = n;
+            }
+            *v = n.to_string();
+        }
+    }
 }
 
 /// The driver that sends a job.
@@ -314,6 +336,8 @@ pub const HANDSHAKING: &[&str] = &[crate::mark!("Hardware"), crate::mark!("Softw
 pub const VERSIONS: &[&str] = &["(unspecified)", crate::mark!("Version 1"), crate::mark!("Version 2"), crate::mark!("Version 3 (ROM 10.24 or older)"), crate::mark!("Version 3 (ROM 10.25 or newer)"), crate::mark!("Version 4"), crate::mark!("Version 5")];
 pub const LINE_ENDS: &[&str] = &[crate::mark!("Carriage return, Line feed (PC)"), crate::mark!("Carriage return only (Mac)"), crate::mark!("Line feed only (UNIX)")];
 pub const PAGE_ENDS: &[&str] = &[crate::mark!("End of Line and Form Feed"), crate::mark!("Form Feed only"), crate::mark!("Pad page with End of Line"), crate::mark!("Control-K (LED-120)"), crate::mark!("Nothing"), crate::mark!("Puma-style (0x83)")];
+/// The Braillo Line single/double list.
+pub const SPACINGS: &[&str] = &[crate::mark!("Single"), crate::mark!("Double")];
 pub const CASES: &[&str] = &[crate::mark!("Lowercase"), crate::mark!("Uppercase")];
 
 /// The form descriptions the setup shows, by form id: the table of form descriptions in the English
@@ -508,7 +532,7 @@ impl Setup {
             z_fold: false,
             seek_top_of_form: false,
             // The rightmost cell placement starts at the model's MaximumCells (spec A17.1).
-            device_other: vec![(30, number("MaximumCells", 42).to_string())],
+            device_other: vec![(16, "16".into()), (30, number("MaximumCells", 42).to_string())],
             custom_codes: false,
             start_codes: String::new(),
             end_codes: String::new(),
@@ -551,9 +575,10 @@ impl Setup {
             Some((first, last)) if (first..=last).contains(&self.version) => self.version,
             _ => 0,
         };
-        // Device Settings fields kept from the setup: line space (16), left margin (27), top margin (33); the
-        // signature sheet counts (21, 23), the rightmost cell (30) and the PRINT55 location (43) take the model's.
-        let kept = |cid: &i32| [16, 27, 33].contains(cid);
+        // Device Settings fields kept from the setup: the separator sheet (14), line space (16), single or double (18),
+        // left margin (27), top margin (33); page 1 facing down (12), the serial number (13), the binding signatures
+        // (19, 21, 23), the rightmost cell (30) and the PRINT55 location (43) take the model's.
+        let kept = |cid: &i32| [14, 16, 18, 27, 33].contains(cid);
         let device_other = self
             .device_other
             .iter()
@@ -857,6 +882,49 @@ fn transend_lines_per(s: &Setup, layout: &Layout) -> u32 {
     if s.transend_font_size == 1 && layout.interline != 0 { 490 } else { 400 }
 }
 
+/// Whether the embosser prints each braille line's print itself: a model with Interline whose driver takes ink, with
+/// interline print on in the layout and no ink printer to do it (which makes an ink pass of it, spec 25 17.1).
+pub fn prints_ink(s: &Setup, model: &Model, layout: &Layout) -> bool {
+    let driver = s.driver(model);
+    layout.interline == 1
+        && s.ink_printer.trim().is_empty()
+        && model.flag("Interline")
+        && ["Emb_IndexEmbosserDriver", TIGER_DRIVER, "Emb_Gemini_EmbosserDriver", "Emb_BMP_EmbosserDriver", "Emb_DotnPrint_EmbosserDriver"].contains(&driver)
+}
+
+/// The driver of whole pages of their own form (emboss_ink), when the model has one.
+fn own_driver(s: &Setup, model: &Model, form: Option<&crate::embossers::Form>, interpoint: bool) -> Option<crate::emboss_ink::Own> {
+    use crate::emboss_ink::Own;
+    let number = |name: &str| model.number(name).unwrap_or(0).max(0) as u32;
+    let length = form.map_or(110, |f| f.length);
+    Some(match s.driver(model) {
+        "Emb_Gemini_EmbosserDriver" => Own::Gemini {
+            sub_model: number("SubModel"),
+            customize: number("Customize"),
+            width: form.map_or(85, |f| f.width),
+            length,
+            form_cells: form.map_or(32, |f| f.maximum.0),
+            interline: model.flag("Interline"),
+            manual: model.flag("ManualInterpoint"),
+        },
+        "Emb_BMP_EmbosserDriver" => Own::Bmp { length, blank_backs: !interpoint && s.interpoint_enabled },
+        "Emb_DotnPrint_EmbosserDriver" => Own::DotPrint { length },
+        _ => return None,
+    })
+}
+
+/// The sheet a Tiger job is drawn for (emboss::tiger_pages): the layout's form, or the model's first.
+pub fn tiger_sheet(model: &Model, layout: &Layout) -> crate::emboss::TigerSheet {
+    let form = model.forms.iter().find(|f| f.id.eq_ignore_ascii_case(&layout.form)).or(model.forms.first());
+    let named = |part: &str| model.names.iter().any(|n| n.name.contains(part));
+    crate::emboss::TigerSheet {
+        width: form.map_or(85, |f| f.width),
+        length: form.map_or(110, |f| f.length),
+        cells: form.map_or(34, |f| f.maximum.0),
+        top_edge: named("Columbia") || named("BrailleTrac"),
+    }
+}
+
 /// The byte pipeline's options for a job of `copies` copies of a document laid out `cells` by `lines` with
 /// `layout`, on `setup` and its `model`: the driver's job start (spec 25 section 8), padding, line and page ends, as
 /// the drivers make them (audit print-emboss E2 to E5). An Index V3 or later makes the copies itself (MC): its
@@ -873,6 +941,14 @@ pub fn job_options(s: &Setup, model: &Model, layout: &Layout, cells: u32, lines:
     // the large interline font (8-dot line spacing).
     let ink_interline = !s.ink_printer.trim().is_empty() && layout.interline != 0;
     let eight_dot = ink_interline && s.transend_font_size == 1;
+    // The lines the form holds (FUN_1001d380): with a TranSend SE ink printer, its length at 400 or 490 to the inch;
+    // less the model's LessLinesInterpoint when interpoint.
+    let form_lines = match form {
+        Some(f) if !s.ink_printer.trim().is_empty() => f.length * 100 / transend_lines_per(s, layout),
+        Some(f) => f.maximum.1,
+        None => lines + layout.top_margin,
+    }
+    .saturating_sub(if interpoint { model.number("LessLinesInterpoint").unwrap_or(0).max(0) as u32 } else { 0 });
     let mut start = Vec::new();
     if index {
         start = index_start(&IndexStart {
@@ -896,14 +972,6 @@ pub fn job_options(s: &Setup, model: &Model, layout: &Layout, cells: u32, lines:
             sequence: model.text("InitSequence").unwrap_or("").to_string(),
         });
     } else if enabling && s.escape_codes {
-        // Lines per page: the form's largest number of lines (with a TranSend SE ink printer, its length at 400 or
-        // 490 to the inch), less the model's LessLinesInterpoint when interpoint.
-        let form_lines = match form {
-            Some(f) if !s.ink_printer.trim().is_empty() => f.length * 100 / transend_lines_per(s, layout),
-            Some(f) => f.maximum.1,
-            None => lines + layout.top_margin,
-        };
-        let less = if interpoint { model.number("LessLinesInterpoint").unwrap_or(0).max(0) as u32 } else { 0 };
         start = enabling_start(&EnablingStart {
             full: true,
             side: if interpoint { b'@' } else { b'A' },
@@ -916,15 +984,49 @@ pub fn job_options(s: &Setup, model: &Model, layout: &Layout, cells: u32, lines:
             interpoint,
             label_mode: model.flag("LabellerROM"),
             form_length: form.map_or(110, |f| f.length),
-            lines: form_lines.saturating_sub(less),
+            lines: form_lines,
             cells,
             binding,
             // The custom start codes go through the Enabling start once, their tags taking the codes' places.
             init: if s.custom_codes { s.start_codes.clone() } else { String::new() },
         });
     }
+    let automatic = automated(s, model);
+    let braillo = driver.contains("Braillo").then(|| Braillo {
+        sub_model: model.number("SubModel").unwrap_or(0).max(0) as u32,
+        form_length: form.map_or(110, |f| f.length),
+        booklet,
+        sw: s.model.contains(" SW"),
+        page_1_down: s.device_number(12) != 0,
+        serial: s.device_number(13) != 0,
+        separator: s.device_number(14) != 0,
+        spacing: s.device_field(16).unwrap_or(16).clamp(1, 16),
+        double: s.device_number(18).min(1),
+        signatures: (s.device_number(19) != 0).then(|| {
+            let target = s.device_number(21).clamp(1, 99);
+            (target, s.device_number(23).clamp(1, target))
+        }),
+    });
+    let thiel_advanced = driver.contains("ThielAdvanced");
+    let shape = Options { cells, binding, interpoint, ..Options::default() };
+    if let Some(b) = &braillo {
+        start = b.start(&shape, false);
+        start.extend(b.copies(copies));
+    } else {
+        start.extend(other_start(driver, model, layout, form, &shape, form_lines, &s.encoding));
+    }
+    // The Generic and Puma starts: Control-R when the page end is one (FUN_1003cd90).
+    if s.end_of_page == 6 && (driver.contains("Generic") || driver.contains("Puma")) {
+        start.push(0x12);
+    }
+    // PORT CHOICE: a Mountbatten gets them too; its driver in the reference sends no start codes at all, not even
+    // the setup's own (FUN_1001bb70).
     if s.custom_codes && !(enabling && s.escape_codes) {
         start.extend(parse_codes(&s.start_codes));
+    }
+    let mut end = if s.custom_codes { parse_codes(&s.end_codes) } else { Vec::new() };
+    if thiel_advanced {
+        end.extend_from_slice(b"\x1b~T\n");
     }
     let puma = s.encoding.to_ascii_lowercase().contains("puma");
     Options {
@@ -934,14 +1036,15 @@ pub fn job_options(s: &Setup, model: &Model, layout: &Layout, cells: u32, lines:
         binding,
         interpoint,
         booklet,
-        automated: automated(s, model),
-        no_pad: (index && level >= 5) || (booklet && index && level >= 4) || driver.contains("ThielAdvanced"),
+        automated: automatic,
+        no_pad: (index && level >= 5) || (booklet && index && level >= 4) || thiel_advanced,
         device_left: s.device_number(27),
         // The rightmost cell placement as set, else the model's MaximumCells (spec A17.1).
         device_right: s
             .device_field(30)
             .unwrap_or_else(|| model.number("MaximumCells").map_or(42, |n| n.max(0) as u32)),
-        device_top: s.device_number(33),
+        // The Thiel Advanced's start codes give the top margin; it gets no blank lines.
+        device_top: if thiel_advanced { layout.top_margin } else { s.device_number(33) },
         letters_upper: s.upper_case,
         high_punctuation: s.high_punctuation,
         // The model's own code page section first (elekul.cpt, pumavi.cpt), then the program's encodings.
@@ -949,20 +1052,72 @@ pub fn job_options(s: &Setup, model: &Model, layout: &Layout, cells: u32, lines:
         line_end: if puma { LineEnd::Puma } else { [LineEnd::CrLf, LineEnd::Cr, LineEnd::Lf][s.end_of_line.min(2)] },
         end_of_page: s.end_of_page.min(6) as u8,
         eol_on_full_line: s.eol_on_full_line,
-        eop_on_full_page: s.eop_on_full_page,
+        // Not on both sides, on an embosser set for interpoint that no escape codes tell so.
+        blank_backs: !interpoint && s.interpoint_enabled && !automatic,
         make_up_sides: !model.flag("NoMakeupSides"),
         start,
-        end: if s.custom_codes { parse_codes(&s.end_codes) } else { Vec::new() },
+        end,
         control_d: model.flag("ControlD"),
         control_z: model.flag("ControlZ"),
         close_sync: Vec::new(),
         copies_by_embosser: index && level >= 4 && copies > 1,
         typewriter: driver == "Emb_Typewriter_EmbosserDriver",
-        graphics: crate::emboss::Graphics::of(model, driver, level.into()),
-        form_lines: form.map_or(lines + layout.top_margin, |f| f.maximum.1),
+        graphics: crate::emboss::Graphics::of(model, driver, level.into(), &s.encoding),
+        form_lines,
         // The setup's PageWrap: its full page choice off (a new setup takes the model's, spec A17.9).
         page_wrap: !s.eop_on_full_page,
+        braillo,
+        own: own_driver(s, model, form, interpoint),
+        // The program puts the print itself in (ink::prints).
+        ink: prints_ink(s, model, layout).then(crate::emboss_ink::Ink::default),
     }
+}
+
+/// The job start of the drivers that send one of their own, before the custom codes: Thiel (FUN_1001b7e0), Thiel
+/// Advanced (FUN_100418d0), VersaPoint (FUN_1001b260) and Ohtsuki (FUN_1001b9b0); nothing for any other.
+fn other_start(driver: &str, model: &Model, layout: &Layout, form: Option<&Form>, o: &Options, form_lines: u32, encoding: &str) -> Vec<u8> {
+    let length = form.map_or(110, |f| f.length);
+    let width = o.cells + o.binding;
+    let mut out = Vec::new();
+    if driver.contains("ThielAdvanced") {
+        let plain = encoding.trim().is_empty() || encoding.eq_ignore_ascii_case("North American English");
+        let columns = form.map_or(width, |f| f.maximum.0);
+        let fields = [
+            ("PB", 6),
+            ("TS", if plain { 4 } else { 1 }),
+            ("LP", length / 10),
+            ("AP", columns),
+            ("CI", if o.interpoint { 3 } else { 1 }),
+            ("EN", o.binding.min(8)),
+            ("LF", 0),
+            ("MS", (layout.top_margin * 4).min(20)),
+            ("MI", 0),
+            ("MZ", 0),
+            ("MD", columns.saturating_sub(width).min(10)),
+        ];
+        for (name, value) in fields {
+            out.extend(format!("\x1b~{name}{value}\n").bytes());
+        }
+        out.extend_from_slice(b"\x1b~TP\n\x1b~IL1\n");
+    } else if driver.contains("Thiel") {
+        if length % 10 == 0 {
+            out.extend_from_slice(b"\x1b(");
+            if model.flag("CanDoInterpoint") {
+                out.extend([0x1b, if o.interpoint { b'Q' } else { b'P' }]);
+            }
+            let digit = |n: u32| (n + 0x30) as u8;
+            out.extend_from_slice(b"\x1b/1\x1b*\x1b3\x1b.");
+            out.extend([digit(length / 10), 0x1b, b'0', digit(width), 0x1b, b'1', digit(form_lines)]);
+        }
+    } else if driver.contains("Versapoint") {
+        if length % 10 == 0 {
+            out.extend(format!("\x1bD{:02}\x1bC{form_lines:02}\x1bl00", length / 10).bytes());
+        }
+    } else if driver.contains("Ohtsuki") {
+        // ESC B with the document's print between the braille lines, ESC O for braille alone.
+        out.extend([0x1b, if layout.interline != 0 { b'B' } else { b'O' }]);
+    }
+    out
 }
 
 /// The code page files the models' Encoding lines name sections of (spec B39.1).
@@ -1351,6 +1506,38 @@ mod tests {
         assert_eq!(m.last(), Some(&vec![0x00, 0x0a, 0xff]));
         s.eop_on_full_page = false;
         assert!(job_options(&s, model, &layout, 30, 25, 1, None).page_wrap);
+    }
+
+    #[test]
+    fn braillo_numbers_stay_in_their_ranges() {
+        let mut d = vec![(16, "40".to_string()), (21, "8".into()), (23, "9".into()), (30, "42".into()), (43, String::new())];
+        clamp_device_numbers(&mut d);
+        assert_eq!(d.iter().map(|(_, v)| v.as_str()).collect::<Vec<_>>(), ["16", "8", "8", "42", ""]);
+        let mut d = vec![(16, String::new()), (21, "0".into()), (23, "x".into())];
+        clamp_device_numbers(&mut d);
+        assert!(d.iter().all(|(_, v)| v == "1"));
+    }
+
+    #[test]
+    fn job_starts_of_the_other_drivers() {
+        let cat = catalog();
+        let start = |name: &str, form: &str, layout: Layout| {
+            let s = Setup::for_model(&cat, name, false);
+            job_options(&s, find_model(&cat, name).unwrap(), &Layout { form: form.into(), ..layout }, 40, 25, 1, None)
+        };
+        let both = Layout { interpoint: true, ..Layout::default() };
+        assert_eq!(start("Braillo 200", "11_w", both.clone()).start, b"\x1bS1\x1bC1\x1bJ0\x1bA22\x1bB40\x1bN0\x1bM16\x1bR0");
+        assert_eq!(start("Thiel Bax 10", "11_w", both.clone()).start, b"\x1b(\x1bQ\x1b/1\x1b*\x1b3\x1b.;\x1b0X\x1b1I");
+        let adv = start("Thiel Impacto Advanced", "11_w", Layout { top_margin: 2, ..Layout::default() });
+        let want = "~PB6 ~TS4 ~LP11 ~AP42 ~CI1 ~EN0 ~LF0 ~MS8 ~MI0 ~MZ0 ~MD2 ~TP ~IL1 ".replace('~', "\x1b~").replace(' ', "\n");
+        assert_eq!((String::from_utf8(adv.start).unwrap(), adv.end, adv.device_top), (want, b"\x1b~T\n".to_vec(), 2));
+        assert_eq!(start("Freedom Scientific VersaPoint", "11_w", Layout::default()).start, b"\x1bD11\x1bC26\x1bl00");
+        assert_eq!(start("ATC Ohtsuki", "11_w", Layout::default()).start, b"\x1bO");
+        assert_eq!(start("ATC Ohtsuki", "11_w", Layout { interline: 1, ..Layout::default() }).start, b"\x1bB");
+        // One side on an embosser set for interpoint: blank backs, but not when escape codes tell it.
+        assert!(start("Generic Interpoint", "11_w", Layout::default()).blank_backs);
+        assert!(!start("Generic Interpoint", "11_w", both).blank_backs);
+        assert!(!start("Braillo 200", "11_w", Layout::default()).blank_backs);
     }
 
     #[test]
