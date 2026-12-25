@@ -1162,8 +1162,16 @@
 		<param name="Local" value="languages/ltz.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Mac keys">
+		<param name="Local" value="macos.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Macedonian">
 		<param name="Local" value="languages/mkd.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="macOS">
+		<param name="Local" value="macos.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Macro menu">

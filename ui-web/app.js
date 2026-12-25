@@ -1010,7 +1010,7 @@ editor.addEventListener("beforeinput", (e) => {
 // The keys that move the caret end a run of typing.
 editor.addEventListener("keydown", (e) => {
   if (/^(Arrow|Home$|End$|Page)/.test(e.key)) core?.editor_run_ends();
-  if (!e.ctrlKey || e.altKey || e.metaKey) return;
+  if (!(e.ctrlKey || (MAC && e.metaKey)) || e.altKey) return;
   const k = e.key.toLowerCase();
   if (k === "z" || k === "y") {
     e.preventDefault();
@@ -7967,6 +7967,11 @@ async function runCommand(id, menuLabel, itemLabel) {
 const menubar = $("menubar");
 const tops = [];
 
+// On a Mac the Command key does what Ctrl does in the menus' shortcuts, as in the desktop program; Ctrl does too. The
+// keys the browser or the system keeps (a new window or tab, hide, minimize, VoiceOver) stay with Ctrl.
+const MAC = /^Mac/.test(navigator.userAgentData?.platform ?? navigator.platform);
+const commandKey = (shortcut) => MAC && /^ctrl\+/i.test(shortcut) && !/\+([hmntw]|f4|f5)$/i.test(shortcut);
+
 function itemNode(entry, menuLabel, level) {
   const li = document.createElement("li");
   li.setAttribute("role", "none");
@@ -8002,12 +8007,15 @@ function itemNode(entry, menuLabel, level) {
     item.setAttribute("aria-expanded", "false");
     li.append(menuNode(entry.items, plain(label), level + 1, plain(label)));
   } else {
-    if (entry.shortcut) {
+    // Option with an arrow moves by words on a Mac.
+    if (entry.shortcut && !(MAC && /^Alt\+(Left|Right)$/.test(entry.shortcut))) {
       const s = document.createElement("span");
       s.className = "shortcut";
-      s.textContent = entry.shortcut;
+      const cmd = commandKey(entry.shortcut);
+      s.textContent = cmd ? entry.shortcut.replace("Ctrl", "Cmd") : entry.shortcut;
       item.append(s);
-      item.setAttribute("aria-keyshortcuts", entry.shortcut.replace(/\s/g, "").replace(/\bDel\b/, "Delete"));
+      const keys = cmd ? entry.shortcut.replace("Ctrl", "Meta") : entry.shortcut.replace("Ctrl", "Control");
+      item.setAttribute("aria-keyshortcuts", keys.replace(/\s/g, "").replace(/\bDel\b/, "Delete"));
     }
     // A greyed item (aria-disabled) does nothing, as a greyed menu item.
     item.addEventListener("click", () => {
@@ -8202,12 +8210,16 @@ document.addEventListener("keydown", (e) => {
     run(1103);
     return;
   }
+  const cmd = MAC && e.metaKey && !e.ctrlKey;
   const parts = [];
-  if (e.ctrlKey) parts.push("ctrl");
+  if (e.ctrlKey || cmd) parts.push("ctrl");
   if (e.altKey) parts.push("alt");
   if (e.shiftKey) parts.push("shift");
-  parts.push(e.key.length === 1 ? e.key.toLowerCase() : e.key.toLowerCase());
-  const hit = SHORTCUTS.get(parts.join("+"));
+  // Option types another character with a letter or digit, so those keys are known by their place.
+  const place = MAC && e.altKey && /^(?:Key|Digit)(.)$/.exec(e.code);
+  parts.push((place ? place[1] : e.key).toLowerCase().replace(/^arrow/, ""));
+  if (cmd && !commandKey(parts.join("+"))) return;
+  const hit = MAC && /^alt\+(left|right)$/.test(parts.join("+")) ? null : SHORTCUTS.get(parts.join("+"));
   // In the editor, the clipboard keys stay the browser's own (the text control's, as on the desktop); Undo and Redo
   // are the page's own (undoStep), taken by the editing area first.
   if (hit && e.target === editor && hit[0] >= 1201 && hit[0] <= 1207) return;

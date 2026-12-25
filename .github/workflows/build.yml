@@ -314,6 +314,12 @@ jobs:
             G_DEBUG=fatal-criticals BC_LAYOUT_RUN=1101 timeout 120 gdb -batch -ex run -ex bt --args $exe > layout/waits/critical-bt.txt 2>&1 || true
           fi
 
+      # macOS: Command+Q asks to save a changed document. Its pictures go with the other window pictures.
+      - name: Quit check
+        if: runner.os == 'macOS'
+        timeout-minutes: 5
+        run: tools/ci/mac-quit.sh "$PWD/dist/BrailleCraft/braillecraft-desktop" layout/quit
+
       - uses: actions/upload-artifact@v7
         if: always()
         with:

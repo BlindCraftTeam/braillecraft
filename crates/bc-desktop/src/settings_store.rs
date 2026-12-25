@@ -6,7 +6,7 @@
 //! a section being a subkey; a value missing there is looked for under HKEY_LOCAL_MACHINE at the same path, which
 //! an installation or an administrator can fill with defaults for every user. Elsewhere they are a text file in the
 //! user's configuration folder ($XDG_CONFIG_HOME/BrailleCraft or ~/.config/BrailleCraft on Linux,
-//! ~/Library/Preferences/BrailleCraft on macOS), named settings.ini: settings without a section first, then one
+//! ~/Library/Application Support/BrailleCraft on macOS), named settings.ini: settings without a section first, then one
 //! "[section]" line before each section's settings, one "key=value" line each. A line that is neither is skipped.
 
 #[cfg(any(not(windows), test))]
@@ -96,16 +96,7 @@ mod backend {
 
     /// settings.ini in the user's configuration folder.
     pub fn path() -> Option<PathBuf> {
-        let home = std::env::var_os("HOME").map(PathBuf::from);
-        let folder = if cfg!(target_os = "macos") {
-            home?.join("Library").join("Preferences").join("BrailleCraft")
-        } else {
-            match std::env::var_os("XDG_CONFIG_HOME").filter(|v| !v.is_empty()) {
-                Some(c) => PathBuf::from(c).join("BrailleCraft"),
-                None => home?.join(".config").join("BrailleCraft"),
-            }
-        };
-        Some(folder.join("settings.ini"))
+        bc_core::paths::settings_dir().map(|d| d.join("settings.ini"))
     }
 
     fn with<R>(f: impl FnOnce(&mut FileStore) -> R) -> R {

@@ -23,6 +23,10 @@
 			<param name="Local" value="tabs.htm">
 			</OBJECT>
 		<LI> <OBJECT type="text/sitemap">
+			<param name="Name" value="BrailleCraft on macOS">
+			<param name="Local" value="macos.htm">
+			</OBJECT>
+		<LI> <OBJECT type="text/sitemap">
 			<param name="Name" value="If BrailleCraft stops">
 			<param name="Local" value="crash.htm">
 			</OBJECT>

@@ -5,7 +5,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 /// The user's BrailleCraft settings folder: $XDG_CONFIG_HOME/BrailleCraft or ~/.config/BrailleCraft on Linux,
-/// ~/Library/Preferences/BrailleCraft on macOS, %APPDATA%\BrailleCraft on Windows (where the settings themselves are
+/// ~/Library/Application Support/BrailleCraft on macOS, %APPDATA%\BrailleCraft on Windows (where the settings themselves are
 /// in the registry, the folder holds the files beside them).
 pub fn settings_dir() -> Option<PathBuf> {
     if cfg!(windows) {
@@ -13,13 +13,27 @@ pub fn settings_dir() -> Option<PathBuf> {
     }
     let home = std::env::var_os("HOME").map(PathBuf::from);
     Some(if cfg!(target_os = "macos") {
-        home?.join("Library").join("Preferences").join("BrailleCraft")
+        static FOLDER: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+        return FOLDER.get_or_init(|| home.map(|h| mac_folder(&h))).clone();
     } else {
         match std::env::var_os("XDG_CONFIG_HOME").filter(|v| !v.is_empty()) {
             Some(c) => PathBuf::from(c).join("BrailleCraft"),
             None => home?.join(".config").join("BrailleCraft"),
         }
     })
+}
+
+/// macOS: the settings folder under Application Support. Up to 0.2 it was ~/Library/Preferences/BrailleCraft; that one is
+/// moved, with all that is in it, the first time, and stays in use when it cannot be moved.
+fn mac_folder(home: &Path) -> PathBuf {
+    let library = home.join("Library");
+    let new = library.join("Application Support").join("BrailleCraft");
+    let old = library.join("Preferences").join("BrailleCraft");
+    if new.exists() || !old.is_dir() {
+        return new;
+    }
+    let moved = std::fs::create_dir_all(library.join("Application Support")).and_then(|_| std::fs::rename(&old, &new));
+    if moved.is_ok() || new.exists() { new } else { old }
 }
 
 /// The folder of the templates a user makes for themselves (Document, Create Template, "Save for Me Only"): Templates
@@ -150,6 +164,25 @@ fn workspace_root(from: &Path) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_older_mac_settings_folder_is_moved_once() {
+        let home = std::env::temp_dir().join(format!("bc-mac-home-{}", std::process::id()));
+        let old = home.join("Library/Preferences/BrailleCraft");
+        let new = home.join("Library/Application Support/BrailleCraft");
+        assert_eq!(mac_folder(&home), new, "a new user's");
+        std::fs::create_dir_all(old.join("Templates")).unwrap();
+        std::fs::write(old.join("settings.ini"), "a=1").unwrap();
+        assert_eq!(mac_folder(&home), new);
+        assert_eq!(std::fs::read_to_string(new.join("settings.ini")).unwrap(), "a=1");
+        assert!(new.join("Templates").is_dir() && !old.exists());
+        // An older version run afterwards makes its folder again: the new one stays as it is.
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::write(old.join("settings.ini"), "a=2").unwrap();
+        assert_eq!(mac_folder(&home), new);
+        assert_eq!(std::fs::read_to_string(new.join("settings.ini")).unwrap(), "a=1");
+        std::fs::remove_dir_all(&home).unwrap();
+    }
 
     #[test]
     fn a_failed_write_leaves_the_file_as_it_was() {

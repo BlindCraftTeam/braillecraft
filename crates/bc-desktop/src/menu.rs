@@ -33,14 +33,54 @@ const STANDARD: &[(i32, i64)] = &[
     (1207, ffi::WXD_ID_SELECTALL),
 ];
 
+/// macOS: Help, About and File, Exit have the ids wxWidgets moves into the application menu, where Mac programs have
+/// About and Quit; the menus they come from no longer show them.
+const APPLICATION_MENU: &[(i32, i64)] = &[(1114, ffi::WXD_ID_EXIT), (3211, ffi::WXD_ID_ABOUT)];
+
+/// Global, View Preferences: what the application menu's Settings (Cmd+,) opens on macOS.
+const VIEW_PREFERENCES: i32 = 3108;
+
+const MACOS: bool = cfg!(target_os = "macos");
+
+fn standard(macos: bool) -> impl Iterator<Item = &'static (i32, i64)> {
+    STANDARD.iter().chain(if macos { APPLICATION_MENU } else { &[] })
+}
+
+/// A menu item's label. wxWidgets reads Ctrl in a shortcut as the Command key on macOS, where some of the keys are the
+/// system's: Cmd+H hides the program and Cmd+M puts its window in the Dock, so Highlight and New Paragraph keep their
+/// letter on the Control key; Cmd+F5 turns VoiceOver on and off, F11 shows the desktop and Option with an arrow moves
+/// by words. Close has the Mac's Cmd+W, Find Misspelling its Cmd+;, and Quit has Cmd+Q from wxWidgets.
+fn label_for(command: i32, label: &'static str, macos: bool) -> &'static str {
+    match command {
+        1103 if macos => "&Close\tCtrl+W",
+        1114 if macos => "E&xit",
+        1209 if macos => "&Highlight\tRawCtrl+H",
+        1221 if macos => "Find &Misspelling\tCtrl+;",
+        1303 if macos => "&Print Font\tShift+Ctrl+F5",
+        1403 if macos => "Style Level +\tAlt+Ctrl+Right",
+        1404 if macos => "Style Level -\tAlt+Ctrl+Left",
+        1910 if macos => "New &Paragraph\tRawCtrl+M",
+        _ => label,
+    }
+}
+
 /// The id a command has in the menu bar.
 pub fn menu_id(command: i32) -> i32 {
-    STANDARD.iter().find(|(d, _)| *d == command).map_or(command, |(_, w)| *w as i32)
+    standard(MACOS).find(|(d, _)| *d == command).map_or(command, |(_, w)| *w as i32)
 }
 
 /// The command a menu id stands for.
 pub fn command_id(menu: i32) -> i32 {
-    STANDARD.iter().find(|(_, w)| *w as i32 == menu).map_or(menu, |(d, _)| *d)
+    if menu == ffi::WXD_ID_PREFERENCES as i32 {
+        return VIEW_PREFERENCES;
+    }
+    standard(MACOS).find(|(_, w)| *w as i32 == menu).map_or(menu, |(d, _)| *d)
+}
+
+/// Whether a menu event is macOS's Quit. wxWidgets ends the program itself, asking nothing, when the program leaves
+/// that event unhandled.
+pub fn is_quit(menu: i32) -> bool {
+    MACOS && menu == ffi::WXD_ID_EXIT as i32
 }
 
 /// The first id of the open-document items at the end of the View menu (above the wxWidgets standard ids).
@@ -246,9 +286,14 @@ fn fill(menu: &Menu, entries: &[Entry], items: &mut HashMap<i32, MenuItem>, foun
                     Kind::Check => ItemKind::Check,
                     Kind::Radio => ItemKind::Radio,
                 };
-                let id = menu_id(*id);
-                if let Some(item) = menu.append(id, label, "", kind) {
+                let command = *id;
+                let id = menu_id(command);
+                if let Some(item) = menu.append(id, label_for(command, label, MACOS), "", kind) {
                     items.insert(id, item);
+                }
+                // wxWidgets shows this one in the application menu only.
+                if MACOS && command == VIEW_PREFERENCES {
+                    menu.append(ffi::WXD_ID_PREFERENCES as i32, "Settings...\tCtrl+,", "", ItemKind::Normal);
                 }
             }
             Entry::Separator => menu.append_separator(),
@@ -312,5 +357,38 @@ pub fn install(frame: &Frame) -> Menus {
         shown_recent: Vec::new(),
         shown_languages: Vec::new(),
         shown_courses: Vec::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn labels(entries: &[Entry], out: &mut Vec<(i32, &'static str)>) {
+        for e in entries {
+            match e {
+                Entry::Item(id, label, _) => out.push((*id, label_for(*id, label, true))),
+                Entry::Menu(_, sub) => labels(sub, out),
+                Entry::Separator => {}
+            }
+        }
+    }
+
+    #[test]
+    fn mac_shortcuts_clash_with_neither_the_system_nor_each_other() {
+        let mut all = Vec::new();
+        for (_, entries) in MENU_BAR {
+            labels(entries, &mut all);
+        }
+        let mut seen = HashMap::new();
+        for (id, label) in all {
+            let Some((_, key)) = label.split_once('\t') else { continue };
+            // Hide, Hide Others, Minimize, Quit, Settings, VoiceOver, the desktop, words; Ctrl is the Command key here.
+            let system = ["Ctrl+H", "Alt+Ctrl+H", "Ctrl+M", "Ctrl+Q", "Ctrl+,", "Ctrl+F5", "F11", "Alt+Left", "Alt+Right", "Alt+F4"];
+            assert!(!system.contains(&key), "{id}: {key}");
+            assert_eq!(seen.insert(key, id), None, "{key}");
+        }
+        assert_eq!(standard(true).count(), STANDARD.len() + 2);
+        assert_eq!(command_id(ffi::WXD_ID_PREFERENCES as i32), VIEW_PREFERENCES);
     }
 }

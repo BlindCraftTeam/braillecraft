@@ -341,6 +341,9 @@ fn main() {
         frame.on_menu(|e| {
             let id = menu::command_id(e.get_id());
             let checked = e.is_checked().unwrap_or_else(|| app::with(|a| a.menus.is_checked(id)));
+            if menu::is_quit(e.get_id()) {
+                e.skip(false);
+            }
             commands::run(id, checked);
         });
         frame.on_close(|e| {
