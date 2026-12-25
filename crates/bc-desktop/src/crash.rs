@@ -10,7 +10,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 
 use bc_core::crash::{copy_beside, details, heading, is_guarded, FILE_NAME};
 use wxdragon::prelude::*;
@@ -25,6 +25,9 @@ static NO_BOX: AtomicBool = AtomicBool::new(false);
 /// A crash is being handled; a second one ends the program with nothing more.
 static HANDLING: AtomicBool = AtomicBool::new(false);
 static PREPARED: OnceLock<Prepared> = OnceLock::new();
+/// The name of a thread that does work the main one waits for (crate::wait), and what its panic had to say.
+pub const WORK: &str = "work";
+static WORK_REPORT: Mutex<Option<String>> = Mutex::new(None);
 
 /// What a crash needs, made while all is well.
 struct Prepared {
@@ -68,27 +71,46 @@ pub fn watch() {
         usual(info);
         // A panic taken as an answer, or on a thread of its own (a scan being read, the update check), leaves the
         // program running.
-        if is_guarded() || std::thread::current().id() != main {
+        let thread = std::thread::current();
+        let work = thread.name() == Some(WORK);
+        if is_guarded() || !(work || thread.id() == main) {
             return;
         }
-        if HANDLING.swap(true, Ordering::SeqCst) {
+        if !work && HANDLING.swap(true, Ordering::SeqCst) {
             end();
         }
         let message = info.payload().downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| info.payload().downcast_ref::<String>().cloned());
         let place = info.location().map(|l| l.to_string()).unwrap_or_default();
         let calls = std::backtrace::Backtrace::force_capture().to_string();
         let text = details(bc_core::ebraille::utc_now(), &command_text(), &message.unwrap_or_default(), &place, &calls);
+        if work {
+            *WORK_REPORT.lock().unwrap_or_else(|e| e.into_inner()) = Some(text);
+            return;
+        }
         finish(&text, None);
     }));
     #[cfg(unix)]
     unix::watch();
     #[cfg(windows)]
     windows::watch();
-    // A crash to order, to see that all this works: "panic", "fault", "abort" or "stack" (one that
-    // runs full), once the window is up.
+    // A crash to order, to see that all this works: "panic", "fault", "abort", "stack" (one that
+    // runs full) or "work" (a panic in work on its own thread, crate::wait), once the window is up.
     if let Ok(kind) = std::env::var("BC_CRASH") {
         CRASH_TO_ORDER.set(kind).ok();
     }
+}
+
+/// The work the main thread waited for has panicked: a crash of the program, or, where a panic is taken as an answer,
+/// a panic of this thread.
+pub fn work_stopped(stopped: Box<dyn std::any::Any + Send>) -> ! {
+    let report = WORK_REPORT.lock().unwrap_or_else(|e| e.into_inner()).take();
+    if let Some(text) = report.filter(|_| !is_guarded()) {
+        if HANDLING.swap(true, Ordering::SeqCst) {
+            end();
+        }
+        finish(&text, None);
+    }
+    std::panic::resume_unwind(stopped)
 }
 
 static CRASH_TO_ORDER: OnceLock<String> = OnceLock::new();
@@ -102,6 +124,7 @@ pub fn crash_to_order() {
         Some("panic") => panic!("a crash to order"),
         Some("fault") => unsafe { std::ptr::null_mut::<u8>().wrapping_add(8).write_volatile(1) },
         Some("abort") => unsafe { abort() },
+        Some("work") => crate::wait::run("BrailleCraft", "Failing...", || panic!("a crash to order, in work")),
         Some("stack") => {
             #[allow(unconditional_recursion)]
             fn deeper(n: &[u8; 4096]) -> u8 {

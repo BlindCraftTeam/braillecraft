@@ -343,6 +343,9 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   editing keeps the preview as edited), and Global, PDF Importer its General, Headers, Footers, Fonts and Scraping
   Setup pages, as tabs. The About box gives the build date. Global, Fonts lists the computer's fonts where the
   browser lets the page read them (else the common fonts it has) and checks the sizes as the desktop dialog does.
+- **Saving and long work.** A file is written in place, with no copy beside it; when the writing fails halfway, what it
+  held is put back and the message says why. An import or a translation of more than two seconds shows a window with
+  its name and the time so far; the web build says it in the status line first.
 - **Crash reports.** When BrailleCraft stops on an error of its own, a box says so and where the report is
   (braillecraft-crash.txt in the temporary folder, on Windows with a minidump beside it for a fault), and offers a
   copy on the Desktop. The report is text; it is sent to no one. The web build offers it as a download, keeps the

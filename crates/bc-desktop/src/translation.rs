@@ -195,6 +195,11 @@ pub fn word_map_of_template(name: &str) -> String {
     bc_core::word::map_file_name(&named)
 }
 
+/// The folder the tables were read from (`load`).
+pub fn folder() -> Option<std::path::PathBuf> {
+    RULES.with(|r| r.borrow().as_ref()?.parent().map(Path::to_path_buf))
+}
+
 /// Reads the table index and the list of table sets by language from `folder`; translation reports an error until
 /// this has run.
 pub fn load(folder: &Path) -> Result<usize, String> {

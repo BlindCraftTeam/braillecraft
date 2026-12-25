@@ -918,6 +918,7 @@ impl Dlg {
     }
 
     fn show_from(&self, focus: Option<i32>) -> i32 {
+        let _cursor = crate::commands::NoBusyCursor::new();
         let first = match focus {
             Some(cid) => self.controls().iter().find(|(c, _)| *c == cid),
             None => self.controls().iter().find(|(cid, kind)| {

@@ -1071,6 +1071,15 @@ for (const kind of ["copy", "cut"]) {
   editor.addEventListener(kind, () => core?.editor_remember(editor.selectionStart, editor.selectionEnd));
 }
 // Leaving the page with changes not saved: the browser asks, as the desktop program does at Exit.
+// A file dropped on the page would take the place of the program in the tab; nothing is done with it, as in the desktop
+// program. Text can be dropped.
+for (const kind of ["dragover", "drop"]) {
+  window.addEventListener(kind, (e) => {
+    if (!e.dataTransfer?.types.includes("Files")) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "none";
+  });
+}
 window.addEventListener("beforeunload", (e) => {
   if (!stopped && docs.some((slot, i) => (i === active ? doc : slot.state).dirty)) e.preventDefault();
 });
@@ -3720,6 +3729,21 @@ function sayProgress(text) {
   announce(text);
 }
 
+// The same for long work of the core, which holds the page while it runs: said, and shown with the wait cursor, before
+// it starts. Short work (`size`, in characters or bytes) says nothing.
+const LONG_WORK = 200000;
+async function sayWork(text, size) {
+  if (size < LONG_WORK) return;
+  sayProgress(text);
+  document.documentElement.classList.add("busy");
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  // The work follows at once; this runs when it is over.
+  setTimeout(() => {
+    document.documentElement.classList.remove("busy");
+    if (statusLine.textContent === text) statusLine.textContent = "";
+  }, 0);
+}
+
 async function loadOcr(text) {
   sayProgress(text);
   await askOcr({ kind: "load" });
@@ -3757,6 +3781,7 @@ async function readScannedPages(bytes, pages) {
 // import chain of their kind; the kinds BrailleCraft cannot import say so.
 async function readImport(bytes, choice) {
   const template = choice.template;
+  await sayWork("Importing the document...", bytes.length);
   if (choice.kind === "Pdf" || choice.kind === "Picture") {
     try {
       if (choice.kind === "Picture") {
@@ -4261,6 +4286,7 @@ async function translateDocument() {
   }
   let out;
   try {
+    await sayWork("Translating the document...", editor.value.length);
     // In running form, so the translation's codes are codes in the new document.
     out = await translateText(e, storedText(), file, !toBraille, true);
   } catch (err) {

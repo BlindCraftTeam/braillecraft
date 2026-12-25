@@ -45,6 +45,7 @@ mod spelling;
 mod tabs;
 mod translation;
 mod update_check;
+mod wait;
 mod word_template;
 
 use std::path::{Path, PathBuf};

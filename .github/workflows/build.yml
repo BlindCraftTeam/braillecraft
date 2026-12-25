@@ -336,7 +336,7 @@ jobs:
             export DISPLAY=:99 DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/bus NO_AT_BRIDGE=1
           fi
           export TMPDIR="$RUNNER_TEMP" TMP="$RUNNER_TEMP" TEMP="$RUNNER_TEMP"
-          for kind in panic fault abort stack; do
+          for kind in panic fault abort stack work; do
             rm -f "$RUNNER_TEMP/braillecraft-crash.txt"
             code=0
             BC_CRASH=$kind $exe /prompt:continue 2> crash.log & pid=$!

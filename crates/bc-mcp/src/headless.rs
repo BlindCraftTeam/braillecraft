@@ -534,7 +534,7 @@ impl Headless {
         let path = if path.extension().is_none() { path.with_extension(if self.doc.braille { "dxb" } else { "dxp" }) } else { path };
         self.roots.check_write(&path)?;
         let bytes = dxfile::write(&self.dx_document(1));
-        std::fs::write(&path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+        bc_core::paths::write_over(&path, &bytes)?;
         self.doc.path = Some(path.clone());
         self.doc.name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         self.doc.dirty = false;
@@ -688,7 +688,7 @@ impl Headless {
                 let mut written = Vec::new();
                 for (n, bytes) in files.iter().enumerate() {
                     let to = if files.len() == 1 { path.clone() } else { path.with_file_name(format!("{}.{kind}", bc_core::picture::numbered(&stem, n + 1, files.len()))) };
-                    std::fs::write(&to, bytes).map_err(|e| format!("{}: {e}", to.display()))?;
+                    bc_core::paths::write_over(&to, &bytes)?;
                     written.push(json!({"path": to.display().to_string(), "bytes": bytes.len()}));
                 }
                 let mut answer = json!({"type": kind, "files": written});
@@ -699,7 +699,7 @@ impl Headless {
             }
             other => return Err(format!("unknown export type {other}; types: dxp, dxb, older, brf, pef, prf, txt, bru, lbf, htm, mathjax, tex, md, epub, ebrl, docx, odt, rtf, pdf, png, svg")),
         };
-        std::fs::write(&path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+        bc_core::paths::write_over(&path, &bytes)?;
         let mut answer = json!({"path": path.display().to_string(), "type": kind, "bytes": bytes.len()});
         if !notes.is_empty() {
             answer["notes"] = json!(notes);

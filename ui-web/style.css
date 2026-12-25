@@ -225,6 +225,7 @@ dialog p.message { margin: 0; max-width: 36rem; white-space: pre-wrap; }
 #no-document { margin: 1rem 0; }
 
 /* The Cursor Locator: a rectangle closing in on the caret, over the page and taking no input. */
+.busy, .busy * { cursor: wait !important; }
 .cursor-locator { position: fixed; pointer-events: none; border-style: solid; border-color: #fff; mix-blend-mode: difference; z-index: 10; }
 @media (forced-colors: active) { .cursor-locator { border-color: CanvasText; mix-blend-mode: normal; } }
 

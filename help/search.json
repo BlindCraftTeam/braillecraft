@@ -1832,7 +1832,7 @@
 {
 "page": "menus/file/open.htm",
 "title": "File, Open",
-"text": "file open ctrl o opens a as new document it braillecraft s own documents and brings in many other kinds of choosing the dialog lists these types all files is chosen when dxp dxb formatted braille brf brl pef ebraille ebrl brailleblaster bbx bbz see pdf word doc docx wordperfect opendocument text odt pages hangul hwp rtf html daisy nimas xml latex tex mathml asciimath mml amath markdown epub kindle mobi azw azw3 prc fictionbook fb2 fbz tei docbook dbk scribus sla gz asciidoc adoc restructuredtext rst rest excel xlsx xls xlsb spreadsheets ods csv tsv powerpoint pptx indesign idml indd indt pictures png jpg tif gif bmp read by recognition type you choose only filters list finds kind from its name content page that was scanned picture with no starts folder set global locations one what happens next for print saved tables styles settings at once any goes through import first template takes buttons are those default hide show always select region hidden templates filter found another if wrong code character shown coded written remembers last encoding orbit reader ok reads into cancel nothing may be laid out again comes notice says so to keep lines they importer related some options edit insert instead web build uses browser picker menu also has kept"
+"text": "file open ctrl o opens a as new document it braillecraft s own documents and brings in many other kinds of choosing the dialog lists these types all files is chosen when dxp dxb formatted braille brf brl pef ebraille ebrl brailleblaster bbx bbz see pdf word doc docx wordperfect opendocument text odt pages hangul hwp rtf html daisy nimas xml latex tex mathml asciimath mml amath markdown epub kindle mobi azw azw3 prc fictionbook fb2 fbz tei docbook dbk scribus sla gz asciidoc adoc restructuredtext rst rest excel xlsx xls xlsb spreadsheets ods csv tsv powerpoint pptx indesign idml indd indt pictures png jpg tif gif bmp read by recognition type you choose only filters list finds kind from its name content page that was scanned picture with no starts folder set global locations one what happens next for print saved tables styles settings at once any goes through import first template takes buttons are those default hide show always select region hidden templates filter found another if wrong code character shown coded written remembers last encoding orbit reader ok reads into cancel nothing may be laid out again comes notice says so to keep lines they importer reading long more than two seconds window titled shows importing time far closes itself dropping on does use related some options edit insert instead web build uses browser picker menu also has kept"
 },
 {
 "page": "menus/file/print.htm",
@@ -1857,7 +1857,7 @@
 {
 "page": "menus/file/save.htm",
 "title": "File, Save",
-"text": "file save ctrl s saves the active document a opened from braillecraft dxp or dxb saved as one is written to that again nothing asked any other asks where it includes new and brought in another format dialog of titled web build through browser download"
+"text": "file save ctrl s saves the active document a opened from braillecraft dxp or dxb saved as one is written to that again nothing asked any other asks where it includes new and brought in another format dialog of titled over there no second copy kept beside when cannot be because read only program has open disk full message says why stays was with its changes under name web build through browser download"
 },
 {
 "page": "menus/file/select-region.htm",
@@ -1867,7 +1867,7 @@
 {
 "page": "menus/file/translate.htm",
 "title": "File, Translate",
-"text": "file translate ctrl t translates the active document into a new original is left as it print translated braille which opens back translation uses s tables set in codes carry over and laid out lines pages from them also takes styles template page numbering not saved yet when has name one named after ending brf for or txt an empty message says so"
+"text": "file translate ctrl t translates the active document into a new original is left as it print translated braille which opens back translation uses s tables set in codes carry over and laid out lines pages from them also takes styles template page numbering not saved yet when has name one named after ending brf for or txt long more than two seconds window titled braillecraft shows translating time so far closes by itself an empty message says"
 },
 {
 "page": "menus/global/autosave-wizard.htm",

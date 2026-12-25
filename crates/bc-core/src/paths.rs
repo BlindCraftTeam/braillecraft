@@ -1,6 +1,7 @@
 //! Where BrailleCraft's programs find their data and keep their settings, shared by the desktop program and the
 //! command-line program.
 
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 /// The user's BrailleCraft settings folder: $XDG_CONFIG_HOME/BrailleCraft or ~/.config/BrailleCraft on Linux,
@@ -64,6 +65,46 @@ fn shared_templates_in(templates: &Path, machine: Option<PathBuf>) -> PathBuf {
     machine.filter(|m| writable_dir(m)).unwrap_or(own)
 }
 
+/// Writes `bytes` as the file at `path`, over the one there, in place: the file keeps its owner, its permissions and
+/// the links to it, and no copy is kept beside it. One that cannot be opened for writing is left as it is; when the
+/// writing fails halfway (a full disk), what the file held is put back. The error is the message to show.
+pub fn write_over(path: &Path, bytes: impl AsRef<[u8]>) -> Result<(), String> {
+    write_over_with(path, bytes.as_ref(), |file, bytes| {
+        file.write_all(bytes)?;
+        // A full disk can show only here. What cannot be synced (a pipe, some network folders) says so and is written.
+        match file.sync_all() {
+            Err(e) if matches!(e.kind(), std::io::ErrorKind::InvalidInput | std::io::ErrorKind::Unsupported) => Ok(()),
+            r => r,
+        }
+    })
+}
+
+fn write_over_with(path: &Path, bytes: &[u8], write: impl FnOnce(&mut std::fs::File, &[u8]) -> std::io::Result<()>) -> Result<(), String> {
+    // The system's words, without its number for them.
+    let why = |e: std::io::Error| {
+        let text = e.to_string();
+        text.split(" (os error").next().unwrap_or(&text).to_string()
+    };
+    let before = std::fs::metadata(path).ok();
+    let held = before.as_ref().filter(|m| m.is_file()).and_then(|_| std::fs::read(path).ok());
+    let mut file = std::fs::File::create(path).map_err(|e| format!("Unable to open file: {}\n{}.", path.display(), why(e).trim_end_matches('.')))?;
+    let Err(e) = write(&mut file, bytes) else { return Ok(()) };
+    drop(file);
+    let back = match (&held, &before) {
+        (Some(held), _) => std::fs::write(path, held).is_ok(),
+        (None, None) => std::fs::remove_file(path).is_ok(),
+        (None, Some(_)) => false,
+    };
+    let after = if !back {
+        "The file is not whole."
+    } else if held.is_some() {
+        "The file is as it was before."
+    } else {
+        "No file was made."
+    };
+    Err(format!("Error writing information to file; disk may be full.\n{}\n{}. {after}", path.display(), why(e).trim_end_matches('.')))
+}
+
 /// Whether files can be made in `dir`: a probe file is written and removed, in the folder made for the test when it
 /// is missing and removed again after it, so a check leaves nothing behind (the folder is made when a template is
 /// saved; an uninstall would otherwise leave an empty Shared folder in the program's folder).
@@ -109,6 +150,27 @@ fn workspace_root(from: &Path) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failed_write_leaves_the_file_as_it_was() {
+        let dir = std::env::temp_dir().join(format!("bc-write-over-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("a.dxp");
+        let fails = |f: &mut std::fs::File, b: &[u8]| {
+            f.write_all(&b[..2])?;
+            Err(std::io::Error::other("no room"))
+        };
+        assert!(write_over_with(&file, b"new text", fails).unwrap_err().ends_with("no room. No file was made."));
+        assert!(!file.exists());
+        write_over(&file, "the first text, longer").unwrap();
+        assert!(write_over_with(&file, b"new text", fails).unwrap_err().ends_with("no room. The file is as it was before."));
+        assert_eq!(std::fs::read(&file).unwrap(), b"the first text, longer");
+        write_over(&file, "short").unwrap();
+        assert_eq!(std::fs::read(&file).unwrap(), b"short");
+        // One that cannot be opened: a folder.
+        assert!(write_over(&dir, "x").unwrap_err().starts_with("Unable to open file: "));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn shared_templates_fall_back_when_program_folder_read_only() {

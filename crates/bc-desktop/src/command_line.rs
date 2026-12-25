@@ -106,8 +106,8 @@ fn remove_info(path: &Path, what: bc_core::cmdline::Remove, prompt: Prompt) {
         return;
     };
     bc_core::dxfile::remove_info(&mut doc, what);
-    if let Err(e) = std::fs::write(path, bc_core::dxfile::write(&doc)) {
-        say(prompt, &format!("{}: {e}", path.display()));
+    if let Err(e) = bc_core::paths::write_over(path, bc_core::dxfile::write(&doc)) {
+        say(prompt, &e);
     }
 }
 

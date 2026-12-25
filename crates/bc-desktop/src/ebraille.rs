@@ -9,6 +9,7 @@ use std::cell::RefCell;
 use std::path::Path;
 use std::rc::Rc;
 
+use bc_core::paths::write_over;
 use bc_core::ebraille::{self, BrailleSystem, Metadata, Property};
 use wxdragon::datetime::DateTime;
 use wxdragon::prelude::*;
@@ -166,8 +167,8 @@ pub fn save_as(key: u64, path: &Path) -> bool {
 /// line option, and Save As after its dialogs).
 pub(crate) fn write_package(key: u64, path: &Path) -> bool {
     let Some(bytes) = package(key, path) else { return false };
-    if let Err(e) = std::fs::write(path, bytes) {
-        message(&format!("{}: {e}", path.display()));
+    if let Err(e) = write_over(path, bytes) {
+        message(&e);
         return false;
     }
     true

@@ -17,16 +17,40 @@ use crate::settings_store;
 use crate::translation;
 use bc_core::doctext::{codes_properly_marked, style_codes_problem, style_name_problem_with, Shown, NEW_STYLE_NAME};
 use bc_core::find;
+use bc_core::paths::write_over;
 use bc_core::table_list::TableList;
 
 // ------------------------------------------------------------------ messages
 
 pub fn message(text: &str) {
+    let _cursor = NoBusyCursor::new();
     let f = app::frame();
     MessageDialog::builder(&f, text, "BrailleCraft")
         .with_style(MessageDialogStyle::OK | MessageDialogStyle::IconInformation)
         .build()
         .show_modal();
+}
+
+/// The usual pointer while a box or dialog is up in the middle of work under the wait cursor.
+pub struct NoBusyCursor(usize);
+
+impl NoBusyCursor {
+    pub fn new() -> NoBusyCursor {
+        let mut n = 0;
+        while wxdragon::cursor::is_busy() {
+            wxdragon::cursor::end_busy_cursor();
+            n += 1;
+        }
+        NoBusyCursor(n)
+    }
+}
+
+impl Drop for NoBusyCursor {
+    fn drop(&mut self) {
+        for _ in 0..self.0 {
+            wxdragon::cursor::begin_busy_cursor(None);
+        }
+    }
 }
 
 /// A message of the command line run shown as a box: titled "Error" with the warning icon.
@@ -1743,7 +1767,7 @@ fn read_import(bytes: &[u8], choice: &ImportChoice) -> Option<ReadImport> {
                 FileKind::Orbit => (bytes.to_vec(), Recipe::Orbit),
                 _ => (north_american(bytes, encodings::find(&choice.encoding)), Recipe::FormattedBraille(settings_store::load_braide())),
             };
-            let imported = bc_core::import_chain::run(&input, &recipe, &files);
+            let imported = run_import(&input, &recipe, &files);
             if imported.warnings.long_page {
                 message("Page depth exceeded.");
             }
@@ -1774,7 +1798,7 @@ fn read_import(bytes: &[u8], choice: &ImportChoice) -> Option<ReadImport> {
                 FileKind::Rtf => Recipe::Rtf(options, map, unknown),
                 _ => Recipe::Docx(options, map, unknown),
             };
-            let imported = bc_core::import_chain::run(bytes, &recipe, &files);
+            let imported = run_import(bytes, &recipe, &files);
             if !imported.errors.is_empty() {
                 message(&imported.errors.join("\n"));
             }
@@ -1845,7 +1869,7 @@ fn read_import(bytes: &[u8], choice: &ImportChoice) -> Option<ReadImport> {
                 FileKind::BbxBraille => Recipe::BbxBraille(options, settings_store::load_braide()),
                 _ => Recipe::Markdown(options, unknown),
             };
-            let imported = bc_core::import_chain::run(bytes, &recipe, &files);
+            let imported = run_import(bytes, &recipe, &files);
             if !imported.errors.is_empty() {
                 message(&imported.errors.join("\n"));
             }
@@ -1870,7 +1894,7 @@ fn read_import(bytes: &[u8], choice: &ImportChoice) -> Option<ReadImport> {
                 FileKind::Hangul => Recipe::Hangul(options),
                 _ => Recipe::tex(bytes, options, settings_store::load_unknown_characters()),
             };
-            let imported = bc_core::import_chain::run(bytes, &recipe, &files);
+            let imported = run_import(bytes, &recipe, &files);
             if !imported.errors.is_empty() {
                 message(&imported.errors.join("\n"));
             }
@@ -1881,6 +1905,11 @@ fn read_import(bytes: &[u8], choice: &ImportChoice) -> Option<ReadImport> {
             None
         }
     }
+}
+
+/// The file through its import chain, with a progress window when that takes long.
+fn run_import(bytes: &[u8], recipe: &Recipe, files: &translation::ImportFiles) -> bc_core::import_chain::Imported {
+    crate::wait::run("BrailleCraft Document Importer", "Importing the document...", || bc_core::import_chain::run(bytes, recipe, files))
 }
 
 /// The WordPerfect Importer's settings (Global, WordPerfect Importer, 1035) as they were last kept, the defaults
@@ -2232,6 +2261,12 @@ fn save(key: Option<u64>, as_new: bool) -> bool {
         _ => filter,
     };
     let chosen = if chosen.extension().is_some_and(|e| e.eq_ignore_ascii_case(kind.1)) { chosen } else { chosen.with_extension(kind.1) };
+    // Not over the file of another open document.
+    if app::with(|a| a.docs.iter().any(|d| d.key != key && d.document_file && d.path.as_deref() == Some(&*chosen))) {
+        message("A document with that name is currently open.  You must close it, or choose another name.");
+        return false;
+    }
+    let _cursor = BusyCursor::new(None);
     match kind.2 {
         SaveType::Formatted => write_formatted(key, &chosen, braille, item.max(0) as usize),
         SaveType::Refreshable => write_refreshable(key, &chosen),
@@ -2270,9 +2305,10 @@ fn save(key: Option<u64>, as_new: bool) -> bool {
 /// current format the document then takes that file as its own (File, Save writes there again); a file in the older
 /// format is a copy only: the document keeps its earlier file, name and state (spec A15.10).
 pub(crate) fn write_document(key: u64, path: &Path, version: u16) -> bool {
+    let _cursor = BusyCursor::new(None);
     let Some(bytes) = document_bytes(key, version) else { return false };
-    if let Err(e) = std::fs::write(path, &bytes) {
-        message(&format!("{}: {e}", path.display()));
+    if let Err(e) = write_over(path, &bytes) {
+        message(&e);
         return false;
     }
     // An older-format file is not the document's own (INFERENCE: the document's changed mark stays as it was).
@@ -2474,8 +2510,8 @@ pub(crate) fn write_text_export(key: u64, path: &Path, make: TextExport) -> bool
             return false;
         }
     };
-    if let Err(e) = std::fs::write(path, out) {
-        message(&format!("{}: {e}", path.display()));
+    if let Err(e) = write_over(path, out) {
+        message(&e);
         return false;
     }
     true
@@ -2498,8 +2534,8 @@ pub(crate) fn write_pages(key: u64, path: &Path, interline: bool, make: PagesExp
         }
         None => return false,
     };
-    if let Err(e) = std::fs::write(path, bytes) {
-        message(&format!("{}: {e}", path.display()));
+    if let Err(e) = write_over(path, bytes) {
+        message(&e);
         return false;
     }
     if !notes.is_empty() {
@@ -2553,8 +2589,8 @@ fn write_files<T: AsRef<[u8]>>(path: &Path, files: &[T], notes: &[String]) -> bo
         }
     }
     for (n, file) in files.iter().enumerate() {
-        if let Err(e) = std::fs::write(name(n + 1), file) {
-            message(&format!("{}: {e}", name(n + 1).display()));
+        if let Err(e) = write_over(&name(n + 1), file) {
+            message(&e);
             return false;
         }
     }
@@ -2573,8 +2609,8 @@ fn write_files<T: AsRef<[u8]>>(path: &Path, files: &[T], notes: &[String]) -> bo
 pub fn write_pdf_for(key: u64, path: &Path) {
     match pages_file(key, false, bc_core::pdf_export::pdf) {
         Some(Ok((bytes, notes))) => {
-            if let Err(e) = std::fs::write(path, bytes) {
-                eprintln!("BrailleCraft: {}: {e}", path.display());
+            if let Err(e) = write_over(path, bytes) {
+                eprintln!("BrailleCraft: {e}");
             }
             for note in notes {
                 eprintln!("BrailleCraft: {note}");
@@ -2625,8 +2661,8 @@ pub(crate) fn write_coded(key: u64, path: &Path) -> bool {
             return false;
         }
     };
-    if let Err(e) = std::fs::write(path, out) {
-        message(&format!("{}: {e}", path.display()));
+    if let Err(e) = write_over(path, out) {
+        message(&e);
         return false;
     }
     true
@@ -2645,8 +2681,8 @@ pub(crate) fn write_refreshable(key: u64, path: &Path) -> bool {
     }) else {
         return false;
     };
-    if let Err(e) = std::fs::write(path, bc_core::lbf::write(&running, &styles)) {
-        message(&format!("{}: {e}", path.display()));
+    if let Err(e) = write_over(path, bc_core::lbf::write(&running, &styles)) {
+        message(&e);
         return false;
     }
     true
@@ -2669,8 +2705,8 @@ pub(crate) fn write_pef(key: u64, path: &Path) -> bool {
     }) else {
         return false;
     };
-    if let Err(e) = std::fs::write(path, xml) {
-        message(&format!("{}: {e}", path.display()));
+    if let Err(e) = write_over(path, xml) {
+        message(&e);
         return false;
     }
     true
@@ -2797,8 +2833,8 @@ pub(crate) fn write_formatted(key: u64, path: &Path, braille: bool, choice: usiz
     } else {
         prf_bytes(&pages, bc_core::codepages::NAMES.get(choice).copied().unwrap_or("ISO-8859-1"))
     };
-    if let Err(e) = std::fs::write(path, &out) {
-        message(&format!("{}: {e}", path.display()));
+    if let Err(e) = write_over(path, &out) {
+        message(&e);
         return false;
     }
     true
@@ -2820,8 +2856,8 @@ pub(crate) fn write_markdown_braille(key: u64, path: &Path) -> bool {
         .map(|p| p.lines.iter().map(|l| l.text.chars().map(|c| enc.cell_of(c).map_or('\u{2800}', |p| char::from_u32(0x2800 + p as u32).unwrap_or('\u{2800}'))).collect()).collect())
         .collect();
     let out = bc_core::markdown::braille_pages(&lines);
-    if let Err(e) = std::fs::write(path, out) {
-        message(&format!("{}: {e}", path.display()));
+    if let Err(e) = write_over(path, out) {
+        message(&e);
         return false;
     }
     true
@@ -3646,6 +3682,9 @@ pub fn translate_input(key: u64) -> Option<TranslateInput> {
     })
 }
 
+/// Bytes of text from which a translation takes a second or so and gets a progress window when it does.
+const LONG_TRANSLATION: usize = 100_000;
+
 /// File, Translate from a document's inputs: the new document's key, or the message saying why none was made.
 pub fn translate_from(input: TranslateInput) -> Result<u64, String> {
     let TranslateInput { text, kind, tables, initial, template, styles, music, numbers, name, untitled } = input;
@@ -3656,10 +3695,20 @@ pub fn translate_from(input: TranslateInput) -> Result<u64, String> {
     let enc = app::with(|a| a.encoding());
     let to_braille = kind == DocKind::Print;
     // The document's initial codes are in force from the start; the new document carries them too.
-    let r = if to_braille {
-        translation::forward(&tables[0], &text, &initial, enc, &style_table)
-    } else {
-        translation::back(&tables[2], &text, &initial, enc, &style_table)
+    let make = || {
+        if to_braille {
+            translation::forward(&tables[0], &text, &initial, enc, &style_table)
+        } else {
+            translation::back(&tables[2], &text, &initial, enc, &style_table)
+        }
+    };
+    // A long one on a thread of its own, which reads its own tables.
+    let r = match translation::folder().filter(|_| text.text.len() > LONG_TRANSLATION) {
+        Some(tables) => crate::wait::run("BrailleCraft", "Translating the document...", || translation::load(&tables).and_then(|_| make())),
+        None => {
+            let _cursor = BusyCursor::new(None);
+            make()
+        }
     };
     let out = r.map_err(|e| format!("Translation failed: {e}"))?;
     let new_name = (!untitled).then(|| {

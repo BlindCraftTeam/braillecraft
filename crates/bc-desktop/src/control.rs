@@ -1033,7 +1033,7 @@ fn export_document(p: &Value) -> Result<Value, String> {
             let interline = p.get("interline").and_then(Value::as_bool).unwrap_or(false);
             let make: commands::PagesExport = if kind == "pdf" { bc_core::pdf_export::pdf } else { bc_core::docx_braille::docx };
             let (bytes, notes) = commands::pages_file(key, interline, make).ok_or("no document")??;
-            std::fs::write(&path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+            bc_core::paths::write_over(&path, &bytes)?;
             return Ok(json!({"path": path.display().to_string(), "type": kind, "bytes": bytes.len(), "notes": notes}));
         }
         other => return Err(format!("unknown export type {other}; types: dxp, dxb, older, brf, pef, prf, txt, bru, lbf, htm, mathjax, tex, md, epub, ebrl, docx, odt, rtf, pdf")),
