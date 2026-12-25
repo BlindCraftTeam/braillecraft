@@ -2466,6 +2466,13 @@ pub fn locate(text: &str, cells: u32, lines: u32, braille: bool, position: usize
     vec![p as u32, l as u32, c as u32]
 }
 
+/// The line numbers beside a braille document: the character position each page line begins at and its number on its
+/// page, one after the other (bc_core::format::line_starts).
+#[wasm_bindgen]
+pub fn line_starts(text: &str, cells: u32, lines: u32) -> Vec<u32> {
+    bc_core::format::line_starts(&laid_out(text, cells, lines, true)).into_iter().flat_map(|(p, l)| [p as u32, l as u32]).collect()
+}
+
 /// Edit, Goto: the place of the cell at page, line and column (from 1), only when that cell is there and came from
 /// a place in the document; -1 otherwise (the dialog then asks to go to the closest location).
 #[wasm_bindgen]

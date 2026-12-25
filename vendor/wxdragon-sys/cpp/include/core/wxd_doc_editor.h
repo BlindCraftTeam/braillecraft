@@ -58,8 +58,9 @@ WXD_EXPORTED void wxd_DocEditor_SetRows(wxd_Window_t* editor, int count, const u
                                         const int* lengths, int longest, int changed_at, const char* removed,
                                         const char* inserted);
 
-// Shows the line number column `width` wide (the labels come from the row function), or hides it (`width` 0).
-WXD_EXPORTED void wxd_DocEditor_SetLineNumbers(wxd_Window_t* editor, int width);
+// Shows the line numbers in a column `width` wide before the text and in one after the page's `cells` cells (the labels
+// come from the row function), or hides them (`width` 0).
+WXD_EXPORTED void wxd_DocEditor_SetLineNumbers(wxd_Window_t* editor, int width, int cells);
 
 // Puts the caret at `row`, `col` and the selection's other end at `anchor_row`, `anchor_col` (the same place for no
 // selection); then scrolls so the caret row is shown (keeping it `keep_from_top` rows from the top when that is

@@ -257,8 +257,8 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   the same way, through the same import dialog and import steps, with its settings kept in the browser.
 - **Translated line.** Under the document, the braille (or the print) of the line you are on, updated as you write.
 - **View preferences.** A margin bell a chosen number of cells before the end of a braille line, which codes the
-  translated line shows, line numbers beside each line of a braille document in the formatted view when
-  that setting is on, and the Cursor Locator: a rectangle that closes in on the caret when a document is opened or
+  translated line shows, line numbers at both sides of a braille document in the formatted view when
+  that setting is on (in the web build beside the rows where the page's lines begin), and the Cursor Locator: a rectangle, in the opposite of the colours under it, that closes in on the caret when a document is opened or
   translated, when the view changes, or when Shift is pressed alone. The web build keeps and applies them too
   (the Cursor Locator shows as one still rectangle when the system asks for reduced motion).
 - **Braille pages.** Lines per page, cells per line, margins, centred headings and page numbering, shown in the

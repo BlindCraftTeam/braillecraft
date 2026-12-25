@@ -21,7 +21,7 @@ public:
 
     void SetRows(int count, const unsigned char* kinds, const int* lengths, int longest, int changedAt,
                  const wxString& removed, const wxString& inserted);
-    void SetLineNumbers(int width);
+    void SetLineNumbers(int width, int cells);
     void SetCaretPlace(int row, int col, int anchorRow, int anchorCol, int keepFromTop, const wxString* caretRowText);
     void PlaceCaret();
     int GetTopRow() const;
@@ -113,6 +113,8 @@ private:
     void UpdateVirtualSize();
     const std::vector<int>& Extents(int row);
     void ShowRow(int row, int keepFromTop);
+    wxRect LocatorRect();
+    void RefreshLocator();
     void OnPaint(wxPaintEvent& e);
     void OnKeyDown(wxKeyEvent& e);
     void OnChar(wxKeyEvent& e);
@@ -146,6 +148,8 @@ private:
     RowEntry m_unanswered;
     wxString m_empty;
     int m_gutter = 0;
+    // The cells of a line of the page: the second column of line numbers stands after them.
+    int m_cells = 0;
     int m_margin = 4;
     int m_rowHeight = 16;
     int m_ascent = 12;

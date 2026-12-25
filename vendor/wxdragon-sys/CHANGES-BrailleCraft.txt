@@ -19,11 +19,6 @@ cpp/CMakeLists.txt and included from cpp/include/wxdragon.h):
   subclass="WxdReaderStaticText".
 - wxd_ReaderStaticText_Registered: whether that class is registered; called once at start-up so the class is kept.
 
-Also added, in cpp/include/core/wxd_cursor_locator.h and cpp/src/cursor_locator.cpp (listed in cpp/CMakeLists.txt
-and included from cpp/include/wxdragon.h):
-- wxd_TextCtrl_ShowCursorLocator: the Cursor Locator over a multi-line text control, a rectangle closing in on the
-  caret, drawn with four borderless popup windows in the window text colour.
-
 Also added, in cpp/include/core/wxd_space_after.h, cpp/src/space_after.cpp and cpp/src/space_after_osx.mm
 (macOS only; listed in cpp/CMakeLists.txt and included from cpp/include/wxdragon.h):
 - wxd_TextCtrl_SetSpaceAfter: empty space after a line of a multi-line text control, with no text in it: the
@@ -31,17 +26,12 @@ Also added, in cpp/include/core/wxd_space_after.h, cpp/src/space_after.cpp and c
   Windows.
   cpp/CMakeLists.txt adds the GTK 3 include directories (pkg-config gtk+-3.0) on Linux for it.
 
-Also added, in cpp/include/core/wxd_line_gutter.h and cpp/src/line_gutter.cpp (listed in cpp/CMakeLists.txt and
-included from cpp/include/wxdragon.h):
-- wxd_LineGutter_Create and wxd_LineGutter_SetMarks: a narrow drawn column beside a multi-line text control showing
-  labels (line numbers) at the height of given text positions, repainted when the control scrolls or is resized.
-
 Also added, in cpp/include/core/wxd_doc_editor.h, cpp/src/doc_editor.cpp, cpp/src/doc_editor_internal.h,
 cpp/src/doc_editor_gtk.cpp (Linux), cpp/src/doc_editor_msw.cpp (Windows) and cpp/src/doc_editor_osx.mm (macOS; all
 listed in cpp/CMakeLists.txt and the header included from cpp/include/wxdragon.h):
 - wxd_DocEditor_Create and the other wxd_DocEditor_ functions: the document editing window, drawn by the program (a
-  wxScrolledCanvas): rows of text and page break rows (a line across), the selection, the system caret, a line
-  number column, the Cursor Locator drawn in the window; keys, typed characters (and keys let go), clicks and focus
+  wxScrolledCanvas): rows of text and page break rows (a line across), the selection, the system caret, line
+  numbers in a column before the text and one after it, the Cursor Locator drawn in the window; keys, typed characters (and keys let go), clicks and focus
   handed to the program through callbacks; one row per wheel notch; the scroll box takes effect when let go.
 - Its text for screen readers: on Linux an ATK object with the text interface given out through the widget class's
   get_accessible; on Windows a UI Automation provider (element, Text pattern, text ranges) answering WM_GETOBJECT,

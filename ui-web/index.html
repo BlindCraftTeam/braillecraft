@@ -19,7 +19,10 @@
   <div id="doc-tabs" role="tablist" aria-label="Documents"></div>
   <div id="doc-panel" role="tabpanel">
     <label for="editor" class="visually-hidden">Document</label>
-    <textarea id="editor" spellcheck="false" autocomplete="off"></textarea>
+    <div id="editor-box">
+      <textarea id="editor" spellcheck="false" autocomplete="off"></textarea>
+      <div id="line-numbers" aria-hidden="true" hidden></div>
+    </div>
     <canvas id="picture-view" aria-hidden="true" hidden></canvas>
     <section id="translated-section" aria-labelledby="translated-label">
       <h2 id="translated-label" class="visually-hidden">Translated line</h2>

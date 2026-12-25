@@ -694,6 +694,7 @@ function showStatus() {
     statusLine.textContent = `Current Style: None  Line:${line}  Column:${column}`;
     return;
   }
+  drawLineNumbers();
   syncNumbering();
   // As in the desktop program, the text as it is shown (in the shown encoding) is laid out.
   const status = core.status_line(editorText(), doc.cells, doc.lines, doc.kind === "braille", editor.selectionStart, doc.view.codes, settings.verbose, doc.view.six_key, doc.highlight !== null && doc.highlight !== undefined, brailleKeyboard.connected);
@@ -1357,7 +1358,29 @@ function newDialog(titleText, idBase) {
       form.requestSubmit();
     }
   });
+  keepPlace(dialog, form);
   return { dialog, form };
+}
+
+// The document's caret, selection and scrolling, kept over the closing of a dialog: as the browser gives the focus
+// back from a dialog with a text field, it puts the caret of the field behind at its start. They are noted as the
+// dialog closes (by a button, Return or Escape) and put back before the command goes on.
+function keepPlace(dialog, form) {
+  let was = null;
+  const note = () => (was = [editor.value, editor.scrollTop, editor.selectionStart, editor.selectionEnd, editor.selectionDirection]);
+  form.addEventListener("submit", note);
+  dialog.addEventListener("cancel", note);
+  dialog.close = (value) => {
+    note();
+    HTMLDialogElement.prototype.close.call(dialog, value);
+  };
+  dialog.addEventListener("close", () => {
+    if (!was) return;
+    const [text, top, from, to, direction] = was;
+    if (editor.value !== text || (editor.selectionStart === from && editor.selectionEnd === to)) return;
+    editor.setSelectionRange(from, to, direction);
+    editor.scrollTop = top;
+  });
 }
 
 function closedPromise(dialog) {
@@ -7124,23 +7147,107 @@ function showNoDocument(on) {
 
 // ------------------------------------------------------------------ the Cursor Locator and the margin bell (spec 24 2d.2)
 
-// Where the caret is drawn in the editing area (CSS pixels from the window's corner) and the height of a line: a
-// copy of the field's text up to the caret, laid out as the field lays it out, and a mark after it.
-function caretRect() {
+// A copy of the field's text, laid out as the field lays it out and not seen: the browser does not say where a
+// character of a field is drawn. It is kept until the text, the font or the width changes.
+let fieldCopy = null;
+function copyOfField() {
   const cs = getComputedStyle(editor);
-  const copy = document.createElement("div");
-  for (const p of ["boxSizing", "width", "padding", "border", "fontFamily", "fontSize", "fontWeight", "lineHeight", "letterSpacing", "tabSize"]) copy.style[p] = cs[p];
-  const r = editor.getBoundingClientRect();
-  Object.assign(copy.style, { position: "fixed", left: `${r.left}px`, top: `${r.top}px`, visibility: "hidden", whiteSpace: "pre-wrap", overflowWrap: "break-word" });
-  copy.textContent = editor.value.slice(0, editor.selectionStart);
-  const mark = document.createElement("span");
-  mark.textContent = "\u200b";
-  copy.append(mark);
-  document.body.append(copy);
-  const m = mark.getBoundingClientRect();
-  copy.remove();
-  return { x: m.left - editor.scrollLeft, y: m.top - editor.scrollTop, h: Math.max(1, Number.parseFloat(cs.lineHeight) || m.height) };
+  const like = ["paddingTop", "paddingBottom", "paddingLeft", "paddingRight", "fontFamily", "fontSize", "fontWeight", "lineHeight", "letterSpacing", "tabSize"];
+  // As wide as the field inside its border, less its scroll bar.
+  const key = [editor.clientWidth, ...like.map((p) => cs[p])].join("|");
+  if (fieldCopy?.key === key && fieldCopy.text === editor.value) return fieldCopy;
+  fieldCopy?.div.remove();
+  const div = document.createElement("div");
+  for (const p of like) div.style[p] = cs[p];
+  Object.assign(div.style, { boxSizing: "border-box", width: `${editor.clientWidth}px`, position: "absolute", left: "0", top: "0", height: "0", overflow: "hidden", visibility: "hidden", whiteSpace: "pre-wrap", overflowWrap: "break-word" });
+  div.setAttribute("aria-hidden", "true");
+  // A character no wider than nothing at the end, so the place after the last one, and an empty last line, are there.
+  const node = document.createTextNode(`${editor.value}\u200b`);
+  div.append(node);
+  $("editor-box").append(div);
+  fieldCopy = { key, text: editor.value, div, node };
+  return fieldCopy;
 }
+
+// Where character `at` of the field's text is drawn: from the left and top of the field inside its border, before
+// any scrolling.
+function placeOfCharacter(at) {
+  const { div, node } = copyOfField();
+  const range = document.createRange();
+  range.setStart(node, at);
+  range.setEnd(node, at + 1);
+  const r = range.getClientRects()[0] ?? range.getBoundingClientRect();
+  const o = div.getBoundingClientRect();
+  return { x: r.left - o.left, y: r.top - o.top, h: r.height };
+}
+
+// Where the caret is drawn in the editing area (CSS pixels from the window's corner) and the height of a line.
+function caretRect() {
+  const r = editor.getBoundingClientRect();
+  const m = placeOfCharacter(editor.selectionStart);
+  const h = Math.max(1, Number.parseFloat(getComputedStyle(editor).lineHeight) || m.h);
+  return { x: r.left + editor.clientLeft + m.x - editor.scrollLeft, y: r.top + editor.clientTop + m.y + (m.h - h) / 2 - editor.scrollTop, h };
+}
+
+// The line numbers beside a braille document, when Global, View Preferences shows them: the number, on its page, of
+// each page line, at both sides of the row the line begins in. The field's rows are as wide as the window, not as the
+// page: a row where several page lines begin has the first one's number, and a row where none begins has none. They
+// are a picture only (hidden from screen readers; the status line tells the line).
+let numbersAsked = false;
+let numbersOf = null;
+function drawLineNumbers() {
+  if (numbersAsked) return;
+  numbersAsked = true;
+  requestAnimationFrame(() => {
+    numbersAsked = false;
+    const area = $("line-numbers");
+    const on = !!core && active >= 0 && doc.kind === "braille" && settings.lineNumbers && !doc.view.codes;
+    area.hidden = !on;
+    $("editor-box").classList.toggle("numbered", on);
+    if (!on) {
+      numbersOf = null;
+      if (fieldCopy) fieldCopy.div.remove();
+      fieldCopy = null;
+      return;
+    }
+    const text = editorText();
+    if (numbersOf?.text !== text || numbersOf.cells !== doc.cells || numbersOf.lines !== doc.lines) {
+      syncNumbering();
+      numbersOf = { text, cells: doc.cells, lines: doc.lines, starts: core.line_starts(text, doc.cells, doc.lines) };
+    }
+    const { starts } = numbersOf;
+    const count = starts.length / 2;
+    const [top, bottom] = [editor.scrollTop, editor.scrollTop + editor.clientHeight];
+    // The first line that is in sight.
+    let [low, high] = [0, count];
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      const p = placeOfCharacter(starts[2 * mid]);
+      if (p.y + p.h < top) low = mid + 1;
+      else high = mid;
+    }
+    Object.assign(area.style, { left: `${editor.offsetLeft + editor.clientLeft}px`, top: `${editor.offsetTop + editor.clientTop}px`, width: `${editor.clientWidth}px`, height: `${editor.clientHeight}px` });
+    const drawn = [];
+    let row = null;
+    for (let i = low; i < count; i++) {
+      const p = placeOfCharacter(starts[2 * i]);
+      if (p.y > bottom) break;
+      if (row !== null && Math.abs(p.y - row) < p.h / 2) continue;
+      row = p.y;
+      for (const side of ["left", "right"]) {
+        const n = document.createElement("span");
+        n.textContent = String(starts[2 * i + 1]).padStart(2, "0");
+        n.style[side] = "0.25rem";
+        n.style.top = `${p.y - top}px`;
+        n.style.lineHeight = `${p.h}px`;
+        drawn.push(n);
+      }
+    }
+    area.replaceChildren(...drawn);
+  });
+}
+editor.addEventListener("scroll", drawLineNumbers);
+new ResizeObserver(drawLineNumbers).observe(editor);
 
 // The Cursor Locator: around a square one line high at the caret, rectangles from four line heights out closing in
 // by half a line height a step, each shown and taken away again, a pause of the caret blink time / 28 between (the

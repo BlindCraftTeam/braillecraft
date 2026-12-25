@@ -120,7 +120,7 @@ pub struct ShownRows {
     kinds: Vec<u8>,
     paint_id: Option<String>,
     pub forms: CellForms,
-    line_numbers: Option<bool>,
+    line_numbers: Option<(c_int, c_int)>,
 }
 
 /// Where `old` and `new` differ: the offset in characters of the first difference, and the stretch of each from
@@ -247,10 +247,11 @@ impl Area {
             last.kinds = kinds;
             last.paint_id = paint_id;
         }
-        if last.line_numbers != Some(line_numbers) {
-            let width = if line_numbers { LINE_NUMBER_WIDTH } else { 0 };
-            unsafe { ffi::wxd_DocEditor_SetLineNumbers(self.0, width) };
-            last.line_numbers = Some(line_numbers);
+        // The width of the line number columns (0 for none) and the cells the second one stands after.
+        let numbers = if line_numbers { (LINE_NUMBER_WIDTH, ed.row_width() as c_int) } else { (0, 0) };
+        if last.line_numbers != Some(numbers) {
+            unsafe { ffi::wxd_DocEditor_SetLineNumbers(self.0, numbers.0, numbers.1) };
+            last.line_numbers = Some(numbers);
         }
         let (row, col) = ed.caret_place();
         let (arow, acol) = ed.place(ed.anchor);

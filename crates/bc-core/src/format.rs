@@ -4279,6 +4279,22 @@ pub fn locate(pages: &[Page], pos: usize) -> (usize, usize, usize) {
     before.unwrap_or((1, 1, 1))
 }
 
+/// Where each line of the pages begins in the document: the first place of it that is on the line (a cell or a place
+/// where the pen stood), and the line's number on its page (1-based), by place. A line with nothing of the document on
+/// it (a blank one, one that holds a page number only) is left out.
+pub fn line_starts(pages: &[Page]) -> Vec<(usize, usize)> {
+    let mut out: Vec<(usize, usize)> = Vec::new();
+    for page in pages {
+        for (l, line) in page.lines.iter().enumerate() {
+            let place = line.sources.iter().flatten().chain(line.marks.iter().map(|m| m.0)).min();
+            out.extend(place.map(|p| (p, l + 1)));
+        }
+    }
+    out.sort_by_key(|&(p, _)| p);
+    out.dedup_by_key(|x| x.0);
+    out
+}
+
 /// The text of a formatted file (.brf, .prf) from laid-out pages, as the page writer writes it
 /// (spec 04d-B): every line of every page with its trailing spaces left off and a line end after it, and a form feed
 /// after every page, the last one included; nothing before the first page or after the last form feed. The line end
@@ -4361,6 +4377,14 @@ mod tests {
         let pages = format(&m("a[pg]"), &Layout::braille(10, 3), None);
         assert_eq!(pages.len(), 1);
         assert_eq!(locate(&pages, 5), (1, 1, 2));
+    }
+
+    #[test]
+    fn each_page_line_begins_at_its_place_in_the_document() {
+        // Two lines a page: the numbers begin again at 1 on the second page; the empty line has its own place.
+        let pages = format(&m("one two three\n\nfour"), &Layout::braille(5, 2), None);
+        assert_eq!(texts(&pages[0]), ["one", "two"]);
+        assert_eq!(line_starts(&pages), [(0, 1), (4, 2), (8, 1), (14, 2), (15, 1)]);
     }
 
     #[test]

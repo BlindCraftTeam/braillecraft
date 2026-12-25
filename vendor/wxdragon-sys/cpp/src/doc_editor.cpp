@@ -114,16 +114,17 @@ DocEditor::DocEditor(wxWindow* parent, void* data, wxd_DocEditor_KeyFn key, wxd_
     Bind(wxEVT_TIMER, [this](wxTimerEvent&) {
         // One step: show the rectangle at the current size, or take it away and close in by half a row.
         if (m_locatorShown) {
+            RefreshLocator();
             m_locatorShown = false;
             m_locatorOut -= wxMax(m_rowHeight / 2, 1);
-            if (m_locatorOut < 0) {
+            if (m_locatorOut < m_rowHeight) {
                 m_locator.Stop();
                 m_locatorOut = -1;
             }
         } else {
             m_locatorShown = true;
+            RefreshLocator();
         }
-        Refresh();
     }, 1);
     AccessibleInit();
 }
@@ -137,19 +138,37 @@ wxRect DocEditor::CaretRect()
     return wxRect(x, y, wxClip(m_rowHeight / 10, 1, 5), wxMax(m_rowHeight - 2 * (m_rowHeight / 20), 1));
 }
 
-// The Cursor Locator (spec 24 2d.2): around a square one row high at the caret, rectangles from three rows out closing
-// in by half a row a step, each shown and taken away again with a pause of the caret blink time / 28 between; the
-// border a fifth of a row wide, in the window text colour.
+// The Cursor Locator (spec 24 2d.2): around a square one row high at the caret, rectangles from four rows out to one
+// row out, closing in by half a row a step, each shown and taken away again with a pause of the caret blink time / 28
+// between; the border a fifth of a row wide, what it covers turned to its opposite colour, so it shows over a
+// selection too. The original stops the program while it draws; here a timer does it, and keys go on being taken.
 void DocEditor::ShowCursorLocator()
 {
     ShowRow(m_caretRow, -1);
     PlaceCaret();
     int blink = wxCaret::GetBlinkTime();
     if (blink < 0) blink = 1200;
-    m_locatorOut = wxMax(m_rowHeight / 2, 1) * 6;
+    RefreshLocator();
+    m_locatorOut = wxMax(m_rowHeight / 2, 1) * 6 + m_rowHeight;
     m_locatorShown = true;
-    Refresh();
+    RefreshLocator();
     m_locator.Start(wxMax(blink / 28, 1));
+}
+
+// The Cursor Locator's rectangle now, its outside edge, on the scrolled area.
+wxRect DocEditor::LocatorRect()
+{
+    const int side = m_rowHeight + 2 * m_locatorOut;
+    return wxRect(ColumnX(m_caretRow, m_caretCol) - m_locatorOut, m_caretRow * m_rowHeight - m_locatorOut, side, side);
+}
+
+// Has the part of the window the Cursor Locator covers drawn again.
+void DocEditor::RefreshLocator()
+{
+    if (m_locatorOut < 0) return;
+    wxRect r = LocatorRect();
+    r.SetPosition(CalcScrolledPosition(r.GetPosition()));
+    RefreshRect(r.Inflate(1));
 }
 
 DocEditor::~DocEditor()
@@ -246,9 +265,10 @@ void DocEditor::SetRows(int count, const unsigned char* kinds, const int* length
     if (changedAt >= 0) AccessibleTextChanged(changedAt, removed, inserted);
 }
 
-void DocEditor::SetLineNumbers(int width)
+void DocEditor::SetLineNumbers(int width, int cells)
 {
     m_gutter = width > 0 ? FromDIP(width) : 0;
+    m_cells = wxMax(cells, 0);
     UpdateVirtualSize();
     PlaceCaret();
     Refresh();
@@ -256,7 +276,7 @@ void DocEditor::SetLineNumbers(int width)
 
 void DocEditor::UpdateVirtualSize()
 {
-    const int width = m_gutter + m_margin + (m_longest + 2) * m_charWidth;
+    const int width = 2 * m_gutter + m_margin + (m_longest + 2) * m_charWidth;
     SetVirtualSize(width, m_rowCount * m_rowHeight + m_rowHeight);
 }
 
@@ -532,7 +552,6 @@ void DocEditor::OnPaint(wxPaintEvent&)
     const wxColour back = wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOW);
     const wxColour fore = wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOWTEXT);
     const wxColour selBack = wxSystemSettings::GetColour(wxSYS_COLOUR_HIGHLIGHT);
-    const wxColour grey = wxSystemSettings::GetColour(wxSYS_COLOUR_GRAYTEXT);
     dc.SetBackground(wxBrush(back));
     dc.Clear();
     dc.SetFont(GetFont());
@@ -582,16 +601,18 @@ void DocEditor::OnPaint(wxPaintEvent&)
         if (!picture.empty()) DrawPicture(dc, row, picture, row == top, fore);
     }
     if (m_locatorShown && m_locatorOut >= 0) {
-        const int h = m_rowHeight;
-        const int x = ColumnX(m_caretRow, m_caretCol) - m_locatorOut, y = m_caretRow * h - m_locatorOut;
-        const int w = h + 2 * m_locatorOut;
+        const wxRect r = LocatorRect();
+        const int pen = wxMax(m_rowHeight / 5, 1);
+        // White with wxINVERT: the drawing systems that work it out as a difference of colours take that from white.
+        dc.SetLogicalFunction(wxINVERT);
         dc.SetPen(*wxTRANSPARENT_PEN);
-        dc.SetBrush(wxBrush(fore));
-        const int pen = wxMax(h / 5, 1);
-        dc.DrawRectangle(x, y, w, pen);
-        dc.DrawRectangle(x, y + w - pen, w, pen);
-        dc.DrawRectangle(x, y, pen, w);
-        dc.DrawRectangle(x + w - pen, y, pen, w);
+        dc.SetBrush(*wxWHITE_BRUSH);
+        dc.DrawRectangle(r.x, r.y, r.width, pen);
+        dc.DrawRectangle(r.x, r.y + r.height - pen, r.width, pen);
+        // The sides without the corners: inverted twice, those would not show.
+        dc.DrawRectangle(r.x, r.y + pen, pen, r.height - 2 * pen);
+        dc.DrawRectangle(r.x + r.width - pen, r.y + pen, pen, r.height - 2 * pen);
+        dc.SetLogicalFunction(wxCOPY);
     }
 #ifdef __WXOSX__
     // The caret, drawn here on macOS while the window has focus, in the window text colour.
@@ -602,21 +623,20 @@ void DocEditor::OnPaint(wxPaintEvent&)
         dc.DrawRectangle(ColumnX(m_caretRow, m_caretCol), m_caretRow * m_rowHeight + m_rowHeight / 20, w, h);
     }
 #endif
-    // The line number column, on the left of what is shown, over the text scrolled under it.
+    // The line numbers (spec 27 0, spec 30 3e): in a column before the text and in one after the page's cells, on the
+    // text's baseline, in the window text colour; they scroll sideways with the text.
     if (m_gutter > 0) {
-        int vx = 0, vy = 0;
-        CalcUnscrolledPosition(0, 0, &vx, &vy);
-        dc.SetPen(*wxTRANSPARENT_PEN);
-        dc.SetBrush(wxBrush(back));
-        dc.DrawRectangle(vx, vy, m_gutter, GetClientSize().GetHeight() + m_rowHeight);
         dc.SetFont(wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT));
-        dc.SetTextForeground(grey);
+        dc.SetTextForeground(fore);
+        const int right = m_gutter + m_margin + m_cells * m_charWidth;
         for (int row = top; row <= last; ++row) {
             const wxString& label = Label(row);
             if (label.empty()) continue;
-            const wxSize size = dc.GetTextExtent(label);
-            dc.DrawText(label, vx + m_gutter - size.GetWidth() - FromDIP(2),
-                        row * m_rowHeight + (m_rowHeight - size.GetHeight()) / 2);
+            wxCoord w = 0, h = 0, descent = 0;
+            dc.GetTextExtent(label, &w, &h, &descent);
+            const int y = row * m_rowHeight + m_ascent - (h - descent);
+            dc.DrawText(label, 0, y);
+            dc.DrawText(label, right, y);
         }
     }
 }
@@ -867,9 +887,9 @@ void wxd_DocEditor_SetRows(wxd_Window_t* editor, int count, const unsigned char*
                wxString::FromUTF8(inserted ? inserted : ""));
 }
 
-void wxd_DocEditor_SetLineNumbers(wxd_Window_t* editor, int width)
+void wxd_DocEditor_SetLineNumbers(wxd_Window_t* editor, int width, int cells)
 {
-    if (DocEditor* e = Ed(editor)) e->SetLineNumbers(width);
+    if (DocEditor* e = Ed(editor)) e->SetLineNumbers(width, cells);
 }
 
 void wxd_DocEditor_SetCaret(wxd_Window_t* editor, int row, int col, int anchor_row, int anchor_col, int keep_from_top,
