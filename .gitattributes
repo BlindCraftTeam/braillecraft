@@ -1,0 +1,3 @@
+# Compared byte by byte in tests: the same line ends on every system.
+crates/bc-core/src/music/cases.txt text eol=lf
+crates/bc-core/tests/samples/music/** text eol=lf
