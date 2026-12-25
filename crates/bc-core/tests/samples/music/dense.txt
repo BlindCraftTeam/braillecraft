@@ -1,0 +1,38 @@
+                 ,DENSE               #A
+
+                 ,PIANO
+
+                 %#AB8
+A .>"=_I"EG.E"I(_JEH.EJ"
+  _>^O'9-"
+A'.>"(_J"FH.F"J!"DFI.FD
+  _>^:'#-:'+-
+B .>")HJEHJ!HFHFE)H.EF"J.F"['
+  _>^:'9-:'#-R'9
+    >MOLTO ESPRESSIVO>
+C .>.O'>P.O'@C .Z"U<K
+  _>^Z9-O      7<K
+-----
+                 ,DENSE               #B
+               ,PIANO #B
+
+                 %#AB8
+A .>"=_I"EG.E"I(_JEH.EJ"
+    "(_J"FH.F"J!"DFI.FD<K
+  _>^ZO<K
+-----
+                 ,DENSE               #C
+                ,SOPRANO
+
+                  %#C4
+,GLORIA IN EXCELSIS ,DEO4
+  M >P":$] ;B\[W ?:^2FE ;B?W^2[C R'<K
+-----
+                 ,DENSE               #D
+                 ,TENOR
+
+                  %#C4
+,AVE ,MARI-A
+,G   ,AM#G -,D#G-,BMAJ#I
+  ;B"EFG^2H[CC ;B)IHG&GHI^2WC "O'<K
+-----

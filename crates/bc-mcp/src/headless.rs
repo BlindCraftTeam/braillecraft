@@ -48,6 +48,12 @@ pub fn ascii_braille(text: &str) -> String {
         .collect()
 }
 
+/// Finished braille pages (a PEF file's, a score's) as a document.
+fn finished(pages: &[Vec<String>]) -> Shown {
+    let cells: Vec<char> = NABCC.chars().collect();
+    Shown::from_running(&bc_core::pef::running(pages, |c| cells[c]))
+}
+
 /// The folders the session reads: where the program's data is.
 pub struct DataDirs {
     pub tables: PathBuf,
@@ -320,7 +326,7 @@ impl Headless {
         let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let detected = bc_core::filekind::detect(&name, &bytes);
         let kind = match kind {
-            Some(k) => FileKind::filters().iter().map(|f| f.0).chain([FileKind::Document, FileKind::Pef, FileKind::Markdown, FileKind::Sgml]).find(|f| format!("{f:?}").eq_ignore_ascii_case(k)).ok_or_else(|| format!("unknown import kind {k}"))?,
+            Some(k) => FileKind::filters().iter().map(|f| f.0).chain([FileKind::Document, FileKind::Pef, FileKind::MusicXml, FileKind::Markdown, FileKind::Sgml]).find(|f| format!("{f:?}").eq_ignore_ascii_case(k)).ok_or_else(|| format!("unknown import kind {k}"))?,
             None => detected,
         };
         let files = self.files();
@@ -369,8 +375,18 @@ impl Headless {
             FileKind::Pef => {
                 let xml = String::from_utf8_lossy(&bytes);
                 let pages = bc_core::pef::read(&xml)?;
-                let text: String = pages.iter().map(|p| p.iter().map(|r| ascii_braille(r)).collect::<Vec<_>>().join("\n")).collect::<Vec<_>>().join("\n[pg]\n");
-                Ok((true, Shown::marked(&text), None))
+                Ok((true, finished(&pages), None))
+            }
+            FileKind::MusicXml => {
+                let page = Doc::empty(true);
+                let word = |key: &str| params.get(key).and_then(Value::as_str).unwrap_or_default();
+                let pedal = if params.get("pedal_marks").and_then(Value::as_bool) == Some(false) { "no" } else { "yes" };
+                let options = bc_core::music::layout::Options::kept(page.cells as usize, page.lines as usize, word("music_score"), word("keyboard_music"), pedal);
+                let (pages, notices) = bc_core::music::transcribe(&bytes, &options)?;
+                if !notices.is_empty() {
+                    *notice.borrow_mut() = Some(notices.join("\n"));
+                }
+                Ok((true, finished(&pages), None))
             }
             FileKind::Pdf | FileKind::Picture => {
                 let bytes = if kind == FileKind::Picture { bc_ocr::picture::to_pdf(&bytes)? } else { bytes };

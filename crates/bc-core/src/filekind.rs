@@ -98,6 +98,9 @@ pub enum FileKind {
     /// Music files (Lime, MIDI), by their content: Edit, Insert File puts them in the document (bc_core::music); File, Open
     /// refuses them.
     Music,
+    /// A MusicXML score, plain or packed (BrailleCraft's own addition, plan line D20): it opens as braille music, as a
+    /// PEF file opens, with no import dialog.
+    MusicXml,
     /// Not a supported file (18).
     Unsupported,
 }
@@ -105,7 +108,7 @@ pub enum FileKind {
 impl FileKind {
     /// Whether the file is braille (imported as a braille document).
     pub fn is_braille(self) -> bool {
-        matches!(self, FileKind::CodedBraille | FileKind::FormattedBraille | FileKind::Orbit | FileKind::Pef | FileKind::Ebraille | FileKind::BbxBraille)
+        matches!(self, FileKind::CodedBraille | FileKind::FormattedBraille | FileKind::Orbit | FileKind::Pef | FileKind::MusicXml | FileKind::Ebraille | FileKind::BbxBraille)
     }
 
     /// The kinds the import dialog lists, in its order, with their names.
@@ -272,6 +275,9 @@ pub fn detect(name: &str, bytes: &[u8]) -> FileKind {
     }
     if crate::music::is_music(bytes) {
         return FileKind::Music;
+    }
+    if matches!(ext.as_str(), "musicxml" | "mxl") || crate::music::musicxml::is_musicxml(bytes) {
+        return FileKind::MusicXml;
     }
     // Containers and binary formats, in the order of spec B23 0d: WordPerfect (its header, in the file or in a
     // compound file's PerfectOffice_MAIN stream), then Hangul (a compound file with the HWP summary stream), then Word.

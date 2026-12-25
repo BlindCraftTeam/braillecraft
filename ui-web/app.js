@@ -4541,6 +4541,7 @@ const OPEN_TYPES = [
   [mark("Pages Documents"), [".pages"]],
   [mark("Hangul Documents"), [".hwp"]],
   [mark("PEF Files"), [".pef"]],
+  [mark("MusicXML Scores"), [".musicxml", ".mxl", ".xml"]],
   [mark("Markdown Files"), [".md", ".markdown"]],
   [mark("Rich Text Format"), [".rtf"]],
   [mark("EPUB Books"), [".epub"]],
@@ -4632,6 +4633,18 @@ const OPEN_PAGES_FOLDER = 1190;
 
 // A file opened as a new document beside those open (File, Open; a recent document; with `recovered`, an autosaved
 // document from the recovery wizard, given back what it was).
+// Files of finished braille pages: a PEF file, and a MusicXML score, which becomes braille music in the page size of a
+// new document by the settings of Global, Music Importer.
+const FINISHED = new Set(["Pef", "MusicXml"]);
+async function finishedPages(kind, bytes) {
+  if (kind === "Pef") return { braille: true, running: core.pef_open(new TextDecoder().decode(bytes)), saved: true };
+  const [, cells, lines] = defaultLayout();
+  const kept = (key) => store.get(`Music.${key}`) ?? "";
+  const [running, notices] = core.music_open(bytes, cells, lines, kept("Score"), kept("Keyboard"), kept("PedalMarks"));
+  if (notices) await message(notices);
+  return { braille: true, running, saved: true };
+}
+
 async function openBytes(name, bytes, recovered = null, choice = null) {
   const file = { name };
   const ext = file.name.split(".").pop().toLowerCase();
@@ -4647,10 +4660,10 @@ async function openBytes(name, bytes, recovered = null, choice = null) {
       await message(String(err.message ?? err));
       return;
     }
-  } else if (core && detected === "Pef") {
-    // A PEF file opens as a braille document with no import dialog, as in the desktop program.
+  } else if (core && FINISHED.has(detected)) {
+    // A PEF file or a score opens as a braille document with no import dialog, as in the desktop program.
     try {
-      read = { braille: true, plain: core.pef_open(new TextDecoder().decode(bytes)), saved: true };
+      read = await finishedPages(detected, bytes);
     } catch (err) {
       await message(String(err.message ?? err));
       return;
@@ -5787,6 +5800,47 @@ async function slideOptions() {
   if (ok) store.set("PowerPoint.SpeakerNotes", notes.checked ? "yes" : "no");
 }
 
+// Global, Music Importer (BrailleCraft's own, command 3119, as the desktop program's dialog): how a MusicXML score becomes
+// braille music, kept under "Music" as Score ("parts" or "full"), Keyboard ("bars" or "sections") and PedalMarks.
+async function musicOptions() {
+  let score, keyboard, pedal;
+  const group = (form, id, legend, items, second) => {
+    const set = document.createElement("fieldset");
+    const title = document.createElement("legend");
+    title.textContent = legend;
+    set.append(title);
+    const inputs = items.map((text, i) => {
+      const row = document.createElement("div");
+      const input = document.createElement("input");
+      const label = document.createElement("label");
+      input.type = "radio";
+      input.name = id;
+      input.id = `${id}-${i}`;
+      input.checked = (i === 1) === second;
+      label.htmlFor = input.id;
+      label.textContent = text;
+      row.append(input, label);
+      set.append(row);
+      return input;
+    });
+    form.append(set);
+    return inputs;
+  };
+  const kept = (key) => (store.get(`Music.${key}`) ?? "").trim().toLowerCase();
+  const ok = await ownDialog("Music Importer", (form) => {
+    form.closest("dialog").dataset.rid = "3119";
+    score = group(form, "music-score", tr("Several instruments or voices:"), [tr("Each part by itself"), tr("All parts together, as a score")], kept("Score") === "full");
+    keyboard = group(form, "music-keyboard", tr("Keyboard music:"), [tr("Bar over bar"), tr("Section by section")], kept("Keyboard") === "sections");
+    pedal = labelledRow(form, "music-pedal", tr("Include damper pedal marks"), document.createElement("input"));
+    pedal.type = "checkbox";
+    pedal.checked = kept("PedalMarks") !== "no";
+  });
+  if (!ok) return;
+  store.set("Music.Score", score[1].checked ? "full" : "parts");
+  store.set("Music.Keyboard", keyboard[1].checked ? "sections" : "bars");
+  store.set("Music.PedalMarks", pedal.checked ? "yes" : "no");
+}
+
 async function pdfOptions() {
   const s = pdfSettings();
   const f = {};
@@ -6608,10 +6662,11 @@ function insertFile() {
         await message("This document cannot be imported into BrailleCraft.  It appears to be in an unsupported file format.");
         return;
       }
-    } else if (core.detect_file(file.name, bytes) === "Pef") {
-      // A PEF file is inserted as braille with no import dialog, as File, Open opens it (BrailleCraft's addition).
+    } else if (FINISHED.has(core.detect_file(file.name, bytes))) {
+      // A PEF file or a score is inserted as braille with no import dialog, as File, Open opens it (BrailleCraft's
+      // addition).
       try {
-        read = { braille: true, plain: core.pef_open(new TextDecoder().decode(bytes)) };
+        read = await finishedPages(core.detect_file(file.name, bytes), bytes);
       } catch (err) {
         await message(String(err.message ?? err));
         return;
@@ -8604,6 +8659,7 @@ const COMMANDS = {
   // the running head and foot pages, the lines and cells of the file's pages. With "Read formatted braille without
   // interpretation" checked (formatting preserved) the other controls are disabled.
   3118: slideOptions,
+  3119: musicOptions,
   3117: async () => {
     const GROUPS = [[8, 9, 10, 11, 12], [14, 15, 16, 17, 18], [20, 21, 22, 23, 24], [26, 27, 28, 29, 30]];
     const HEADER = [32, 33, 34, 35];

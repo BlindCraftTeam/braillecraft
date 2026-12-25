@@ -1,0 +1,29 @@
+              ,ODE TO ,JOY            #A
+         ,LUDWIG VAN ,BEETHOVEN
+
+,FLUTE """""" >FL'
+,VIOLIN """"" >V'
+,VIOLONCELLO  >VC'
+      ,ALLEGRO ASSAI4 ?7#HJ %%#D4
+      #A
+>FL' M ''''' M    M    M    "]]\[ [\]$
+>V'  >F"]]\[ [\]$ ::$] ]'FP ]]\[  [\]$
+>VC' _Z      ^!   T_Q  ^!   _Z    ^!
+
+      #G
+>FL' "::$] $'EO<K'
+>V'  "::$] $'EO<K'
+>VC' ^T_Q  ^S_O<K'
+
+>,B>
+      #I
+>FL' >P"$$]: $GCH]: $GCH]$ :$_S  >F"]]\[
+>V'  >P"$$]: $GCH]: $GCH]$ :$_S  >F"]]\[
+>VC' ^!@C    7      S%S    W_$^S _Z
+-----
+              ,ODE TO ,JOY            #B
+      #AD
+>FL' "[\]$ ::$] $'EO<K
+>V'  "[\]$ ::$] $'EO<K
+>VC' ^!    T_Q  ^S_O<K
+-----

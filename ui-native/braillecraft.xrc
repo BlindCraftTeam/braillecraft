@@ -117,6 +117,70 @@
       </object>
     </object>
   </object>
+  <object class="wxDialog" name="dlg3119">
+    <style>wxCAPTION|wxSYSTEM_MENU|wxCLOSE_BOX|wxTAB_TRAVERSAL</style>
+    <title>Music Importer</title>
+    <centered>1</centered>
+    <object class="wxBoxSizer">
+      <orient>wxVERTICAL</orient>
+      <object class="sizeritem">
+        <flag>wxEXPAND|wxALL</flag>
+        <border>8</border>
+        <object class="wxRadioBox" name="MUSIC_SCORE">
+          <label>&amp;Several instruments or voices:</label>
+          <style>wxRA_SPECIFY_COLS</style>
+          <dimension>1</dimension>
+          <content>
+            <item>Each part by itself</item>
+            <item>All parts together, as a score</item>
+          </content>
+          <selection>0</selection>
+        </object>
+      </object>
+      <object class="sizeritem">
+        <flag>wxEXPAND|wxALL</flag>
+        <border>8</border>
+        <object class="wxRadioBox" name="MUSIC_KEYBOARD">
+          <label>&amp;Keyboard music:</label>
+          <style>wxRA_SPECIFY_COLS</style>
+          <dimension>1</dimension>
+          <content>
+            <item>Bar over bar</item>
+            <item>Section by section</item>
+          </content>
+          <selection>0</selection>
+        </object>
+      </object>
+      <object class="sizeritem">
+        <flag>wxALIGN_LEFT|wxALL</flag>
+        <border>8</border>
+        <object class="wxCheckBox" name="MUSIC_PEDAL">
+          <label>Include damper &amp;pedal marks</label>
+        </object>
+      </object>
+      <object class="sizeritem">
+        <flag>wxALIGN_RIGHT|wxALL</flag>
+        <border>5</border>
+        <object class="wxStdDialogButtonSizer">
+          <object class="button">
+            <flag>wxALIGN_CENTER_HORIZONTAL|wxALL</flag>
+            <border>5</border>
+            <object class="wxButton" name="wxID_OK">
+              <label>&amp;OK</label>
+              <default>1</default>
+            </object>
+          </object>
+          <object class="button">
+            <flag>wxALIGN_CENTER_HORIZONTAL|wxALL</flag>
+            <border>5</border>
+            <object class="wxButton" name="wxID_CANCEL">
+              <label>&amp;Cancel</label>
+            </object>
+          </object>
+        </object>
+      </object>
+    </object>
+  </object>
   <object class="wxDialog" name="dlg2501">
     <style>wxCAPTION|wxSYSTEM_MENU|wxCLOSE_BOX|wxRESIZE_BORDER|wxTAB_TRAVERSAL</style>
     <title>Picture from Image</title>

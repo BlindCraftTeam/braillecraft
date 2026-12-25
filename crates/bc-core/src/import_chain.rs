@@ -557,9 +557,7 @@ fn run_steps(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut dy
                 // Laid out already: its pages and rows as they are, as a PEF file opens.
                 Ok(Braille::Pef(xml)) => match crate::pef::read(&xml) {
                     Ok(pages) => {
-                        let cell = |c: char| crate::emboss::NA_CELLS[(c as u32 & 0x3f) as usize].to_ascii_lowercase() as char;
-                        let page = |rows: &Vec<String>| rows.iter().map(|r| r.chars().map(cell).collect::<String>().trim_end().to_string()).collect::<Vec<_>>().join("\u{1c}<\u{1f}");
-                        let text = pages.iter().map(page).collect::<Vec<_>>().join("\u{1c}pg\u{1f}");
+                        let text = crate::pef::running(&pages, |c| crate::emboss::NA_CELLS[c].to_ascii_lowercase() as char);
                         out.text = crate::internal::encode_lossy(&text, b'*');
                     }
                     Err(e) => out.errors.push(e),

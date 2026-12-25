@@ -1777,7 +1777,7 @@
 {
 "page": "menus/edit/insert-file.htm",
 "title": "Edit, Insert File",
-"text": "edit insert file puts the content of another into document you are in at caret selected text stays and is before put command has no shortcut key a dialog titled select to opens it lists types that open reads music files what happens next depends on braillecraft dxp or dxb goes with all its codes styles this does not have come lime midi kept code for see pef as braille further questions any other through import there choose template filter page encoding read s too go print documents alike otherwise cannot says so inserts nothing"
+"text": "edit insert file puts the content of another into document you are in at caret selected text stays and is before put command has no shortcut key a dialog titled select to opens it lists types that open reads music files what happens next depends on braillecraft dxp or dxb goes with all its codes styles this does not have come lime midi kept code for see pef as braille further questions so musicxml score any other through import there choose template filter page encoding read s too go print documents alike otherwise cannot says inserts nothing"
 },
 {
 "page": "menus/edit/paste.htm",
@@ -1837,7 +1837,7 @@
 {
 "page": "menus/file/open.htm",
 "title": "File, Open",
-"text": "file open ctrl o opens a as new document it braillecraft s own documents and brings in many other kinds of choosing the dialog lists these types all files is chosen when dxp dxb formatted braille brf brl pef ebraille ebrl brailleblaster bbx bbz see pdf word doc docx wordperfect opendocument text odt pages hangul hwp rtf html daisy nimas xml latex tex mathml asciimath mml amath markdown epub kindle mobi azw azw3 prc fictionbook fb2 fbz tei docbook dbk scribus sla gz asciidoc adoc restructuredtext rst rest excel xlsx xls xlsb spreadsheets ods csv tsv powerpoint pptx indesign idml indd indt pictures png jpg tif gif bmp read by recognition type you choose only filters list finds kind from its name content page that was scanned picture with no starts folder set global locations one what happens next for print saved tables styles settings at once any goes through import first template takes buttons are those default hide show always select region hidden templates or bana pre ueb literary textbook made instead filter found another if wrong ok not available while unsupported format code character shown coded written remembers last encoding orbit reader reads into cancel nothing may be laid out again comes notice says so to keep lines they importer older english redo before american uk formatting british have uses tells translates back gives headings paragraphs contents running heads numbers their where stand on has translate makes translation layout this way can need corrections reading long more than two seconds window titled shows importing time far closes itself dropping does use related some options edit insert web build browser picker menu also kept"
+"text": "file open ctrl o opens a as new document it braillecraft s own documents and brings in many other kinds of choosing the dialog lists these types all files is chosen when dxp dxb formatted braille brf brl pef ebraille ebrl brailleblaster bbx bbz see pdf word doc docx wordperfect opendocument text odt pages hangul hwp rtf html daisy nimas xml latex tex mathml asciimath mml amath markdown epub kindle mobi azw azw3 prc fictionbook fb2 fbz tei docbook dbk scribus sla gz asciidoc adoc restructuredtext rst rest excel xlsx xls xlsb spreadsheets ods csv tsv powerpoint pptx indesign idml indd indt musicxml scores mxl which become music pictures png jpg tif gif bmp read by recognition type you choose only filters list finds kind from its name content page that was scanned picture with no starts folder set global locations one what happens next for print saved tables styles settings or score at once any goes through import first template takes buttons are those default hide show always select region hidden templates bana pre ueb literary textbook made instead filter found another if wrong ok not available while unsupported format code character shown coded written remembers last encoding orbit reader reads into cancel nothing may be laid out again comes notice says so to keep lines they importer older english redo before american uk formatting british have uses tells translates back gives headings paragraphs contents running heads numbers their where stand on has translate makes translation layout this way can need corrections reading long more than two seconds window titled shows importing time far closes itself dropping does use related some options edit insert web build browser picker menu also kept"
 },
 {
 "page": "menus/file/print.htm",
@@ -1927,7 +1927,7 @@
 {
 "page": "menus/global/index.htm",
 "title": "The Global menu",
-"text": "the global menu holds settings for braillecraft as a whole rather than one document most are kept between runs web build keeps them in browser to change only front use embosser setup add and remove setups choose new documents printer that have none of their own file locations folders open save dialogs start autosave default views how opened shown internationalization braille encoding is reported screen readers fonts sizes printing status line view preferences margin bell numbers cursor locator six key keys shortcut codes some put page up down python options where macros finds modules writes its log notification show hidden notices again import wordperfect importer word pdf formatted powerpoint files other kinds brought mcp server let an ai agent work on recovery wizard not it appears when starts last run left autosaved"
+"text": "the global menu holds settings for braillecraft as a whole rather than one document most are kept between runs web build keeps them in browser to change only front use embosser setup add and remove setups choose new documents printer that have none of their own file locations folders open save dialogs start autosave default views how opened shown internationalization braille encoding is reported screen readers fonts sizes printing status line view preferences margin bell numbers cursor locator six key keys shortcut codes some put page up down python options where macros finds modules writes its log notification show hidden notices again import wordperfect importer word pdf formatted powerpoint music files other kinds brought mcp server let an ai agent work on recovery wizard not it appears when starts last run left autosaved"
 },
 {
 "page": "menus/global/internationalization.htm",
@@ -1938,6 +1938,11 @@
 "page": "menus/global/mcp-server.htm",
 "title": "Global, MCP Server",
 "text": "global mcp server choose to let an ai agent work on the documents open in braillecraft connects with cli connect port listens this computer only and takes requests that carry a key writes beside its settings run now starts or stops when you ok number from 1 65535 at first 7991 start last line of dialog says whether is running command message gives same setting are kept for later runs web build cannot item so see using tools gets"
+},
+{
+"page": "menus/global/music-importer.htm",
+"title": "Global, Music Importer",
+"text": "global music importer this dialog holds the settings for turning musicxml scores mxl into braille they apply to every score opened or inserted after you choose ok several instruments voices each part by itself writes one other beginning on a new page player singer of that is setting until change it all parts together as puts above measure with list and their short names first keyboard bar over right hand left measures both at same place section some then include damper pedal marks when checked which piano are written not out see what comes in from"
 },
 {
 "page": "menus/global/notification-settings.htm",
@@ -2312,7 +2317,12 @@
 {
 "page": "music.htm",
 "title": "Music files",
-"text": "music files a document can hold lime lim mus and midi mid braillecraft keeps them in the it does not translate into braille putting file move caret to where belongs choose edit insert pick first time says that is saved but translated ok put or cancel leave out code such as music0 stage_band then stands at number which of s name there for you read text after starts on new line knows by its content made another program finale refused what happens save writes dxp dxb so go someone else without gives with their codes same places if delete no longer holds comes already taken changed typing yourself only open itself"
+"text": "music files a document can hold lime lim mus and midi mid braillecraft keeps them in the it does not translate into braille to get open musicxml file instead see scores putting move caret where belongs choose edit insert pick first time says that is saved but translated ok put or cancel leave out code such as music0 stage_band then stands at number which of s name there for you read text after starts on new line knows by its content made another program finale refused what happens save writes dxp dxb so go someone else without gives with their codes same places if delete no longer holds comes already taken changed typing yourself only itself"
+},
+{
+"page": "musicxml.htm",
+"title": "MusicXML scores",
+"text": "musicxml scores braillecraft turns a score into braille music notation programs such as musescore finale sibelius and dorico can export the file types are mxl packed form xml opening in program choose open pick opens at once document laid out for page size of new there is no import dialog edit insert puts you result like any other read it correct save dxb or emboss lines pages finished to lay another change documents global embosser setup again how title composer stand top then tempo words metronome mark key time one instrument goes from line with measure number start each piano keyboard bar over section by songs have notes that chord symbols their own between them verses follow melody has chords below several instruments voices written part all together importer choices parts pedal marks what octaves rests ties slurs tuplets grace intervals staff accidentals dynamics articulations ornaments fingerings repeats endings changes repeated measures use repeat sign uncontracted ueb when slur end left message says so against before give musician files lime midi kept without being translated see"
 },
 {
 "page": "page-pictures.htm",

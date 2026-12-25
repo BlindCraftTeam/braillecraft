@@ -35,6 +35,7 @@ mod menu_table;
 mod ocr;
 mod page_sample;
 mod pdf_options;
+mod music_options;
 mod slide_options;
 mod python_options;
 mod print;

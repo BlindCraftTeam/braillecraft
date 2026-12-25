@@ -7,6 +7,23 @@
 
 use crate::doctext::{Shown, CLOSE, OPEN};
 
+#[cfg(test)]
+mod cases;
+pub mod encode;
+pub mod layout;
+pub mod literal;
+pub mod musicxml;
+pub mod score;
+
+/// A MusicXML file as finished pages of Unicode braille (as `pef::read` gives a PEF file's), and what the user should
+/// know about it.
+pub fn transcribe(bytes: &[u8], options: &layout::Options) -> Result<(Vec<Vec<String>>, Vec<String>), String> {
+    let score = musicxml::read(bytes).map_err(|e| crate::tr!("The music cannot be read: {}", e))?;
+    let cell = |c: char| char::from_u32(0x2800 + crate::emboss::NA_CELLS.iter().position(|&n| n as char == c).unwrap_or(0) as u32).unwrap_or('\u{2800}');
+    let pages = layout::pages(&score, options).iter().map(|p| p.iter().map(|l| l.chars().map(cell).collect()).collect()).collect();
+    Ok((pages, score.notices))
+}
+
 /// The section's descriptor place in the settings block, and its kind.
 pub const SLOT: usize = 133;
 pub const KIND: u16 = 300;

@@ -39,9 +39,10 @@ MENU_KEYS = {1206, 1903}
 # for an AI agent, crates/bc-desktop/src/control.rs).
 EXTRA_ITEMS = {"&Global": [("sep",), ("item", 3220, "&MCP Server...", None)]}
 
-# BrailleCraft's own items placed after an item of the program's: Global, PowerPoint Importer (plan line D8) after
+# BrailleCraft's own items placed after an item of the program's: Global, PowerPoint Importer (plan line D8) and Music
+# Importer (D20) after
 # the other importers.
-INSERT_AFTER = {3117: [("item", 3118, "PowerPoin&t Importer...", None)]}
+INSERT_AFTER = {3117: [("item", 3118, "PowerPoin&t Importer...", None), ("item", 3119, "M&usic Importer...", None)]}
 
 LINE = re.compile(r"^( +)(.*?)(?:\t(.*?))?(?:  \[id (\d+)\])?$")
 

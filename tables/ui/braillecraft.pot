@@ -694,6 +694,10 @@ msgid "PowerPoin&t Importer..."
 msgstr ""
 
 #: crates/bc-desktop/src/menu_table.rs
+msgid "M&usic Importer..."
+msgstr ""
+
+#: crates/bc-desktop/src/menu_table.rs
 msgid "&MCP Server..."
 msgstr ""
 
@@ -795,6 +799,43 @@ msgstr ""
 
 #: ui-native/braillecraft.xrc
 msgid "Include &speaker notes after each slide"
+msgstr ""
+
+#: ui-native/braillecraft.xrc
+#: ui-web/app.js
+msgid "Music Importer"
+msgstr ""
+
+#: ui-native/braillecraft.xrc
+msgid "&Several instruments or voices:"
+msgstr ""
+
+#: ui-native/braillecraft.xrc
+#: ui-web/app.js
+msgid "Each part by itself"
+msgstr ""
+
+#: ui-native/braillecraft.xrc
+#: ui-web/app.js
+msgid "All parts together, as a score"
+msgstr ""
+
+#: ui-native/braillecraft.xrc
+msgid "&Keyboard music:"
+msgstr ""
+
+#: ui-native/braillecraft.xrc
+#: ui-web/app.js
+msgid "Bar over bar"
+msgstr ""
+
+#: ui-native/braillecraft.xrc
+#: ui-web/app.js
+msgid "Section by section"
+msgstr ""
+
+#: ui-native/braillecraft.xrc
+msgid "Include damper &pedal marks"
 msgstr ""
 
 #: ui-native/braillecraft.xrc
@@ -5129,6 +5170,22 @@ msgstr ""
 msgid "This Kindle book is damaged and cannot be read"
 msgstr ""
 
+#: crates/bc-core/src/music.rs
+msgid "The music cannot be read: {}"
+msgstr ""
+
+#: crates/bc-core/src/music/musicxml.rs
+msgid "The file holds no music."
+msgstr ""
+
+#: crates/bc-core/src/music/musicxml.rs
+msgid "Slurs without a beginning or an end were left out: {}."
+msgstr ""
+
+#: crates/bc-core/src/music/musicxml.rs
+msgid "These signs of the score have no braille here and were left out: {}."
+msgstr ""
+
 #: crates/bc-core/src/paths.rs
 msgid ""
 "Unable to open file: {}\n"
@@ -5789,6 +5846,11 @@ msgstr ""
 #: crates/bc-desktop/src/commands.rs
 #: ui-web/app.js
 msgid "Hangul Documents"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "MusicXML Scores"
 msgstr ""
 
 #: crates/bc-desktop/src/commands.rs
@@ -7211,6 +7273,18 @@ msgstr ""
 
 #: ui-web/app.js
 msgid "Include speaker notes after each slide"
+msgstr ""
+
+#: ui-web/app.js
+msgid "Several instruments or voices:"
+msgstr ""
+
+#: ui-web/app.js
+msgid "Keyboard music:"
+msgstr ""
+
+#: ui-web/app.js
+msgid "Include damper pedal marks"
 msgstr ""
 
 #: ui-web/app.js

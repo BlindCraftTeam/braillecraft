@@ -129,9 +129,9 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   character table pairs with a small letter (Ā, Cyrillic А) get the capital sign as A to Z do. Every character the built-in character
   table names translates (accented letters, £, €, œ, dashes, curly quotes and thousands more); File, Open (its file types
   listed: BrailleCraft files, formatted braille, PDF, Word, WordPerfect, HTML, DAISY and NIMAS, LaTeX, Excel, OpenDocument spreadsheets,
-  CSV and TSV, OpenDocument, Pages, Hangul, PEF, Markdown, RTF, EPUB, PowerPoint, InDesign, Pictures, eBraille, BrailleBlaster, Kindle and FictionBook, MathML and AsciiMath, TEI and DocBook, Scribus, and All Files, which is chosen; the web build lists them where the browser's file picker can)
+  CSV and TSV, OpenDocument, Pages, Hangul, PEF, MusicXML, Markdown, RTF, EPUB, PowerPoint, InDesign, Pictures, eBraille, BrailleBlaster, Kindle and FictionBook, MathML and AsciiMath, TEI and DocBook, Scribus, and All Files, which is chosen; the web build lists them where the browser's file picker can)
   finds a
-  file's kind from its name and content (formatted text, formatted braille, coded text, coded braille, PDF, PEF, a
+  file's kind from its name and content (formatted text, formatted braille, coded text, coded braille, PDF, PEF, MusicXML, a
   document file) and, for any file that is not a document file, asks in the import dialog for its template, its
   kind, and the code page or braille encoding to read it in; Insert File does the same and refuses braille in a print
   document and print in a braille one. A document keeps the translation tables its file names. Formatted braille, coded braille, Orbit Reader braille (.obf), coded text and
@@ -211,7 +211,11 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   slide's at level 1), bulleted and numbered text as nested lists by the bullet the paragraph, its placeholder, layout
   or master gives it, tables, alt text for pictures and charts (decorative ones left out), SmartArt as a list, links
   and emphasis; footer, date and slide number placeholders are left out. Global, PowerPoint Importer (a BrailleCraft
-  addition, on the desktop and the web) brings in each slide's speaker notes after it, as a block quote. InDesign documents (.idml, and .indd and
+  addition, on the desktop and the web) brings in each slide's speaker notes after it, as a block quote. MusicXML scores
+  (.musicxml, .mxl, .xml; a BrailleCraft addition, music.rs) become braille music by the Music Braille Code 2015, with no
+  import dialog: single lines, keyboard music bar over bar or section by section, songs with words, verses and chord
+  symbols, and instrumental or choral scores by parts or all together, for the page of a new braille document; Global,
+  Music Importer has the choices, and signs with no braille here are named in a message. InDesign documents (.idml, and .indd and
   .indt turned into IDML by indd-utils; a BrailleCraft addition) go through the HTML import too: each page's frames in
   reading order (rows, then columns), a threaded story whole where it begins, headings and block quotes from the
   paragraph styles' export tags or names, lists, emphasis where it differs from the paragraph style, tables with their
@@ -336,7 +340,7 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   break.
 - **Web build.** File, New offers the template list with Mark as Default, Hide, Show Template Always, Region and Show
   Hidden Templates, kept in the browser as the desktop program keeps them; the import dialog has the same list; a
-  PEF file opens straight into a braille document, and Insert File puts one in as braille. Insert File keeps a Lime or MIDI
+  PEF file or a MusicXML score opens straight into a braille document, and Insert File puts one in as braille. Insert File keeps a Lime or MIDI
   music file in the document with a [music] code at the caret, as in the desktop program; the document file and its
   translation carry it. Save As writes PEF too.
   Document, eBraille Metadata has the desktop dialog's Required, Recommended, Additional and XML Preview pages (Allow
@@ -589,7 +593,8 @@ or in a `.mcp.json` or the Claude Desktop configuration:
 DIR` confine the files the session reads and writes to those folders. The server runs headless, with a session of
 its own over the same core the program uses (the same tables, templates and embosser models, found beside the
 program). Its tools: `list_commands` and `execute` (every menu command by id), `new_document`, `open_document` and
-`import_file` (every kind the program opens; `speaker_notes` brings in a PowerPoint presentation's notes), `save_document`, `export_file` (BRF, PEF, coded and formatted text and
+`import_file` (every kind the program opens; `speaker_notes` brings in a PowerPoint presentation's notes; `music_score`, `keyboard_music` and
+`pedal_marks` say how a MusicXML score is laid out), `save_document`, `export_file` (BRF, PEF, coded and formatted text and
 braille, refreshable braille, HTML, HTML with MathJax, LaTeX, Markdown, Word, PDF, the document formats), `get_text`,
 `inspect_document`, `type_text`, `select_text`, `translate` and `back_translate` (the document, or a given text;
 braille returned as North American ASCII and as Unicode braille patterns), `format_document` (the pages as they

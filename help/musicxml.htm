@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MusicXML scores - BrailleCraft Help</title>
+</head>
+<body>
+<main>
+<h1>MusicXML scores</h1>
+<p>BrailleCraft turns a MusicXML score into braille music. Music notation programs such as MuseScore, Finale, Sibelius
+and Dorico can export MusicXML. The file types are .musicxml, .mxl (the packed form) and .xml.</p>
+
+<h2>Opening a score</h2>
+<ol>
+<li>In the notation program, export the score as MusicXML.</li>
+<li>In BrailleCraft, choose <a href="menus/file/open.htm">File, Open</a> and pick the file.</li>
+</ol>
+<p>The score opens at once as a braille document, laid out for the page size of a new braille document. There is no
+Import File dialog. <a href="menus/edit/insert-file.htm">Edit, Insert File</a> puts the braille music into the braille
+document you are in.</p>
+<p>The result is a braille document like any other: read it, correct it, save it as .dxb, or emboss it. Lines and
+pages are finished. To lay the music out for another page size, change the page of new braille documents in
+<a href="menus/global/embosser-setup.htm">Global, Embosser Setup</a> and open the score again.</p>
+
+<h2>How it is laid out</h2>
+<ul>
+<li>The title and the composer stand at the top, then the tempo words, the metronome mark, the key and the time.</li>
+<li>Music for one instrument goes from line to line, with the measure number at the start of each line.</li>
+<li>Piano and other keyboard music goes bar over bar, or section by section.</li>
+<li>Songs have a line of words, then the line of notes that goes with it. Chord symbols stand in a line of their own
+between them. The words of the other verses follow the music.</li>
+<li>A melody with chord symbols and no words has the chords below their notes.</li>
+<li>A score for several instruments or voices is written part by part, or all together.</li>
+</ul>
+<p><a href="menus/global/music-importer.htm">Global, Music Importer</a> has the choices for keyboard music, for
+several parts and for pedal marks.</p>
+
+<h2>What is written</h2>
+<p>Notes with their octaves, rests, ties, slurs, tuplets, grace notes, chords as intervals, several voices in one
+staff, accidentals, dynamics, articulations, ornaments, fingerings, repeats, endings, and changes of key and time.
+Repeated measures and parts of measures use the braille repeat sign. Words are in uncontracted UEB.</p>
+<p>When the score has a sign that BrailleCraft has no braille for, or a slur with no end, it is left out and a message
+says so when the score opens. Read the braille music against the score before you give it to a musician.</p>
+
+<h2>Other music files</h2>
+<p>Lime and MIDI files are kept in a document without being translated. See <a href="music.htm">Music files</a>.</p>
+</main>
+</body>
+</html>

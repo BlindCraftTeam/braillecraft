@@ -67,6 +67,10 @@
 			<param name="Local" value="page-pictures.htm">
 			</OBJECT>
 		<LI> <OBJECT type="text/sitemap">
+			<param name="Name" value="MusicXML scores (braille music)">
+			<param name="Local" value="musicxml.htm">
+			</OBJECT>
+		<LI> <OBJECT type="text/sitemap">
 			<param name="Name" value="Music files">
 			<param name="Local" value="music.htm">
 			</OBJECT>
@@ -602,6 +606,10 @@
 			<LI> <OBJECT type="text/sitemap">
 				<param name="Name" value="PowerPoint Importer">
 				<param name="Local" value="menus/global/powerpoint-importer.htm">
+				</OBJECT>
+			<LI> <OBJECT type="text/sitemap">
+				<param name="Name" value="Music Importer">
+				<param name="Local" value="menus/global/music-importer.htm">
 				</OBJECT>
 			<LI> <OBJECT type="text/sitemap">
 				<param name="Name" value="MCP Server">

@@ -67,6 +67,17 @@ pub fn read(xml: &str) -> Result<Vec<Vec<String>>, String> {
     Ok(pages)
 }
 
+/// Finished pages of Unicode braille as a braille document's running text: a new-line code between rows and a page code
+/// between pages, so that every page keeps its own lines. `cell` gives the character of a cell by its dots.
+pub fn running(pages: &[Vec<String>], cell: impl Fn(usize) -> char) -> String {
+    let row = |r: &String| r.trim_end_matches('\u{2800}').chars().map(|c| cell((c as usize).wrapping_sub(0x2800) & 0x3f)).collect::<String>();
+    let page = |rows: &Vec<String>| {
+        let last = rows.iter().rposition(|r| !r.trim_end_matches('\u{2800}').is_empty()).map_or(0, |i| i + 1);
+        rows[..last].iter().map(row).collect::<Vec<_>>().join("\u{1c}<\u{1f}")
+    };
+    pages.iter().map(page).collect::<Vec<_>>().join("\u{1c}pg\u{1f}")
+}
+
 /// Whether the text has an element named `name` (with or without a namespace prefix).
 fn has_element(xml: &str, name: &str) -> bool {
     open_tag(xml, name).is_some()
@@ -141,5 +152,22 @@ mod tests {
         let xml = "<p:pef xmlns:p=\"http://www.daisy.org/ns/2008/pef\"><p:body><p:volume><p:section><p:page><p:row>\u{2807}</p:row><p:row/></p:page></p:section></p:volume></p:body></p:pef>";
         assert_eq!(read(xml).unwrap(), vec![vec!["\u{2807}".to_string(), String::new()]]);
         assert!(read("<html></html>").is_err());
+    }
+}
+
+#[cfg(test)]
+mod running_tests {
+    /// Each page keeps its own lines, full pages too, and brackets among the cells stay cells.
+    #[test]
+    fn pages_stay_apart() {
+        let full = vec!["\u{282a}\u{2801}\u{283b}\u{2800}".to_string(); 25];
+        let mut short = full[..2].to_vec();
+        short.push("\u{2800}".into());
+        let text = super::running(&[full, short.clone(), short], |c| crate::emboss::NA_CELLS[c] as char);
+        let shown = crate::doctext::Shown::from_running(&text);
+        let pages = crate::format::format(&shown, &crate::format::Layout::braille(40, 25), None);
+        let rows: Vec<usize> = pages.iter().map(|p| p.lines.iter().filter(|l| l.text == "[A]").count()).collect();
+        assert_eq!(rows, [25, 2, 2]);
+        assert!(pages.iter().all(|p| p.lines[0].text == "[A]"));
     }
 }

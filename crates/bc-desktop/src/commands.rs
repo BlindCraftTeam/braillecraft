@@ -1149,6 +1149,7 @@ pub fn run(id: i32, checked: bool) {
         3116 => crate::pdf_options::dialog(),
         3117 => formatted_braille_importer(),
         3118 => crate::slide_options::dialog(),
+        3119 => crate::music_options::dialog(),
 
         3202 => crate::help::show(bc_core::help_map::HOME, crate::help::Tab::Contents),
         3204 => crate::help::translate(),
@@ -1424,7 +1425,7 @@ fn file_new() {
 /// decides. The original's types come first in its order (FUN_008591d0: strings 3006, 3048, 2998, 3008, 3010 for
 /// Open; 3006, 3048, 3000, 2996, 3008, 3010 for Insert File; 3012 All Files last). BrailleCraft's additions follow,
 /// before All Files: the other kinds it imports, in the original's import kind order (HTML 8, DAISY 9, LaTeX 10,
-/// Excel 0xc, OpenDocument 0xd, Pages 0xe, Hangul 0x10; spec 04c), then PEF, Markdown, RTF, EPUB and eBraille. The dialog starts in Global,
+/// Excel 0xc, OpenDocument 0xd, Pages 0xe, Hangul 0x10; spec 04c), then PEF, MusicXML, Markdown, RTF, EPUB and eBraille. The dialog starts in Global,
 /// File Locations' open folder (AutoSave, openPath) when one is set and it exists, else where the system's file
 /// dialog starts; the folder opened from is not kept. The name box starts empty: every caller of the original's
 /// Open dialog hands it a file spec whose name is empty (case 0x44e L921182-921183, FUN_0083a960 L963064,
@@ -1446,6 +1447,7 @@ fn pick_file(insert: bool) -> Option<std::path::PathBuf> {
     const OPENDOCUMENT: &str = bc_core::mark!("OpenDocument Text (*.odt)|*.odt");
     const PAGES: &str = bc_core::mark!("Pages Documents (*.pages)|*.pages");
     const HANGUL: &str = bc_core::mark!("Hangul Documents (*.hwp)|*.hwp");
+    const MUSICXML: &str = bc_core::mark!("MusicXML Scores (*.musicxml; *.mxl; *.xml)|*.musicxml;*.mxl;*.xml");
     const PEF: &str = bc_core::mark!("PEF Files (*.pef)|*.pef");
     const MARKDOWN: &str = bc_core::mark!("Markdown Files (*.md; *.markdown)|*.md;*.markdown");
     const RTF: &str = bc_core::mark!("Rich Text Format (*.rtf)|*.rtf");
@@ -1465,10 +1467,10 @@ fn pick_file(insert: bool) -> Option<std::path::PathBuf> {
     let (title, types): (&str, &[&str]) = if insert {
         (
             bc_core::mark!("Select file to insert\u{2026}"),
-            &[DOCUMENTS, BRF, GRAPHICS, MUSIC, WORD, WORDPERFECT, HTML, DAISY, LATEX, EXCEL, SPREADSHEET, SEPARATED, OPENDOCUMENT, PAGES, HANGUL, PEF, MARKDOWN, RTF, EPUB, EBOOKS, PPTX, INDESIGN, PICTURES, EBRAILLE, BRAILLEBLASTER, MATHS, TEI_DOCBOOK, SCRIBUS, ASCIIDOC, RST, ALL],
+            &[DOCUMENTS, BRF, GRAPHICS, MUSIC, WORD, WORDPERFECT, HTML, DAISY, LATEX, EXCEL, SPREADSHEET, SEPARATED, OPENDOCUMENT, PAGES, HANGUL, PEF, MUSICXML, MARKDOWN, RTF, EPUB, EBOOKS, PPTX, INDESIGN, PICTURES, EBRAILLE, BRAILLEBLASTER, MATHS, TEI_DOCBOOK, SCRIBUS, ASCIIDOC, RST, ALL],
         )
     } else {
-        (bc_core::mark!("Open"), &[DOCUMENTS, BRF, PDF, WORD, WORDPERFECT, HTML, DAISY, LATEX, EXCEL, SPREADSHEET, SEPARATED, OPENDOCUMENT, PAGES, HANGUL, PEF, MARKDOWN, RTF, EPUB, EBOOKS, PPTX, INDESIGN, PICTURES, EBRAILLE, BRAILLEBLASTER, MATHS, TEI_DOCBOOK, SCRIBUS, ASCIIDOC, RST, ALL])
+        (bc_core::mark!("Open"), &[DOCUMENTS, BRF, PDF, WORD, WORDPERFECT, HTML, DAISY, LATEX, EXCEL, SPREADSHEET, SEPARATED, OPENDOCUMENT, PAGES, HANGUL, PEF, MUSICXML, MARKDOWN, RTF, EPUB, EBOOKS, PPTX, INDESIGN, PICTURES, EBRAILLE, BRAILLEBLASTER, MATHS, TEI_DOCBOOK, SCRIBUS, ASCIIDOC, RST, ALL])
     };
     let folder = Some(settings_store::get_folder("AutoSave", "openPath", "")).filter(|f| !f.is_empty() && Path::new(f).is_dir());
     let f = app::frame();
@@ -1676,7 +1678,7 @@ pub fn open_path_asking(path: &Path, ask: bool) -> Option<u64> {
     match detected {
         FileKind::Document => return open_dx_document(&path),
         // BrailleCraft's own addition, with no import dialog.
-        FileKind::Pef => return open_pef(&path),
+        FileKind::Pef | FileKind::MusicXml => return open_finished(&path, detected),
         _ => {}
     }
     let choice = if ask { import_dialog(detected)? } else { ImportChoice::of(detected) };
@@ -2241,16 +2243,20 @@ fn insert_file() {
         let running = bc_core::music::join(&mut music, &doc.sections, &doc.text);
         styles = styles_of(&doc);
         (Shown::from_running(&running), braille)
-    } else if detected == FileKind::Pef {
-        // A PEF file is inserted as braille with no import dialog, as File, Open opens it (BrailleCraft's addition).
-        let text = match pef_text(&String::from_utf8_lossy(&bytes)) {
+    } else if matches!(detected, FileKind::Pef | FileKind::MusicXml) {
+        // A PEF file or a score is inserted as braille with no import dialog, as File, Open opens it (BrailleCraft's
+        // addition).
+        let (text, notices) = match finished_text(&bytes, detected) {
             Ok(t) => t,
             Err(e) => {
                 message(&e);
                 return;
             }
         };
-        (Shown::plain(&text), true)
+        if !notices.is_empty() {
+            message(&notices.join("\n"));
+        }
+        (text, true)
     } else {
         let Some(choice) = import_dialog(detected) else { return };
         let Some((shown, forced, _)) = read_import(&bytes, &choice) else { return };
@@ -2982,33 +2988,28 @@ fn civil_date(secs: u64) -> String {
     format!("{y:04}-{m:02}-{d:02}")
 }
 
-/// A PEF file's pages as a braille document's text: each row a line of cells in the display encoding, each page
-/// ending in a line break.
-fn pef_text(xml: &str) -> Result<String, String> {
-    let pages = bc_core::pef::read(xml)?;
+/// A PEF file's pages, or a score as braille music in the page size of a new document and by the settings of Global,
+/// Music Importer: a braille document's text in the display encoding, and what the user should know about it.
+fn finished_text(bytes: &[u8], kind: FileKind) -> Result<(Shown, Vec<String>), String> {
+    let (pages, notices) = if kind == FileKind::MusicXml {
+        bc_core::music::transcribe(bytes, &crate::music_options::options())?
+    } else {
+        (bc_core::pef::read(&String::from_utf8_lossy(bytes))?, Vec::new())
+    };
     let enc = app::with(|a| a.encoding());
-    let mut text = String::new();
-    for page in &pages {
-        for row in page {
-            text.extend(row.chars().map(|c| enc.cell_char(((c as u32) - 0x2800) as usize & 0x3f)));
-            text.push('\n');
-        }
-        text.push('\n');
-    }
-    Ok(text)
+    Ok((Shown::from_running(&bc_core::pef::running(&pages, |c| enc.cell_char(c))), notices))
 }
 
-/// Opens a PEF file as a braille document: each row a line of cells in the display encoding, each page ending in a
-/// line break as a formatted braille file's form feed does.
-fn open_pef(path: &Path) -> Option<u64> {
-    let xml = match std::fs::read_to_string(path) {
-        Ok(x) => x,
+/// Opens a file of finished braille pages, a PEF file or a score, as a braille document.
+fn open_finished(path: &Path, kind: FileKind) -> Option<u64> {
+    let bytes = match std::fs::read(path) {
+        Ok(b) => b,
         Err(e) => {
             message(&format!("{}: {e}", path.display()));
             return None;
         }
     };
-    let text = match pef_text(&xml) {
+    let (text, notices) = match finished_text(&bytes, kind) {
         Ok(t) => t,
         Err(e) => {
             message(&e);
@@ -3016,7 +3017,7 @@ fn open_pef(path: &Path) -> Option<u64> {
         }
     };
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned());
-    let key = documents::new_document(DocKind::Braille, name, &Shown::plain(&text));
+    let key = documents::new_document(DocKind::Braille, name, &text);
     app::with(|a| {
         if let Some(i) = a.index_of(key) {
             a.docs[i].dirty = false;
@@ -3026,6 +3027,9 @@ fn open_pef(path: &Path) -> Option<u64> {
         }
         a.set_title();
     });
+    if !notices.is_empty() {
+        message(&notices.join("\n"));
+    }
     Some(key)
 }
 

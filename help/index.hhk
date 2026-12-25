@@ -1278,6 +1278,14 @@
 		<param name="Local" value="music.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Music Importer">
+		<param name="Local" value="menus/global/music-importer.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="MusicXML scores">
+		<param name="Local" value="musicxml.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Navajo">
 		<param name="Local" value="languages/nav.htm">
 		</OBJECT>

@@ -214,6 +214,7 @@ pub const COMMAND_PAGES: &[(i32, &str)] = &[
     (3116, "menus/global/pdf-importer.htm"),
     (3117, "menus/global/formatted-braille-importer.htm"),
     (3118, "menus/global/powerpoint-importer.htm"),
+    (3119, "menus/global/music-importer.htm"),
     (3200, "menus/help/index.htm"),
     (3201, "menus/help/index.htm"),
     (3202, "menus/help/help-topics.htm"),
@@ -269,8 +270,9 @@ pub const DIALOG_PAGES: &[(i32, &str)] = &[
     // BrailleCraft's own dialog for an image in Layout, Picture, Add.
     (2501, "menus/layout/picture.htm"),
     (2606, "menus/document/ebraille-metadata.htm"),
-    // BrailleCraft's own dialogs: Global, PowerPoint Importer and Global, MCP Server.
+    // BrailleCraft's own dialogs: Global, PowerPoint Importer, Music Importer and MCP Server.
     (3118, "menus/global/powerpoint-importer.htm"),
+    (3119, "menus/global/music-importer.htm"),
     (3220, "menus/global/mcp-server.htm"),
     // Embosser Setup, the sheet (10000) and its tabs: F1 on a tab opens that tab's page, as the setup's page callback
     // sets one page per tab (FUN_007ea8d0: general, settings, advanced, else the whole setup's page). INFERENCE: the

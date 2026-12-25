@@ -1,0 +1,193 @@
+Notes and their braille, made from the rules of the Music Braille Code 2015 (spec D20 section 29).
+
+**T77** (Par. 3.2.2) 4/4; thirds unmarked; G4-C5 is a fourth into a new octave; F4-E5 is a seventh; E5-D4 a ninth. DERIVED
+
+```
+notes:   C4q E4q G4q C5q | A4q F4q E5q D4q
+braille:
+  |"?$\.? [].$":
+```
+
+**T78** (Par. 3.2.2) 4/4; second across the octave line unmarked; fifth and fourth inside one octave unmarked, C5-F4 crosses. DERIVED
+
+```
+notes:   B4q C5q G5q C5q | F4q C4q B3q E3q
+braille:
+  |"W?\? "]?W$
+```
+
+**T79** (Par. 3.2.2, 6.1) 4/4; accidentals do not count: interval and octave go by letter and written octave. DERIVED
+
+```
+notes:   C5q Bb4q B#4q C#5q | Cb5h Rh
+braille:
+  |.?<W%W%? <NU
+```
+
+**T80** (Par. 3.2.1, 22.3) 4/4; every word sign forces an octave mark; no dot 3 because the next cell is an octave mark. DERIVED
+
+```
+notes:   [mf] C4q D4q [cresc.] E4q F4q | [f] G4w
+braille:
+  |>MF"?:>CR'"$] >F"(
+```
+
+**T81** (Par. 5.4, 2.3) 3/4. DERIVED
+
+```
+notes:   Rq. C5e G4q | C5q.. B4s C5q
+braille:
+  |V'.D"\ .?'')?
+```
+
+**T82** (Par. 8.1) 4/4; two regular groups, each followed by a quarter. DERIVED
+
+```
+notes:   C4s D4s E4s F4s G4q A4s G4s F4s E4s D4q
+braille:
+  |"YEFG\!HGF:
+```
+
+**T83** (Par. 8.1.1(c)) 4/4; first group is followed by an eighth: true values; second is grouped. DERIVED
+
+```
+notes:   C4s D4s E4s F4s G4e A4e G4s F4s E4s D4s C4q
+braille:
+  |"YZ&=HI(GFE?
+```
+
+**T84** (Par. 8.1.1(d)) 2/4; rest inside: true values. DERIVED
+
+```
+notes:   C4s D4s Rs E4s F4q
+braille:
+  |"YZM&]
+```
+
+**T85** (Par. 8.4) 2/4. DERIVED
+
+```
+notes:   T3( C5e D5e E5e )T C5q
+braille:
+  |2.DEF?
+```
+
+**T86** (Par. 8.4 doubling) 4/4. DERIVED
+
+```
+notes:   T3( C5e D5e E5e )T T3( D5e C5e B4e )T T3( C5e B4e A4e )T T3( B4e A4e G4e )T | C5w
+braille:
+  |22.DEFEDJDJI2JIH .Y
+```
+
+**T87** (Par. 8.5) 2/4. DERIVED
+
+```
+notes:   T5( C4s D4s E4s F4s G4s )T A4q
+braille:
+  |_5'"YEFGH[
+```
+
+**T88** (Par. 9.1.1(b), 9.2) 4/4, right hand; first interval over an octave: octave mark 4. DERIVED
+
+```
+notes:   `.>`E5/C4w
+braille:
+  |.>.&"+
+```
+
+**T89** (Par. 9.1.1, 9.2) 4/4, left hand; tenth read upward: G2 to E3 is a sixth, no mark. DERIVED
+
+```
+notes:   `_>`C2/G2/E3w
+braille:
+  |_>^Y9+
+```
+
+**T90** (Par. 10.2) 4/4, right hand. DERIVED
+
+```
+notes:   `.>`C5/G4/E4h~ C5/G4/E4h
+braille:
+  |.>.N#0.CN#0
+```
+
+**T91** (Par. 13.2, 13.4) 4/4; two short slurs sharing E5: special sign before the common note. DERIVED
+
+```
+notes:   C5q( D5q E5q)( F5q | G5w)
+braille:
+  |.?C:,C$C]C (
+```
+
+**T92** (Par. 13.3) 4/4; five notes: bracket slur. DERIVED
+
+```
+notes:   C5q( D5q E5q F5q | G5q) A5q B5q C6q
+braille:
+  |;B.?:$] \^2[W?
+```
+
+**T93** (Par. 16.2, 16.3) 2/4. DERIVED
+
+```
+notes:   {app}B4e C5q {tr}D5q
+braille:
+  |5"J?6:
+```
+
+**T94** (Par. 16.3.1, 22.1) 2/4; ornament before nuance. DERIVED
+
+```
+notes:   {trb}{stacc}A4q {arp}C5/A4/F4q
+braille:
+  |<68"[>K?+9
+```
+
+**T95** (Par. 17.1) 2/4; print repeat signs attach directly; octave after the opening sign. DERIVED
+
+```
+notes:   `<7`C5q D5q | E5h `<2`
+braille:
+  |<7.?: P<2
+```
+
+**T96** (Par. 17.1.1) 2/4; voltas; no separator, an octave mark follows. DERIVED
+
+```
+notes:   C5h | `#1`D5h `<2` | `#2`E5h `<K`
+braille:
+  |.N #1.O<2 #2.P<K
+```
+
+**T97** (Par. 18.2.1) 2/4; one measure repeated three more times. DERIVED
+
+```
+notes:   C5q E5q | `7#C` | F5h
+braille:
+  |.?$ 7#C .Q
+```
+
+**T98** (Par. 22.1.1) 4/4; four or more: doubled across the bar, single sign on the last. DERIVED
+
+```
+notes:   {stacc}C5q {stacc}D5q {stacc}E5q {stacc}F5q | {stacc}G5q {stacc}A5q {stacc}B5h
+braille:
+  |88.?:$] \[8T
+```
+
+**T99** (Par. 22.2) 2/4. DERIVED
+
+```
+notes:   G4q!ferm A4q!caesura
+braille:
+  |"\<L[,/
+```
+
+**T100** (Par. 11.1, 11.1.1) 4/4; after a measure with an in-accord the next measure starts with an octave mark. DERIVED
+
+```
+notes:   C5w <> E4h F4h | D5w
+braille:
+  |.Y<>"PQ .Z
+```

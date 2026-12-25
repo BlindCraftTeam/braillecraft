@@ -401,20 +401,21 @@ pub fn ebraille_xml(meta: &str) -> Result<String, JsError> {
     Ok(bc_core::ebraille::metadata_xml(&m, &bc_core::ebraille::identifier_text(&m)))
 }
 
-/// A PEF file (Portable Embosser Format, bc_core::pef) as a braille document's text, as the desktop program opens
-/// one: its rows in North American ASCII braille, a line each, and a blank line between pages.
+/// A PEF file (Portable Embosser Format, bc_core::pef) as a braille document's running text, as the desktop program opens
+/// one: its rows in North American ASCII braille, a page code between its pages.
 #[wasm_bindgen]
 pub fn pef_open(xml: &str) -> Result<String, JsError> {
     let pages = bc_core::pef::read(xml).map_err(|e| JsError::new(&e))?;
-    let mut text = String::new();
-    for page in &pages {
-        for row in page {
-            text.extend(row.chars().map(|c| bc_core::emboss::NA_CELLS[((c as u32).wrapping_sub(0x2800) & 0x3f) as usize] as char));
-            text.push('\n');
-        }
-        text.push('\n');
-    }
-    Ok(text)
+    Ok(bc_core::pef::running(&pages, |c| bc_core::emboss::NA_CELLS[c] as char))
+}
+
+/// A MusicXML score as braille music for pages of `cells` by `lines` (bc_core::music), by the settings Global, Music
+/// Importer keeps: the running text, as `pef_open` gives it, and lines the user should know about.
+#[wasm_bindgen]
+pub fn music_open(bytes: &[u8], cells: usize, lines: usize, score: &str, keyboard: &str, pedal: &str) -> Result<Vec<String>, JsError> {
+    let options = bc_core::music::layout::Options::kept(cells, lines, score, keyboard, pedal);
+    let (pages, notices) = bc_core::music::transcribe(bytes, &options).map_err(|e| JsError::new(&e))?;
+    Ok(vec![bc_core::pef::running(&pages, |c| bc_core::emboss::NA_CELLS[c] as char), notices.join("\n")])
 }
 
 /// A file read through the import chain of its kind.

@@ -286,3 +286,20 @@ fn sample_documents_open_and_translate() {
     assert!(braille["Math in UEB.dxp"].contains(r##"#a/e\"6#c/e"##), "{}", braille["Math in UEB.dxp"]);
     assert!(braille["Math in Nemeth.dxp"].contains("?1/5#+?3/5#"), "{}", braille["Math in Nemeth.dxp"]);
 }
+
+#[test]
+fn a_score_opens_as_braille_music() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../bc-core/tests/samples/music/trio.musicxml");
+    let mut s = server();
+    let mut open = |more: Value| {
+        let mut p = json!({"path": path});
+        p.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        let (err, text) = tool(&mut s, "open_document", p);
+        assert!(!err, "{text}");
+        tool(&mut s, "get_text", json!({})).1
+    };
+    let parts = open(json!({}));
+    let full = open(json!({"music_score": "full"}));
+    assert_eq!((parts.matches("[pg]").count(), full.matches("[pg]").count()), (2, 1));
+    assert!(full.to_lowercase().contains(">vc'") && !parts.to_lowercase().contains(">vc'"), "{full}");
+}

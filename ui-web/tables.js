@@ -1156,6 +1156,12 @@ export const MENUS = [
     "kind": "normal"
    },
    {
+    "id": 3119,
+    "label": "M&usic Importer...",
+    "shortcut": "",
+    "kind": "normal"
+   },
+   {
     "separator": true
    },
    {

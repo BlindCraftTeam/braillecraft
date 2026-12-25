@@ -1,0 +1,467 @@
+//! Test cases for the encoder, one line of music each, in a notation of our own (spec D20 section 29):
+//! `C#4q.` a note with its accidental as print has it, octave, value (w h q e s t x z) and dots; `C5/A4/F4q` a chord;
+//! `Rq` a rest; `|` a bar line; ` //` a new braille line, `-//` one inside a measure. After a note: `~` a tie, `(` and
+//! `)` a slur, `:1` a finger, `!ferm` and its like. Before it, in braces, nuances and ornaments. `T3( ... )T` a tuplet,
+//! `[p]` a word, `=7` the passage before once more, text in backquotes stands in the braille as it is.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use super::encode::{self, Style};
+use super::score::*;
+
+const DERIVED: &str = include_str!("cases.txt");
+
+struct Case {
+    name: String,
+    about: String,
+    notes: String,
+    braille: Vec<String>,
+}
+
+fn cases(text: &str) -> Vec<Case> {
+    let mut out: Vec<Case> = Vec::new();
+    let mut part = 0;
+    for line in text.lines() {
+        if let Some(rest) = line.strip_prefix("**T") {
+            let (n, about) = rest.split_once("**").unwrap_or((rest, ""));
+            out.push(Case { name: format!("T{n}"), about: about.to_string(), notes: String::new(), braille: Vec::new() });
+            part = 0;
+        }
+        let Some(case) = out.last_mut() else { continue };
+        if let Some(n) = line.strip_prefix("notes:") {
+            case.notes = n.trim().to_string();
+            part = 1;
+        } else if line.starts_with("braille:") {
+            part = 2;
+        } else if line.starts_with("```") {
+            part = 0;
+        } else if part == 1 {
+            case.notes.push(' ');
+            case.notes.push_str(line.trim());
+        } else if let (2, Some(b)) = (part, line.strip_prefix("  |")) {
+            case.braille.push(b.to_string());
+        }
+    }
+    out.retain(|c| !c.notes.is_empty());
+    out
+}
+
+#[derive(Default)]
+struct Read {
+    voices: BTreeMap<u32, Vec<Event>>,
+    measures: Vec<Measure>,
+    before: Vec<String>,
+    after: Vec<String>,
+    /// Line ends: (measure, place in it); a place of 0 is the bar line before the measure.
+    breaks: Vec<(usize, i64)>,
+    hand: String,
+}
+
+fn read(case: &Case) -> Read {
+    let mut r = Read::default();
+    let mut tokens: Vec<String> = Vec::new();
+    let mut rest = case.notes.as_str();
+    while !rest.is_empty() {
+        rest = rest.trim_start();
+        if let Some(t) = rest.strip_prefix('`') {
+            let end = t.find('`').unwrap();
+            tokens.push(format!("`{}", &t[..end]));
+            rest = &t[end + 1..];
+        } else {
+            let end = rest.find([' ', '`']).unwrap_or(rest.len());
+            tokens.push(rest[..end].to_string());
+            rest = &rest[end..];
+        }
+    }
+    tokens.retain(|t| !t.is_empty());
+    let time = |text: &str| -> Option<Time> {
+        let at = text.find('/')?;
+        let from = text[..at].rfind(|c: char| !c.is_ascii_digit() && c != '+').map_or(0, |p| p + 1);
+        let unit: String = text[at + 1..].chars().take_while(char::is_ascii_digit).collect();
+        let beats: Vec<u32> = text[from..at].split('+').filter_map(|n| n.parse().ok()).collect();
+        Some(Time { beats, unit: unit.parse().ok()?, common: None })
+    };
+    let mut now = case.about.match_indices('/').find_map(|(i, _)| time(&case.about[case.about[..i].rfind(' ').map_or(0, |p| p + 1)..]));
+    r.measures.push(Measure { time: now.clone(), ..Measure::default() });
+    r.before.push(String::new());
+    r.after.push(String::new());
+    let (mut voice, mut at) = (1, 0);
+    let mut tuplet: Option<(u32, bool)> = None;
+    let mut slur = 0;
+    let mut open: Vec<u32> = Vec::new();
+    let mut tied: Vec<i32> = Vec::new();
+    let mut pending: Vec<Word> = Vec::new();
+    let mut since = 0;
+    let close = |r: &mut Read, now: &Option<Time>, next: bool| {
+        let m = r.measures.len() - 1;
+        let sum = r.voices.values().flatten().filter(|e| e.measure == m).map(Event::end).max().unwrap_or(0);
+        let full = now.as_ref().map_or(sum, Time::len);
+        r.measures[m].len = if sum == 0 { full } else { sum };
+        r.measures[m].short = m == 0 && sum < full;
+        if r.after[m].starts_with('<') {
+            r.measures[m].bar = Bar::Final;
+        }
+        if next {
+            r.measures.push(Measure::default());
+            r.before.push(String::new());
+            r.after.push(String::new());
+        }
+    };
+    for (n, t) in tokens.iter().enumerate() {
+        let m = r.measures.len() - 1;
+        match t.as_str() {
+            "|" | "//" => {
+                if t == "//" {
+                    r.breaks.push((m + 1, 0));
+                }
+                close(&mut r, &now, true);
+                (voice, at, since) = (1, 0, 0);
+            }
+            "-//" => r.breaks.push((m, at)),
+            "<>" | "\"1" => {
+                voice += 1;
+                at = 0;
+            }
+            ")T" => tuplet = None,
+            "=7" => {
+                // The passage since the last one, or the measure before.
+                let list = r.voices.entry(voice).or_default();
+                let (from, whole) = if at == 0 { (m - 1, true) } else { (m, false) };
+                let mut copy: Vec<Event> = list.iter().filter(|e| e.measure == from && (whole || e.at >= since)).cloned().collect();
+                let len = copy.last().map_or(0, Event::end) - copy[0].at;
+                // A tie out of the passage is not repeated.
+                copy.last_mut().unwrap().heads.iter_mut().for_each(|h| h.tie = false);
+                let shift = if whole { 0 } else { at - copy[0].at };
+                for mut e in copy {
+                    e.measure = m;
+                    e.at += shift;
+                    e.words = std::mem::take(&mut pending);
+                    list.push(e);
+                }
+                since = at;
+                at += len;
+            }
+            t if t.starts_with('=') => {
+                r.before[m] = t[1..].to_string();
+                close(&mut r, &now, true);
+                (voice, at, since) = (1, 0, 0);
+            }
+            t if t.starts_with('T') && t.ends_with('(') => tuplet = Some((t[1..t.len() - 1].parse().unwrap(), true)),
+            t if t.starts_with('[') => {
+                let mut word = t.to_string();
+                for more in &tokens[n + 1..] {
+                    if word.ends_with(']') {
+                        break;
+                    }
+                    word = format!("{word} {more}");
+                }
+                let word = word.trim_matches(['[', ']']);
+                match word {
+                    "/<" => r.voices.get_mut(&voice).unwrap().last_mut().unwrap().ends.push(">3"),
+                    "/>" => r.voices.get_mut(&voice).unwrap().last_mut().unwrap().ends.push(">4"),
+                    w => pending.push(Word { cells: match w {
+                        "<" => "C".to_string(),
+                        ">" => "D".to_string(),
+                        w => encode::expression(w),
+                    }, rank: if matches!(w, "<" | ">") { 3 } else { 2 } }),
+                }
+            }
+            t if t.starts_with('`') => {
+                let text = &t[1..];
+                let ends = text.starts_with("<K") || text.starts_with("<2") || text.starts_with('>') && text.len() > 3;
+                if text == ".>" || text == "_>" || text.starts_with('>') && text.len() == 3 {
+                    r.hand = text.to_string();
+                } else if ends {
+                    r.after[m] += text;
+                } else {
+                    r.before[m] += text;
+                    r.measures[m].ending = "1".to_string();
+                    if let Some(p) = text.trim().strip_prefix('#').and_then(|x| x.find(|c: char| c.is_ascii_digit()).map(|p| (x[..p].to_string(), x[p..].to_string()))) {
+                        let beats = p.0.bytes().fold(0, |n, b| n * 10 + u32::from(b - b'A' + 1) % 10);
+                        now = p.1.parse().ok().map(|unit| Time { beats: vec![beats], unit, common: None });
+                        r.measures[m].time = now.clone();
+                    }
+                    if text.contains('M') {
+                        close(&mut r, &now, true);
+                        r.measures.last_mut().unwrap().ending = "1".to_string();
+                    }
+                }
+            }
+            t => {
+                let mut e = Event { measure: m, at, words: std::mem::take(&mut pending), ..Event::default() };
+                let mut text = t;
+                while let Some(p) = text.strip_prefix('{') {
+                    let end = p.find('}').unwrap();
+                    match &p[..end] {
+                        "stacc" => e.nuances.push(Nuance::Staccato),
+                        "staccmo" => e.nuances.push(Nuance::Staccatissimo),
+                        "mezzo" => e.nuances.push(Nuance::MezzoStaccato),
+                        "ten" => e.nuances.push(Nuance::Tenuto),
+                        "acc" => e.nuances.push(Nuance::Accent),
+                        "marc" => e.nuances.push(Nuance::Martellato),
+                        "arp" => e.nuances.push(Nuance::ArpeggioUp),
+                        "swell" => e.nuances.push(Nuance::Swell),
+                        "tr" => e.ornaments.push("6".into()),
+                        "trb" => e.ornaments.push("<6".into()),
+                        "turn" => e.ornaments.push("4".into()),
+                        "iturn" => e.ornaments.push("4L".into()),
+                        "turn^" => e.ornaments.push(",4".into()),
+                        "iturn^" => e.ornaments.push(",4L".into()),
+                        "um" => e.ornaments.push("\"6".into()),
+                        "lm" => e.ornaments.push("\"6L".into()),
+                        "um+" => e.ornaments.push(";6".into()),
+                        "lm+" => e.ornaments.push(";6L".into()),
+                        "app" => e.grace = Some(true),
+                        "lapp" => e.grace = Some(false),
+                        "down" => e.bow = Some("<B"),
+                        "up" => e.bow = Some("<'"),
+                        // The encoder finds these itself.
+                        "big" | "small" | "," | ",'" => {}
+                        other => panic!("{other}"),
+                    }
+                    text = &p[end + 1..];
+                }
+                // The notes, then the value.
+                let mut chars = text.chars().peekable();
+                loop {
+                    let c = chars.next().unwrap();
+                    if c == 'R' {
+                        e.rest = Some(Rest { measure: false, added: false });
+                        break;
+                    }
+                    let letter = "CDEFGAB".find(c).unwrap_or_else(|| panic!("{} {t}", case.name)) as i32;
+                    let mut h = Head::default();
+                    let mut sign = None;
+                    while let Some(&s) = chars.peek().filter(|c| "#bnxd".contains(**c)) {
+                        sign = Some(match s {
+                            '#' => Accidental::Sharp,
+                            'b' => Accidental::Flat,
+                            'n' => Accidental::Natural,
+                            'x' => Accidental::DoubleSharp,
+                            _ => Accidental::DoubleFlat,
+                        });
+                        chars.next();
+                    }
+                    h.accidental = sign.map(|sign| Printed { sign, parentheses: false });
+                    let octave = chars.next().unwrap().to_digit(10).unwrap() as i32;
+                    h.step = octave * 7 + letter;
+                    h.tied = tied.contains(&h.step);
+                    if chars.peek() == Some(&':') {
+                        chars.next();
+                        let finger = chars.next().unwrap().to_digit(10).unwrap() as usize;
+                        h.fingers = ["", "A", "B", "L", "1", "K"][finger].to_string();
+                    }
+                    if chars.peek() == Some(&'~') {
+                        chars.next();
+                        h.tie = true;
+                    }
+                    e.heads.push(h);
+                    if chars.peek() != Some(&'/') {
+                        break;
+                    }
+                    chars.next();
+                }
+                let value = chars.next().unwrap();
+                let mut v = Value::new("whqestxz".find(value).unwrap() as i8, 0);
+                while chars.peek() == Some(&'.') {
+                    chars.next();
+                    v.dots += 1;
+                }
+                e.value = v;
+                e.len = v.ticks();
+                if let Some((actual, start)) = tuplet {
+                    let normal = if actual == 3 { 2 } else { actual.next_power_of_two() / 2 };
+                    e.tuplet = Some(Tuplet { actual, normal, start, stop: false });
+                    e.len = e.len * i64::from(normal) / i64::from(actual);
+                    tuplet = Some((actual, false));
+                }
+                if e.grace.is_some() {
+                    e.len = 0;
+                }
+                let tail: String = chars.collect();
+                for (i, c) in tail.char_indices() {
+                    match c {
+                        '(' => {
+                            slur += 1;
+                            open.push(slur);
+                            e.slurs.push(slur);
+                        }
+                        ')' => e.slurred.extend(open.pop()),
+                        '~' => e.heads.iter_mut().for_each(|h| h.tie = true),
+                        '!' => match tail[i + 1..].split('!').next().unwrap() {
+                            "ferm" => e.fermata = Some("<L"),
+                            "breath" => e.breath = Some(">1"),
+                            "caesura" => e.breath = Some(",/"),
+                            "gliss" => e.slides = true,
+                            s if s.starts_with("trem") => e.tremolo = Some(Tremolo { alternating: false, strokes: (s[4..].parse::<u32>().unwrap().ilog2() - 2) as u8 }),
+                            s if s.starts_with("alt") => e.tremolo = Some(Tremolo { alternating: true, strokes: (s[3..].parse::<u32>().unwrap().ilog2() - 2) as u8 }),
+                            other => panic!("{other}"),
+                        },
+                        _ => {}
+                    }
+                }
+                if e.is_note() {
+                    tied = e.heads.iter().filter(|h| h.tie).map(|h| h.step).collect();
+                }
+                e.heads.sort_by_key(|h| h.step);
+                at += e.len;
+                r.voices.entry(voice).or_default().push(e);
+            }
+        }
+    }
+    close(&mut r, &now, false);
+    r
+}
+
+fn write(case: &Case, r: &Read) -> Vec<String> {
+    let up = r.hand == "_>" || case.about.contains("bass") || case.about.contains("left hand");
+    let keyboard = matches!(r.hand.as_str(), ".>" | "_>");
+    let style = Style { up, each_measure: keyboard, doubled_slurs: case.about.contains("doubled slurs") || case.name == "T33", repeats: true, ..Style::default() };
+    let staff = Staff { voices: r.voices.clone(), low: up };
+    let cells = encode::staff(&staff, &r.measures, &style, &BTreeSet::new(), &BTreeSet::new());
+    let start = case.about.split("line starts with `").nth(1).and_then(|s| s.split('`').next()).map(|s| format!("{s} ")).unwrap_or_default();
+    let mut lines = vec![start];
+    let mut first = true;
+    let mut fresh = true;
+    for (m, c) in cells.iter().enumerate() {
+        if r.breaks.contains(&(m, 0)) {
+            lines.push("  ".to_string());
+            (first, fresh) = (true, true);
+        }
+        let line = lines.last_mut().unwrap();
+        if !fresh {
+            line.push(' ');
+        }
+        line.push_str(&r.before[m]);
+        let empty = !r.voices.values().flatten().any(|e| e.measure == m);
+        let atoms: Vec<_> = if empty && !r.before[m].is_empty() { Vec::new() } else { c.repeat.clone().map_or(c.atoms.clone(), |a| vec![a]) };
+        let cut = r.breaks.iter().find(|b| b.0 == m && b.1 > 0).map(|b| atoms.iter().position(|a| a.at >= b.1).unwrap_or(atoms.len()));
+        let text = encode::join(&atoms[..cut.unwrap_or(atoms.len())], first, false);
+        if m == 0 {
+            line.push_str(&r.hand);
+            if !r.hand.is_empty() && text.starts_with(encode::low_dots) {
+                line.push('\'');
+            }
+        }
+        line.push_str(&text);
+        if let Some(cut) = cut {
+            line.push('"');
+            lines.push(format!("  {}", encode::join(&atoms[cut..], true, false)));
+        }
+        lines.last_mut().unwrap().push_str(&r.after[m]);
+        (first, fresh) = (false, false);
+    }
+    lines.iter().map(|l| l.trim_end().to_string()).collect()
+}
+
+/// The cases whose braille differs, and how many there are. Those of `skip` use signs a score does not say.
+fn differing(text: &str, skip: &[&str]) -> (Vec<String>, usize) {
+    let list = cases(text);
+    let mut wrong = Vec::new();
+    for case in list.iter().filter(|c| !skip.contains(&c.name.as_str())) {
+        let got = write(case, &read(case));
+        let trimmed: Vec<String> = case.braille.iter().map(|l| l.trim_end().to_string()).collect();
+        if got.iter().map(|l| l.trim_start()).ne(trimmed.iter().map(|l| l.trim_start())) {
+            wrong.push(format!("{}{}\n  notes {}\n  is    {got:?}\n  want  {trimmed:?}", case.name, case.about, case.notes));
+        }
+    }
+    (wrong, list.len())
+}
+
+#[test]
+fn notes_are_written_as_the_music_braille_code_says() {
+    let (wrong, count) = differing(DERIVED, &[]);
+    assert!(wrong.is_empty() && count >= 20, "{count} cases\n{}", wrong.join("\n"));
+}
+
+/// The same over the examples of the code itself, which are not part of the project: BC_MUSIC_CASES names their file.
+/// Left out are those with signs this notation has no way to say (a bar line within a measure, a stem sign, a comma of
+/// irregular beaming).
+#[test]
+#[ignore]
+fn the_examples_of_the_code() {
+    let path = std::env::var("BC_MUSIC_CASES").expect("BC_MUSIC_CASES");
+    let (wrong, count) = differing(&std::fs::read_to_string(path).unwrap(), &["T3", "T7", "T19", "T36", "T47", "T48", "T60", "T65"]);
+    assert!(wrong.is_empty() && count >= 90, "{} of {count} differ\n{}", wrong.len(), wrong.join("\n"));
+}
+
+fn sample(name: &str) -> Vec<u8> {
+    std::fs::read(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/samples/music").join(name)).unwrap()
+}
+
+fn in_ascii(pages: &[Vec<String>]) -> String {
+    let cell = |c: char| crate::emboss::NA_CELLS[(c as usize - 0x2800) & 0x3f] as char;
+    pages.iter().map(|p| p.iter().map(|l| l.chars().map(cell).collect::<String>() + "\n").collect::<String>() + "-----\n").collect()
+}
+
+/// Whole scores in every layout: keyboard music both ways, a song with chord symbols and two verses, a measure that is
+/// divided, a score of three instruments and one of four voices with the same words.
+#[test]
+fn scores_become_braille_pages() {
+    for (file, result, score, keyboard) in [
+        ("minuet", "minuet", "", ""),
+        ("minuet", "minuet-sections", "", "sections"),
+        ("elise", "elise", "", ""),
+        ("twinklec", "twinklec", "", ""),
+        ("dense", "dense", "", ""),
+        ("trio", "trio-full", "full", ""),
+        ("satb", "satb-full", "full", ""),
+    ] {
+        let options = super::layout::Options::kept(40, 25, score, keyboard, "");
+        let (pages, notices) = super::transcribe(&sample(&format!("{file}.musicxml")), &options).unwrap();
+        assert_eq!(in_ascii(&pages), String::from_utf8(sample(&format!("{result}.txt"))).unwrap(), "{result}");
+        assert_eq!(notices, Vec::<String>::new());
+    }
+}
+
+/// Every line fits at any size, and pages hold no more lines than they may.
+#[test]
+fn pages_keep_their_size() {
+    for file in ["minuet", "elise", "twinklec", "dense", "trio", "satb"] {
+        for (cells, lines) in [(20, 10), (28, 25), (32, 27), (42, 11)] {
+            for score in ["parts", "full"] {
+                let options = super::layout::Options::kept(cells, lines, score, "", "");
+                let (pages, _) = super::transcribe(&sample(&format!("{file}.musicxml")), &options).unwrap();
+                assert!(pages.iter().all(|p| p.len() <= lines && p.iter().all(|l| l.chars().count() <= cells)), "{file} {cells} {lines} {score}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_score_is_found_and_read_in_each_of_its_forms() {
+    use crate::filekind::{detect, FileKind};
+    let plain = sample("elise.musicxml");
+    let options = super::layout::Options::default();
+    let read = |bytes: &[u8]| super::transcribe(bytes, &options).unwrap().0;
+    // Packed, with the container that names the score, under any name.
+    let container = b"<container><rootfiles><rootfile full-path=\"music/s.musicxml\"/></rootfiles></container>";
+    let packed = crate::docx::deflated_zip(&[("META-INF/container.xml", container), ("music/s.musicxml", &plain)]);
+    assert_eq!(read(&packed), read(&plain));
+    for (name, bytes) in [("a.xml", &plain), ("a.musicxml", &plain), ("a.mxl", &packed), ("a", &packed)] {
+        assert_eq!(detect(name, bytes), FileKind::MusicXml, "{name}");
+    }
+    // UTF-16, as some programs write it.
+    let text = String::from_utf8(plain.clone()).unwrap().replace("UTF-8", "UTF-16");
+    let wide: Vec<u8> = [0xff, 0xfe].into_iter().chain(text.encode_utf16().flat_map(u16::to_le_bytes)).collect();
+    assert_eq!((detect("a.xml", &wide), read(&wide)), (FileKind::MusicXml, read(&plain)));
+    // Measures that hold parts.
+    let part = |body: &str| format!("<score-partwise><part-list><score-part id=\"A\"><part-name/></score-part></part-list><part id=\"A\"><measure number=\"1\">{body}</measure></part></score-partwise>");
+    let time = |body: &str| format!("<score-timewise><part-list><score-part id=\"A\"><part-name/></score-part></part-list><measure number=\"1\"><part id=\"A\">{body}</part></measure></score-timewise>");
+    let body = "<attributes><divisions>1</divisions><time><beats>1</beats><beat-type>4</beat-type></time></attributes><note><pitch><step>G</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type></note>";
+    assert_eq!(read(part(body).as_bytes()), read(time(body).as_bytes()));
+    assert!(in_ascii(&read(part(body).as_bytes())).ends_with("#A \"\\<K\n-----\n"));
+    // Broken files say so and end nothing.
+    assert!(super::transcribe(b"<score-partwise><part-list>", &options).is_err());
+    assert!(super::transcribe(b"<score-partwise/>", &options).is_err());
+    assert!(super::transcribe(&packed[..packed.len() / 2], &options).is_err());
+}
+
+#[test]
+fn chord_symbols_stand_under_their_notes() {
+    let (pages, _) = super::transcribe(&sample("lead.musicxml"), &Default::default()).unwrap();
+    let text = in_ascii(&pages);
+    let lines: Vec<&str> = text.lines().collect();
+    let first = lines.iter().position(|l| l.starts_with("#A \"")).unwrap();
+    assert_eq!(&lines[first..first + 2], ["#A \"??\\\\ [[R  ]]$$ ::\" \"N \\\\]] $$O", "   ,C    ,F,C ,F,C ,G#G,C ,C,F ,C,G#G"]);
+}
