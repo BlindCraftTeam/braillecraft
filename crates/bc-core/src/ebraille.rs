@@ -37,35 +37,31 @@ pub struct BrailleSystem {
 }
 
 impl BrailleSystem {
-    /// The a11y:brailleSystem value: language, grade and specialization joined by hyphens (INFERENCE: the
-    /// dialog's own joining is not known); a system with no grade is its text alone.
+    /// The a11y:brailleSystem value: language, grade and specialization with a space between; a system with no grade is
+    /// its text alone.
     pub fn value(&self) -> String {
         if self.grade.trim().is_empty() {
             return self.language.trim().to_string();
         }
-        let mut value = format!("{}-{}", self.language.trim(), self.grade.trim());
+        let mut value = format!("{} {}", self.language.trim(), self.grade.trim());
         if !self.specialization.is_empty() && self.specialization != "None" {
-            value.push('-');
+            value.push(' ');
             value.push_str(self.specialization.trim());
         }
         value
     }
 
-    /// A system from its a11y:brailleSystem value: "language-grade[-specialization]" when the grade is one the
-    /// dialog offers, else the whole text as the language with no grade.
+    /// A system from its a11y:brailleSystem value: "language grade[ specialization]" (or with hyphens, as BrailleCraft
+    /// 0.2 wrote it) when the grade is one the dialog offers, else the whole text as the language with no grade.
     pub fn from_value(value: &str) -> BrailleSystem {
         let value = value.trim();
-        let parts: Vec<&str> = value.rsplitn(3, '-').collect();
-        let plain = BrailleSystem { language: value.to_string(), grade: String::new(), specialization: String::new() };
-        match parts.as_slice() {
-            [spec, grade, language] if GRADES.contains(grade) && SPECIALIZATIONS.contains(spec) => {
-                BrailleSystem { language: language.to_string(), grade: grade.to_string(), specialization: spec.to_string() }
-            }
-            [grade, _, ..] if GRADES.contains(grade) => {
-                let language = value[..value.len() - grade.len() - 1].to_string();
-                BrailleSystem { language, grade: grade.to_string(), specialization: "None".to_string() }
-            }
-            _ => plain,
+        let ending = |text: &str, choices: &[&str]| {
+            choices.iter().find_map(|c| text.strip_suffix(c)?.strip_suffix([' ', '-']).map(|rest| (rest.to_string(), c.to_string())))
+        };
+        let (rest, specialization) = ending(value, &SPECIALIZATIONS).unwrap_or((value.to_string(), "None".to_string()));
+        match ending(&rest, &GRADES) {
+            Some((language, grade)) => BrailleSystem { language, grade, specialization },
+            None => BrailleSystem { language: value.to_string(), ..BrailleSystem::default() },
         }
     }
 }
@@ -105,9 +101,10 @@ pub struct Metadata {
     pub source: String,
     pub subjects: Vec<String>,
     pub properties: Vec<Property>,
-    /// The attributes chosen with a field's Options... button, by field (title, creator, date, identifier,
-    /// publisher, description, rights, source, subject): written on each element of that field (INFERENCE).
-    pub field_attributes: Vec<(String, Vec<(String, String)>)>,
+    /// The attributes chosen with an Options... button: the field (title, creator, date, identifier, publisher,
+    /// description, rights, source, subject, language, system), the line they are for (empty for a field with one
+    /// value) and the attributes (ebraille_form::attribute_names).
+    pub line_attributes: Vec<(String, String, Vec<(String, String)>)>,
     /// The metadata element as edited on the XML Preview page (Allow editing); written as it is when set.
     pub edited_xml: Option<String>,
 }
@@ -135,23 +132,17 @@ impl Default for Metadata {
             source: String::new(),
             subjects: Vec::new(),
             properties: Vec::new(),
-            field_attributes: Vec::new(),
+            line_attributes: Vec::new(),
             edited_xml: None,
         }
     }
 }
 
 impl Metadata {
-    pub fn attributes_of(&self, field: &str) -> String {
-        let mut out = String::new();
-        if let Some((_, attrs)) = self.field_attributes.iter().find(|(f, _)| f == field) {
-            for (n, v) in attrs {
-                if !n.trim().is_empty() {
-                    out.push_str(&format!(" {}=\"{}\"", xml_text(n.trim()), xml_text(v)));
-                }
-            }
-        }
-        out
+    /// The attributes of a line of `field` as they are written in its element's tag.
+    fn attributes_of(&self, field: &str, line: &str) -> String {
+        let attributes = self.attributes(field, line);
+        attributes.iter().filter(|(n, _)| !n.trim().is_empty()).map(|(n, v)| format!(" {}=\"{}\"", xml_text(n.trim()), xml_text(v))).collect()
     }
 
     /// The metadata with the document's translation table defaults put in where it names none: `language` (the
@@ -167,82 +158,13 @@ impl Metadata {
         }
         if m.braille_systems.iter().all(|s| s.value().is_empty()) {
             if let Some(s) = system.map(str::trim).filter(|s| !s.is_empty() && *s != "system") {
-                m.braille_systems = vec![BrailleSystem { language: s.to_string(), grade: String::new(), specialization: String::new() }];
+                m.braille_systems = vec![BrailleSystem::from_value(s)];
             }
         }
         m
     }
 }
 
-/// The names the Options... dialogs offer: XML attributes an OPF metadata element may carry (INFERENCE: the
-/// list is not known).
-pub const ATTRIBUTE_NAMES: [&str; 6] = ["id", "xml:lang", "dir", "scheme", "refines", "property"];
-/// The property names the package code holds (the a11y:, dc: and dcterms: names); INFERENCE: that they are the
-/// list the Additional page offers.
-pub const PROPERTY_NAMES: [&str; 62] = [
-    "a11y:brailleCellType",
-    "a11y:brailleSystem",
-    "a11y:certifiedBy",
-    "a11y:certifierCredential",
-    "a11y:certifierReport",
-    "a11y:completeTranscription",
-    "a11y:graphicType",
-    "a11y:producer",
-    "a11y:tactileGraphics",
-    "dc:contributor",
-    "dc:coverage",
-    "dc:created",
-    "dc:creator",
-    "dc:date",
-    "dc:dateAccepted",
-    "dc:dateSubmitted",
-    "dc:description",
-    "dc:extent",
-    "dc:format",
-    "dc:hasFormat",
-    "dc:hasPart",
-    "dc:hasVersion",
-    "dc:identifier",
-    "dc:instructionalMethod",
-    "dc:isFormatOf",
-    "dc:isPartOf",
-    "dc:isReferencedBy",
-    "dc:isReplacedBy",
-    "dc:isRequiredBy",
-    "dc:issued",
-    "dc:isVersionOf",
-    "dc:language",
-    "dc:license",
-    "dc:mediator",
-    "dc:medium",
-    "dc:provenance",
-    "dc:publisher",
-    "dc:references",
-    "dc:relation",
-    "dc:replaces",
-    "dc:requires",
-    "dc:rights",
-    "dc:rightsHolder",
-    "dc:source",
-    "dc:spatial",
-    "dc:subject",
-    "dc:tableOfContents",
-    "dc:temporal",
-    "dc:title",
-    "dc:type",
-    "dc:valid",
-    "dcterms:dateCopyrighted",
-    "dcterms:educationLevel",
-    "dcterms:modified",
-    "rendition:flow",
-    "rendition:layout",
-    "rendition:orientation",
-    "rendition:spread",
-    "media:active-class",
-    "media:duration",
-    "media:narrator",
-    "media:playback-active-class",
-];
 pub const GRADES: [&str; 4] = ["grade0", "grade1", "grade2", "no-grade"];
 pub const SPECIALIZATIONS: [&str; 5] = ["None", "comp6", "math", "music", "phonetic"];
 
@@ -1006,24 +928,23 @@ pub fn metadata_xml(meta: &Metadata, identifier: &str) -> String {
     let copyrighted = if meta.date_copyrighted.is_empty() { date.clone() } else { meta.date_copyrighted.clone() };
     let mut out = String::from("  <metadata>\n");
     let each = |out: &mut String, element: &str, field: &str, values: &[String]| {
-        let attrs = meta.attributes_of(field);
         let written: Vec<&String> = values.iter().filter(|v| !v.trim().is_empty()).collect();
         if written.is_empty() {
-            out.push_str(&format!("    <{element}{attrs}></{element}>\n"));
+            out.push_str(&format!("    <{element}></{element}>\n"));
         }
         for v in written {
-            out.push_str(&format!("    <{element}{attrs}>{}</{element}>\n", xml_text(v.trim())));
+            out.push_str(&format!("    <{element}{}>{}</{element}>\n", meta.attributes_of(field, v), xml_text(v.trim())));
         }
     };
     each(&mut out, "dc:creator", "creator", &meta.creators);
-    out.push_str(&format!("    <dc:date{}>{}</dc:date>\n", meta.attributes_of("date"), xml_text(&date)));
-    out.push_str(&format!("    <dc:identifier{}>{}</dc:identifier>\n", meta.attributes_of("identifier"), xml_text(identifier)));
+    out.push_str(&format!("    <dc:date{}>{}</dc:date>\n", meta.attributes_of("date", ""), xml_text(&date)));
+    out.push_str(&format!("    <dc:identifier{}>{}</dc:identifier>\n", meta.attributes_of("identifier", ""), xml_text(identifier)));
     each(&mut out, "dc:title", "title", &meta.titles);
     for l in meta.languages.iter().filter(|l| !l.trim().is_empty()) {
-        out.push_str(&format!("    <dc:language>{}</dc:language>\n", xml_text(l.trim())));
+        out.push_str(&format!("    <dc:language{}>{}</dc:language>\n", meta.attributes_of("language", l), xml_text(l.trim())));
     }
     for s in meta.braille_systems.iter().map(BrailleSystem::value).filter(|v| !v.is_empty()) {
-        out.push_str(&format!("    <meta property=\"a11y:brailleSystem\">{}</meta>\n", xml_text(&s)));
+        out.push_str(&format!("    <meta property=\"a11y:brailleSystem\"{}>{}</meta>\n", meta.attributes_of("system", &s), xml_text(&s)));
     }
     out.push_str(&format!("    <meta property=\"a11y:completeTranscription\">{}</meta>\n", meta.complete_transcription));
     let producers: Vec<&String> = meta.producers.iter().filter(|p| !p.trim().is_empty()).collect();
@@ -1038,22 +959,22 @@ pub fn metadata_xml(meta: &Metadata, identifier: &str) -> String {
     out.push_str(&format!("    <meta property=\"dcterms:dateCopyrighted\">{}</meta>\n", xml_text(&copyrighted)));
     out.push_str(&format!("    <meta property=\"dcterms:modified\">{}</meta>\n", xml_text(&modified_now())));
     for p in meta.publishers.iter().filter(|p| !p.trim().is_empty()) {
-        out.push_str(&format!("    <dc:publisher{}>{}</dc:publisher>\n", meta.attributes_of("publisher"), xml_text(p.trim())));
+        out.push_str(&format!("    <dc:publisher{}>{}</dc:publisher>\n", meta.attributes_of("publisher", p), xml_text(p.trim())));
     }
     for e in meta.education_levels.iter().filter(|e| !e.trim().is_empty()) {
         out.push_str(&format!("    <meta property=\"dcterms:educationLevel\">{}</meta>\n", xml_text(e.trim())));
     }
     if !meta.description.trim().is_empty() {
-        out.push_str(&format!("    <dc:description{}>{}</dc:description>\n", meta.attributes_of("description"), xml_text(meta.description.trim())));
+        out.push_str(&format!("    <dc:description{}>{}</dc:description>\n", meta.attributes_of("description", ""), xml_text(meta.description.trim())));
     }
     for r in meta.rights.iter().filter(|r| !r.trim().is_empty()) {
-        out.push_str(&format!("    <dc:rights{}>{}</dc:rights>\n", meta.attributes_of("rights"), xml_text(r.trim())));
+        out.push_str(&format!("    <dc:rights{}>{}</dc:rights>\n", meta.attributes_of("rights", r), xml_text(r.trim())));
     }
     if !meta.source.trim().is_empty() {
-        out.push_str(&format!("    <dc:source{}>{}</dc:source>\n", meta.attributes_of("source"), xml_text(&urn(meta.source_type, &meta.source))));
+        out.push_str(&format!("    <dc:source{}>{}</dc:source>\n", meta.attributes_of("source", ""), xml_text(&urn(meta.source_type, &meta.source))));
     }
     for s in meta.subjects.iter().filter(|s| !s.trim().is_empty()) {
-        out.push_str(&format!("    <dc:subject{}>{}</dc:subject>\n", meta.attributes_of("subject"), xml_text(s.trim())));
+        out.push_str(&format!("    <dc:subject{}>{}</dc:subject>\n", meta.attributes_of("subject", s), xml_text(s.trim())));
     }
     for p in meta.properties.iter().filter(|p| !p.name.trim().is_empty()) {
         out.push_str(&format!("    <meta property=\"{}\"", xml_text(p.name.trim())));
@@ -1120,12 +1041,12 @@ pub fn metadata_from_opf(text: &str) -> Metadata {
             "dc:rights" => Some("rights"),
             "dc:source" => Some("source"),
             "dc:subject" => Some("subject"),
+            "dc:language" => Some("language"),
             _ => None,
         };
         if let Some(field) = field {
-            if !attrs.is_empty() && !m.field_attributes.iter().any(|(f, _)| f == field) {
-                m.field_attributes.push((field.to_string(), attrs.clone()));
-            }
+            let line = if matches!(field, "date" | "identifier" | "description" | "source") { "" } else { value.trim() };
+            m.set_attributes(field, line, attrs);
             let push = |list: &mut Vec<String>| {
                 if !value.trim().is_empty() {
                     list.push(value.trim().to_string());
@@ -1140,16 +1061,12 @@ pub fn metadata_from_opf(text: &str) -> Metadata {
                 "description" => m.description = value.trim().to_string(),
                 "rights" => push(&mut m.rights),
                 "source" => (m.source_type, m.source) = urn_of(&value),
+                "language" => push(&mut m.languages),
                 _ => push(&mut m.subjects),
             }
             continue;
         }
         match e.name.as_str() {
-            "dc:language" if attrs.is_empty() => {
-                if !value.trim().is_empty() {
-                    m.languages.push(value.trim().to_string());
-                }
-            }
             // Added on every save.
             "dc:format" if value.trim() == "eBraille 1.0" => {}
             "meta" => {
@@ -1160,7 +1077,11 @@ pub fn metadata_from_opf(text: &str) -> Metadata {
                 let others: Vec<(String, String)> = attrs.iter().filter(|(n, _)| n != "property").cloned().collect();
                 let plain = others.is_empty();
                 match property {
-                    "a11y:brailleSystem" if plain => m.braille_systems.push(BrailleSystem::from_value(&value)),
+                    "a11y:brailleSystem" => {
+                        let system = BrailleSystem::from_value(&value);
+                        m.set_attributes("system", &system.value(), others);
+                        m.braille_systems.push(system);
+                    }
                     "a11y:completeTranscription" if plain => m.complete_transcription = value.trim() == "true",
                     "a11y:producer" if plain => {
                         if !value.trim().is_empty() {
@@ -1825,7 +1746,7 @@ mod tests {
         let own = Metadata { languages: vec!["fr".into()], braille_systems: vec![BrailleSystem { language: "fra".into(), grade: "grade1".into(), specialization: "None".into() }], ..Metadata::default() };
         let xml = metadata_xml(&own.with_defaults(Some("eng-Brai"), Some("EBAE grade2")), "");
         assert!(xml.contains("<dc:language>fr</dc:language>") && !xml.contains("eng-Brai"), "{xml}");
-        assert!(xml.contains("a11y:brailleSystem\">fra-grade1</meta>") && !xml.contains("EBAE"), "{xml}");
+        assert!(xml.contains("a11y:brailleSystem\">fra grade1</meta>") && !xml.contains("EBAE"), "{xml}");
     }
 
     #[test]
@@ -1838,7 +1759,7 @@ mod tests {
             braille_systems: vec![
                 BrailleSystem { language: "eng-Brai".into(), grade: "grade2".into(), specialization: "math".into() },
                 BrailleSystem { language: "en".into(), grade: "grade1".into(), specialization: "None".into() },
-                BrailleSystem { language: "EBAE grade2".into(), grade: String::new(), specialization: String::new() },
+                BrailleSystem { language: "Serbian grade1 Cyrl".into(), grade: String::new(), specialization: String::new() },
             ],
             date: "2026-01-02".into(),
             id_type: 0,
@@ -1854,10 +1775,17 @@ mod tests {
             source: "10.1/x".into(),
             subjects: vec!["S".into()],
             properties: vec![Property { name: "a11y:certifiedBy".into(), value: "X".into(), attributes: vec![("id".into(), "c1".into())] }],
-            field_attributes: vec![("title".into(), vec![("xml:lang".into(), "en".into())])],
+            line_attributes: vec![
+                ("creator".into(), "B".into(), vec![("xml:lang".into(), "fr".into())]),
+                ("title".into(), "T & U".into(), vec![("xml:lang".into(), "en".into())]),
+                ("language".into(), "eng-Brai".into(), vec![("id".into(), "l1".into())]),
+                ("system".into(), "en grade1".into(), vec![("id".into(), "s2".into())]),
+            ],
             edited_xml: None,
         };
         assert_eq!(metadata_from_opf(&opf_text(&meta)), meta);
+        // BrailleCraft 0.2 wrote a system with hyphens.
+        assert_eq!(BrailleSystem::from_value("eng-Brai-grade2-math"), meta.braille_systems[0]);
         // No identifier: the placeholder is stored and read back as none.
         let plain = Metadata { date: "2026-01-02".into(), date_copyrighted: "2026-01-02".into(), ..Metadata::default() };
         let text = opf_text(&plain);

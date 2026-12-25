@@ -713,7 +713,8 @@ mod tests {
     fn import_chain_word_97_document() {
         let opt = Options { hard_pages: true, ..Options::default() };
         let (text, steps) = imported("word-97.doc", &Recipe::Doc(opt, "default".into(), 0));
-        assert_eq!(text, "[es~para.]First paragraph[ee~para.][es~para.]Tab[>]here[l]and a line[pg][ee~para.]");
+        // The page break after the last paragraph is dropped by the end-of-text scripts.
+        assert_eq!(text, "[es~para.]First paragraph[ee~para.][es~para.]Tab[>]here[l]and a line[ee~para.]");
         assert!(!steps.contains(&"word-kana.rules".to_string()), "{steps:?}");
     }
 

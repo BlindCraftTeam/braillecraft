@@ -22,8 +22,8 @@ brailled in the math code of the document's tables. The items have no shortcut k
 <li><strong>Fraction</strong>: [fs] ... [fl][fe]</li>
 <li><strong>Square root</strong>: [sqrts] ... [sqrte]</li>
 <li><strong>Indexed root</strong>: [ixrts] ... [ixrtd][ixrte]</li>
-<li><strong>Grade 1</strong>: [i] at the start of each selected line</li>
-<li><strong>Grade 1 with letter sign</strong>: [ii] at the start of each selected line</li>
+<li><strong>Grade 1</strong>: [i] before each selected word</li>
+<li><strong>Grade 1 with letter sign</strong>: [ii] before each selected word</li>
 <li><strong>Bold verbal passage</strong>: [fts~b] ... [fte~b]</li>
 <li><strong>Italic verbal passage</strong>: [fts~i] ... [fte~i]</li>
 <li><strong>Numeric equivalent</strong>: [eqvn]</li>
@@ -37,8 +37,9 @@ brailled in the math code of the document's tables. The items have no shortcut k
 <li><strong>new line indicated only, e.g., in binomial</strong>: [nr]</li>
 </ul>
 <p>An item shown with "..." is a pair. With text selected, the start code goes before it and the end code after it, and the same text stays selected. With nothing selected, both codes go in at the caret, with the caret between them.</p>
-<p>Grade 1 and Grade 1 with letter sign put their code before every line start inside the selection and at its start;
-with nothing selected, at the caret. Any other item puts its code in at the caret. With text selected, BrailleCraft
+<p>Grade 1 and Grade 1 with letter sign put their code before every word of the selection, because each holds for one word only;
+with nothing selected, at the caret. [e], [eqvn], [rmn], [enclis] and [nr] go before the selected text, which stays selected.
+Any other item puts its code in at the caret. With text selected, BrailleCraft
 first asks whether to replace the selection with the code; No leaves the document as it is.</p>
 <p>To see the codes in the document, use <a href="../view/codes.htm">View, Codes</a> (Alt+F3).</p>
 </main>

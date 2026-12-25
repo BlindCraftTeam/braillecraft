@@ -89,6 +89,9 @@ pub fn char_field(doc: &Shown, pos: i64, verbose: bool) -> String {
     if c == '\u{a0}' {
         return "[']".to_string();
     }
+    if c == '\u{1d}' {
+        return "[-]".to_string();
+    }
     if verbose {
         format!("{c} {{U+{:04X}}}", c as u32 & 0xffff)
     } else {

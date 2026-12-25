@@ -1,4 +1,4 @@
-# The rules of engun11.btb and gendxp.sct, recreated as BrailleCraft table source.
+# The rules of engun11.btb and enudxp.sct, recreated as BrailleCraft table source.
 table "engun11, print to braille"
 default-char 42
 raw 0
@@ -4740,10 +4740,6 @@ scan fold-codes 1
 scan fold-words 1
 scan capital-cessation 1
 scan map-braces 0
-scan font "fts~i fte~i 4 3"
-scan font "fts~b fte~b 4 4"
-scan font "fts~u fte~u 4 3"
-scan font "fts~s fte~s 4 3"
 scan spare 0
 scan passage-ends 0
 scan nxsls 0
@@ -4753,5 +4749,5 @@ scan capital-sign 1
 scan capital-end 2
 scan address-switching 0
 scan mode-words "running" "spacing" "marking" "as-is" "compress" "sentence" "auto-tab" "par" "no-par" "par-skp" "par-ind"
-scan passage-words 0
+scan passage-words 2
 scan doubled-adjectives 0

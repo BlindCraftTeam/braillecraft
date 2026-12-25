@@ -1,5 +1,5 @@
 pdf-extract 0.12.1 from crates.io (MIT, https://github.com/jrmuizel/pdf-extract), vendored for BrailleCraft's PDF
-import. Changes, all in src/lib.rs, each marked with a "BrailleCraft:" comment:
+import. Changes, in src/lib.rs unless said otherwise, each marked with a "BrailleCraft:" comment:
 
 - OutputDev gains five methods with default bodies, so other output devices are unchanged:
   - output_glyph: a character with its font's descent; by default it calls output_character. show_text now calls
@@ -15,10 +15,20 @@ import. Changes, all in src/lib.rs, each marked with a "BrailleCraft:" comment:
 - #![allow(warnings)] at the top: the upstream code's own warnings are not shown, as for a registry crate.
 - PdfFont gains descent(), read from the font descriptor's Descent (for a composite font, from its first descendant
   font), in thousandths of the text size; 0 when there is none.
+- src/cmap.rs (new) reads the character maps of a PDF in place of adobe-cmap-parser, which stopped the program at a map
+  with a fault in it. A ToUnicode map now goes by the code, and the widths by the font's number for it.
+- Character maps known by name (UniJIS-UCS2-H, 90ms-RKSJ-H, GBK-EUC-H, ETen-B5-H, KSCms-UHC-H and others): the text of a
+  code is read through encoding_rs. Any name but Identity-H and Identity-V stopped the program.
+- Widths given as "first last width" are read (every character took the first number as its width).
+- The ' and " operators (the next line's text) are carried out; they were left out.
+- Nothing in a font, a graphics state or an operator stops the program: a part that is missing or broken is taken as
+  empty, an operator with too few operands is left out, and text in a font that is not there is left out.
+- Fonts are kept by their dictionary, as a form XObject can give a name of its page to another font.
+- Color spaces and color functions are not read (BrailleCraft takes the text only).
 
 Known, unchanged: a form XObject's content starts from an identity matrix (its /Matrix and the page's current matrix
 are not applied), and page /Rotate is not applied; BrailleCraft applies the page rotation itself.
 
-Cargo.toml: the published dependencies only (the test-only dependencies and the release profile are left out), lopdf
-pinned to the exact version 0.42.0.
+Cargo.toml: the published dependencies but adobe-cmap-parser (see above); the test-only dependencies and the release
+profile are left out; lopdf pinned to the exact version 0.42.0.
 LICENSE: the standard MIT text with the crate's author; the upstream repository has no license file.

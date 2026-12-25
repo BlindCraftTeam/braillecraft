@@ -33,10 +33,12 @@ Jeff Muizelaar and the pdf-extract contributors), licensed under the MIT License
 LICENSE). It was modified by the BrailleCraft contributors (2026); the changes are listed in
 vendor/pdf-extract/CHANGES-BrailleCraft.txt. It reads PDF files through lopdf (MIT License).
 
-The Word 97 to 2003 import (.doc) reads the file with wordcraft-docbin, and its document model wordcraft-doc and
-wordcraft-geom, of WordCraft (https://github.com/storytold/wordcraft, revision 9b4b948c6ecf29401e01ad58626d3c1983b83770),
-licensed under the MIT License or the Apache License 2.0, at your option; they read compound files through cfb (MIT
-License) and pictures through image (MIT License or Apache License 2.0).
+vendor/wordcraft-docbin is wordcraft-docbin of WordCraft (https://github.com/storytold/wordcraft, revision
+9b4b948c6ecf29401e01ad58626d3c1983b83770), licensed under the MIT License or the Apache License 2.0, at your option. It
+was modified by the BrailleCraft contributors (2026); the changes are listed in
+vendor/wordcraft-docbin/CHANGES-BrailleCraft.txt. The Word 97 to 2003 import (.doc) reads the file with it and with
+WordCraft's document model, wordcraft-doc and wordcraft-geom (the same repository, revision and licenses); they read
+compound files through cfb (MIT License) and pictures through image (MIT License or Apache License 2.0).
 
 The RTF import and the LaTeX import read the file with wordcraft-formats of WordCraft (the same repository and revision, MIT License or
 Apache License 2.0), which reads text in code pages through encoding_rs ((MIT License or Apache License 2.0) and

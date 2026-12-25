@@ -822,9 +822,9 @@ fn shared<T: PartialEq>(list: &mut Vec<T>, rec: T) -> i64 {
     }
 }
 
-/// Compiles a table source into the binary rule table and the scanner settings.
-pub fn compile(source: &str) -> Result<Compiled, EngineError> {
-    let mut b = Builder {
+/// An empty table: the settings a source starts with.
+fn builder() -> Builder {
+    Builder {
         title: String::new(),
         default_char: b' ',
         raw: 0,
@@ -842,7 +842,34 @@ pub fn compile(source: &str) -> Result<Compiled, EngineError> {
         nodes: Vec::new(),
         unknown_record: None,
         scan: default_scan(),
-    };
+    }
+}
+
+/// The scan tables of a text of "scan-table NAME" lines, each followed by its scan lines, by name.
+pub(crate) fn scan_tables(source: &str) -> Result<HashMap<String, ScanTable>, EngineError> {
+    let mut b = builder();
+    let mut out = HashMap::new();
+    let mut name = None;
+    for (n, text) in source.lines().enumerate() {
+        match tokens(n + 1, text)?.as_slice() {
+            [] => {}
+            [Tok::Word(w), Tok::Word(code)] if w == "scan-table" => {
+                if let Some(name) = name.replace(code.clone()) {
+                    out.insert(name, std::mem::replace(&mut b.scan, default_scan()));
+                }
+            }
+            [Tok::Word(w), Tok::Word(setting), rest @ ..] if w == "scan" => b.apply_scan(n + 1, setting, rest)?,
+            _ => return Err(err(n + 1, "a scan-table or scan line is wanted")),
+        }
+    }
+    out.extend(name.map(|n| (n, b.scan)));
+    Ok(out)
+}
+
+
+/// Compiles a table source into the binary rule table and the scanner settings.
+pub fn compile(source: &str) -> Result<Compiled, EngineError> {
+    let mut b = builder();
     // First pass: every set gets its id in the order the sets are written.
     for (n, text) in source.lines().enumerate() {
         let toks = tokens(n + 1, text)?;

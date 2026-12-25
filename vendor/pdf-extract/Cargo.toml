@@ -16,7 +16,6 @@ name = "pdf_extract"
 path = "src/lib.rs"
 
 [dependencies]
-adobe-cmap-parser = "0.4.1"
 cff-parser = "0.2.0"
 encoding_rs = "0.8.34"
 euclid = "0.20.5"

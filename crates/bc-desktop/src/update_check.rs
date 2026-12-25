@@ -87,25 +87,40 @@ pub fn parse(json: &str) -> Result<Release, String> {
 
 /// A version's numbers and whether it is a pre-release ("1.2.0-rc1"); a leading "v" is passed over, a missing number
 /// is 0.
-fn version_key(v: &str) -> ([u64; 3], bool) {
+fn version_key(v: &str) -> ([u64; 3], Pre) {
     let v = v.trim().trim_start_matches(['v', 'V']);
-    let (main, pre) = match v.split_once(['-', '+']) {
-        Some((m, rest)) => (m, v.as_bytes()[m.len()] == b'-' && !rest.is_empty()),
-        None => (v, false),
-    };
+    let v = v.split('+').next().unwrap_or(v);
+    let (main, pre) = v.split_once('-').unwrap_or((v, ""));
     let mut n = [0u64; 3];
     for (i, part) in main.split('.').take(3).enumerate() {
         n[i] = part.parse().unwrap_or(0);
     }
-    (n, pre)
+    // The pre-release part in runs of digits and of other characters ("rc10" is "rc" and 10).
+    let mut parts: Vec<(u64, String)> = Vec::new();
+    let mut digits = None;
+    for c in pre.chars() {
+        if digits != Some(c.is_ascii_digit()) {
+            digits = Some(c.is_ascii_digit());
+            parts.push((0, String::new()));
+        }
+        parts.last_mut().unwrap().1.push(c);
+    }
+    for p in &mut parts {
+        if let Ok(k) = p.1.parse() {
+            *p = (k, String::new());
+        }
+    }
+    (n, (pre.is_empty(), parts))
 }
 
-/// Whether release `tag` is newer than version `running`: by the numbers, and a pre-release is older than the release
-/// of the same numbers.
+/// A version's place among those of the same numbers: true for the release itself, which comes after its pre-releases,
+/// and the pre-release part's runs of digits, by value, and of other characters.
+type Pre = (bool, Vec<(u64, String)>);
+
+/// Whether release `tag` is newer than version `running`: by the numbers, a pre-release older than the release of the
+/// same numbers, and two pre-releases by their own parts.
 pub fn newer(tag: &str, running: &str) -> bool {
-    let (a, a_pre) = version_key(tag);
-    let (b, b_pre) = version_key(running);
-    a > b || (a == b && !a_pre && b_pre)
+    version_key(tag) > version_key(running)
 }
 
 /// How BrailleCraft was installed, which decides the installer it takes.
@@ -633,6 +648,10 @@ mod tests {
         assert!(!newer("v0.9.9", "0.10.0"));
         assert!(newer("v0.2.0", "0.2.0-rc1"));
         assert!(!newer("v0.2.0-rc2", "0.2.0"));
+        assert!(newer("v0.2.0-rc2", "0.2.0-rc1"));
+        assert!(newer("v0.2.0-rc10", "0.2.0-rc9"));
+        assert!(!newer("v0.2.0-rc1", "0.2.0-rc1"));
+        assert!(newer("v0.2.0-rc1", "0.2.0-beta3"));
     }
 
     #[test]

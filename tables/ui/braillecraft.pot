@@ -2996,6 +2996,7 @@ msgid "&Chosen Braille systems:"
 msgstr ""
 
 #: ui-native/dialogs.xrc
+#: ui-web/app.js
 msgid "Options..."
 msgstr ""
 
@@ -3272,12 +3273,44 @@ msgstr ""
 msgid "eBraille exports should be reliably working to produce readable eBraille files, but the quality is not yet reliable. Any sample files sent to the support team will help us to improve the quality."
 msgstr ""
 
+#: crates/bc-core/src/ebraille_form.rs
+msgid "You cannot leave the Title field empty."
+msgstr ""
+
+#: crates/bc-core/src/ebraille_form.rs
+msgid "You cannot leave the Creators field empty."
+msgstr ""
+
+#: crates/bc-core/src/ebraille_form.rs
+msgid "You cannot leave the Producers field empty."
+msgstr ""
+
+#: crates/bc-core/src/ebraille_form.rs
+msgid "You must provide at least one language definition."
+msgstr ""
+
+#: crates/bc-core/src/ebraille_form.rs
+msgid "You must provide at least one Braille System definition."
+msgstr ""
+
+#: crates/bc-core/src/ebraille_form.rs
+msgid "You have provided an invalid date."
+msgstr ""
+
+#: crates/bc-core/src/ebraille_form.rs
+msgid "You must provide a valid identifier."
+msgstr ""
+
 #: crates/bc-core/src/emboss.rs
 msgid "Starting Document"
 msgstr ""
 
 #: crates/bc-core/src/emboss.rs
 msgid "Embossing Page {}"
+msgstr ""
+
+#: crates/bc-core/src/emboss.rs
+msgid "Embossing a Blank Side"
 msgstr ""
 
 #: crates/bc-core/src/emboss.rs
@@ -3607,6 +3640,22 @@ msgstr ""
 
 #: crates/bc-core/src/emboss_setup.rs
 msgid "Before embossing this document, you must use Embosser Setup in the Document menu to choose an embosser."
+msgstr ""
+
+#: crates/bc-core/src/emboss_sheet.rs
+msgid "Left Margin (extra cells):"
+msgstr ""
+
+#: crates/bc-core/src/emboss_sheet.rs
+msgid "Left Margin (first cell):"
+msgstr ""
+
+#: crates/bc-core/src/emboss_sheet.rs
+msgid "{} Unit {}"
+msgstr ""
+
+#: crates/bc-core/src/emboss_sheet.rs
+msgid "You must specify the Index Embosser Version. Remember if the embosser cannot talk, it is version I; if it talks but has only serial and parallel ports it is version II; if it also has network and USB ports it is version III."
 msgstr ""
 
 #: crates/bc-core/src/epub.rs
@@ -5118,6 +5167,10 @@ msgid "The font {name} is not available; {} was used."
 msgstr ""
 
 #: crates/bc-core/src/pdf_import/mod.rs
+msgid "This PDF is protected by a password. Open it in its own program, remove the password, save it, and import it again."
+msgstr ""
+
+#: crates/bc-core/src/pdf_import/mod.rs
 msgid "This file could not be read as a PDF: {e}"
 msgstr ""
 
@@ -5140,6 +5193,10 @@ msgstr ""
 
 #: crates/bc-core/src/pdf_import/ocr.rs
 msgid "Text recognition was cancelled, so {} no text."
+msgstr ""
+
+#: crates/bc-core/src/pdf_import/ocr.rs
+msgid "The PDF does not say which letters some of its characters are, on {}. They are missing from the text."
 msgstr ""
 
 #: crates/bc-core/src/pef.rs
@@ -5643,6 +5700,11 @@ msgstr ""
 #: crates/bc-desktop/src/commands.rs
 #: ui-web/app.js
 msgid "Cantonese"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Zhuyin"
 msgstr ""
 
 #: crates/bc-desktop/src/commands.rs
@@ -6488,6 +6550,49 @@ msgstr ""
 msgid "Current Style: None"
 msgstr ""
 
+#: crates/bc-desktop/src/ebraille.rs
+#: ui-web/app.js
+msgid "Attributes for {}"
+msgstr ""
+
+#: crates/bc-desktop/src/ebraille.rs
+msgid "You must pick a Language to add."
+msgstr ""
+
+#: crates/bc-desktop/src/ebraille.rs
+#: ui-web/app.js
+msgid "You have already added: '{}'"
+msgstr ""
+
+#: crates/bc-desktop/src/ebraille.rs
+msgid "You must define at least one Language."
+msgstr ""
+
+#: crates/bc-desktop/src/ebraille.rs
+msgid "You must define at least one Braille system."
+msgstr ""
+
+#: crates/bc-desktop/src/ebraille.rs
+msgid "Date"
+msgstr ""
+
+#: crates/bc-desktop/src/ebraille.rs
+msgid "Identifier"
+msgstr ""
+
+#: crates/bc-desktop/src/ebraille.rs
+msgid "Description"
+msgstr ""
+
+#: crates/bc-desktop/src/ebraille.rs
+msgid "Source"
+msgstr ""
+
+#: crates/bc-desktop/src/ebraille.rs
+#: ui-web/app.js
+msgid "The cursor must be located on a line with text."
+msgstr ""
+
 #: crates/bc-desktop/src/embosser.rs
 #: ui-web/app.js
 msgid "The printer selected for ink output is not supported. Enabling Technologies cannot provide any Technical Support on unsupported printers."
@@ -6901,6 +7006,10 @@ msgid "BrailleCraft {} is available{}.  This web build takes it when the site it
 msgstr ""
 
 #: ui-web/app.js
+msgid "{}, tab {} of {}"
+msgstr ""
+
+#: ui-web/app.js
 msgid "{} tables"
 msgstr ""
 
@@ -7005,6 +7114,10 @@ msgid "Braille encoding of the file:"
 msgstr ""
 
 #: ui-web/app.js
+msgid "Add"
+msgstr ""
+
+#: ui-web/app.js
 msgid "eBraille Metadata"
 msgstr ""
 
@@ -7025,7 +7138,15 @@ msgid "Languages (1 per line):"
 msgstr ""
 
 #: ui-web/app.js
+msgid "Language:"
+msgstr ""
+
+#: ui-web/app.js
 msgid "Braille systems (language grade specialization, 1 per line):"
+msgstr ""
+
+#: ui-web/app.js
+msgid "Braille system:"
 msgstr ""
 
 #: ui-web/app.js
@@ -7078,6 +7199,10 @@ msgstr ""
 
 #: ui-web/app.js
 msgid "Defined properties (name=value, 1 per line):"
+msgstr ""
+
+#: ui-web/app.js
+msgid "Available properties:"
 msgstr ""
 
 #: ui-web/app.js

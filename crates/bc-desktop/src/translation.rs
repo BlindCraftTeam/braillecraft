@@ -403,14 +403,10 @@ pub fn codes_for_dialog(running: &str) -> String {
         .collect()
 }
 
-/// Translates running text (codes marked 0x1C ... 0x1F, brackets as text; bc_core::doctext) with the rules table
-/// `code`, the document's styles and the language switches of the table list.
-fn translate(code: &str, running: &str, styles: &StyleTable, print_document: bool) -> Result<String, String> {
-    LANGUAGES.with(|l| {
-        let l = l.borrow();
-        let languages = l.as_ref().map(|(p, b)| if print_document { p } else { b });
-        with_table(code, |t| t.translate_marked(running, Some(styles), languages).map_err(|e| e.to_string()))
-    })
+/// Translates a text with the rules table and scan table `pair`, the document's styles and the language switches of the
+/// table list; with it, the caret's place in the result.
+fn translate(pair: &[String], text: &Shown, caret: Option<usize>, styles: &StyleTable, print_document: bool) -> Result<(Shown, usize), String> {
+    with_table(pair, print_document, |t, languages| t.translate_document(text, caret, styles, languages).map_err(|e| e.to_string()))
 }
 
 /// Runs `f` with the list of table sets by language.
@@ -426,14 +422,16 @@ pub fn set_region(region: u32) {
     REGION.with(|r| r.set(region));
 }
 
-fn with_table<R>(code: &str, f: impl FnOnce(&bc_core::engine::Translator) -> Result<R, String>) -> Result<R, String> {
+/// Runs `f` with the translator of the rules table and scan table `pair` and the language switches of a print or a
+/// braille document.
+pub fn with_table<R>(pair: &[String], print_document: bool, f: impl FnOnce(&bc_core::engine::Translator, Option<&Languages>) -> Result<R, String>) -> Result<R, String> {
     TABLES.with(|t| {
         let t = t.borrow();
         let Some(set) = t.as_ref() else {
             return Err(bc_core::mark!("The translation tables were not found beside the program.").to_string());
         };
-        let tr = set.translator(code).map_err(|e| e.to_string())?;
-        f(&tr)
+        let tr = set.translator_with_scan(&pair[0], &pair[1]).map_err(|e| e.to_string())?;
+        LANGUAGES.with(|l| f(&tr, l.borrow().as_ref().map(|(p, b)| if print_document { p } else { b })))
     })
 }
 
@@ -450,29 +448,27 @@ pub fn has_table(code: &str) -> bool {
     TABLES.with(|t| t.borrow().as_ref().is_some_and(|s| s.entry(code).is_some()))
 }
 
-/// The engine's output (running text) in the editor's form, with the echo of the document's initial codes at its
-/// start left off (the document keeps them apart).
-fn result(out: &str, initial: &str) -> Shown {
-    let lead = Shown::marked(initial).to_running();
-    Shown::from_running(out.strip_prefix(lead.as_str()).unwrap_or(out))
-}
-
-/// Print (a document or a line of one, with its codes) to braille in the display encoding `enc`, with the rules
-/// table `code`, the document's initial codes and its styles. A whole document goes through the engine in one run,
-/// so the whole document is read at once; the result keeps the codes.
-pub fn forward(code: &str, text: &Shown, initial: &str, enc: &Encoding, styles: &StyleTable) -> Result<Shown, String> {
-    let running = format!("{}{}", Shown::marked(initial).to_running(), text.to_running());
-    let out = translate(code, &running, styles, true)?;
-    Ok(convert_braille(&result(&out, initial), encodings::find(encodings::DEFAULT), enc))
+/// Print (a document or a line of one, with its codes) to braille in the display encoding `enc`, with the rules table
+/// and scan table `pair` and the document's styles, its initial codes among them.
+pub fn forward(pair: &[String], text: &Shown, enc: &Encoding, styles: &StyleTable) -> Result<Shown, String> {
+    forward_at(pair, text, None, enc, styles).map(|r| r.0)
 }
 
 /// Braille (a document or a line of one, in the display encoding `enc`, with its codes) to print, with the rules
-/// table `code`, the document's initial codes and its styles.
-pub fn back(code: &str, text: &Shown, initial: &str, enc: &Encoding, styles: &StyleTable) -> Result<Shown, String> {
-    let ascii = convert_braille(text, enc, encodings::find(encodings::DEFAULT));
-    let running = format!("{}{}", Shown::marked(initial).to_running(), ascii.to_running());
-    let out = translate(code, &running, styles, false)?;
-    Ok(result(&out, initial))
+/// table and scan table `pair` and the document's styles, its initial codes among them.
+pub fn back(pair: &[String], text: &Shown, enc: &Encoding, styles: &StyleTable) -> Result<Shown, String> {
+    back_at(pair, text, None, enc, styles).map(|r| r.0)
+}
+
+/// `forward`, and where the caret at place `caret` of `text` stands in the braille.
+pub fn forward_at(pair: &[String], text: &Shown, caret: Option<usize>, enc: &Encoding, styles: &StyleTable) -> Result<(Shown, usize), String> {
+    let (out, at) = translate(pair, text, caret, styles, true)?;
+    Ok((convert_braille(&out, encodings::find(encodings::DEFAULT), enc), at))
+}
+
+/// `back`, and where the caret at place `caret` of `text` stands in the print.
+pub fn back_at(pair: &[String], text: &Shown, caret: Option<usize>, enc: &Encoding, styles: &StyleTable) -> Result<(Shown, usize), String> {
+    translate(pair, &convert_braille(text, enc, encodings::find(encodings::DEFAULT)), caret, styles, false)
 }
 
 /// Braille text from one encoding to another, cell for cell; the codes keep their text, and a character that is no
@@ -532,10 +528,15 @@ mod tests {
         style_table(&template_style_list(ENGLISH))
     }
 
+    /// A rules table with its own scan table.
+    fn pair(rules: &str) -> [String; 2] {
+        [rules.to_string(), String::new()]
+    }
+
     /// Print text whose bracketed runs are codes, to braille in North American, as the editor shows it.
     fn fwd(text: &str) -> String {
         let na = encodings::find(encodings::DEFAULT);
-        forward("enuncp", &Shown::marked(text), "", na, &english()).unwrap().text
+        forward(&pair("enuncp"), &Shown::marked(text), na, &english()).unwrap().text
     }
 
     /// The minus sign of UEB math is a hard hyphen, a character of no encoding: it stays in the document, whichever
@@ -546,7 +547,7 @@ mod tests {
         let text = Shown::marked("[ts]x=-3[te]");
         for id in [encodings::DEFAULT, "french"] {
             let enc = encodings::find(id);
-            let out = forward("enuncp", &text, "", enc, &english()).unwrap();
+            let out = forward(&pair("enuncp"), &text, enc, &english()).unwrap();
             assert!(out.text.contains('\u{2011}'), "{id}: {}", out.text);
             assert_eq!(enc.text_to_cells("\u{2011}"), "\u{2824}");
         }
@@ -573,10 +574,13 @@ mod tests {
         assert_eq!(fwd("The cat sat."), ",! cat sat4");
         assert_eq!(fwd("[g1l]The cat sat."), "[g1l],the cat sat4");
         // The document's initial codes are in force and their echo is left off.
-        let s = forward("enuncp", &Shown::plain("The cat sat."), "[g1l]", na, &english()).unwrap();
+        let mut styles = template_style_list(ENGLISH);
+        styles.retain(|s| s.name != "initial");
+        styles.push(Style { name: "initial".to_string(), nested: true, begin: "[g1l]".to_string(), end: String::new() });
+        let s = forward(&pair("enuncp"), &Shown::plain("The cat sat."), na, &style_table(&styles)).unwrap();
         assert_eq!(s.text, ",the cat sat4");
-        assert_eq!(back("enuncb", &Shown::plain(",! cat sat4"), "", na, &english()).unwrap().text, "The cat sat.");
-        assert!(forward("nosuch", &Shown::plain("x"), "", na, &english()).is_err());
+        assert_eq!(back(&pair("enuncb"), &Shown::plain(",! cat sat4"), na, &english()).unwrap().text, "The cat sat.");
+        assert!(forward(&pair("nosuch"), &Shown::plain("x"), na, &english()).is_err());
         assert_eq!(template_tables(ENGLISH).unwrap(), DEFAULT_TABLES.map(String::from));
     }
 
@@ -585,10 +589,10 @@ mod tests {
         loaded();
         let na = encodings::find(encodings::DEFAULT);
         // A print bracket is translated as a bracket, not taken for a code.
-        let s = forward("enuncp", &Shown::plain("See [hds2] now."), "", na, &english()).unwrap();
+        let s = forward(&pair("enuncp"), &Shown::plain("See [hds2] now."), na, &english()).unwrap();
         assert!(s.codes.is_empty(), "{s:?}");
         // The braille cells "]" (er) and "[" (ow) are cells: ",*apt]" is "Chapter".
-        let s = back("enuncb", &Shown::plain(",*apt] ,\"o d[n"), "", na, &english()).unwrap();
+        let s = back(&pair("enuncb"), &Shown::plain(",*apt] ,\"o d[n"), na, &english()).unwrap();
         assert_eq!(s.text, "Chapter One down");
     }
 
@@ -614,7 +618,7 @@ mod tests {
         styles.push(Style { name: "Mine".to_string(), nested: true, begin: passage.begin, end: passage.end });
         let text = Shown::marked("the cat [es~Mine]the cat[ee~Mine] the cat");
         assert_eq!(
-            forward("enuncp", &text, "", na, &style_table(&styles)).unwrap().text,
+            forward(&pair("enuncp"), &text, na, &style_table(&styles)).unwrap().text,
             "! cat [es~mine]the cat[ee~mine] ! cat"
         );
     }
@@ -624,9 +628,9 @@ mod tests {
         loaded();
         let german = encodings::find("german");
         let na = encodings::find(encodings::DEFAULT);
-        let shown = forward("enuncp", &Shown::plain("The cat sat."), "", german, &english()).unwrap();
+        let shown = forward(&pair("enuncp"), &Shown::plain("The cat sat."), german, &english()).unwrap();
         assert_eq!(convert_braille(&shown, german, na).text, ",! cat sat4");
-        assert_eq!(back("enuncb", &shown, "", german, &english()).unwrap().text, "The cat sat.");
+        assert_eq!(back(&pair("enuncb"), &shown, german, &english()).unwrap().text, "The cat sat.");
     }
 
     #[test]
@@ -634,10 +638,10 @@ mod tests {
         loaded();
         let na = encodings::find(encodings::DEFAULT);
         let print = Shown::marked("[es~h1.]Chapter One[ee~h1.]\nThe cat sat.\nIt was warm.");
-        let braille = forward("enuncp", &print, "", na, &english()).unwrap();
+        let braille = forward(&pair("enuncp"), &print, na, &english()).unwrap();
         assert_eq!(braille.text, "[es~h1.],*apt] ,\"o[ee~h1.]\n,! cat sat4\n,x 0 w>m4");
         assert_eq!(braille.codes.len(), 2);
-        let back = back("enuncb", &braille, "", na, &english()).unwrap();
+        let back = back(&pair("enuncb"), &braille, na, &english()).unwrap();
         assert_eq!(back.text, "[es~h1.]Chapter One[ee~h1.]\nThe cat sat.\nIt was warm.");
         assert_eq!(back.codes.len(), 2);
     }

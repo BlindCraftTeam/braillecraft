@@ -431,12 +431,12 @@ fn to_cp437(c: char) -> u8 {
     if (c as u32) < 0x80 {
         return c as u8;
     }
-    CP437_HIGH.iter().position(|&h| h == c).map_or(b'?', |i| 0x80 + i as u8)
+    CP437_HIGH.iter().position(|&h| h == c).map_or(b'*', |i| 0x80 + i as u8)
 }
 
 /// A style string in running text to stored bytes.
 fn codes_bytes(t: &str) -> Vec<u8> {
-    crate::internal::encode_lossy(t, b'?')
+    crate::internal::encode_lossy(t, b'*')
 }
 
 /// One block after the body (the layout read_block reads).
@@ -455,10 +455,10 @@ fn write_block(out: &mut Vec<u8>, values: Option<&[u16]>, strings: &[Vec<u8>]) {
 }
 
 /// Running text (codes marked 0x1C ... 0x1F) as a document file stores its body: internal text (code page 437 with
-/// two-byte codes, crate::internal), codes as the bytes 0x1C and 0x1F, a hard space as 0x1E; "?" for a character
+/// two-byte codes, crate::internal), codes as the bytes 0x1C and 0x1F, a hard space as 0x1E; "*" for a character
 /// internal text has no code for.
 pub fn body_bytes(running: &str) -> Vec<u8> {
-    crate::internal::encode_lossy(running, b'?')
+    crate::internal::encode_lossy(running, b'*')
 }
 
 /// The table names a document file in the older format (version 0) gives in place of newer ones (spec 04d-C, the

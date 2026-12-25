@@ -60,7 +60,7 @@ pub struct Options {
     pub remove_dash_spaces: bool,
     /// Global, Import Options: the Han characters' language is chosen by the document's print-to-braille table
     /// (HanScriptAuto), else it is `han_language` (HanScriptLanguage: 0 Mandarin, 1 Cantonese, 2 Japanese, 3
-    /// Korean); spec A15.11.
+    /// Korean, 4 Zhuyin); spec A15.11.
     pub han_auto: bool,
     pub han_language: u8,
     /// The print-to-braille table name of the document the import goes into, for `han_auto`.
@@ -232,14 +232,14 @@ pub fn hyperlinks(text: &[u8], action: u8, remove_duplicates: bool, tag_mode: u8
                     out.extend_from_slice(link_text);
                     out.extend_from_slice(b"\x1crpe:h\x1f");
                 }
-                _ if internal => out.extend_from_slice(link_text),
-                0 => out.extend_from_slice(url),
-                1 => out.extend_from_slice(link_text),
+                _ if internal => flush_plain(&mut out, link_text),
+                0 => flush_plain(&mut out, url),
+                1 => flush_plain(&mut out, link_text),
                 _ => {
-                    out.extend_from_slice(link_text);
+                    flush_plain(&mut out, link_text);
                     if !(remove_duplicates && same_link(link_text, url)) {
                         out.extend_from_slice(b" (");
-                        out.extend_from_slice(url);
+                        flush_plain(&mut out, url);
                         out.push(b')');
                     }
                 }
@@ -255,6 +255,18 @@ pub fn hyperlinks(text: &[u8], action: u8, remove_duplicates: bool, tag_mode: u8
         flush_plain(&mut out, &text[plain_start..]);
     }
     out
+}
+
+impl Options {
+    /// How addresses are tagged ([`hyperlinks`]): not at all, with codes, or with the compinline style where the
+    /// document has it.
+    pub fn tag_mode(&self) -> u8 {
+        match self.auto_tag_cbc {
+            false => 0,
+            true if self.styles.iter().any(|s| s.eq_ignore_ascii_case("compinline")) => 2,
+            true => 1,
+        }
+    }
 }
 
 /// Whether a link's text equals its URL: the text's codes skipped, upper-cased, and
@@ -277,12 +289,13 @@ fn same_link(text: &[u8], url: &[u8]) -> bool {
     }
 }
 
-/// URLs ("http://", "https://", "mailto") and e-mail addresses in plain text wrapped in the computer braille codes
-/// of `mode`.
+/// Addresses in plain text wrapped in the computer braille codes of `mode`: "http://", "https://" or "mailto:" and a
+/// name with a dot in it (and what follows its "/"), and e-mail addresses. Punctuation that ends a sentence, and
+/// brackets, stay outside; "<" and ">" around an address go inside with it. BrailleCraft's own: "#", "~", "+" and ":"
+/// belong to an address too, and a dot at its end does not.
 fn auto_tag(plain: &[u8], mode: u8, out: &mut Vec<u8>) {
     let (open, close): (&[u8], &[u8]) = if mode == 1 { (b"\x1ccbi\x1f\x1cwb-cb\x1f", b"\x1ctxi\x1f\x1cwb\x1f") } else { (b"\x1ces~compinline\x1f", b"\x1cee~compinline\x1f") };
-    let is_url_char = |b: u8| !b.is_ascii_whitespace() && b != 0x1c && b != 0x1f;
-    let is_mail_char = |b: u8| b.is_ascii_alphanumeric() || b == b'-' || b == b'.' || b == b'_';
+    let is_name = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_');
     let mut i = 0;
     let mut copied = 0;
     while i < plain.len() {
@@ -291,35 +304,39 @@ fn auto_tag(plain: &[u8], mode: u8, out: &mut Vec<u8>) {
             continue;
         }
         let rest = &plain[i..];
-        let prefix = [&b"http://"[..], b"https://", b"mailto"].iter().find(|p| rest.len() >= p.len() && rest[..p.len()].eq_ignore_ascii_case(p)).map(|p| p.len());
-        if let Some(_) = prefix {
-            let end = i + rest.iter().position(|&b| !is_url_char(b)).unwrap_or(rest.len());
-            out.extend_from_slice(&plain[copied..i]);
-            out.extend_from_slice(open);
-            out.extend_from_slice(&plain[i..end]);
-            out.extend_from_slice(close);
-            copied = end;
-            i = end;
+        let prefix = [&b"http://"[..], b"https://", b"mailto:"].iter().find(|p| rest.len() >= p.len() && rest[..p.len()].eq_ignore_ascii_case(p)).map(|p| p.len());
+        let web = prefix.is_some_and(|n| plain[i + n - 1] == b'/');
+        let (mut start, name) = match prefix {
+            Some(n) => (i, i + n),
+            None if plain[i] == b'@' => (copied + plain[copied..i].iter().rposition(|&b| !is_name(b)).map_or(0, |p| p + 1), i + 1),
+            None => {
+                i += 1;
+                continue;
+            }
+        };
+        let run = |from: usize, more: &[u8]| from + plain[from..].iter().position(|&b| !is_name(b) && !more.contains(&b)).unwrap_or(plain.len() - from);
+        let mut end = run(name, if web { b":" } else if prefix.is_some() { b"@" } else { b"" });
+        let dotted = plain[name..end].contains(&b'.') && (prefix.is_some() || start < i);
+        if web && matches!(plain.get(end), Some(b'/' | b'?' | b'#')) {
+            end = run(end, b"/%?&=#~+:@");
+        }
+        while end > name && matches!(plain[end - 1], b'.' | b':' | b'?') {
+            end -= 1;
+        }
+        if !dotted || !plain[name..end].contains(&b'.') {
+            i = end.max(i + 1);
             continue;
         }
-        if plain[i] == b'@' && i > 0 && is_mail_char(plain[i - 1]) && i + 1 < plain.len() && is_mail_char(plain[i + 1]) {
-            let mut start = i;
-            while start > copied && is_mail_char(plain[start - 1]) {
-                start -= 1;
-            }
-            let mut end = i + 1;
-            while end < plain.len() && is_mail_char(plain[end]) {
-                end += 1;
-            }
-            out.extend_from_slice(&plain[copied..start]);
-            out.extend_from_slice(open);
-            out.extend_from_slice(&plain[start..end]);
-            out.extend_from_slice(close);
-            copied = end;
-            i = end;
-            continue;
+        if start > copied && plain[start - 1] == b'<' && plain.get(end) == Some(&b'>') {
+            start -= 1;
+            end += 1;
         }
-        i += 1;
+        out.extend_from_slice(&plain[copied..start]);
+        out.extend_from_slice(open);
+        out.extend_from_slice(&plain[start..end]);
+        out.extend_from_slice(close);
+        copied = end;
+        i = end;
     }
     out.extend_from_slice(&plain[copied..]);
 }
@@ -2419,6 +2436,22 @@ mod tests {
         assert_eq!(got(3), "Visit \x1crps:h~https://example.org/\x1fthe site\x1crpe:h\x1f today.");
         let tight = b"a \x10http://x.org/\x10link\x10, b";
         assert_eq!(String::from_utf8(hyperlinks(tight, 2, false, 0)).unwrap(), "a link (http://x.org/), b");
+    }
+
+    #[test]
+    fn addresses_are_tagged_without_the_punctuation_around_them() {
+        let tag = |text: &str| String::from_utf8(hyperlinks(text.as_bytes(), 2, true, 2)).unwrap().replace("\x1ces~compinline\x1f", "{").replace("\x1cee~compinline\x1f", "}");
+        for (text, tagged) in [
+            ("(see http://a.org/b)", "(see {http://a.org/b})"),
+            ("Go to https://www.a.org/b?c=d&e=1#f. Then", "Go to {https://www.a.org/b?c=d&e=1#f}. Then"),
+            ("mail <me.you@a.org>, please", "mail {<me.you@a.org>}, please"),
+            ("mailto:me@a.org now", "{mailto:me@a.org} now"),
+            ("a@b, http://localhost and mailto", "a@b, http://localhost and mailto"),
+            ("\x10http://a.org/\x10http://a.org\x10 on", "{http://a.org} on"),
+            ("\x10http://a.org/\x10the site\x10 on", "the site ({http://a.org/}) on"),
+        ] {
+            assert_eq!(tag(text), tagged);
+        }
     }
 
     /// Text in a braille font is braille, in a French one French braille, SimBraille or not; only when asked for.

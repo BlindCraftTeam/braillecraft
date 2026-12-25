@@ -1,4 +1,4 @@
-//! Prints what PDF import makes of a file, codes shown in brackets.
+//! Prints what the PDF reader makes of a file, codes shown in brackets: the text before the import's character steps.
 //!
 //! Usage: pdf_import FILE.pdf [STYLE ...]
 //!   STYLE  style names of the document the text goes into (they choose between long and short style names)
@@ -15,8 +15,8 @@ fn main() {
         allow_tagged: std::env::var("PDF_TAGGED").map_or(true, |v| v != "0"),
         ..Default::default()
     };
-    match bc_core::pdf_import::import(&bytes, &opts, &a[2..]) {
-        Ok(text) => println!("{}", text.replace('\u{1c}', "[").replace('\u{1f}', "]")),
+    match bc_core::pdf_import::import_with(&bytes, &opts, &a[2..], None, &mut |_, _| true) {
+        Ok(got) => println!("{}", got.text.replace('\u{1c}', "[").replace('\u{1f}', "]")),
         Err(e) => {
             eprintln!("{e}");
             std::process::exit(1);

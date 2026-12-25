@@ -17,6 +17,7 @@
 #include <wx/wxprec.h>
 #include <wx/wx.h>
 #include "doc_editor_internal.h"
+#include "ui_text.h"
 
 static char kEditorKey;
 
@@ -60,6 +61,11 @@ static NSRect ScreenRect(DocEditor* e, const wxRect& r)
 {
     DocEditor* e = EditorOf(self);
     return e ? NS(e->GetName()) : @"";
+}
+
+- (NSString*)accessibilityHelp
+{
+    return NS(UiText("Type text here. Use Control-[ to enter codes or Control-< to start or end a style."));
 }
 
 - (id)accessibilityValue
@@ -219,6 +225,7 @@ static Class SubclassOf(Class base)
         @selector(isAccessibilityElement),
         @selector(accessibilityRole),
         @selector(accessibilityLabel),
+        @selector(accessibilityHelp),
         @selector(accessibilityValue),
         @selector(accessibilityNumberOfCharacters),
         @selector(accessibilitySelectedTextRange),

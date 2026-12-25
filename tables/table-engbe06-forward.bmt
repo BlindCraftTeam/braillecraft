@@ -1,4 +1,4 @@
-# The rules of engbe06.btb and gendxp.sct, recreated as BrailleCraft table source.
+# The rules of engbe06.btb and enbdxp.sct, recreated as BrailleCraft table source.
 table "engbe06, print to braille"
 default-char 42
 raw 0
@@ -5937,5 +5937,5 @@ scan capital-sign 1
 scan capital-end 2
 scan address-switching 0
 scan mode-words "running" "spacing" "marking" "as-is" "compress" "sentence" "auto-tab" "par" "no-par" "par-skp" "par-ind"
-scan passage-words 0
+scan passage-words 2
 scan doubled-adjectives 0

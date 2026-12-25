@@ -163,6 +163,15 @@ impl TableList {
         exact.or_else(|| self.entries.iter().enumerate().find_map(|(i, e)| p2b(e).map(|s| (i, s))))
     }
 
+    /// The tables of a document that names `tables`, as it is opened: the first one with the other three of the entry it
+    /// belongs to (`entry_for`). None when no entry has the first.
+    pub fn settled(&self, tables: &[String; 4]) -> Option<[String; 4]> {
+        let (entry, _) = self.entry_for(tables)?;
+        let mut out = self.entries[entry].tables.clone();
+        out[0] = tables[0].to_lowercase();
+        Some(out)
+    }
+
     /// The learning courses of an entry, in list order: each step's course name (see `course_name`), steps with no
     /// course name left out, steps next to each other with the same course name making one course.
     pub fn courses(&self, entry: usize) -> Vec<Course> {

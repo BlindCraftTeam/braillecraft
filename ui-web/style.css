@@ -250,12 +250,13 @@ dialog p.message { margin: 0; max-width: 36rem; white-space: pre-wrap; }
 @media print {
   body > :not(#print-area) { display: none !important; }
   #print-area { display: block; color: #000; background: #fff; font-family: monospace; font-size: 12pt; }
-  /* A line steps by its font's own height (ascent, descent and leading); the interline print stands above it. */
-  .printed-page { break-after: page; line-height: normal; }
-  .printed-line, .printed-ink { white-space: pre; }
+  /* A page is the whole sheet; the program places every line on it, and the interline print above its line. */
+  .printed-page { position: relative; overflow: hidden; line-height: normal; }
+  .printed-page:not(:last-child) { break-after: page; }
+  .printed-line, .printed-ink { position: absolute; white-space: pre; }
   .printed-line { display: flex; align-items: baseline; }
   .printed-text, .printed-number { flex: none; white-space: pre; }
-  .printed-number { text-align: right; }
+  .printed-number { text-align: right; line-height: 1px; }
   /* The ink pass: each run of print in its box, drawn against the box's bottom, placed from the page's corner. */
   .ink-page { position: relative; height: 100vh; }
   .printed-ink-run { position: absolute; display: flex; align-items: flex-end; white-space: pre; line-height: 1; }

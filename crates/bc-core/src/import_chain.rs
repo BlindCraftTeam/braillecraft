@@ -49,6 +49,10 @@ pub enum Recipe {
     CodedText(String, u8),
     /// Formatted text, with the Unknown Characters setting as for coded text.
     FormattedText(u8),
+    /// The text a PDF gives (`pdf_import::import_with`): the character map, the Han script, letters with their marks
+    /// as one character, and the character step. The Word importer's settings (for the Han script's language) and the
+    /// Unknown Characters setting.
+    Pdf(crate::word::Options, u8),
     Orbit,
     /// A Word document (.docx): the Word importer's settings, the Word style map's file name (`word::map_file_name`
     /// of the template's "word:mws" text) and the Unknown Characters setting.
@@ -524,7 +528,7 @@ fn run_steps(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut dy
         Recipe::Ebraille(opt) => {
             match crate::ebraille_import::read(bytes, &opt.styles) {
                 Ok(read) => {
-                    out.text = crate::internal::encode_lossy(&read.running, b'?');
+                    out.text = crate::internal::encode_lossy(&read.running, b'*');
                     progress("ebraille reader", out.text.len());
                     out.metadata = Some(read.metadata);
                 }
@@ -548,7 +552,7 @@ fn run_steps(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut dy
             use crate::bbx::Braille;
             match crate::bbx::braille(bytes) {
                 Ok(Braille::Body(body)) => {
-                    out.text = crate::internal::encode_lossy(&crate::ebraille_import::page(&body, &opt.styles), b'?');
+                    out.text = crate::internal::encode_lossy(&crate::ebraille_import::page(&body, &opt.styles), b'*');
                 }
                 // Laid out already: its pages and rows as they are, as a PEF file opens.
                 Ok(Braille::Pef(xml)) => match crate::pef::read(&xml) {
@@ -556,7 +560,7 @@ fn run_steps(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut dy
                         let cell = |c: char| crate::emboss::NA_CELLS[(c as u32 & 0x3f) as usize].to_ascii_lowercase() as char;
                         let page = |rows: &Vec<String>| rows.iter().map(|r| r.chars().map(cell).collect::<String>().trim_end().to_string()).collect::<Vec<_>>().join("\u{1c}<\u{1f}");
                         let text = pages.iter().map(page).collect::<Vec<_>>().join("\u{1c}pg\u{1f}");
-                        out.text = crate::internal::encode_lossy(&text, b'?');
+                        out.text = crate::internal::encode_lossy(&text, b'*');
                     }
                     Err(e) => out.errors.push(e),
                 },
@@ -662,17 +666,18 @@ fn run_steps(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut dy
                 Err(e) => out.errors.push(format!("text factors: {e}")),
             }
             progress("pimbri", text.len());
-            match files.unimap_tables() {
-                Ok(tables) => {
-                    let refs: Vec<(&str, &[u8])> = tables.iter().map(|(n, b)| (n.as_str(), b.as_slice())).collect();
-                    text = crate::unimap::UniMap::read(&refs).map(&text, -1, *unknown);
-                }
-                Err(e) => out.errors.push(format!("unimap: {e}")),
-            }
-            progress("unimap", text.len());
+            text = unimap(text, *unknown, files, &mut out.errors, progress);
             text = coded_text_bytes(&text, "UTF-8", *unknown);
             progress("coded text", text.len());
             scan(PRINT_SCAN, &mut text, &mut out.errors, progress);
+        }
+        Recipe::Pdf(opt, unknown) => {
+            text = unimap(text, *unknown, files, &mut out.errors, progress);
+            han_script(files, &mut text, &mut out.errors, opt, progress);
+            text = crate::pdf_import::compose(&String::from_utf8_lossy(&text)).into_bytes();
+            progress("composed letters", text.len());
+            out.text = coded_text_bytes(&text, "UTF-8", *unknown);
+            return out;
         }
         Recipe::Orbit => {
             script("orbit-lines.rules", &mut text, &mut out.errors, progress);
@@ -987,20 +992,13 @@ fn sgml_tail(
     for name in scripts {
         run_script(files, name, &mut text, &mut out.errors, progress);
     }
-    match files.unimap_tables() {
-        Ok(tables) => {
-            let refs: Vec<(&str, &[u8])> = tables.iter().map(|(n, b)| (n.as_str(), b.as_slice())).collect();
-            text = crate::unimap::UniMap::read(&refs).map(&text, -1, unknown);
-        }
-        Err(e) => out.errors.push(format!("unimap: {e}")),
-    }
-    progress("unimap", text.len());
+    text = unimap(text, unknown, files, &mut out.errors, progress);
     han_script(files, &mut text, &mut out.errors, opt, progress);
     // utf8dusci: the quotes classed by their neighbours, with the recipe's apostrophe override if any.
     text = quotes_to_internal(&text, apostrophe, unknown);
     progress("utf8dusci", text.len());
     run_script(files, "word-quotes.rules", &mut text, &mut out.errors, progress);
-    text = crate::word::hyperlinks(&text, opt.hyperlinks, opt.remove_duplicates, if opt.auto_tag_cbc { 1 } else { 0 });
+    text = crate::word::hyperlinks(&text, opt.hyperlinks, opt.remove_duplicates, opt.tag_mode());
     progress("hyperlinks", text.len());
     if let Ok(mut s) = files.rule_script("table-outline.rules") {
         match s.run(&text) {
@@ -1096,7 +1094,7 @@ fn unimap(text: Vec<u8>, unknown: u8, files: &dyn Files, errors: &mut Vec<String
 /// removed, the tables script (optional in the recipes and shipped, so it runs) and spaces normalised three times.
 fn spacing_tail(mut text: Vec<u8>, opt: &crate::word::Options, files: &dyn Files, errors: &mut Vec<String>, progress: &mut dyn FnMut(&str, usize)) -> Vec<u8> {
     let mut script = |name: &str, text: &mut Vec<u8>, progress: &mut dyn FnMut(&str, usize)| run_script(files, name, text, errors, progress);
-    text = crate::word::hyperlinks(&text, opt.hyperlinks, opt.remove_duplicates, if opt.auto_tag_cbc { 1 } else { 0 });
+    text = crate::word::hyperlinks(&text, opt.hyperlinks, opt.remove_duplicates, opt.tag_mode());
     progress("hyperlinks", text.len());
     if opt.add_spaces {
         script("word-math-spacing.rules", &mut text, progress);
@@ -1403,7 +1401,7 @@ pub(crate) mod tests {
         assert!(got.errors.is_empty(), "{:?}", got.errors);
         let text = crate::internal::decode(&got.text);
         assert!(text.starts_with("\x1ces~h1.\x1fCaf\u{e9} Notes\x1cee~h1.\x1f\x1ces~para.\x1fThis is \x1cfts~b\x1fbold\x1cfte~b\x1f, this is \x1cfts~i\x1fitalic\x1cfte~i\x1f, and this is \u{20ac} money."), "{text}");
-        assert!(text.contains("Visit the site (https://example.org/) today."), "{text}");
+        assert!(text.contains("Visit the site (\x1ccbi\x1f\x1cwb-cb\x1fhttps://example.org/\x1ctxi\x1f\x1cwb\x1f) today."), "{text}");
         assert!(text.contains("First") && text.contains("Fourth") && text.ends_with("The end.\x1cee~para.\x1f"), "{text}");
     }
 
@@ -1546,7 +1544,7 @@ pub(crate) mod tests {
         // and fte codes, the list the list. style with level codes and line codes, inline code the compinline
         // style, and the link its text with the URL in parentheses (the Hyperlinks action "both").
         assert!(text.starts_with("\x1ces~h1.\x1fTitle\x1cee~h1.\x1f\x1ces~para.\x1fSome \x1cfts~i\x1ftext\x1cfte~i\x1f and a "), "{text}");
-        assert!(text.contains("link (http://example.org/)"), "{text}");
+        assert!(text.contains("link (\x1ccbi\x1f\x1cwb-cb\x1fhttp://example.org/\x1ctxi\x1f\x1cwb\x1f)"), "{text}");
         assert!(text.contains(" with Tom's \"quotes\" & more.\x1cee~para.\x1f\x1ces~list.\x1f\x1chl1\x1ffirst\x1cl\x1f\x1chl1\x1fsecond\x1cl\x1f\x1cee~list.\x1f"), "{text}");
         assert!(text.contains("\x1ces~h2.\x1fSecond\x1cee~h2.\x1f\x1ces~para.\x1fA \x1ces~compinline\x1fcode\x1cee~compinline\x1f word and \x1cfts~b\x1fstrong\x1cfte~b\x1f text.\x1cee~para.\x1f"), "{text}");
         assert!(!text.contains("<p>") && !text.contains("</"), "tags left: {text}");

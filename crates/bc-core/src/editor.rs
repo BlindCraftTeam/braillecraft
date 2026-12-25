@@ -375,6 +375,62 @@ impl Editor {
         pos
     }
 
+    /// The formatted view's places a running head or foot takes off the text, each from its start code to after its end
+    /// code: none of them shows where it stands in the document, so the caret passes over them as one.
+    fn heads(&self) -> Vec<(usize, usize)> {
+        let mut out: Vec<(usize, usize)> = Vec::new();
+        if self.coded {
+            return out;
+        }
+        let mut open: Option<(usize, &str)> = None;
+        let mut codes = self.doc.codes.iter().peekable();
+        let mut name = String::new();
+        for (i, c) in self.doc.text.chars().enumerate() {
+            let Some(&&(s, e)) = codes.peek() else { break };
+            if i > s && i + 1 < e && name.len() < 4 {
+                name.push(c);
+            }
+            if i + 1 == e {
+                match (name.as_str(), open) {
+                    ("tls", _) => open = Some((s, "tle")),
+                    ("rfs", _) => open = Some((s, "rfe")),
+                    (n, Some((from, end))) if n == end => {
+                        out.push((from, e));
+                        open = None;
+                    }
+                    _ => {}
+                }
+                name.clear();
+                codes.next();
+            }
+        }
+        out
+    }
+
+    /// `pos`, or the end of the running head or foot it is inside (its start when going back).
+    fn past_head(&self, pos: usize, back: bool) -> usize {
+        self.heads().iter().find(|h| h.0 < pos && pos < h.1).map_or(pos, |h| if back { h.0 } else { h.1 })
+    }
+
+    /// The document's places on formatted row `row`, each with its column and whether a code stands there, in order.
+    fn row_places(&self, page: usize, line: usize) -> Vec<(usize, usize, bool)> {
+        let ln = &self.pages[page].lines[line];
+        let cells = ln.sources.iter().enumerate().filter_map(|(c, s)| Some((s?, c, false)));
+        let marks = ln.marks.iter().map(|(p, c)| (p, c, self.doc.codes.iter().any(|k| k.0 == p)));
+        let mut out: Vec<_> = cells.chain(marks).collect();
+        out.sort_unstable();
+        out
+    }
+
+    /// The place of row `row` nearest to column `want` for Up (`up`) and Down, text before a code (spec 27 5c).
+    fn nearest_on_row(&self, row: usize, want: usize, up: bool) -> usize {
+        let Some(Row::Line { page, line }) = self.row(row) else { return self.pos_at(row, want) };
+        let places = self.row_places(page, line);
+        let far = |x: &&(usize, usize, bool)| x.1.abs_diff(want) * 2 + usize::from(x.2);
+        let best = if up { places.iter().rev().min_by_key(far) } else { places.iter().min_by_key(far) };
+        best.map_or_else(|| self.pos_at(row, want), |x| x.0)
+    }
+
     fn step_right(&self, pos: usize) -> usize {
         match self.unit_from(pos) {
             Some((_, e)) => e,
@@ -397,10 +453,10 @@ impl Editor {
         self.doc.codes.iter().any(|c| c.0 <= pos && pos < c.1)
     }
 
-    /// Whether row `row` has a cell from the document (Up and Down pass over the others, spec 27 5a).
+    /// Whether row `row` holds a place of the document, a blank line's too (Up and Down pass over the others, spec 27 5a).
     fn row_has_text(&self, row: usize) -> bool {
         match self.row(row) {
-            Some(Row::Line { page, line }) => self.pages[page].lines[line].sources.any(),
+            Some(Row::Line { page, line }) => self.pages[page].lines[line].sources.any() || !self.pages[page].lines[line].marks.is_empty(),
             Some(Row::Coded { .. }) => true,
             _ => false,
         }
@@ -410,8 +466,8 @@ impl Editor {
     pub fn move_caret(&mut self, m: Move, extend: bool) {
         let keep_want = matches!(m, Move::Up | Move::Down);
         let to = match m {
-            Move::Right => self.step_right(self.caret),
-            Move::Left => self.step_left(self.caret),
+            Move::Right => self.past_head(self.step_right(self.caret), false),
+            Move::Left => self.past_head(self.step_left(self.caret), true),
             Move::Up | Move::Down => {
                 let (row, col) = self.caret_place();
                 let want = *self.want.get_or_insert(col);
@@ -427,25 +483,40 @@ impl Editor {
                     }
                 };
                 match target {
-                    Some(r) => self.pos_at(r, want),
+                    Some(r) => self.nearest_on_row(r, want, m == Move::Up),
                     None => self.caret,
                 }
             }
             Move::Home => {
                 let (row, _) = self.caret_place();
                 match self.row(row) {
+                    // Back from the caret as long as the place is on the row, codes and spaces too.
                     Some(Row::Line { page, line }) => {
-                        self.pages[page].lines[line].sources.first().unwrap_or(self.caret)
+                        let on: Vec<usize> = self.row_places(page, line).iter().map(|x| x.0).collect();
+                        let mut at = self.caret;
+                        loop {
+                            let next = self.past_head(self.step_left(at), true);
+                            if next == at || on.binary_search(&next).is_err() {
+                                break at;
+                            }
+                            at = next;
+                        }
                     }
                     _ => self.pos_at(row, 0),
                 }
             }
             Move::End => {
                 let (row, _) = self.caret_place();
-                self.pos_at(row, self.row_text(row).chars().count())
+                let to = self.pos_at(row, self.row_text(row).chars().count());
+                // A row that ends inside a word: its last cell, as the place after it is on the next row.
+                if self.place(to).0 > row {
+                    self.step_left(to)
+                } else {
+                    to
+                }
             }
-            Move::WordRight => self.word_right(self.caret),
-            Move::WordLeft => self.word_left(self.caret),
+            Move::WordRight => self.past_head(self.word_right(self.caret), false),
+            Move::WordLeft => self.past_head(self.word_left(self.caret), true),
             Move::DocStart => {
                 let mut p = 0;
                 while let Some((_, e)) = self.unit_from(p) {
@@ -881,7 +952,7 @@ mod tests {
     }
 
     #[test]
-    fn up_and_down_keep_the_column_and_pass_blank_lines() {
+    fn up_and_down_keep_the_column_and_stop_on_blank_lines() {
         // Lines "aaa bbb", "ccc", then a blank line before "ddd" ([<] twice).
         let mut e = ed("aaa bbb ccc\n\nddd", 8, 5);
         e.set_caret(5);
@@ -890,10 +961,13 @@ mod tests {
         // "ccc" is shorter: the caret goes to its end.
         assert_eq!(e.caret_place(), (1, 3));
         e.move_caret(Move::Down, false);
-        // The blank line is passed; the wanted column 5 is kept, past the end of "ddd".
+        // The blank line has a place of its own; the wanted column 5 is kept, past the end of "ddd".
+        assert_eq!(e.caret_place(), (2, 0));
+        e.move_caret(Move::Down, false);
         assert_eq!(e.caret_place(), (3, 3));
-        e.move_caret(Move::Up, false);
-        e.move_caret(Move::Up, false);
+        for _ in 0..3 {
+            e.move_caret(Move::Up, false);
+        }
         assert_eq!(e.caret_place(), (0, 5));
     }
 
@@ -986,5 +1060,41 @@ mod tests {
         assert_eq!(last.lines.len(), 4);
         assert!(last.lines[1..].iter().all(|l| l.sources.iter().flatten().next().is_none()));
         assert_eq!(e.rows(), e.pages.len() * (4 + 1));
+    }
+
+    #[test]
+    fn a_space_and_a_cut_word_keep_the_caret_where_it_was_put() {
+        let mut e = ed("one two", 40, 25);
+        assert_eq!(e.pos_at(0, 3), 3);
+        // "a well-known" on lines of 8 cells: the first ends inside the word.
+        e = ed("a well-known", 8, 25);
+        assert_eq!(e.row_text(0), "a well--");
+        e.set_caret(3);
+        e.move_caret(Move::End, false);
+        assert_eq!((e.caret, e.caret_place()), (6, (0, 6)));
+        e = ed("[es~x]Text", 40, 25);
+        e.set_caret(8);
+        e.move_caret(Move::Home, false);
+        assert_eq!(e.caret, 0);
+        // The end of a short row, the blank row between two [<] too.
+        e = ed("one two[<][<]three four", 40, 25);
+        e.set_caret(6);
+        e.move_caret(Move::Down, false);
+        assert_eq!(e.caret_place().0, 1);
+        e.move_caret(Move::Down, false);
+        assert_eq!(e.caret_place(), (2, 6));
+        e.move_caret(Move::Up, false);
+        e.move_caret(Move::Up, false);
+        assert_eq!(e.caret_place(), (0, 6));
+    }
+
+    #[test]
+    fn left_and_right_pass_over_a_running_head() {
+        let mut e = ed("one[tls]Title[tle]two", 40, 25);
+        e.set_caret(3);
+        e.move_caret(Move::Right, false);
+        assert_eq!(e.caret, 18);
+        e.move_caret(Move::Left, false);
+        assert_eq!(e.caret, 3);
     }
 }

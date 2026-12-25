@@ -81,7 +81,8 @@ pub fn with_catalog<R>(f: impl FnOnce(Result<&Catalog, &str>) -> R) -> R {
     })
 }
 
-pub use bc_core::emboss_setup::{find_model, form_name, form_name_with_prefix, Layout, Output, Setup, TranSendPrinters, BAUDS, CASES, HANDSHAKING, LINE_ENDS, PAGE_ENDS, PARITIES, SPACINGS, TRANSEND_FILTERS};
+use bc_core::emboss_sheet;
+pub use bc_core::emboss_setup::{find_model, Block, form_name, form_name_with_prefix, Layout, Output, Setup, TranSendPrinters, BAUDS, CASES, HANDSHAKING, LINE_ENDS, PAGE_ENDS, PARITIES, SPACINGS, TRANSEND_FILTERS};
 
 /// Whether new setups take the European order of default forms (spec 25 12.3): the user locale's country
 /// code decides; here the region of the system's language (its canonical name, such as en_GB: the user locale on
@@ -113,18 +114,87 @@ pub fn new_setup(cat: &Catalog, label: &str) -> Setup {
 
 const SECTION: &str = "Embosser";
 
+thread_local! {
+    /// The setups as Embosser Setup has changed them so far, while it is open; kept only on its OK.
+    static CHANGES: std::cell::RefCell<Option<Vec<Setup>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Runs `f` on the setups Embosser Setup is changing; None while it is not open.
+fn changing<R>(f: impl FnOnce(&mut Vec<Setup>) -> R) -> Option<R> {
+    CHANGES.with(|c| c.borrow_mut().as_mut().map(f))
+}
+
+/// Embosser Setup opens: from here to `end_changes` the setups are read from and changed in a list of their own. Each
+/// has its own page: the default setup the layout new documents take, another kept without one its model's.
+pub fn begin_changes() {
+    let default = default_setup();
+    let (layout, cells, lines) = default_layout();
+    let mut setups: Vec<Setup> = setup_names().iter().filter_map(|n| load_setup(n)).collect();
+    with_catalog(|cat| {
+        for s in setups.iter_mut().filter(|s| s.page.is_none()) {
+            s.page = if default.as_deref() == Some(s.shown_name().as_str()) {
+                Some(Block { layout: layout.clone(), cells, lines })
+            } else {
+                cat.ok().and_then(|cat| find_model(cat, &s.model)).map(|m| emboss_sheet::new_page(s, m))
+            };
+        }
+    });
+    CHANGES.with(|c| *c.borrow_mut() = Some(setups));
+}
+
+/// Embosser Setup closes: with `keep` (its OK) the changed setups are kept, else they are as they were.
+pub fn end_changes(keep: bool) {
+    let Some(setups) = CHANGES.with(|c| c.borrow_mut().take()) else { return };
+    if !keep {
+        return;
+    }
+    let names: Vec<String> = setups.iter().map(Setup::shown_name).collect();
+    for gone in setup_names().iter().filter(|n| !names.contains(n)) {
+        settings_store::set(SECTION, &format!("Setup {gone}"), "");
+    }
+    for s in &setups {
+        settings_store::set(SECTION, &format!("Setup {}", s.shown_name()), &serde_json::to_string(s).unwrap_or_default());
+    }
+    settings_store::set(SECTION, "Setups", &serde_json::to_string(&names).unwrap_or_default());
+}
+
+/// Keeps `page` as setup `name`'s own, while Embosser Setup is open.
+pub fn set_page(name: &str, page: Block) {
+    changing(|setups| {
+        if let Some(s) = setups.iter_mut().find(|s| s.shown_name() == name) {
+            s.page = Some(page);
+        }
+    });
+}
+
 /// The names of the kept setups.
 pub fn setup_names() -> Vec<String> {
+    if let Some(names) = changing(|setups| setups.iter().map(Setup::shown_name).collect()) {
+        return names;
+    }
     settings_store::get(SECTION, "Setups").and_then(|v| serde_json::from_str(&v).ok()).unwrap_or_default()
 }
 
 pub fn load_setup(name: &str) -> Option<Setup> {
+    if let Some(setup) = changing(|setups| setups.iter().find(|s| s.shown_name() == name).cloned()) {
+        return setup;
+    }
     settings_store::get(SECTION, &format!("Setup {name}")).and_then(|v| serde_json::from_str(&v).ok())
 }
 
 /// Keeps `setup` under its shown name, replacing a setup kept under `old` (a renamed setup).
 pub fn save_setup(setup: &Setup, old: Option<&str>) {
     let name = setup.shown_name();
+    let changed = changing(|setups| {
+        let place = old.and_then(|old| setups.iter().position(|s| s.shown_name() == old));
+        match place {
+            Some(i) => setups[i] = setup.clone(),
+            None => setups.push(setup.clone()),
+        }
+    });
+    if changed.is_some() {
+        return;
+    }
     let mut names = setup_names();
     if let Some(old) = old.filter(|o| *o != name) {
         names.retain(|n| n != old);
@@ -140,14 +210,9 @@ pub fn save_setup(setup: &Setup, old: Option<&str>) {
     settings_store::set(SECTION, &format!("Setup {name}"), &serde_json::to_string(setup).unwrap_or_default());
 }
 
+/// Takes a setup out of the list Embosser Setup is changing.
 pub fn remove_setup(name: &str) {
-    let mut names = setup_names();
-    names.retain(|n| n != name);
-    settings_store::set(SECTION, "Setups", &serde_json::to_string(&names).unwrap_or_default());
-    settings_store::set(SECTION, &format!("Setup {name}"), "");
-    if default_setup().as_deref() == Some(name) {
-        set_default_setup("");
-    }
+    changing(|setups| setups.retain(|s| s.shown_name() != name));
 }
 
 /// What the formatter takes from a document's setup (its name) for pictures (spec 39 section 5): its SeparateGraphics and
@@ -218,36 +283,34 @@ pub fn job_options(s: &Setup, model: &Model, layout: &Layout, cells: u32, lines:
 /// An Interpoint 55 job (spec B30): through the Interpoint 55 tool when the setup names it and the file is there
 /// (the job's text written to a file, the tool run on it with the form's settings and waited for, its output sent),
 /// else the driver's own rendering: the escape protocol, or the P55 XML text to a file named .x55, .xml or .txt.
-/// Either way the job goes to `target` in one piece. Err is the message to show.
-pub fn elekul_send(
+/// The job is to be sent to `target`. Err is the message to show.
+pub fn elekul_job(
     s: &Setup,
     form: &bc_core::embossers::Form,
     options: &bc_core::emboss::Options,
     sides: &[Option<Vec<String>>],
     copies: u32,
     target: &bc_core::emboss_out::Target,
-    title: &str,
-) -> Result<(), String> {
+) -> Result<bc_core::emboss::JobPieces, String> {
     use bc_core::{emboss_out::Target, emboss_p55 as p55};
-    // shortcut: the month of UTC, not local time, for Auto Rotate; a day off at most at a month's turn.
-    let month0 = bc_core::ebraille::utc_now().1.saturating_sub(1);
+    // This month (0 January), for Auto Rotate.
+    let month0 = u32::from(wxdragon::DateTime::now().month()).saturating_sub(1);
     let output = match target {
         Target::File(p) => Some(p.to_string_lossy().into_owned()),
         _ => None,
     };
     let tool = p55::tool_location(s).map(std::path::PathBuf::from).filter(|p| p.is_file());
-    let bytes = match tool {
+    Ok(match tool {
         Some(exe) if !output.as_deref().is_some_and(p55::writes_xml) => {
             let order = p55::page_order(sides.len(), false, s.reverse_order, options.interpoint);
             let ordered: Vec<Option<Vec<String>>> = order.into_iter().map(|p| p.and_then(|i| sides[i].clone())).collect();
             // INFERENCE: the text file is the job's text as the shared line pipeline writes it (spec 25 4; the tool's
             // writer FUN_100353c0 follows the same rules); the copies go to the tool.
             let text = bc_core::emboss::job(options, &ordered, 1);
-            run_tool(&exe, &text, copies, p55::vertical_shift(s.vshift, month0), &form.id)?
+            bc_core::emboss::JobPieces::whole(run_tool(&exe, &text, copies, p55::vertical_shift(s.vshift, month0), &form.id)?)
         }
         _ => p55::job(s, form, options, sides, copies, output.as_deref(), month0),
-    };
-    bc_core::emboss_out::send(target, title, &bytes).map_err(|e| e.message())
+    })
 }
 
 /// Runs the Interpoint 55 tool `exe` on `text` (FUN_10036900): the text in a temporary file, the tool run in its own
@@ -439,6 +502,9 @@ fn fill_sheet(general: &Dlg, device: &Dlg, advanced: &Dlg, s: &Setup, cat: &Cata
         let value = s.device_other.iter().find(|(c, _)| *c == cid).map_or("", |(_, v)| v.as_str());
         device.set_text(cid, value);
     }
+    if let Some(m) = model {
+        show_margins(device, &emboss_sheet::margins(cat, m, &s.device_text(27), &s.device_text(30)));
+    }
     show_device(device, model, s.version, s.escape_codes);
     // Advanced.
     advanced.set_checked(5, s.custom_codes);
@@ -454,6 +520,13 @@ fn fill_sheet(general: &Dlg, device: &Dlg, advanced: &Dlg, s: &Setup, cat: &Cata
     advanced.set_checked(20, s.one_at_a_time);
     advanced.set_text(22, &s.text_delay.to_string());
     advanced.set_text(24, &s.control_delay.to_string());
+}
+
+/// The margin rows of Device Settings: the left margin's label, the two fields and the ranges beside them.
+fn show_margins(device: &Dlg, m: &emboss_sheet::Margins) {
+    for (cid, text) in [(26, m.label), (27, &m.left), (28, &m.left_range), (30, &m.right), (31, &m.right_range)] {
+        device.set_text(cid, &bc_core::ui_text::tr(text));
+    }
 }
 
 /// The General page's output buttons, in the order radio() and set_radio() count them: Send to Printer, Write to Port,
@@ -531,6 +604,41 @@ fn show_output(general: &Dlg, advanced: &Dlg, has_model: bool, printer_only: boo
         general.enable(cid, serial && general.checked(21));
     }
     advanced.enable(20, kind.is_some_and(|k| k != 0));
+    pace_ohtsuki(general, advanced);
+    show_advanced(advanced);
+}
+
+/// The Advanced page's fields that depend on a check box: the start and end codes on Send custom codes (5), the delays on
+/// Send one character at a time (20), itself usable.
+fn show_advanced(advanced: &Dlg) {
+    for cid in 6..=9 {
+        advanced.enable(cid, advanced.checked(5));
+    }
+    let paced = advanced.checked(20) && advanced.win(20).is_some_and(|w| w.is_enabled());
+    for cid in 21..=24 {
+        advanced.enable(cid, paced);
+    }
+}
+
+/// An Ohtsuki on a port or a file is sent one character at a time (emboss_sheet::ohtsuki_pace), when the sheet opens and
+/// after a change of the model, the output or the baud rate.
+fn pace_ohtsuki(general: &Dlg, advanced: &Dlg) {
+    let output = match general.radio(&OUTPUTS) {
+        Some(1) => Output::Port(general.selected_text(17).unwrap_or_default()),
+        Some(2) => Output::File(String::new()),
+        _ => return,
+    };
+    let baud = general.selected_text(23).and_then(|b| b.parse().ok()).unwrap_or(9600);
+    let delay = advanced.number(24).and_then(|n| u32::try_from(n).ok()).unwrap_or(0);
+    let pace = with_catalog(|cat| {
+        let model = find_model(cat.ok()?, &general.selected_text(5)?)?;
+        emboss_sheet::ohtsuki_pace(model, &output, baud, delay)
+    });
+    if let Some((one, delay)) = pace {
+        advanced.set_checked(20, one);
+        advanced.set_text(24, &delay.to_string());
+        show_advanced(advanced);
+    }
 }
 
 /// The TranSend SE page (sheet page 10003) showing `s` (spec 25 section 14): the printer choice (5), the printers it
@@ -632,7 +740,7 @@ fn show_device(device: &Dlg, model: Option<&Model>, version: usize, escapes: boo
         device.enable(cid, model.is_some());
     }
     device.enable(7, in_use && flag("ETSpeaks"));
-    device.enable(8, in_use && flag("ETSpeaks"));
+    device.enable(8, in_use && flag("ETSpeaks") && device.checked(7));
     device.enable(9, in_use && flag("AllowSeekTOF"));
     device.enable(34, flag("CanDoInterpoint"));
     device.enable(52, flag("IndexZfold"));
@@ -740,6 +848,7 @@ pub fn edit(setup: &mut Setup, cat: &Catalog) -> bool {
     let transend_page = &p[2];
     let advanced = &p[3];
     let opened = find_model(cat, &setup.model);
+    let opened_name = setup.shown_name();
     Dlg::set_sheet_page(&p, 2, bc_core::mark!("TranSend SE"), has_transend(opened));
     show_general(general, opened.is_some(), printer_only(general, device));
     show_output(general, advanced, opened.is_some(), printer_only(general, device));
@@ -766,6 +875,7 @@ pub fn edit(setup: &mut Setup, cat: &Catalog) -> bool {
         let changed = output_changed();
         ports.on_selection_changed(move |_| changed());
     }
+    general.on_select(23, output_changed());
     if let Some(init) = general.win(21).and_then(|w| w.as_widget::<CheckBox>()) {
         let changed = output_changed();
         init.on_toggled(move |_| changed());
@@ -811,6 +921,26 @@ pub fn edit(setup: &mut Setup, cat: &Catalog) -> bool {
             });
         });
     }
+    // Send custom codes and Send one character at a time turn their fields on and off.
+    for cid in [5, 20] {
+        let adv = handle(advanced);
+        advanced.on_check(cid, move || show_advanced(&adv));
+    }
+    // Leave ET Speaks On goes with Manage ET Speaks.
+    let dv = handle(device);
+    device.on_check(7, move || {
+        dv.set_checked(8, dv.checked(7));
+        dv.enable(8, dv.checked(7));
+    });
+    // Leaving a margin field holds both margins to their ranges.
+    for cid in [27, 30] {
+        let Some(field) = device.win(cid).and_then(|w| w.as_widget::<TextCtrl>()) else { continue };
+        let (g, dv) = (handle(general), handle(device));
+        field.on_kill_focus(move |e| {
+            hold_margins(&g, &dv);
+            e.skip(true);
+        });
+    }
     // A change of Embosser Version or of Allow escape codes shows the page's groups again.
     if let Some(versions) = device.win(5).and_then(|w| w.as_widget::<Choice>()) {
         let (g, dv) = (handle(general), handle(device));
@@ -835,9 +965,19 @@ pub fn edit(setup: &mut Setup, cat: &Catalog) -> bool {
                 continue;
             }
         }
-        let s = read_sheet(&p, setup, cat, &model);
-        let taken = setup_names().into_iter().any(|n| n == s.shown_name() && n != setup.shown_name());
-        if taken {
+        let mut s = read_sheet(&p, setup, cat, &model);
+        if find_model(cat, &model).is_some_and(|m| emboss_sheet::lacks_version(&s, m)) {
+            crate::commands::message(emboss_sheet::NO_INDEX_VERSION);
+            device.show_page();
+            if let Some(w) = device.win(5) {
+                w.set_focus();
+            }
+            continue;
+        }
+        let others: Vec<String> = setup_names().into_iter().filter(|n| *n != opened_name).collect();
+        if let Some(name) = emboss_sheet::kept_name(&s, &others) {
+            s.name = name;
+        } else {
             crate::commands::message(&bc_core::tr!("You already have a configuration named \"{}\".  Please give a different name.", s.shown_name()));
             continue;
         }
@@ -848,12 +988,26 @@ pub fn edit(setup: &mut Setup, cat: &Catalog) -> bool {
     result
 }
 
+/// The margin fields held to their ranges, and the ranges, for the model now chosen.
+fn hold_margins(general: &Dlg, device: &Dlg) {
+    with_catalog(|cat| {
+        let Ok(cat) = cat else { return };
+        let Some(m) = find_model(cat, &general.selected_text(5).unwrap_or_default()) else { return };
+        let (left, right) = emboss_sheet::kept_margins(cat, m, &device.text(27), &device.text(30));
+        show_margins(device, &emboss_sheet::margins(cat, m, &left, &right));
+    });
+}
+
 /// The setup the sheet's pages show for model `model` (whose forms the form list holds), over `base` for what no
 /// page shows.
 fn read_sheet(p: &[Dlg], base: &Setup, cat: &Catalog, model: &str) -> Setup {
     let (general, device, transend_page, advanced) = (&p[0], &p[1], &p[2], &p[3]);
     let mut s = base.clone();
     s.model = model.to_string();
+    // The setup's paper follows its model: the one the form list has chosen.
+    if let Some((m, i)) = find_model(cat, model).zip(general.selection(11)) {
+        s.form = m.forms.get(i as usize).map(|f| f.id.clone()).unwrap_or(s.form);
+    }
     s.name = general.text(7).trim().to_string();
     s.all_users = general.selected_text(9).as_deref() == Some(bc_core::emboss_setup::LOCATIONS[1]);
     s.output = match general.radio(&OUTPUTS) {
@@ -896,6 +1050,16 @@ fn read_sheet(p: &[Dlg], base: &Setup, cat: &Catalog, model: &str) -> Setup {
     let flag = |on: bool| u8::from(on).to_string();
     s.device_other = bc_core::emboss_setup::DEVICE_TEXTS.iter().map(|c| (*c, device.text(*c))).collect();
     bc_core::emboss_setup::clamp_device_numbers(&mut s.device_other);
+    if let Some(m) = find_model(cat, model) {
+        let (left, right) = emboss_sheet::kept_margins(cat, m, &device.text(27), &device.text(30));
+        for (cid, value) in &mut s.device_other {
+            match cid {
+                27 => *value = left.clone(),
+                30 => *value = right.clone(),
+                _ => {}
+            }
+        }
+    }
     s.device_other.extend(bc_core::emboss_setup::DEVICE_CHECKS.iter().map(|c| (*c, flag(device.checked(*c)))));
     s.device_other.push((18, flag(device.chosen_in(18, SPACINGS) == Some(1))));
     s.custom_codes = advanced.checked(5);

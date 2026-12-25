@@ -17,7 +17,7 @@ pub type Word = (String, [f64; 4]);
 /// is said in the notice.
 pub type Reader<'a> = &'a mut dyn FnMut(usize) -> Result<Vec<Word>, String>;
 
-/// How the scanned pages went, for the notice the import shows.
+/// How the scanned pages went, and the pages with characters that could not be read, for the notice the import shows.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Report {
     /// The pages (1-based) whose text was recognised.
@@ -29,6 +29,8 @@ pub struct Report {
     pub failed: Option<(String, Vec<usize>)>,
     /// Scanned pages (1-based) left unread because reading was cancelled.
     pub stopped: Vec<usize>,
+    /// Pages (1-based) with characters the PDF gives no letters for.
+    pub unknown: Vec<usize>,
 }
 
 impl Report {
@@ -51,6 +53,9 @@ impl Report {
         }
         if !self.stopped.is_empty() {
             out.push(crate::tr!("Text recognition was cancelled, so {} no text.", pages_phrase(&self.stopped, if self.stopped.len() == 1 { "has" } else { "have" }).to_lowercase()));
+        }
+        if !self.unknown.is_empty() {
+            out.push(crate::tr!("The PDF does not say which letters some of its characters are, on {}. They are missing from the text.", pages_list(&self.unknown)));
         }
         (!out.is_empty()).then(|| out.join("\n\n"))
     }

@@ -7,6 +7,7 @@ use std::sync::mpsc::{channel, RecvTimeoutError};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
+use bc_core::import_chain::Recipe;
 use bc_core::pdf_import::{self, Imported};
 use wxdragon::prelude::*;
 
@@ -23,9 +24,10 @@ fn engine() -> Result<Arc<bc_ocr::Ocr>, String> {
         .clone()
 }
 
-/// Imports a PDF, or a picture file as a scanned PDF (plan line D14), with the Global PDF Options and `styles`, reading scanned pages, and says the notice (which pages
-/// were read by text recognition) when there is one.
-pub fn import_pdf(bytes: &[u8], styles: &[String]) -> Result<String, String> {
+/// Imports a PDF, or a picture file as a scanned PDF (plan line D14), with the Global PDF Options and `styles`, reading
+/// scanned pages, and says the notice (which pages were read by text recognition) when there is one. The text then goes
+/// through the PDF recipe with the Word importer's settings for `template`.
+pub fn import_pdf(bytes: &[u8], styles: &[String], template: &str) -> Result<String, String> {
     let opts = crate::pdf_options::PdfSettings::load().options();
     let (bytes, styles) = (bytes.to_vec(), styles.to_vec());
     enum Event {
@@ -85,5 +87,10 @@ pub fn import_pdf(bytes: &[u8], styles: &[String]) -> Result<String, String> {
     if let Some(notice) = imported.ocr.notice() {
         crate::commands::message(&notice);
     }
-    Ok(imported.text)
+    let recipe = Recipe::Pdf(crate::commands::word_options(template), crate::settings_store::load_unknown_characters());
+    let got = bc_core::import_chain::run(imported.text.as_bytes(), &recipe, &crate::translation::import_files()?);
+    if !got.errors.is_empty() {
+        crate::commands::message(&got.errors.join("\n"));
+    }
+    Ok(bc_core::internal::decode(&got.text))
 }

@@ -746,13 +746,7 @@ pub fn job(o: &Options, pages: &[Option<Vec<String>>], copies: u32) -> Vec<u8> {
 /// side flag turns over after each side through all the copies (spec 25). The start and end codes are sent
 /// on every pass.
 pub fn job_sides(o: &Options, pages: &[Option<Vec<String>>], copies: u32, which: Sides) -> Vec<u8> {
-    let p = job_pieces(o, pages, copies, which);
-    let mut out = p.start;
-    for (_, side) in p.sides {
-        out.extend(side);
-    }
-    out.extend(p.end);
-    out
+    job_pieces(o, pages, copies, which).joined()
 }
 
 /// A braille pass in the pieces it is sent in, so the job goes to the embosser a page at a time (the progress
@@ -762,6 +756,20 @@ pub struct JobPieces {
     pub start: Vec<u8>,
     pub sides: Vec<(usize, Vec<u8>)>,
     pub end: Vec<u8>,
+}
+
+impl JobPieces {
+    /// A job in one piece.
+    pub fn whole(job: Vec<u8>) -> JobPieces {
+        JobPieces { start: job, sides: Vec::new(), end: Vec::new() }
+    }
+
+    pub fn joined(self) -> Vec<u8> {
+        let mut out = self.start;
+        self.sides.into_iter().for_each(|(_, side)| out.extend(side));
+        out.extend(self.end);
+        out
+    }
 }
 
 pub fn job_pieces(o: &Options, pages: &[Option<Vec<String>>], copies: u32, which: Sides) -> JobPieces {
@@ -804,12 +812,10 @@ pub fn job_pieces(o: &Options, pages: &[Option<Vec<String>>], copies: u32, which
             let page = (n as usize).checked_sub(1).and_then(|n| pages.get(n)).and_then(|p| p.as_deref());
             w.side(page, n, i % 2 == 0);
             let piece = std::mem::take(&mut w.out);
-            push(&mut front, i + 1, piece);
+            push(&mut front, n as usize, piece);
         }
-        let mut number = order.len();
         for blank in w.end_copy() {
-            number += 1;
-            push(&mut front, number, blank);
+            push(&mut front, 0, blank);
         }
         if let Some(b) = o.braillo.as_ref().filter(|b| b.separator) {
             // The separator sheet: a blank page of a form a little longer, then the form again (FUN_1002ef60).
@@ -819,7 +825,7 @@ pub fn job_pieces(o: &Options, pages: &[Option<Vec<String>>], copies: u32, which
             let mut piece = std::mem::take(&mut w.out);
             piece.extend(w.end_copy().concat());
             piece.extend(b.start(o, false));
-            push(&mut front, number + 1, piece);
+            push(&mut front, 0, piece);
         }
     }
     w.out.extend_from_slice(&o.end);
@@ -834,13 +840,14 @@ pub fn job_pieces(o: &Options, pages: &[Option<Vec<String>>], copies: u32, which
 }
 
 /// The status line of the embossing progress window (dialog 28000) for message `msgid`: 28000 "Starting
-/// Document", 28002 "Embossing Page %d" with the page number (or the page's label when one is given), 28004
-/// "Cancelling..."; empty for any other id.
+/// Document", 28002 "Embossing Page %d" with the page number (or the page's label when one is given; page 0 is a
+/// blank side), 28004 "Cancelling..."; empty for any other id.
 pub fn progress_text(msgid: u32, page: usize, label: Option<&str>) -> String {
     match msgid {
         28000 => crate::tr!("Starting Document"),
         28002 => match label {
             Some(l) => crate::tr!("Embossing Page {}", l),
+            None if page == 0 => crate::tr!("Embossing a Blank Side"),
             None => crate::tr!("Embossing Page {}", page),
         },
         28004 => crate::tr!("Cancelling..."),
@@ -1400,6 +1407,7 @@ mod tests {
         assert_eq!(progress_text(28000, 1, None), "Starting Document");
         assert_eq!(progress_text(28002, 3, None), "Embossing Page 3");
         assert_eq!(progress_text(28002, 3, Some("c4")), "Embossing Page c4");
+        assert_eq!(progress_text(28002, 0, None), "Embossing a Blank Side");
         assert_eq!(progress_text(28004, 3, None), "Cancelling...");
         assert_eq!(progress_text(28001, 3, None), "");
     }
@@ -1661,7 +1669,7 @@ mod tests {
         assert_eq!([1, 2, 3, 4, 5].map(blanks), [3, 2, 1, 0, 3]);
         assert_eq!(job(&Options { make_up_sides: false, ..o.clone() }, &[page(&["A"])], 1), b"a\r\n\x0c".to_vec());
         // Each copy fills its own sheets.
-        assert_eq!(job_pieces(&o, &[page(&["A"]), page(&["B"])], 2, Sides::All).sides.iter().map(|s| s.0).collect::<Vec<_>>(), [1, 2, 3, 4, 1, 2, 3, 4]);
+        assert_eq!(job_pieces(&o, &[page(&["A"]), page(&["B"])], 2, Sides::All).sides.iter().map(|s| s.0).collect::<Vec<_>>(), [1, 2, 0, 0, 1, 2, 0, 0]);
     }
 
     #[test]

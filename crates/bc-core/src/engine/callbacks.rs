@@ -168,6 +168,11 @@ impl LoadedTables {
         self.absent.insert(code.to_lowercase());
     }
 
+    /// Whether a code was asked for that is neither loaded nor known to be absent.
+    pub fn any_missing(&self) -> bool {
+        !self.missing.is_empty()
+    }
+
     /// The codes asked for since the last call that are neither loaded nor known to be absent.
     pub fn take_missing(&mut self) -> Vec<String> {
         std::mem::take(&mut self.missing)
@@ -283,10 +288,13 @@ impl Languages {
                 Ok(Some((Rc::new(rules), scan)))
             }
             LanguageSource::Shipped(set) => {
-                let t = set.translator_with_scan(&btb, &sct).or_else(|_| set.translator(&btb))?;
+                let t = set.translator_with_scan(&btb, &sct)?;
                 Ok(Some((t.rules.clone(), t.scan.clone())))
             }
-            LanguageSource::Loaded(loaded) => Ok(loaded.borrow_mut().get(&btb)),
+            LanguageSource::Loaded(loaded) => {
+                let t = loaded.borrow_mut().get(&btb);
+                Ok(t.map(|(rules, own)| (rules, super::named_scan_table(&sct).unwrap_or(own))))
+            }
         }
     }
 }

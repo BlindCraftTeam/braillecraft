@@ -366,6 +366,10 @@ pub fn detect(name: &str, bytes: &[u8]) -> FileKind {
     if matches!(ext.as_str(), "asciimath" | "amath") {
         return FileKind::AsciiMath;
     }
+    // An Orbit Reader's own file: its name, with the end-of-text mark after its header.
+    if starts(b"Orbit Research") && bytes.len() > 0x24 && bytes[0x23] == 0x1a {
+        return FileKind::Orbit;
+    }
     // Braille written in Unicode braille patterns (plan line D17), before the tests that read ASCII.
     if unicode_braille(bytes).is_some() {
         return FileKind::FormattedBraille;
@@ -877,5 +881,17 @@ mod tests {
     fn brailleblaster_files() {
         assert_eq!(detect("a.bbx", b"<?xml version=\"1.0\"?><bbdoc xmlns=\"http://brailleblaster.org/ns/bb\"><head></head></bbdoc>"), FileKind::Bbx);
         assert_eq!(detect("a.xml", b"<bbdoc xmlns:utd=\"u\"><blocklist><utd:brl>a</utd:brl></blocklist></bbdoc>"), FileKind::BbxBraille);
+    }
+
+    #[test]
+    fn an_orbit_reader_file_is_known_by_its_header() {
+        let mut file = b"Orbit Research".to_vec();
+        file.resize(0x23, b' ');
+        file.push(0x1a);
+        assert_ne!(detect("notes", &file), FileKind::Orbit);
+        file.extend(b"some braille\r\n");
+        assert_eq!(detect("notes", &file), FileKind::Orbit);
+        file[0x23] = b' ';
+        assert_ne!(detect("notes", &file), FileKind::Orbit);
     }
 }

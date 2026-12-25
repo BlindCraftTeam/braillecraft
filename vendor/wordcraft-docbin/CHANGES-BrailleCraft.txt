@@ -1,0 +1,16 @@
+wordcraft-docbin 0.8.0 of WordCraft (MIT or Apache-2.0, https://github.com/storytold/wordcraft, revision
+9b4b948c6ecf29401e01ad58626d3c1983b83770, crates/docbin), vendored for BrailleCraft's Word 97-2003 import. Changes, each
+marked with a "BrailleCraft:" comment:
+
+src/fmt.rs:
+- Superscript and subscript (sprmCIss) and the language of the text (sprmCRgLid0, sprmCRgLid0_80) are read.
+
+src/lib.rs:
+- Text deleted with changes tracked (sprmCFRMarkDel) is left out.
+- A field whose result has more than one paragraph (a table of contents), or another field in it, is written as its start,
+  its result and its end, so the result's text stays in its paragraphs and an inner field's instruction is not text.
+- A note whose mark was typed by the user is found by its place.
+- A link with an address and a place in it keeps the address, and a quoted text with spaces in its instruction is one.
+- The tests, which need files of WordCraft's repository, are left out.
+
+Cargo.toml: the workspace's versions written out; no lint settings and no test dependencies.

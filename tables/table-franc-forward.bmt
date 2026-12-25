@@ -1,4 +1,4 @@
-# The rules of franc.btb and gendxp.sct, recreated as BrailleCraft table source.
+# The rules of franc.btb and fradxp.sct, recreated as BrailleCraft table source.
 table "franc, print to braille"
 default-char 42
 raw 0
@@ -3658,7 +3658,7 @@ scan tab-width 1
 scan ninmod 0
 scan fold-codes 1
 scan fold-words 1
-scan capital-cessation 1
+scan capital-cessation 0
 scan map-braces 0
 scan font "fts~i fte~i 4 3"
 scan font "fts~b fte~b 4 4"
@@ -3672,6 +3672,6 @@ scan format-word2 27
 scan capital-sign 1
 scan capital-end 2
 scan address-switching 0
-scan mode-words "running" "spacing" "marking" "as-is" "compress" "sentence" "auto-tab" "par" "no-par" "par-skp" "par-ind"
+scan mode-words "rien" "espace" "marque" "conserve" "compress" "phrase" "auto-tab" "par" "no-par" "par-stl" "par-aln"
 scan passage-words 0
 scan doubled-adjectives 0

@@ -276,8 +276,79 @@ fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
     hay.windows(needle.len()).position(|w| w == needle)
 }
 
-/// The built-in link step: the text re-lined; a line holding "<a>TEXT (URL)</a>" is written as
-/// PREFIX<a href="URL">TEXT</a> with the byte that followed "</a>" after it; "<a></a>" is taken out; a link runs on
+/// The text without its tags and processing codes.
+fn untagged(text: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(text.len());
+    let mut in_tag = false;
+    for &b in text {
+        match b {
+            b'<' => in_tag = true,
+            b'>' if in_tag => in_tag = false,
+            _ if !in_tag => out.push(b),
+            _ => {}
+        }
+    }
+    out
+}
+
+/// The link of what stands between "<a>" and "</a>", in each of the four ways the import writes one: "TEXT (URL)", the
+/// hyperlink codes, an address alone, and text alone, which stays plain text. The original knows the first only: it
+/// loses the last letter of the others and puts the codes round an address into the link.
+fn anchor(inner: &[u8]) -> Vec<u8> {
+    let is_address = |a: &[u8]| !a.is_empty() && !a.iter().any(u8::is_ascii_whitespace) && a.iter().any(|b| b":/.#@".contains(b));
+    let link = |address: &[u8], text: &[u8]| {
+        let mut out = b"<a href=\"".to_vec();
+        if address.contains(&b'@') && !address.iter().any(|b| b":/".contains(b)) {
+            out.extend_from_slice(b"mailto:");
+        }
+        for &b in address {
+            match b {
+                b'"' => out.extend_from_slice(b"%22"),
+                b => out.push(b),
+            }
+        }
+        out.extend_from_slice(b"\">");
+        out.extend_from_slice(text);
+        out.extend_from_slice(b"</a>");
+        out
+    };
+    const OPEN: &[u8] = b"<?$rps:h~";
+    const CLOSE: &[u8] = b"<?$rpe:h`>";
+    if let Some(at) = find(inner, OPEN) {
+        let rest = &inner[at + OPEN.len()..];
+        if let Some(n) = find(rest, b"`>") {
+            let mut text = inner[..at].to_vec();
+            let shown = &rest[n + 2..];
+            let end = find(shown, CLOSE);
+            text.extend_from_slice(&shown[..end.unwrap_or(shown.len())]);
+            text.extend_from_slice(end.map_or(&b""[..], |e| &shown[e + CLOSE.len()..]));
+            return link(&rest[..n], &text);
+        }
+    }
+    if inner.ends_with(b")") {
+        // The bracket that belongs to the last one: an address can hold brackets of its own.
+        let mut depth = 0;
+        let open = inner.iter().rposition(|&b| {
+            depth += i32::from(b == b')') - i32::from(b == b'(');
+            depth == 0
+        });
+        if let Some(open) = open {
+            let address = untagged(&inner[open + 1..inner.len() - 1]);
+            if is_address(&address) {
+                return link(&address, inner[..open].strip_suffix(b" ").unwrap_or(&inner[..open]));
+            }
+        }
+    }
+    let address = untagged(inner);
+    let whole = address.contains(&b'@') || find(&address, b"://").is_some() || address.starts_with(b"mailto:");
+    if whole && is_address(&address) {
+        return link(&address, inner);
+    }
+    inner.to_vec()
+}
+
+/// The built-in link step: the text re-lined; a line holding "<a>…</a>" is written with the link `anchor` makes of it
+/// and the byte that followed "</a>" after it; "<a></a>" is taken out; a link runs on
 /// across line feeds (each becomes a space) until its "</a>"; a line of 999 bytes or more also ends at its next space
 /// outside a tag and a link (the original cuts at 999 and loses the byte there); a last line with no line feed is not
 /// written.
@@ -310,24 +381,9 @@ pub fn fixlinks(input: &[u8]) -> Vec<u8> {
                 }
                 None => match (find(&buf, b"<a>"), find(&buf, b"</a>")) {
                     (Some(start), Some(end)) => {
-                        // The URL: from the last "(" before "</a>" (not before "<a>") to the ")" before "</a>".
-                        let mut open = end;
-                        while open > start && buf[open] != b'(' {
-                            open -= 1;
-                        }
-                        let prefix = &buf[..start];
-                        let mut text_end = open;
-                        if text_end > 0 && buf[text_end - 1] == b' ' {
-                            text_end -= 1;
-                        }
-                        let text = &buf[start + 3..text_end.max(start + 3)];
-                        let url = &buf[open + 1..end.saturating_sub(1).max(open + 1)];
-                        out.extend_from_slice(prefix);
-                        out.extend_from_slice(b"<a href=\"");
-                        out.extend_from_slice(url);
-                        out.extend_from_slice(b"\">");
-                        out.extend_from_slice(text);
-                        out.extend_from_slice(b"</a>\n");
+                        out.extend_from_slice(&buf[..start]);
+                        out.extend_from_slice(&anchor(&buf[start + 3..end]));
+                        out.push(b'\n');
                     }
                     _ => {
                         out.extend_from_slice(&buf);
@@ -380,6 +436,21 @@ mod tests {
         let out = fixlinks(b"see <a>Site (http://x.y)</a>, then\nplain\n<a></a>gone\ntail");
         // An empty "<a></a>" leaves an empty line, and the byte after it starts the next.
         assert_eq!(String::from_utf8(out).unwrap(), "see <a href=\"http://x.y\">Site</a>\n, then\nplain\n\ngone\n");
+    }
+
+    #[test]
+    fn every_way_of_importing_a_link_exports_as_a_link_or_its_text() {
+        for (inner, want) in [
+            ("Site (<code>http://x.y/a_(b)</code>)", "<a href=\"http://x.y/a_(b)\">Site</a>"),
+            ("Site (<?$cbi`><?$wb-cb`>http://x.y/a_<?$txi`><?$wb`>(b))", "<a href=\"http://x.y/a_(b)\">Site</a>"),
+            ("<?$rps:h~http://x.y`>the <b>site</b><?$rpe:h`>", "<a href=\"http://x.y\">the <b>site</b></a>"),
+            ("<code>http://x.y/</code>", "<a href=\"http://x.y/\"><code>http://x.y/</code></a>"),
+            ("me@x.y", "<a href=\"mailto:me@x.y\">me@x.y</a>"),
+            ("link", "link"),
+            ("Site (big)", "Site (big)"),
+        ] {
+            assert_eq!(String::from_utf8(anchor(inner.as_bytes())).unwrap(), want, "{inner}");
+        }
     }
 
     #[test]

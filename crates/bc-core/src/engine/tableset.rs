@@ -26,6 +26,8 @@ pub struct TableSet {
     entries: Vec<TableEntry>,
     by_code: HashMap<String, usize>,
     compiled: RefCell<HashMap<usize, Rc<Translator>>>,
+    /// The translators with another scan table than their source's: by the index line and the scan table code.
+    paired: RefCell<HashMap<(usize, String), Rc<Translator>>>,
 }
 
 impl TableSet {
@@ -56,7 +58,7 @@ impl TableSet {
         for (i, e) in entries.iter().enumerate() {
             by_code.entry(e.rules.clone()).or_insert(i);
         }
-        Ok(TableSet { folder, entries, by_code, compiled: RefCell::new(HashMap::new()) })
+        Ok(TableSet { folder, entries, by_code, compiled: RefCell::new(HashMap::new()), paired: RefCell::new(HashMap::new()) })
     }
 
     pub fn entries(&self) -> &[TableEntry] {
@@ -77,13 +79,16 @@ impl TableSet {
         self.compiled_at(i)
     }
 
-    /// The translator for a rules table code with a given scan table code (as an export step names the pair).
+    /// The translator for a rules table code with a given scan table code, as a document or an export step names the pair;
+    /// with the rules table's own scan table when no scan table has that code.
     pub fn translator_with_scan(&self, rules_code: &str, scan_code: &str) -> Result<Rc<Translator>, EngineError> {
         let (rules, scan) = (rules_code.trim().to_lowercase(), scan_code.trim().to_lowercase());
-        let Some(i) = self.entries.iter().position(|e| e.rules == rules && e.scan == scan) else {
-            return Err(EngineError::Read(format!("no translation table {rules_code}+{scan_code} in {}", self.folder.display())));
-        };
-        self.compiled_at(i)
+        if let Some(i) = self.entries.iter().position(|e| e.rules == rules && e.scan == scan) {
+            return self.compiled_at(i);
+        }
+        let own = self.translator(&rules)?;
+        let key = (self.by_code[&rules], scan);
+        Ok(self.paired.borrow_mut().entry(key).or_insert_with_key(|(_, scan)| Rc::new(own.with_scan_named(scan))).clone())
     }
 
     fn compiled_at(&self, i: usize) -> Result<Rc<Translator>, EngineError> {
@@ -103,6 +108,26 @@ impl TableSet {
 mod tests {
     use super::*;
 
+    /// The scan table a document names is the one its text is read through: a learning step of UEB knows a passage of
+    /// capitals and hands emphasis on as codes, and the same rules read with the general scan table do not.
+    #[test]
+    fn a_document_reads_through_its_own_scan_table() {
+        let set = TableSet::open(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tables")).unwrap();
+        for e in set.entries().iter().filter(|e| e.scan != "scan") {
+            let source = std::fs::read_to_string(set.folder.join(format!("{}.bmt", e.table))).unwrap();
+            let lines: Vec<&str> = source.lines().filter(|l| l.starts_with("scan ")).collect();
+            let own = crate::engine::compile::scan_tables(&format!("scan-table x\n{}", lines.join("\n"))).unwrap();
+            assert_eq!(Some(&own["x"]), crate::engine::named_scan_table(&e.scan).as_ref(), "{}", e.table);
+        }
+        let step = set.translator_with_scan("engun11", "enudxp").unwrap();
+        let ueb = set.translator_with_scan("enuncp", "enudxp").unwrap();
+        let general = set.translator_with_scan("engun11", "gendxp").unwrap();
+        let text = "THIS IS A TEST";
+        assert!(ueb.translate(text).unwrap().starts_with(",,,"), "{}", ueb.translate(text).unwrap());
+        assert!(step.translate(text).unwrap().starts_with(",,,"), "{}", step.translate(text).unwrap());
+        assert!(!general.translate(text).unwrap().starts_with(",,,"));
+    }
+
     /// Every shipped table file is in the index, and every table a language names is there, but for Bashkir's from
     /// braille to print, which the list names and nobody has. (engine::tests compiles them all.)
     #[test]
@@ -121,10 +146,20 @@ mod tests {
         assert_eq!(named, files);
         let list = crate::table_list::TableList::read(folder.join("languages.tsv")).unwrap();
         let mut missing = Vec::new();
+        let mut first = std::collections::HashSet::new();
         for e in &list.entries {
             for code in [&e.tables[0], &e.tables[2]] {
                 if set.entry(code).is_none() {
                     missing.push(format!("{}: {code}", e.name));
+                }
+            }
+            for scan in [&e.tables[1], &e.tables[3]] {
+                assert!(crate::engine::named_scan_table(scan).is_some(), "{}: {scan}", e.name);
+            }
+            // The scan table of the index is that of the first table set that names the rules table.
+            for (rules, scan) in [(&e.tables[0], &e.tables[1]), (&e.tables[2], &e.tables[3])] {
+                if first.insert(rules.clone()) {
+                    assert_eq!(set.entry(rules).map_or(scan, |e| &e.scan), scan, "{}: {rules}", e.name);
                 }
             }
         }

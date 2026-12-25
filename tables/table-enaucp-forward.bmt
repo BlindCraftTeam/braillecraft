@@ -1,4 +1,4 @@
-# The rules of enaucp.btb and gendxp.sct, recreated as BrailleCraft table source.
+# The rules of enaucp.btb and amedxp.sct, recreated as BrailleCraft table source.
 table "enaucp, print to braille"
 default-char 42
 raw 0
@@ -3803,7 +3803,7 @@ scan font "fts~u fte~u 4 3"
 scan font "fts~s fte~s 4 3"
 scan spare 0
 scan passage-ends 0
-scan nxsls 0
+scan nxsls 1
 scan format-word 28
 scan format-word2 27
 scan capital-sign 1

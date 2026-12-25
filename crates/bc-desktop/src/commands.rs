@@ -202,9 +202,20 @@ fn formatted_braille_importer() {
         for c in 7..=44 {
             d.enable(c, !raw);
         }
+        // A corner is for the braille or for the print page numbers of the same pages, not for both; None is for all.
+        for (a, b) in [(0, 2), (1, 3)] {
+            for (one, other) in [(a, b), (b, a)] {
+                if let Some(k) = d.radio(&GROUPS[other]).filter(|&k| k > 0) {
+                    d.enable(GROUPS[one][k], false);
+                }
+            }
+        }
     };
     if let Some(cb) = d.win(6).and_then(|w| w.as_widget::<CheckBox>()) {
         cb.on_toggled(move |_| apply());
+    }
+    for c in GROUPS.iter().flatten() {
+        d.on_radio(*c, apply);
     }
     // Applied once the dialog is showing.
     wxdragon::call_after(Box::new(apply));
@@ -279,14 +290,11 @@ const KEPT_IMPORT_OPTIONS: &[Kept] = &[
     Kept::Flag(21, "ImportOptions", "RemoveDashSpaces", false),
     Kept::Choice(23, "Word", "UnknownCharacters", &["ignore", "asterisc", "hex"], UNKNOWN_ITEMS, 0),
     Kept::Flag(24, "Word", "HanScriptAuto", true),
-    // The setting has the four words Mandarin, Cantonese, Japanese and Korean (Zhuyin is reached only through the
-    // zhtwcp table, import_chain::han_start_state). INFERENCE: the dialog's fifth button, Zhuyin (30), has no word,
-    // so choosing it keeps the default.
     Kept::Radios(26, "Word", "HanScriptLanguage", HAN_LANGUAGES, 0),
 ];
 
-/// The words of the HanScriptLanguage setting, by value (0 Mandarin to 3 Korean).
-const HAN_LANGUAGES: &[&str] = &[bc_core::mark!("Mandarin"), bc_core::mark!("Cantonese"), bc_core::mark!("Japanese"), bc_core::mark!("Korean")];
+/// The words of the HanScriptLanguage setting, by value (0 Mandarin to 4 Zhuyin).
+const HAN_LANGUAGES: &[&str] = &[bc_core::mark!("Mandarin"), bc_core::mark!("Cantonese"), bc_core::mark!("Japanese"), bc_core::mark!("Korean"), bc_core::mark!("Zhuyin")];
 
 /// Global, WordPerfect Importer (1035).
 const KEPT_WORDPERFECT: &[Kept] = &[
@@ -433,8 +441,33 @@ fn hundredths_text(n: i64) -> String {
 }
 
 /// A number with up to two decimals read back as hundredths; None when the text is not a number.
+/// It is the number at the start of the text; what follows it is left ("1 cm" is 1).
 fn parse_hundredths(text: &str) -> Option<i64> {
-    text.trim().parse::<f64>().ok().filter(|x| x.is_finite()).map(|x| (x * 100.0).round() as i64)
+    let t = text.trim_start();
+    let sign = usize::from(t.starts_with(['+', '-']));
+    let mut point = false;
+    let end = t[sign..].find(|c: char| !(c.is_ascii_digit() || (c == '.' && !std::mem::replace(&mut point, true)))).map_or(t.len(), |n| n + sign);
+    t[..end].parse::<f64>().ok().map(|x| (x * 100.0).round() as i64)
+}
+
+/// The WordPerfect Importer's indent (16): a unit typed after the number chooses Centimeters ("c") or Inches ("i" or a
+/// double quote).
+fn indent_unit(d: &Dlg) {
+    let (id, dialog) = (d.id, d.dialog);
+    if let Some(t) = d.win(16).and_then(|w| w.as_widget::<TextCtrl>()) {
+        t.on_text_updated(move |_| {
+            let d = Dlg { id, dialog, page: None };
+            let text = d.text(16);
+            let unit = text.chars().find_map(|c| match c {
+                'c' | 'C' => Some(1),
+                'i' | 'I' | '"' => Some(0),
+                _ => None,
+            });
+            if let Some(n) = unit {
+                d.set_radio(&[18, 19], n);
+            }
+        });
+    }
 }
 
 /// Seconds shown as File Locations shows the autosave time: whole minutes as the minutes alone (300 is "5"), any
@@ -471,6 +504,9 @@ mod kept_tests {
         assert_eq!(parse_hundredths(" 1.5 "), Some(150));
         assert_eq!(parse_hundredths("2"), Some(200));
         assert_eq!(parse_hundredths("cm"), None);
+        assert_eq!(parse_hundredths("1 cm"), Some(100));
+        assert_eq!(parse_hundredths("-.5\""), Some(-50));
+        assert_eq!(parse_hundredths("1.2.3"), Some(120));
     }
 
     #[test]
@@ -629,15 +665,38 @@ fn insert_shown(s: &Shown) {
     }
 }
 
+/// Puts `s` in at the caret, which stays before it; a selection is only given up, its text stays (Insert File).
+fn insert_at_caret(s: &Shown) {
+    app::with(|a| {
+        if let Some(i) = a.active {
+            let caret = a.docs[i].caret();
+            a.docs[i].select_doc(caret, caret);
+        }
+    });
+    insert_before_caret(s);
+}
+
+/// Puts `s` in place of the selection, the caret before it.
+fn insert_before_caret(s: &Shown) {
+    let from = app::with(|a| a.doc().map(|d| d.selection().0));
+    insert_shown(s);
+    if let Some(from) = from {
+        select_range(from as i64, from as i64);
+    }
+}
+
 /// Puts `before` at the start of the selection and `after` at its end (codes, as a pair); the same text stays
 /// selected between them. With no selection the caret goes between the two.
-fn wrap_selection(before: &Shown, after: &Shown) {
+pub(crate) fn wrap_selection(before: &Shown, after: &Shown) {
     let area = app::with(|a| {
         let i = a.active?;
         let (from, to) = a.docs[i].selection();
+        let back = a.docs[i].caret() < to;
         a.edit(i, to, to, after);
         a.edit(i, from, from, before);
         let (start, end) = bc_core::menu_codes::pair_selection(from, to, before.text.chars().count());
+        // The caret at the end of the selection it was at.
+        let (start, end) = if back { (end, start) } else { (start, end) };
         a.docs[i].select_doc(start, end);
         a.show_area(i, None);
         Some(a.docs[i].area)
@@ -707,6 +766,13 @@ pub fn prompt(which: Prompt) {
         Err(m) => message(m),
         Ok(None) => {}
         Ok(Some(s)) => {
+            let selected = app::with(|a| a.doc().is_some_and(|d| d.selection().0 != d.selection().1));
+            if range.is_none() && selected {
+                if yes_no(bc_core::menu_codes::REPLACE_QUESTION) {
+                    insert_before_caret(&s);
+                }
+                return;
+            }
             let area = app::with(|a| {
                 let i = a.active?;
                 match range {
@@ -734,9 +800,9 @@ fn select_range(from: i64, to: i64) {
     });
 }
 
-/// Puts `code` before every line start inside the selection and at its start (one undo step); with no selection
+/// Puts `code` before every word inside the selection and at its start (one undo step); with no selection
 /// at the caret.
-fn insert_each_line(code: &Shown) {
+pub(crate) fn insert_each_word(code: &Shown) {
     let area = app::with(|a| {
         let i = a.active?;
         let (from, to) = a.docs[i].selection();
@@ -744,11 +810,18 @@ fn insert_each_line(code: &Shown) {
             documents::type_in(a, i, code);
             return Some(a.docs[i].area);
         }
-        let places = bc_core::menu_codes::each_line_places(&a.docs[i].shown().text, from, to);
+        let places = bc_core::menu_codes::each_word_places(&a.docs[i].shown().text, from, to);
+        let back = a.docs[i].caret() < to;
         a.edit_by(i, |e| {
             e.put_at(&places, code);
             Shown::default()
         });
+        // The same words stay selected.
+        let n = code.text.chars().count();
+        let (start, end) = (from + n, to + n * places.len());
+        let (start, end) = if back { (end, start) } else { (start, end) };
+        a.docs[i].select_doc(start, end);
+        a.show_area(i, None);
         Some(a.docs[i].area)
     });
     if let Some(area) = area {
@@ -756,7 +829,7 @@ fn insert_each_line(code: &Shown) {
     }
 }
 
-/// A Layout menu code item: a pair wraps the selection, an each-line item goes at each line start of it, and any
+/// A Layout menu code item: a pair wraps the selection, an each-word item goes at each word of it, and any
 /// other item, with text selected, first asks whether the selection is to be replaced (No leaves it as it is).
 fn insert_code(id: i32) {
     let Some(code) = codes::insert(id) else { return };
@@ -765,15 +838,18 @@ fn insert_code(id: i32) {
         from != to
     }));
     let replace = || !selected || yes_no(bc_core::menu_codes::REPLACE_QUESTION);
+    // In place of a selection, the caret stays before it.
+    let put = if selected { insert_before_caret } else { insert_shown };
     // What a code item puts in is codes, except the signs and the hard space, which are text.
     match code {
         Insert::Text(s) => {
             if replace() {
-                insert_shown(&Shown::marked(s));
+                put(&Shown::marked(s));
             }
         }
         Insert::Pair(a, b) => wrap_selection(&Shown::marked(a), &Shown::marked(b)),
-        Insert::EachLine(s) => insert_each_line(&Shown::marked(s)),
+        Insert::Before(s) => wrap_selection(&Shown::marked(s), &Shown::default()),
+        Insert::EachWord(s) => insert_each_word(&Shown::marked(s)),
         Insert::Setting(which) => {
             let s = app::with(|a| {
                 let sc = &a.settings.shortcuts;
@@ -790,7 +866,7 @@ fn insert_code(id: i32) {
                 }
             });
             if replace() {
-                insert_shown(&s);
+                put(&s);
             }
         }
     }
@@ -1055,7 +1131,7 @@ pub fn run(id: i32, checked: bool) {
                 d.set_own_items(23, UNKNOWN_ITEMS, Some(0));
             });
         }
-        3114 => kept_settings_dialog(1035, KEPT_WORDPERFECT, |_| {}),
+        3114 => kept_settings_dialog(1035, KEPT_WORDPERFECT, indent_unit),
         3115 => {
             kept_settings_dialog(1036, KEPT_WORD, |d| {
                 d.set_own_items(10, PRINT_PAGE_ITEMS, Some(0));
@@ -1541,6 +1617,10 @@ pub(crate) fn open_dx_document(path: &Path) -> Option<u64> {
                 let name = doc.tables[k].trim().to_lowercase();
                 if name.is_empty() { defaults[k].to_string() } else { name }
             });
+            // The first one's own companions, whatever the file names beside it.
+            if let Some(tables) = translation::with_list(|l| l.settled(&d.tables)) {
+                d.tables = tables;
+            }
         }
         a.apply_view();
         a.set_title();
@@ -1846,7 +1926,7 @@ fn read_import(bytes: &[u8], choice: &ImportChoice) -> Option<ReadImport> {
         // it goes into.
         FileKind::Pdf | FileKind::Picture => {
             let styles: Vec<String> = app::with(|a| a.doc().map(|d| d.styles.iter().map(|s| s.name.clone()).collect())).unwrap_or_default();
-            match crate::ocr::import_pdf(bytes, &styles) {
+            match crate::ocr::import_pdf(bytes, &styles, &choice.template.clone().unwrap_or_else(translation::default_template)) {
                 Ok(running) => Some((Shown::from_running(&running), Some(false), None)),
                 Err(e) => {
                     message(&e);
@@ -1892,7 +1972,7 @@ fn read_import(bytes: &[u8], choice: &ImportChoice) -> Option<ReadImport> {
                 let table_of = translation::style_table(&styles);
                 let na = encodings::find(encodings::DEFAULT);
                 let print = translating(bc_core::mark!("BrailleCraft Document Importer"), braille.text.len(), || {
-                    translation::back(table, &braille, &app::initial_codes_of(&styles), na, &table_of)
+                    translation::back(&[table.to_string(), String::new()], &braille, na, &table_of)
                 });
                 return match print {
                     Ok(print) => Some((print, Some(false), None)),
@@ -2066,7 +2146,7 @@ fn wordperfect_options() -> bc_core::wp_import::Options {
 /// The kept settings are read, not the dialogs' memory: the memory is empty after a restart, and it holds a list's
 /// place as the box shows it, which for the sorted Hyperlinks and Print Page Breaks lists is not the setting's place
 /// (choosing Both Text and URLs and OK, then importing, gave the URLs only).
-fn word_options(template: &str) -> bc_core::word::Options {
+pub(crate) fn word_options(template: &str) -> bc_core::word::Options {
     let mut o = bc_core::word::Options::default();
     let flag = |table: &[Kept], cid: i32, d: bool| kept_value(table, cid).map_or(d, |v| v != 0);
     let choice = |table: &[Kept], cid: i32, d: usize| kept_value(table, cid).unwrap_or(d);
@@ -2140,7 +2220,7 @@ fn insert_file() {
         if music_notice(true) {
             let code = app::with(|a| a.doc_mut().map(|d| bc_core::music::insert(&mut d.file_sections, &name, &bytes)));
             if let Some(code) = code {
-                insert_shown(&code);
+                insert_at_caret(&code);
             }
         }
         return;
@@ -2206,7 +2286,7 @@ fn insert_file() {
             });
         }
     });
-    insert_shown(&shown);
+    insert_at_caret(&shown);
     app::with(|a| {
         if let Some(d) = a.doc_mut() {
             d.history.end();
@@ -2959,8 +3039,9 @@ fn open_pdf(path: &Path) -> Option<u64> {
             return None;
         }
     };
-    let styles: Vec<String> = translation::template_style_list(&translation::default_template()).into_iter().map(|s| s.name).collect();
-    let running = match crate::ocr::import_pdf(&bytes, &styles) {
+    let template = translation::default_template();
+    let styles: Vec<String> = translation::template_style_list(&template).into_iter().map(|s| s.name).collect();
+    let running = match crate::ocr::import_pdf(&bytes, &styles, &template) {
         Ok(t) => t,
         Err(e) => {
             message(&e);
@@ -3319,7 +3400,7 @@ fn print_job(i: usize, key: u64, pages: &[bc_core::format::Page], chosen: &[Opti
                         .map(|l| {
                             let t = l.text.trim_end();
                             (!t.trim().is_empty())
-                                .then(|| translation::back(&doc.tables[2], &Shown::plain(t), &doc.initial_codes(), enc, &styles).ok().map(|s| s.text))
+                                .then(|| translation::back(&doc.tables[2..], &Shown::plain(t), enc, &styles).ok().map(|s| s.text))
                                 .flatten()
                         })
                         .collect(),
@@ -3539,10 +3620,19 @@ pub fn emboss_with(skip: Option<u32>) {
     if options.ink.is_some() {
         options.ink = Some(own_ink(i, &options, &layout, &pages, &chosen, &sides));
     }
-    // The Interpoint 55 renders its own dots (spec B30); its job goes in one piece.
+    // The Interpoint 55 renders its own dots (spec B30).
     if setup.driver(&model) == bc_core::emboss_p55::DRIVER {
         if let Some(form) = model.forms.iter().find(|f| f.id.eq_ignore_ascii_case(&layout.form)).or(model.forms.first()) {
-            if let Err(e) = emb::elekul_send(&setup, form, &options, &sides, copies, &target, &name) {
+            let progress = EmbossProgress::open(&name);
+            progress.status(28000, 0);
+            let sent = emb::elekul_job(&setup, form, &options, &sides, copies, &target)
+                .and_then(|job| match send_by_page(&progress, &target, None, &name, false, job) {
+                    // Cancelled while the embosser was waited for: nothing said.
+                    Ok(()) | Err(bc_core::emboss_out::Failure::Cancelled) => Ok(()),
+                    Err(e) => Err(e.message()),
+                });
+            progress.close();
+            if let Err(e) = sent {
                 message(&e);
                 message("Printing failed.");
             }
@@ -3839,7 +3929,7 @@ fn with_ink_runs<T>(
                         Some((s, e)) => text.slice(s, e),
                         None => Shown::plain(&shown.get(n).map(|l| l.iter().skip(run.start).take(run.cells.chars().count()).collect::<String>()).unwrap_or_default()),
                     };
-                    translation::back(&doc.tables[2], &source, &doc.initial_codes(), enc, &styles).map(|s| ink::without_codes(&s)).unwrap_or_default()
+                    translation::back(&doc.tables[2..], &source, enc, &styles).map(|s| ink::without_codes(&s)).unwrap_or_default()
                 })
             })
             .collect()
@@ -3851,11 +3941,35 @@ fn with_ink_runs<T>(
 /// document goes through the engine in one run; the result keeps the codes, and its
 /// lines and pages are laid out from them.
 fn translate_document() {
+    // A document File, Translate made is translated after a question, until "Do not display this warning again" is
+    // checked with Yes.
+    if app::with(|a| a.doc().is_some_and(|d| d.translated)) && !translate_again() {
+        return;
+    }
     if let Err(e) = translate_active() {
         if !e.is_empty() {
             message(&e);
         }
     }
+}
+
+/// The warning (dialog 1053) before a translation is translated: whether to go on.
+fn translate_again() -> bool {
+    const KEPT: (&str, &str) = ("Mutable", "AlreadyTranslatedWarning");
+    if settings_store::kept_answer(KEPT.0, KEPT.1) == Some(1) {
+        return true;
+    }
+    let d = open_dialog(1053, None);
+    d.on_button(5, {
+        let dialog = d.dialog;
+        move || dialog.end_modal(wxdragon::id::ID_OK)
+    });
+    let yes = d.show_focused(5) == 1;
+    if yes && d.checked(7) {
+        settings_store::keep_answer(KEPT.0, KEPT.1, 1);
+    }
+    d.destroy();
+    yes
 }
 
 /// File, Translate on the active document: the new document's key, or the message saying why none was made (empty
@@ -3875,7 +3989,7 @@ pub struct TranslateInput {
     text: bc_core::doctext::Shown,
     kind: DocKind,
     tables: [String; 4],
-    initial: String,
+    caret: usize,
     template: String,
     styles: Vec<Style>,
     /// The document's music files, which the translation keeps (bc_core::music).
@@ -3891,6 +4005,7 @@ pub struct TranslateInput {
     print_page: (u32, u32),
     hyphen: app::Hyphen,
     settings: Vec<u8>,
+    ebraille: bc_core::ebraille::Metadata,
 }
 
 /// The translation inputs of the document with this key.
@@ -3901,7 +4016,7 @@ pub fn translate_input(key: u64) -> Option<TranslateInput> {
             text: d.shown(),
             kind: d.kind,
             tables: d.tables.clone(),
-            initial: d.initial_codes(),
+            caret: d.caret(),
             template: d.template.clone(),
             styles: d.styles.clone(),
             music: bc_core::music::carried(&d.file_sections),
@@ -3914,6 +4029,7 @@ pub fn translate_input(key: u64) -> Option<TranslateInput> {
             print_page: if d.kind == DocKind::Braille { d.print_page } else { (d.lines, d.cells) },
             hyphen: d.hyphen,
             settings: d.file_settings.clone(),
+            ebraille: d.ebraille.clone(),
         })
     })
 }
@@ -3923,7 +4039,7 @@ const LONG_TRANSLATION: usize = 100_000;
 
 /// Runs a translation of `len` characters: a long one on a thread of its own, which reads its own tables, with a
 /// progress window titled `title`.
-fn translating(title: &str, len: usize, make: impl FnOnce() -> Result<Shown, String> + Send) -> Result<Shown, String> {
+fn translating<T: Send>(title: &str, len: usize, make: impl FnOnce() -> Result<T, String> + Send) -> Result<T, String> {
     match translation::folder().filter(|_| len > LONG_TRANSLATION) {
         Some(tables) => crate::wait::run(title, bc_core::mark!("Translating the document..."), || translation::load(&tables).and_then(|_| make())),
         None => {
@@ -3935,22 +4051,21 @@ fn translating(title: &str, len: usize, make: impl FnOnce() -> Result<Shown, Str
 
 /// File, Translate from a document's inputs: the new document's key, or the message saying why none was made.
 pub fn translate_from(input: TranslateInput) -> Result<u64, String> {
-    let TranslateInput { text, kind, tables, initial, template, styles, music, numbers, name, untitled, embosser, layout, emb_page, print_page, hyphen, settings } = input;
+    let TranslateInput { text, kind, tables, caret, template, styles, music, numbers, name, untitled, embosser, layout, emb_page, print_page, hyphen, settings, ebraille } = input;
     let style_table = translation::style_table(&styles);
-    if text.text.trim().is_empty() {
+    if text.text.is_empty() {
         return Err(bc_core::mark!("The file that you are trying to translate is empty.").into());
     }
     let enc = app::with(|a| a.encoding());
     let to_braille = kind == DocKind::Print;
-    // The document's initial codes are in force from the start; the new document carries them too.
     let make = || {
         if to_braille {
-            translation::forward(&tables[0], &text, &initial, enc, &style_table)
+            translation::forward_at(&tables[..2], &text, Some(caret), enc, &style_table)
         } else {
-            translation::back(&tables[2], &text, &initial, enc, &style_table)
+            translation::back_at(&tables[2..], &text, Some(caret), enc, &style_table)
         }
     };
-    let out = translating("BrailleCraft", text.text.len(), make).map_err(|e| bc_core::tr!("Translation failed: {e}", e))?;
+    let (out, caret) = translating("BrailleCraft", text.text.len(), make).map_err(|e| bc_core::tr!("Translation failed: {e}", e))?;
     let new_name = (!untitled).then(|| {
         // Without its file type: what stands after the last dot, when it looks like one.
         let file_type = |ext: &str| (1..=5).contains(&ext.len()) && ext.bytes().all(|b| b.is_ascii_alphanumeric());
@@ -3961,12 +4076,14 @@ pub fn translate_from(input: TranslateInput) -> Result<u64, String> {
     app::with(|a| {
         if let Some(i) = a.index_of(key) {
             a.docs[i].tables = tables.clone();
-            a.docs[i].set_initial_codes(&initial);
             a.docs[i].template = template.clone();
             a.docs[i].styles = styles.clone();
             a.docs[i].page_numbers = numbers;
             a.docs[i].file_sections = music;
             a.docs[i].file_settings = settings;
+            a.docs[i].ebraille = ebraille;
+            a.docs[i].translated = true;
+            a.docs[i].select_doc(caret, caret);
             a.docs[i].embosser = embosser;
             a.docs[i].layout = layout;
             a.docs[i].emb_page = emb_page;
@@ -4814,8 +4931,7 @@ fn code_list() {
     // The category boxes (All, then Page, Line, Tab, European, Greek Letters, CBC, Math, Miscellaneous) and the codes
     // they show: the list holds the codes whose category is checked, All shows every code, and the boxes are kept
     // for the session from OK or a double-click, before the parameters are checked (bc_core::menu_codes).
-    // INFERENCE: the boxes at the start (All, Page, Line and Tab) are not known.
-    use bc_core::menu_codes::{code_list_kept_after, code_list_ok, code_list_shown, CodeListAction};
+    use bc_core::menu_codes::{code_list_chosen, code_list_kept_after, code_list_ok, code_list_shown, CodeListAction};
     const BOXES: [i32; 8] = [9, 10, 11, 12, 13, 14, 15, 16];
     thread_local! {
         static KEPT: std::cell::Cell<(bool, u32)> = const { std::cell::Cell::new((true, 7)) };
@@ -4838,11 +4954,14 @@ fn code_list() {
     fn chosen_code(d: &Dlg) -> Option<usize> {
         d.selection(18).and_then(|i| shown(d).get(i as usize).copied())
     }
+    // The Flush Right with Leader code of Global, Shortcut Preferences, which the list has too.
+    fn flush_right() -> String {
+        app::with(|a| a.settings.shortcuts.flush_right_leader.clone())
+    }
     // OK and a double-click: the boxes are kept first, then the parameters checked. With a code chosen, a space
     // in them is refused with the dialog left open; with none chosen the dialog closes first.
     fn accept(d: &Dlg, double_click: bool) {
-        let chosen = chosen_code(d).map(|i| codes::CODE_LIST[i].0);
-        let outcome = code_list_ok(chosen, &d.text(22));
+        let outcome = code_list_ok(chosen_code(d), &d.text(22), &flush_right());
         let action = match (double_click, outcome.close) {
             (true, _) => CodeListAction::DoubleClick,
             (false, true) => CodeListAction::Ok,
@@ -4883,7 +5002,7 @@ fn code_list() {
         let me = Dlg { id: d.id, dialog: d.dialog, page: d.page };
         // The label shows the code with each "&" doubled, so it is not taken as a mnemonic.
         list.on_selection_changed(move |_| {
-            let code = chosen_code(&me).map(|i| format!("[{}]", codes::CODE_LIST[i].0)).unwrap_or_default();
+            let code = chosen_code(&me).map(|i| code_list_chosen(i, &flush_right())).unwrap_or_default();
             me.set_text(20, &code.replace('&', "&&"));
         });
         let me = Dlg { id: d.id, dialog: d.dialog, page: d.page };
@@ -5126,13 +5245,53 @@ fn show_block(d: &Dlg, b: &bc_core::emboss_setup::Block) {
     d.set_checked(24, b.layout.interline != 0);
 }
 
-/// A page block corrected to the setup chosen in Embosser Setup's list (none for "(No Target Embosser)").
-fn fit_to_choice(d: &Dlg, block: &bc_core::emboss_setup::Block) -> bc_core::emboss_setup::Block {
-    let setup = d.selected_text(7).filter(|s| s != NO_EMBOSSER).and_then(|n| crate::embosser::load_setup(&n));
+/// The setup chosen in Embosser Setup's list, None for "(No Target Embosser)".
+fn chosen_setup(d: &Dlg) -> Option<bc_core::emboss_setup::Setup> {
+    d.selected_text(7).filter(|s| s != NO_EMBOSSER).and_then(|n| crate::embosser::load_setup(&n))
+}
+
+/// Runs `f` with the setup chosen in Embosser Setup's list and its model, None for "(No Target Embosser)".
+fn with_choice<R>(d: &Dlg, f: impl FnOnce(Option<(&bc_core::emboss_setup::Setup, &bc_core::embossers::Model)>) -> R) -> R {
+    let setup = chosen_setup(d);
     crate::embosser::with_catalog(|cat| {
         let model = cat.ok().zip(setup.as_ref()).and_then(|(cat, s)| crate::embosser::find_model(cat, &s.model));
-        bc_core::emboss_setup::fit_block(setup.as_ref().zip(model), block)
+        f(setup.as_ref().zip(model))
     })
+}
+
+/// A page block corrected to the setup chosen in Embosser Setup's list (none for "(No Target Embosser)").
+fn fit_to_choice(d: &Dlg, block: &bc_core::emboss_setup::Block) -> bc_core::emboss_setup::Block {
+    with_choice(d, |target| bc_core::emboss_setup::fit_block(target, block))
+}
+
+/// What Embosser Setup shows: the setup whose page is in the fields (empty for "(No Target Embosser)"), that page as it
+/// was put there, and the page a choice of no setup, or in Document mode of any setup, starts from.
+struct SetupPage {
+    setup: String,
+    page: bc_core::emboss_setup::Block,
+    start: bc_core::emboss_setup::Block,
+}
+
+/// The page of the setup now chosen put into the fields: in Global mode the setup's own, in Document mode the
+/// document's, corrected to the setup; the form box, and what is enabled, follow the choice.
+fn show_setup_page(d: &Dlg, global: bool, shown: &mut SetupPage) {
+    let setup = chosen_setup(d);
+    let own = setup.as_ref().and_then(|s| s.page.clone()).filter(|_| global);
+    let wanted = own.unwrap_or_else(|| shown.start.clone());
+    let page = with_choice(d, |target| match target {
+        Some((s, m)) => bc_core::emboss_sheet::page_on(s, m, &wanted),
+        None => bc_core::emboss_setup::fit_block(None, &wanted),
+    });
+    fill_setup_forms(d, &page.layout.form);
+    show_block(d, &page);
+    apply_setup_target(d, global);
+    shown.setup = setup.map(|s| s.shown_name()).unwrap_or_default();
+    shown.page = page;
+}
+
+/// The page in the fields, on the paper shown there.
+fn typed_page(d: &Dlg, shown: &SetupPage) -> bc_core::emboss_setup::Block {
+    read_block(d, shown_form(d).unwrap_or_else(|| shown.page.layout.form.clone()), &shown.page)
 }
 
 /// Document / Global: Embosser Setup (dialog 1032, spec 25 section 2b). Document: the document's setup and its
@@ -5226,135 +5385,10 @@ fn embosser_setup(global: bool) {
         }
         _ => (emb::default_setup().unwrap_or_default(), default_layout, default_cells, default_lines),
     };
-    let d = open_dialog(1032, global.then_some(bc_core::mark!("Global: Embosser Setup")));
-    let (id, dialog) = (d.id, d.dialog);
-    fill_setup_list(&d, &setup);
-    fill_setup_forms(&d, &layout.form);
-    // The block is corrected to the setup silently as the dialog opens; this corrected block is what the
-    // reformatting question compares with on OK.
-    let opened = fit_to_choice(&d, &bc_core::emboss_setup::Block { layout: layout.clone(), cells, lines });
-    show_block(&d, &opened);
-    apply_setup_target(&d, global);
-    // A new choice in the list keeps the form the page block shows where the new list has it (the block is read
-    // from the controls, then the form box is filled and the block's form selected, else its first item).
-    let block_form = std::rc::Rc::new(std::cell::RefCell::new(layout.form.clone()));
-    if let Some(forms) = d.win(13).and_then(|w| w.as_widget::<Choice>()) {
-        let bf = block_form.clone();
-        forms.on_selection_changed(move |_| {
-            if let Some(code) = shown_form(&Dlg { id, dialog, page: None }) {
-                *bf.borrow_mut() = code;
-            }
-        });
-    }
-    if let Some(list) = d.win(7).and_then(|w| w.as_widget::<ListBox>()) {
-        let bf = block_form.clone();
-        let base = opened.clone();
-        // A new choice: the block read from the fields, the form box filled for the new setup, the block corrected
-        // to it silently and shown.
-        list.on_selection_changed(move |_| {
-            let d = Dlg { id, dialog, page: None };
-            let form = bf.borrow().clone();
-            let typed = read_block(&d, form.clone(), &base);
-            fill_setup_forms(&d, &form);
-            if let Some(code) = shown_form(&d) {
-                *bf.borrow_mut() = code;
-            }
-            let mut typed = typed;
-            typed.layout.form = bf.borrow().clone();
-            show_block(&d, &fit_to_choice(&d, &typed));
-            apply_setup_target(&d, global);
-        });
-    }
-    if global {
-        // New and Modify Embosser open the setup sheet; a setup kept from it is chosen in the list, and the form box
-        // and the enabled controls follow it as after a choice in the list.
-        let bf = block_form.clone();
-        let refresh = move |d: &Dlg| {
-            let form = bf.borrow().clone();
-            fill_setup_forms(d, &form);
-            if let Some(code) = shown_form(d) {
-                *bf.borrow_mut() = code;
-            }
-            apply_setup_target(d, true);
-        };
-        let (refresh_sheet, refresh_remove) = (refresh.clone(), refresh);
-        let sheet = move |modify: bool| {
-            let d = Dlg { id, dialog, page: None };
-            let old = d.selected_text(7).filter(|s| s != NO_EMBOSSER);
-            if modify && old.is_none() {
-                return;
-            }
-            emb::with_catalog(|cat| match cat {
-                Err(e) => message(e),
-                Ok(cat) => {
-                    let mut s = match old.as_deref().filter(|_| modify).and_then(emb::load_setup) {
-                        Some(s) => s,
-                        None => emb::new_setup(cat, ""),
-                    };
-                    if emb::edit(&mut s, cat) {
-                        emb::save_setup(&s, if modify { old.as_deref() } else { None });
-                        fill_setup_list(&d, &s.shown_name());
-                        refresh_sheet(&d);
-                    }
-                }
-            });
-        };
-        let modify_sheet = sheet.clone();
-        d.on_button(8, move || sheet(false));
-        d.on_button(9, move || modify_sheet(true));
-        d.on_button(10, move || {
-            let d = Dlg { id, dialog, page: None };
-            let Some(name) = d.selected_text(7).filter(|s| s != NO_EMBOSSER) else { return };
-            let only = emb::setup_names().len() == 1;
-            let text = if only {
-                bc_core::tr!("Are you sure you want to remove embosser configuration \"{name}\"?  This is currently your only configuration; you will need to create another one before you can emboss.", name)
-            } else {
-                bc_core::tr!("Are you sure that you want to remove embosser configuration \"{name}\"?", name)
-            };
-            if yes_no(&text) {
-                emb::remove_setup(&name);
-                fill_setup_list(&d, NO_EMBOSSER);
-                refresh_remove(&d);
-            }
-        });
-    } else {
-        for b in [8, 9, 10] {
-            d.hide(b);
-        }
-    }
-    let chosen = loop {
-        if d.show() != 1 {
-            break None;
-        }
-        let name = d.selected_text(7).filter(|s| s != NO_EMBOSSER).unwrap_or_default();
-        let forms = setup_forms(&name);
-        let shown = shown_form(&d).unwrap_or_default();
-        // With "(No Target Embosser)" the form stays the block's own (its box is disabled, spec 25 12.1).
-        let form_code = match forms.iter().find(|f| f.id == shown) {
-            Some(f) => f.id.clone(),
-            None if name.is_empty() => block_form.borrow().clone(),
-            None => String::new(),
-        };
-        // OK corrects the block to the setup: values it had to change are shown in message 3771 with the dialog kept
-        // open; otherwise in Document mode cells or lines unlike the document's ask question 3773 first.
-        let typed = read_block(&d, form_code, &opened);
-        let fitted = fit_to_choice(&d, &typed);
-        let table = bc_core::emboss_setup::change_table(&typed, &fitted, true);
-        if !table.is_empty() {
-            message(&bc_core::emboss_setup::corrected_message(&table));
-            show_block(&d, &fitted);
-            continue;
-        }
-        if !global {
-            let table = bc_core::emboss_setup::change_table(&opened, &fitted, false);
-            if !table.is_empty() && !ok_cancel(&bc_core::emboss_setup::reformat_question(&table)) {
-                continue;
-            }
-        }
-        break Some((name, fitted.layout, fitted.cells, fitted.lines));
-    };
-    d.destroy();
-    let Some((name, layout, cells, lines)) = chosen else { return };
+    emb::begin_changes();
+    let chosen = setup_dialog(global, &setup, bc_core::emboss_setup::Block { layout, cells, lines });
+    emb::end_changes(global && chosen.is_some());
+    let Some((name, bc_core::emboss_setup::Block { layout, cells, lines })) = chosen else { return };
     if global {
         emb::set_default_setup(&name);
         emb::save_default_layout(&layout, cells, lines);
@@ -5374,6 +5408,129 @@ fn embosser_setup(global: bool) {
         }
         a.apply_view();
     });
+}
+
+/// Embosser Setup's dialog with `setup` chosen and `start` the document's page (Document mode) or the page new documents
+/// take (Global mode): the setup and the page OK gives, None when cancelled. In Global mode the page in the fields is
+/// the chosen setup's own; another choice, New, Modify Embosser and OK keep it with that setup (FUN_007eb320).
+fn setup_dialog(global: bool, setup: &str, start: bc_core::emboss_setup::Block) -> Option<(String, bc_core::emboss_setup::Block)> {
+    use crate::embosser as emb;
+    use std::{cell::RefCell, rc::Rc};
+    let d = open_dialog(1032, global.then_some(bc_core::mark!("Global: Embosser Setup")));
+    let (id, dialog) = (d.id, d.dialog);
+    let me = move || Dlg { id, dialog, page: None };
+    fill_setup_list(&d, setup);
+    let shown = Rc::new(RefCell::new(SetupPage { setup: String::new(), page: start.clone(), start }));
+    show_setup_page(&d, global, &mut shown.borrow_mut());
+    // The page as the dialog opened, corrected to its setup: the reformatting question compares with it on OK.
+    let opened = shown.borrow().page.clone();
+    // The page in the fields kept with the setup it is for.
+    let keep = {
+        let shown = shown.clone();
+        move |page: bc_core::emboss_setup::Block| {
+            let mut shown = shown.borrow_mut();
+            if global && shown.setup.is_empty() {
+                shown.start = page;
+            } else if global {
+                emb::set_page(&shown.setup, page);
+            }
+        }
+    };
+    // Another paper gives the page the lines and cells it is meant for.
+    let form_shown = shown.clone();
+    d.on_select(13, move || {
+        let d = me();
+        let mut shown = form_shown.borrow_mut();
+        let typed = typed_page(&d, &shown);
+        shown.page = with_choice(&d, |target| match target {
+            Some(target) => bc_core::emboss_sheet::page_of_form(target, &typed),
+            None => typed.clone(),
+        });
+        show_block(&d, &shown.page);
+    });
+    let (list_shown, list_keep) = (shown.clone(), keep.clone());
+    d.on_select(7, move || {
+        let d = me();
+        let typed = typed_page(&d, &list_shown.borrow());
+        list_keep(typed);
+        show_setup_page(&d, global, &mut list_shown.borrow_mut());
+    });
+    if global {
+        let (sheet_shown, sheet_keep) = (shown.clone(), keep.clone());
+        let sheet = move |modify: bool| {
+            let d = me();
+            let old = d.selected_text(7).filter(|s| s != NO_EMBOSSER);
+            if modify && old.is_none() {
+                return;
+            }
+            let typed = typed_page(&d, &sheet_shown.borrow());
+            sheet_keep(typed);
+            emb::with_catalog(|cat| match cat {
+                Err(e) => message(e),
+                Ok(cat) => {
+                    let kept = old.as_deref().filter(|_| modify);
+                    let mut s = kept.and_then(emb::load_setup).unwrap_or_else(|| emb::new_setup(cat, ""));
+                    if emb::edit(&mut s, cat) {
+                        if kept.is_none() {
+                            s.page = emb::find_model(cat, &s.model).map(|m| bc_core::emboss_sheet::new_page(&s, m));
+                        }
+                        emb::save_setup(&s, kept);
+                        fill_setup_list(&d, &s.shown_name());
+                        show_setup_page(&d, true, &mut sheet_shown.borrow_mut());
+                    }
+                }
+            });
+        };
+        let modify_sheet = sheet.clone();
+        d.on_button(8, move || sheet(false));
+        d.on_button(9, move || modify_sheet(true));
+        let remove_shown = shown.clone();
+        d.on_button(10, move || {
+            let d = me();
+            let Some(name) = d.selected_text(7).filter(|s| s != NO_EMBOSSER) else { return };
+            let only = emb::setup_names().len() == 1;
+            let text = if only {
+                bc_core::tr!("Are you sure you want to remove embosser configuration \"{name}\"?  This is currently your only configuration; you will need to create another one before you can emboss.", name)
+            } else {
+                bc_core::tr!("Are you sure that you want to remove embosser configuration \"{name}\"?", name)
+            };
+            if yes_no(&text) {
+                emb::remove_setup(&name);
+                fill_setup_list(&d, NO_EMBOSSER);
+                show_setup_page(&d, true, &mut remove_shown.borrow_mut());
+            }
+        });
+    } else {
+        for b in [8, 9, 10] {
+            d.hide(b);
+        }
+    }
+    let chosen = loop {
+        if d.show() != 1 {
+            break None;
+        }
+        let name = d.selected_text(7).filter(|s| s != NO_EMBOSSER).unwrap_or_default();
+        // OK corrects the block to the setup: values it had to change are shown in message 3771 with the dialog kept
+        // open; otherwise in Document mode cells or lines unlike the document's ask question 3773 first.
+        let typed = typed_page(&d, &shown.borrow());
+        let fitted = fit_to_choice(&d, &typed);
+        let table = bc_core::emboss_setup::change_table(&typed, &fitted, true);
+        if !table.is_empty() {
+            message(&bc_core::emboss_setup::corrected_message(&table));
+            show_block(&d, &fitted);
+            continue;
+        }
+        if !global {
+            let table = bc_core::emboss_setup::change_table(&opened, &fitted, false);
+            if !table.is_empty() && !ok_cancel(&bc_core::emboss_setup::reformat_question(&table)) {
+                continue;
+            }
+        }
+        keep(fitted.clone());
+        break Some((name, fitted));
+    };
+    d.destroy();
+    chosen
 }
 
 /// The margin fields of Printer Setup (the system page setup's ids): left, top, right, bottom.
@@ -5872,7 +6029,6 @@ fn template_map(begin: &str, end: &str) {
     app::with(|a| {
         if let Some(d) = a.doc_mut() {
             set_style(&mut d.styles, "word:mws", begin, end);
-            d.dirty = true;
             d.last_line_key.clear();
         }
     });

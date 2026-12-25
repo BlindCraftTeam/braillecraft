@@ -98,6 +98,15 @@ pub fn code_of(c: char) -> Option<i64> {
     CP437_HIGH.iter().position(|&h| h == c).map(|p| 0x80 + p as i64).filter(|&b| !is_first_byte(b as u8))
 }
 
+/// A typed or pasted character as a document holds it: "*" for one that has no code, as it could not be saved.
+pub fn held(c: char) -> char {
+    if code_of(c).is_some() {
+        c
+    } else {
+        '*'
+    }
+}
+
 fn push_code(out: &mut Vec<u8>, code: i64) {
     if code >= 0x100 {
         out.push((code >> 8) as u8);

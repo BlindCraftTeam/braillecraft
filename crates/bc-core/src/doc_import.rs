@@ -149,6 +149,8 @@ struct Writer<'a> {
     story: usize,
     /// An equation field was met (+0x9c4): the text is put between [tcs] and [tce].
     equation: bool,
+    /// The fields written out as start, result and end that are open: whether each is a table of contents.
+    fields: Vec<bool>,
 }
 
 /// The internal text of a .doc file (UTF-8, codes as 0x1C name 0x1F), with the style map's text form.
@@ -185,11 +187,13 @@ fn write(doc: &Document, map: HashMap<String, Entry>, opt: &Options, ole: ole::O
         counters: Default::default(),
         page: 1,
         font: String::new(),
-        lang: String::new(),
+        // A Word 97-2003 document starts in English.
+        lang: "en".into(),
         in_table: false,
         ole,
         story: 0,
         equation: false,
+        fields: Vec::new(),
     };
     // The sections in order: each paragraph that ends one carries its properties, the last section's are the
     // document's.
@@ -208,10 +212,10 @@ fn write(doc: &Document, map: HashMap<String, Entry>, opt: &Options, ole: ole::O
         }
     }
     w.flush();
-    // Trailing line codes go; the endnotes follow at the very end.
-    let line = format!("{O}l{C}");
-    while w.out.ends_with(&line) {
-        w.out.truncate(w.out.len() - line.len());
+    // Trailing line codes go, [l][<] pairs as a whole; the endnotes follow at the very end.
+    let (line, pair) = (code("l"), code("l") + &code("<"));
+    while let Some(end) = [&pair, &line].iter().find(|c| w.out.ends_with(c.as_str())).map(|c| w.out.len() - c.len()) {
+        w.out.truncate(end);
     }
     let endnotes = std::mem::take(&mut w.endnotes);
     w.out.push_str(&endnotes);
@@ -280,7 +284,9 @@ impl Writer<'_> {
                                     self.out.push_str(&code("<"));
                                 }
                                 first = false;
-                                let text = self.runs(p, None).0;
+                                let label = self.label(p);
+                                self.out.push_str(&label);
+                                let text = self.runs(p, None);
                                 self.out.push_str(&text);
                             } else {
                                 self.block(b);
@@ -294,6 +300,13 @@ impl Writer<'_> {
         }
     }
 
+    /// A list paragraph's number and a space, counted on; empty for any other.
+    fn label(&mut self, p: &Paragraph) -> String {
+        let numbering = self.doc.styles.resolve_para(&p.props).numbering.filter(|n| n.num != 0);
+        let label = numbering.and_then(|n| self.counters.next_label(&self.doc.numbering, n.num, n.level));
+        label.map_or_else(String::new, |(l, _)| format!("{l} "))
+    }
+
     /// A paragraph of the main text (spec B20.2 step 7): its text, then joined to the waiting paragraph or written
     /// after it.
     fn paragraph(&mut self, p: &Paragraph) {
@@ -301,13 +314,9 @@ impl Writer<'_> {
         let word_name = self.style_name(p.props.style.as_deref());
         let entry = self.entry(&word_name).cloned();
         let mut deferred = String::new();
-        let (mut text, _) = self.runs(p, Some(&mut deferred));
-        // A list paragraph starts with its number and a space.
-        if let Some(n) = resolved.numbering.filter(|n| n.num != 0) {
-            if let Some((label, _)) = self.counters.next_label(&self.doc.numbering, n.num, n.level) {
-                text.insert_str(0, &format!("{label} "));
-            }
-        }
+        let mut text = self.runs(p, Some(&mut deferred));
+        let label = self.label(p);
+        text.insert_str(0, &label);
         let empty = text.is_empty();
         if empty && self.opt.skipped_lines {
             self.flush();
@@ -376,11 +385,12 @@ impl Writer<'_> {
                 // INFERENCE: the category is the map's Category value.
                 Join::SameCategory => !prev.entry.category.is_empty() && prev.entry.category == para.entry.category,
             };
-            if allows(prev.entry.forward) && allows(para.entry.backward) {
+            // A note or a page break after the waiting paragraph keeps the two apart.
+            if prev.deferred.is_empty() && allows(prev.entry.forward) && allows(para.entry.backward) {
                 let sep = if para.entry.level > 0 { code(&format!("hl{}", para.entry.level)) } else { code("l") };
                 prev.text.push_str(&sep);
                 prev.text.push_str(&para.text);
-                prev.deferred.push_str(&para.deferred);
+                prev.deferred = para.deferred;
                 prev.entry.forward = para.entry.forward;
                 return;
             }
@@ -414,9 +424,8 @@ impl Writer<'_> {
     }
 
     /// A paragraph's text with its character codes (spec B20.2 steps 4 and 5); notes go to `deferred` (the main
-    /// text) or are written in place (`None`: a note, a table cell, a header). The second value says whether the
-    /// paragraph held a tab inside a table of contents.
-    fn runs(&mut self, p: &Paragraph, mut deferred: Option<&mut String>) -> (String, bool) {
+    /// text) or are written in place (`None`: a note, a table cell, a header).
+    fn runs(&mut self, p: &Paragraph, mut deferred: Option<&mut String>) -> String {
         let opt = self.opt;
         let style_id = p.props.style.as_deref();
         let style_chr = style_id.map(|s| self.doc.styles.para_style_props(s).1).unwrap_or_default();
@@ -443,7 +452,7 @@ impl Writer<'_> {
             let b = !opt.ignore_bold && r.bold && !(base.bold || style_chr.bold == Some(true));
             let i = !opt.ignore_italics && r.italic && !(base.italic || style_chr.italic == Some(true));
             let u = !opt.ignore_underline && r.underline != Underline::None && base.underline == Underline::None;
-            (b, i, u, r.vert_align)
+            (b, i, u, r.vert_align, r.caps)
         };
         let (mut b, mut i, mut u) = (false, false, false);
         let mut vert = VertAlign::Baseline;
@@ -451,26 +460,27 @@ impl Writer<'_> {
         let mut link: Option<String> = None;
         let mut objects = p.objects.iter();
         let mut breaks = 0;
-        let mut toc = false;
         let tabs = p.text.matches('\t').count();
         let mut tab_no = 0;
         for (k, &(ch, cp)) in props.iter().enumerate() {
-            let (fb, fi, fu, fv) = flags(cp);
+            let (fb, fi, fu, fv, caps) = flags(cp);
             if ch != '\n' {
                 breaks = 0;
             }
             // Codes change only before a character above the space.
             if ch > ' ' {
-                if cp.link != link {
+                // A link to a place in the document itself is not one here.
+                let to = cp.link.clone().filter(|l| !l.starts_with('#'));
+                if to != link {
                     if link.is_some() {
                         out.push(DLE);
                     }
-                    if let Some(url) = &cp.link {
+                    if let Some(url) = &to {
                         out.push(DLE);
                         out.push_str(url);
                         out.push(DLE);
                     }
-                    link = cp.link.clone();
+                    link = to;
                 }
                 if fv != vert {
                     match vert {
@@ -522,27 +532,43 @@ impl Writer<'_> {
                 }
             }
             match ch {
-                '\t' if toc => {
+                '\t' if self.fields.contains(&true) => {
                     tab_no += 1;
                     out.push_str(&if tab_no == tabs { code("fr;p~\".") } else { " ".into() });
                 }
                 '\t' => out.push_str(&code(">")),
                 LINE_BREAK => {
                     breaks += 1;
-                    out.push_str(&code(if breaks == 2 { "<" } else { "l" }));
+                    out.push_str(&code(if breaks > 1 { "<" } else { "l" }));
                 }
-                PAGE_BREAK => self.page_break(&mut out, false),
+                PAGE_BREAK => {
+                    let mut mark = String::new();
+                    self.page_break(&mut mark, false);
+                    // In the main text a break before the paragraph's text goes after the paragraph before it, one after
+                    // the text after this one.
+                    match deferred.as_deref_mut() {
+                        Some(_) if out.is_empty() => match &mut self.pending {
+                            Some(before) => before.deferred.push_str(&mark),
+                            None => self.out.push_str(&mark),
+                        },
+                        Some(after) if props[k + 1..].iter().all(|n| n.0 <= ' ') => after.push_str(&mark),
+                        _ => out.push_str(&mark),
+                    }
+                }
                 NB_HYPHEN => out.push('-'),
                 OBJ => match objects.next() {
                     Some(InlineObject::NoteRef { kind, id, custom }) => {
                         self.note(*kind, *id, custom, &mut out, deferred.as_deref_mut());
                         // A space after the mark when a letter follows.
-                        if props.get(k + 1).is_some_and(|n| n.0.is_alphabetic()) {
+                        if custom.is_empty() && props.get(k + 1).is_some_and(|n| n.0.is_alphabetic()) {
                             out.push(' ');
                         }
                     }
-                    Some(InlineObject::FieldStart { instr, .. }) if instr.trim_start().starts_with("TOC") => toc = true,
-                    Some(InlineObject::FieldEnd) => toc = false,
+                    // A table of contents' tabs are read as such in all its paragraphs.
+                    Some(InlineObject::FieldStart { instr, .. }) => self.fields.push(instr.trim_start().starts_with("TOC")),
+                    Some(InlineObject::FieldEnd) => {
+                        self.fields.pop();
+                    }
                     Some(InlineObject::Field { instr, result, .. }) => {
                         // An OLE object's field (EMBED) takes the story's next object. INFERENCE: the objects are
                         // matched to the EMBED fields by their order in the story; the reader takes the object's
@@ -600,6 +626,7 @@ impl Writer<'_> {
                     _ => {}
                 },
                 c if (c as u32) < 0x20 || c == '\u{ad}' || c == '\u{e}' => {}
+                c if caps => out.extend(c.to_uppercase()),
                 c => out.push(c),
             }
             // Emphasis closes after the last character that has it (looking one character ahead).
@@ -629,7 +656,7 @@ impl Writer<'_> {
         if !char_style.is_empty() {
             out.push_str(&code(&format!("ee~{char_style}")));
         }
-        (out, toc)
+        out
     }
 
     /// A character style's code name (spec B20.2, name lookup): the map's name, else the Word name with spaces as
@@ -661,7 +688,7 @@ impl Writer<'_> {
             },
         );
         let paras: Vec<&Paragraph> = part.blocks.iter().filter_map(|b| b.as_para()).collect();
-        let texts: Vec<String> = paras.iter().map(|p| self.runs(p, None).0).filter(|t| !t.is_empty()).collect();
+        let texts: Vec<String> = paras.iter().map(|p| self.runs(p, None)).filter(|t| !t.is_empty()).collect();
         self.story = story;
         texts.join(&code("l"))
     }
@@ -671,7 +698,8 @@ impl Writer<'_> {
     /// text styles and the text style is not a paragraph style.
     fn note(&mut self, kind: NoteKind, id: u32, custom: &str, out: &mut String, deferred: Option<&mut String>) {
         let which = usize::from(kind != NoteKind::Footnote);
-        self.notes[which] += 1;
+        // A mark typed by the user is not counted, and stands in the note's text too.
+        self.notes[which] += u32::from(custom.is_empty());
         let mark = if custom.is_empty() { self.numbers.notes[which].format(self.notes[which]) } else { custom.to_string() };
         let (r, t) = if kind == NoteKind::Footnote { ("Footnote Reference", "Footnote Text") } else { ("Endnote Reference", "Endnote Text") };
         let reference = self.entry(r).map(|e| e.mapped.clone()).unwrap_or_default();
@@ -679,12 +707,12 @@ impl Writer<'_> {
         let body = self.part_text(id);
         if !reference.is_empty() && !style.is_empty() && !style.ends_with('.') {
             let refd = format!("{}{mark}{}", code(&format!("es~{reference}")), code(&format!("ee~{reference}")));
-            out.push_str(&format!("{refd}{}{refd}{body}{}", code(&format!("es~{style}")), code(&format!("ee~{style}"))));
+            out.push_str(&format!("{refd}{}{}{body}{}", code(&format!("es~{style}")), if custom.is_empty() { &refd } else { "" }, code(&format!("ee~{style}"))));
             return;
         }
         out.push_str(&mark);
         let style = if style.is_empty() { "note.".to_string() } else { style };
-        let note = format!("{}{mark} {body}{}", code(&format!("es~{style}")), code(&format!("ee~{style}")));
+        let note = format!("{}{}{body}{}", code(&format!("es~{style}")), if custom.is_empty() { format!("{mark} ") } else { String::new() }, code(&format!("ee~{style}")));
         match (kind, deferred) {
             (NoteKind::Footnote, Some(d)) => d.push_str(&note),
             (NoteKind::Footnote, None) => out.push_str(&note),
@@ -712,7 +740,9 @@ impl Writer<'_> {
     /// section runs on, and the section's header and footer.
     fn section_break(&mut self, s: &SectionProps) {
         self.section += 1;
-        self.page += 1;
+        if s.start != SectionStart::Continuous {
+            self.page += 1;
+        }
         if let Some(start) = s.page_num_start {
             self.page = i64::from(start);
         }
@@ -1299,7 +1329,7 @@ mod tests {
     fn doc_import_reads_a_word_97_file() {
         let opt = Options { hard_pages: true, ..Options::default() };
         let got = String::from_utf8(import(&sample("word-97.doc"), MAP, &opt).unwrap()).unwrap().replace(O, "[").replace(C, "]");
-        assert_eq!(got, "[es~para.]First paragraph[ee~para.][es~para.]Tab[>]here[l]and a line[pg][ee~para.]");
+        assert_eq!(got, "[es~para.]First paragraph[ee~para.][es~para.]Tab[>]here[l]and a line[ee~para.][pg]");
     }
 
     #[test]
@@ -1326,6 +1356,36 @@ mod tests {
         doc.last_section = SectionProps::default();
         let got = write(&doc, read_map(MAP).unwrap(), &Options::default(), ole::Objects::default(), ole::Numbers::default()).replace(O, "[").replace(C, "]");
         assert_eq!(got, "[es~h1.]Title[ee~h1.][es~para.]a [fts~b]bold[fte~b]1 word[ee~para.][es~note.]1 The note[ee~note.]");
+    }
+
+    #[test]
+    fn doc_import_writes_contents_typed_marks_caps_and_page_breaks() {
+        let mut doc = wordcraft_docbin::read(&sample("word-97.doc")).unwrap();
+        let para = |text: &str, objects: Vec<InlineObject>, props: CharProps| {
+            let mut p = Paragraph::new();
+            p.text = text.into();
+            p.runs = vec![wordcraft_doc::para::Run { len: text.len(), props }];
+            p.objects = objects;
+            std::sync::Arc::new(Block::Para(p))
+        };
+        let toc = InlineObject::FieldStart { instr: "TOC \\o".into(), locked: false, dirty: false };
+        let mark = InlineObject::NoteRef { kind: NoteKind::Footnote, id: 900, custom: "*".into() };
+        doc.parts.insert(900, wordcraft_doc::Part { kind: wordcraft_doc::PartKind::Footnote, blocks: vec![para("* A note", vec![], CharProps::default())], body: Default::default() });
+        doc.body = vec![
+            para("\u{FFFC}1.\tOne\t3", vec![toc], CharProps::default()),
+            para("2.\tTwo\t5", vec![], CharProps::default()),
+            para("\u{FFFC}x\u{FFFC}y", vec![InlineObject::FieldEnd, mark], CharProps::default()),
+            para("\u{C}Chapter one", vec![], CharProps { caps: Some(true), ..CharProps::default() }),
+            para("H2O", vec![], CharProps { lang: Some("fr".into()), ..CharProps::default() }),
+        ];
+        doc.last_section = SectionProps::default();
+        let opt = Options { hard_pages: true, ignore_lang: false, ..Options::default() };
+        let got = write(&doc, read_map(MAP).unwrap(), &opt, ole::Objects::default(), ole::Numbers::default()).replace(O, "[").replace(C, "]");
+        assert_eq!(
+            got,
+            "[es~para.]1. One[fr;p~\".]3[ee~para.][es~para.]2. Two[fr;p~\".]5[ee~para.][es~para.]x*y[ee~para.][es~note.]* A note[ee~note.][pg]\
+             [es~para.]CHAPTER ONE[ee~para.][es~para.][lng~fr]H2O[ee~para.]"
+        );
     }
 
     #[test]

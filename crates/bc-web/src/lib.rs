@@ -364,6 +364,34 @@ pub fn font_list(names: &str, print: bool) -> Result<String, JsError> {
     Ok(serde_json::to_string(&bc_core::font_list::font_list(&names, print)).unwrap_or_default())
 }
 
+/// What the eBraille Metadata form offers (bc_core::ebraille_form), as JSON: languages and systems as [[name, what is
+/// written], ...], and the property names.
+#[wasm_bindgen]
+pub fn ebraille_choices() -> String {
+    use bc_core::ebraille_form::{language_value, languages, systems, PROPERTY_NAMES};
+    let languages: Vec<_> = languages().into_iter().map(|(name, _)| (name, language_value(name))).collect();
+    serde_json::json!({ "languages": languages, "systems": systems(), "properties": PROPERTY_NAMES.as_slice() }).to_string()
+}
+
+/// What OK refuses in the metadata `meta` (JSON of bc_core::ebraille::Metadata): [the field's name, the message], or
+/// nothing when it is complete (bc_core::ebraille_form::problem).
+#[wasm_bindgen]
+pub fn ebraille_problem(meta: &str) -> Result<Vec<String>, JsError> {
+    let m: bc_core::ebraille::Metadata = serde_json::from_str(meta).map_err(error)?;
+    Ok(bc_core::ebraille_form::problem(&m).map(|(field, text)| vec![field.to_string(), text.to_string()]).unwrap_or_default())
+}
+
+/// The metadata `meta` as typed over `old`, its lines with the attributes they had (Metadata::carry_attributes), the
+/// braille systems taken apart from their `systems` lines; JSON in and out.
+#[wasm_bindgen]
+pub fn ebraille_typed(meta: &str, systems: Vec<String>, old: &str) -> Result<String, JsError> {
+    use bc_core::ebraille::{BrailleSystem, Metadata};
+    let (mut m, old): (Metadata, Metadata) = (serde_json::from_str(meta).map_err(error)?, serde_json::from_str(old).map_err(error)?);
+    m.braille_systems = systems.iter().map(|s| BrailleSystem::from_value(s)).collect();
+    m.carry_attributes(&old);
+    serde_json::to_string(&m).map_err(error)
+}
+
 /// The eBraille Metadata dialog's XML Preview of `meta` (JSON of bc_core::ebraille::Metadata): the metadata element
 /// as made from the fields, as the desktop dialog shows it.
 #[wasm_bindgen]
@@ -937,7 +965,15 @@ pub fn watch_for_crash(build: &str) {
     }));
 }
 
-/// A PDF imported (bc_core::pdf_import, the PDF front end) as JSON: `running`, the running text with codes, and
+/// The text import_pdf read, through the PDF recipe, with the settings import_docx takes.
+#[wasm_bindgen]
+pub fn import_pdf_text(text: &str, options: &str, unknown: u8) -> Result<Imported, JsError> {
+    let opt: bc_core::word::Options = serde_json::from_str(options).map_err(error)?;
+    let got = bc_core::import_chain::run(text.as_bytes(), &bc_core::import_chain::Recipe::Pdf(opt, unknown), &Fetched);
+    Ok(imported_of(got, false, false))
+}
+
+/// A PDF read (bc_core::pdf_import, the PDF front end) as JSON: `text`, what import_pdf_text takes, and
 /// `notice`, what to tell the user about its scanned pages (or null). `styles` are the style names of the document it
 /// goes into, one per line; `options` the importer's options as JSON of bc_core::pdf_import::PdfOptions (Global, PDF
 /// Importer), empty for the defaults. `words` are the scanned pages' words the text recognition module read, as JSON
@@ -955,7 +991,7 @@ pub fn import_pdf(bytes: &[u8], styles: &str, options: &str, words: &str) -> Res
         }
     };
     let got = bc_core::pdf_import::import_with(bytes, &options, &styles, Some(&mut reader), &mut |_, _| true).map_err(error)?;
-    Ok(serde_json::json!({"running": got.text, "notice": got.ocr.notice()}).to_string())
+    Ok(serde_json::json!({"text": got.text, "notice": got.ocr.notice()}).to_string())
 }
 
 fn pdf_options(options: &str) -> Result<bc_core::pdf_import::PdfOptions, JsError> {
@@ -1212,12 +1248,13 @@ pub fn editor_paste(text: &str, cells: &str) -> String {
     shown
 }
 
-/// Typed text as a braille document takes it (`cells`: the shown encoding's): a capital is its cell's letter.
+/// Typed text as a document takes it: in a braille document (`cells`: the shown encoding's, else empty) a capital is its
+/// cell's letter; a character that has no code in a saved document is "*".
 #[wasm_bindgen]
 pub fn cell_text(text: &str, cells: &str) -> String {
     match cell_chars(cells) {
-        Some(cells) => text.chars().map(|c| bc_core::edit_rules::cell_character(c, &cells)).collect(),
-        None => text.to_string(),
+        Some(cells) => text.chars().map(|c| bc_core::internal::held(bc_core::edit_rules::cell_character(c, &cells))).collect(),
+        None => text.chars().map(bc_core::internal::held).collect(),
     }
 }
 
@@ -1362,15 +1399,37 @@ pub fn spelling_add(word: &str, session: bool) -> String {
     })
 }
 
-/// A translator made from one table source (a shipped .bmt file's text).
+/// A translator made from one table source (a shipped .bmt file's text), and the same rules with the other scan tables
+/// that documents name beside them.
 #[wasm_bindgen]
-pub struct Engine(Translator);
+pub struct Engine(Translator, std::cell::RefCell<std::collections::HashMap<String, std::rc::Rc<Translator>>>);
+
+/// A translation: its text in running form (codes marked 0x1C ... 0x1F), for the editor to take with its codes
+/// (`editor_load`), and the place in it (UTF-16, as the editor shows it) of the caret given.
+#[wasm_bindgen]
+pub struct Translation {
+    running: String,
+    caret: u32,
+}
+
+#[wasm_bindgen]
+impl Translation {
+    #[wasm_bindgen(getter)]
+    pub fn running(&self) -> String {
+        self.running.clone()
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn caret(&self) -> u32 {
+        self.caret
+    }
+}
 
 #[wasm_bindgen]
 impl Engine {
     #[wasm_bindgen(constructor)]
     pub fn new(source: &str) -> Result<Engine, JsError> {
-        Translator::from_source(source).map(Engine).map_err(error)
+        Translator::from_source(source).map(|t| Engine(t, Default::default())).map_err(error)
     }
 
     /// Translates a text (codes written in square brackets, as the editor shows them), giving the result in the
@@ -1379,36 +1438,55 @@ impl Engine {
         self.0.translate(&shown_of(text).to_running()).map(|out| Shown::from_running(&out).text).map_err(error)
     }
 
-    /// Translates a document's text (editor form) as the desktop program does: the document's initial codes in force
-    /// from the start and its styles looked up by the engine; the echo of the initial codes is left off the result.
-    pub fn translate_document(&self, text: &str, doc: &Document, initial: &str) -> Result<String, JsError> {
-        translate_document(&self.0, text, &doc.0, initial, None).map(|r| Shown::from_running(&r).text).map_err(error)
+    /// Translates a document's text (editor form) as the desktop program does, read through the scan table named
+    /// `scan` (the rules' own when there is none of that name): the document's initial codes in force from the start,
+    /// its styles looked up by the engine, and the language switches of the table list, from the tables the list has
+    /// loaded (`LanguageList::add_table`); a table asked for and not loaded is given by `LanguageList::missing`, to be
+    /// loaded before translating again. `caret` is a place of `text` to be followed.
+    pub fn translate_document(&self, text: &str, doc: &Document, scan: &str, list: &LanguageList, braille_document: bool, caret: Option<u32>) -> Result<Translation, JsError> {
+        let caret = caret.map(|c| char_pos(text, c));
+        let languages = languages_of(list, braille_document);
+        let (out, at) = self.through(scan).translate_document(&shown_of(text), caret, &style_table(&doc.0), Some(&languages)).map_err(error)?;
+        Ok(Translation { caret: utf16_pos(&out.text, at), running: out.to_running() })
     }
 
-    /// As `translate_document`, the result in running form (codes marked 0x1C ... 0x1F).
-    pub fn translate_document_running(&self, text: &str, doc: &Document, initial: &str) -> Result<String, JsError> {
-        translate_document(&self.0, text, &doc.0, initial, None).map_err(error)
-    }
-
-    /// As `translate_document`, with the language switches of the table list, from the tables the list has loaded
-    /// (`LanguageList::add_table`); a table asked for and not loaded is given by `LanguageList::missing`, to be
-    /// loaded before translating again.
-    /// With `running`, the result is in running form (codes marked 0x1C ... 0x1F), for the editor to take with its
-    /// codes (`editor_load`).
+    /// The translated line `line` was last moved to, as running text; `cells` and `na` are the 64 cells of the shown
+    /// braille encoding and of North American (JSON lists; empty when no change is needed), for a braille document.
     #[allow(clippy::too_many_arguments)]
-    pub fn translate_document_with(&self, text: &str, doc: &Document, initial: &str, list: &LanguageList, braille_document: bool, running: bool) -> Result<String, JsError> {
-        let mut languages = Languages::from_list(&list.0, LanguageSource::Loaded(list.1.clone()));
-        languages.print_document = !braille_document;
-        let r = translate_document(&self.0, text, &doc.0, initial, Some(&languages)).map_err(error)?;
-        Ok(if running { r } else { Shown::from_running(&r).text })
+    pub fn translated_line(&self, line: &mut TranslatedLine, doc: &Document, scan: &str, list: &LanguageList, braille_document: bool, cells: &str, na: &str) -> Result<String, JsError> {
+        let change: Option<(Vec<String>, Vec<String>)> = match cells {
+            "" => None,
+            _ => Some((serde_json::from_str(cells).map_err(error)?, serde_json::from_str(na).map_err(error)?)),
+        };
+        let read = |s: &Shown| change.as_ref().map_or_else(|| s.clone(), |(from, to)| convert_cells(s, from, to));
+        let (translator, styles, languages) = (self.through(scan), style_table(&doc.0), languages_of(list, braille_document));
+        let t = bc_core::translated_line::Translation { translator: &translator, styles: &styles, languages: Some(&languages), read: &read };
+        let shown = EDITOR.with(|e| e.borrow().shown.clone());
+        match (line.row, &line.line) {
+            (Some((from, to)), _) => t.coded_row(&shown, from, to, &mut line.memory),
+            (None, Some(l)) => t.page_line(&shown, l, &mut line.memory),
+            (None, None) => Ok(String::new()),
+        }
+        .map_err(error)
+        // With a table still to be loaded the line is to be read again from its start.
+        .inspect(|_| {
+            if list.1.borrow().any_missing() {
+                line.memory = Default::default();
+            }
+        })
     }
 }
 
-fn translate_document(tr: &Translator, text: &str, doc: &DxDocument, initial: &str, languages: Option<&Languages>) -> Result<String, bc_core::engine::EngineError> {
-    let lead = Shown::marked(initial).to_running();
-    let running = format!("{lead}{}", shown_of(text).to_running());
-    let out = tr.translate_marked(&running, Some(&style_table(doc)), languages)?;
-    Ok(out.strip_prefix(lead.as_str()).unwrap_or(&out).to_string())
+impl Engine {
+    fn through(&self, scan: &str) -> std::rc::Rc<Translator> {
+        self.1.borrow_mut().entry(scan.to_lowercase()).or_insert_with_key(|name| std::rc::Rc::new(self.0.with_scan_named(name))).clone()
+    }
+}
+
+fn languages_of(list: &LanguageList, braille_document: bool) -> Languages {
+    let mut languages = Languages::from_list(&list.0, LanguageSource::Loaded(list.1.clone()));
+    languages.print_document = !braille_document;
+    languages
 }
 
 /// A document's styles as the engine looks them up (the desktop program's own).
@@ -1514,17 +1592,10 @@ impl LanguageList {
         serde_json::json!([entry.and_then(|e| e.ebraille_language()), entry.and_then(|e| e.ebraille_system())]).to_string()
     }
 
-    /// The eBraille language codes the metadata form offers: each entry's eBraille language, once, in list order.
-    pub fn ebraille_languages(&self) -> Vec<String> {
-        let mut out: Vec<String> = Vec::new();
-        for e in &self.0.entries {
-            if let Some(code) = e.ebraille_language() {
-                if !out.iter().any(|c| c == code) {
-                    out.push(code.to_string());
-                }
-            }
-        }
-        out
+    /// Gives a document just opened the companions its first table has in the list, whatever its file names beside it;
+    /// whether the list has its first table.
+    pub fn settle(&self, doc: &mut Document) -> bool {
+        self.0.settled(&doc.0.tables).map(|t| doc.0.tables = t).is_some()
     }
 
     /// The four tables of entry `entry`.
@@ -2295,54 +2366,55 @@ thread_local! {
     static CODED_VIEW: std::cell::RefCell<Option<(String, std::rc::Rc<bc_core::fview::View>)>> = Default::default();
 }
 
-/// View, Translated Line (bc_core::translated_line): what the line translates with the caret at UTF-16 place
-/// `position` of the editor's text: in the formatted view the laid-out page line (the document laid out `cells` by
-/// `lines`), in the coded view (`codes`) the coded row (`coded_width` wide). Answers JSON {"carried": the codes
-/// before the line, "line": the line with its leading spaces skipped, "whole": the two together}, each in editor form
-/// with its codes kept for the calls given it.
+/// View, Translated Line (bc_core::translated_line): the line the caret is on, and where the translation stood before
+/// it. A new one is made when the document's tables, styles or languages change.
 #[wasm_bindgen]
-pub fn translated_line_parts(
-    position: u32,
-    cells: u32,
-    lines: u32,
-    braille: bool,
-    codes: bool,
-    coded_width: u32,
-) -> String {
-    use bc_core::translated_line::{coded_row_span, line_parts, page_line_span};
-    let shown = EDITOR.with(|e| e.borrow().shown.clone());
-    let at = char_pos(&shown.text, position);
-    let (from, to) = if codes {
-        let view = CODED_VIEW.with(|c| {
-            let mut c = c.borrow_mut();
-            match c.as_ref() {
-                Some((t, v)) if *t == shown.text => v.clone(),
-                _ => {
-                    let v = std::rc::Rc::new(bc_core::fview::View::coded(&shown, coded_width.max(1) as usize));
-                    *c = Some((shown.text.clone(), v.clone()));
-                    v
-                }
-            }
-        });
-        coded_row_span(&view, shown.text.chars().count(), at)
-    } else {
-        page_line_span(&laid_out(&shown.text, cells, lines, braille), at)
-    };
-    let (carried, line) = line_parts(&shown, from, to);
-    let mut whole = carried.clone();
-    whole.push(&line);
-    let json = serde_json::json!({ "carried": carried.text, "line": line.text, "whole": whole.text }).to_string();
-    derive(carried);
-    derive(line);
-    derive(whole);
-    json
+#[derive(Default)]
+pub struct TranslatedLine {
+    row: Option<(usize, usize)>,
+    line: Option<bc_core::format::Line>,
+    key: Option<u64>,
+    memory: bc_core::translated_line::Memory,
 }
 
-/// The translation of a line translated after the codes carried in (`whole`, running text) with what those codes
-/// alone translate to (`lead`) left off (bc_core::translated_line::leave_off_lead).
 #[wasm_bindgen]
-pub fn leave_off_lead(lead: &str, whole: &str) -> String {
-    bc_core::translated_line::leave_off_lead(lead, whole)
+impl TranslatedLine {
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> TranslatedLine {
+        TranslatedLine::default()
+    }
+
+    /// The caret at UTF-16 place `position` of the editor's text: in the formatted view the laid-out page line (the
+    /// document laid out `cells` by `lines`), in the coded view (`codes`) the coded row (`coded_width` wide). Whether
+    /// the line is another one, or the text up to its end has changed.
+    pub fn move_to(&mut self, position: u32, cells: u32, lines: u32, braille: bool, codes: bool, coded_width: u32) -> bool {
+        use bc_core::translated_line::{coded_row_span, page_line};
+        use std::hash::{Hash, Hasher};
+        let shown = EDITOR.with(|e| e.borrow().shown.clone());
+        let at = char_pos(&shown.text, position);
+        if codes {
+            let view = CODED_VIEW.with(|c| {
+                let mut c = c.borrow_mut();
+                match c.as_ref() {
+                    Some((t, v)) if *t == shown.text => v.clone(),
+                    _ => {
+                        let v = std::rc::Rc::new(bc_core::fview::View::coded(&shown, coded_width.max(1) as usize));
+                        *c = Some((shown.text.clone(), v.clone()));
+                        v
+                    }
+                }
+            });
+            (self.row, self.line) = (Some(coded_row_span(&view, shown.text.chars().count(), at)), None);
+        } else {
+            (self.row, self.line) = (None, page_line(&laid_out(&shown.text, cells, lines, braille), at).cloned());
+        }
+        let end = self.row.map(|r| r.1).or_else(|| self.line.as_ref().and_then(|l| l.sources.iter().flatten().max()).map(|p| p + 1)).unwrap_or(at);
+        let end = shown.text.char_indices().nth(end).map_or(shown.text.len(), |(k, _)| k);
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        (&shown.text.as_bytes()[..end], &shown.codes, self.row, self.line.as_ref().map(|l| &l.text)).hash(&mut h);
+        let key = Some(h.finish());
+        std::mem::replace(&mut self.key, key) != key
+    }
 }
 
 /// Edit Style Codes: the message shown about a codes field (empty when it is accepted).
@@ -2657,7 +2729,7 @@ pub fn import_refusal(kind: &str) -> String {
 }
 
 /// What a Layout menu code item inserts (bc_core::menu_codes), as JSON: {"text": codes}, {"pair": [before, after]}
-/// around the selection, or {"setting": name} for one taken from Shortcut Preferences or the document (grade0, cbc,
+/// around the selection ("" after for a code before it), or {"setting": name} for one taken from Shortcut Preferences or the document (grade0, cbc,
 /// flush_right_leader, new_page, new_ref_page, termination_sign, hard_space); empty for no code item.
 #[wasm_bindgen]
 pub fn menu_code(id: i32) -> String {
@@ -2665,7 +2737,8 @@ pub fn menu_code(id: i32) -> String {
     match insert(id) {
         Some(Insert::Text(s)) => serde_json::json!({ "text": s }).to_string(),
         Some(Insert::Pair(a, b)) => serde_json::json!({ "pair": [a, b] }).to_string(),
-        Some(Insert::EachLine(s)) => serde_json::json!({ "each_line": s }).to_string(),
+        Some(Insert::Before(s)) => serde_json::json!({ "pair": [s, ""] }).to_string(),
+        Some(Insert::EachWord(s)) => serde_json::json!({ "each_word": s }).to_string(),
         Some(Insert::Setting(d)) => {
             let name = match d {
                 Dynamic::Grade0 => "grade0",
@@ -2688,7 +2761,7 @@ pub fn replace_question() -> String {
     bc_core::menu_codes::REPLACE_QUESTION.to_string()
 }
 
-/// The codes of Layout, Code List, as JSON [[code, category bit, label], ...].
+/// The codes of Layout, Code List, as JSON [[code, category bit, label, is a code], ...].
 #[wasm_bindgen]
 pub fn code_list() -> String {
     serde_json::to_string(bc_core::menu_codes::CODE_LIST).unwrap_or_default()
@@ -2700,11 +2773,19 @@ pub fn code_list_shown(all: bool, mask: u32) -> Vec<u32> {
     bc_core::menu_codes::code_list_shown(all, mask).into_iter().map(|i| i as u32).collect()
 }
 
-/// OK (or a double-click) in Code List with the chosen code's name (empty for none) and the parameters typed, as
-/// JSON {"close": bool, "message": text or null, "insert": [text, is a code] or null}.
+/// The chosen place of the code list as the dialog shows it; `flush_right` is the Flush Right with Leader code of
+/// Global, Shortcut Preferences.
 #[wasm_bindgen]
-pub fn code_list_ok(chosen: &str, params: &str) -> String {
-    let o = bc_core::menu_codes::code_list_ok((!chosen.is_empty()).then_some(chosen), params);
+pub fn code_list_chosen(chosen: u32, flush_right: &str) -> String {
+    bc_core::menu_codes::code_list_chosen(chosen as usize, flush_right)
+}
+
+/// OK (or a double-click) in Code List with the chosen place in the code list (none when nothing is chosen), the
+/// parameters typed and the Flush Right with Leader code of Global, Shortcut Preferences, as JSON {"close": bool,
+/// "message": text or null, "insert": [text, is a code] or null}.
+#[wasm_bindgen]
+pub fn code_list_ok(chosen: Option<u32>, params: &str, flush_right: &str) -> String {
+    let o = bc_core::menu_codes::code_list_ok(chosen.map(|i| i as usize), params, flush_right);
     serde_json::json!({ "close": o.close, "message": o.message, "insert": o.insert }).to_string()
 }
 
@@ -3524,7 +3605,7 @@ impl Embossers {
     fn elekul_job(&self, setup: &str, layout: &str, options: &bc_core::emboss::Options, sides: &[Option<Vec<String>>], copies: u32, month: u32) -> Result<Option<Vec<u8>>, JsError> {
         use bc_core::emboss_p55 as p55;
         let (s, l) = parse(setup, layout)?;
-        Ok(p55::elekul_form(&self.0, &s, &l).map(|(_, form)| p55::job(&s, form, options, sides, copies, p55::output_file(&s), month)))
+        Ok(p55::elekul_form(&self.0, &s, &l).map(|(_, form)| p55::job(&s, form, options, sides, copies, p55::output_file(&s), month).joined()))
     }
 
     /// What a job is made from: its options, its sides and the sides the pass sends.
@@ -3670,32 +3751,92 @@ impl Embossers {
     }
 
     /// Embosser Setup's page block corrected to a setup (an empty `setup` for "(No Target Embosser)") as the
-    /// reference corrects it: JSON { layout, cells, lines }.
-    pub fn fit_block(&self, setup: &str, layout: &str, cells: u32, lines: u32) -> Result<String, JsError> {
-        let layout: Layout = serde_json::from_str(layout).map_err(error)?;
+    /// reference corrects it: JSON { layout, cells, lines }, as `block` is.
+    pub fn fit_block(&self, setup: &str, block: &str) -> Result<String, JsError> {
+        self.with_block(setup, block, |target, b| bc_core::emboss_setup::fit_block(target, b))
+    }
+
+    /// The page with the lines and cells its paper is meant for (emboss_sheet::page_of_form).
+    pub fn page_of_form(&self, setup: &str, block: &str) -> Result<String, JsError> {
+        self.with_block(setup, block, |target, b| match target {
+            Some(target) => bc_core::emboss_sheet::page_of_form(target, b),
+            None => b.clone(),
+        })
+    }
+
+    /// The page on the setup's embosser, on the setup's own paper when the embosser does not have the page's
+    /// (emboss_sheet::page_on).
+    pub fn page_on(&self, setup: &str, block: &str) -> Result<String, JsError> {
+        self.with_block(setup, block, |target, b| match target {
+            Some((s, m)) => bc_core::emboss_sheet::page_on(s, m, b),
+            None => bc_core::emboss_setup::fit_block(None, b),
+        })
+    }
+
+    /// The page a new setup starts with (emboss_sheet::new_page); "null" for a setup of an unknown model.
+    pub fn new_page(&self, setup: &str) -> Result<String, JsError> {
+        let s: Setup = serde_json::from_str(setup).map_err(error)?;
+        let page = find_model(&self.0, &s.model).map(|m| bc_core::emboss_sheet::new_page(&s, m));
+        serde_json::to_string(&page).map_err(error)
+    }
+
+    /// The margin rows of Device Settings for a setup's kept margins (emboss_sheet::margins), as JSON.
+    pub fn margins(&self, label: &str, left: &str, right: &str) -> String {
+        let m = find_model(&self.0, label).map(|m| bc_core::emboss_sheet::margins(&self.0, m, left, right));
+        serde_json::to_string(&m).unwrap_or_default()
+    }
+
+    /// The [left, right] margins a setup keeps for what the two fields show (emboss_sheet::kept_margins).
+    pub fn kept_margins(&self, label: &str, left: &str, right: &str) -> Vec<String> {
+        match find_model(&self.0, label).map(|m| bc_core::emboss_sheet::kept_margins(&self.0, m, left, right)) {
+            Some((left, right)) => vec![left, right],
+            None => vec![left.to_string(), right.to_string()],
+        }
+    }
+
+    /// The control delay of an Ohtsuki that is sent one character at a time (emboss_sheet::ohtsuki_pace), `output` as
+    /// JSON; undefined when that does not apply.
+    pub fn ohtsuki_delay(&self, label: &str, output: &str, baud: u32, control_delay: u32) -> Result<Option<u32>, JsError> {
+        let output = serde_json::from_str(output).map_err(error)?;
+        let pace = find_model(&self.0, label).and_then(|m| bc_core::emboss_sheet::ohtsuki_pace(m, &output, baud, control_delay));
+        Ok(pace.map(|(_, delay)| delay))
+    }
+
+    /// OK's message when the setup's Index model has no version chosen (emboss_sheet::lacks_version), else undefined.
+    pub fn version_missing(&self, setup: &str) -> Result<Option<String>, JsError> {
+        use bc_core::emboss_sheet::{lacks_version, NO_INDEX_VERSION};
+        let s: Setup = serde_json::from_str(setup).map_err(error)?;
+        Ok(find_model(&self.0, &s.model).filter(|m| lacks_version(&s, m)).map(|_| NO_INDEX_VERSION.to_string()))
+    }
+}
+
+impl Embossers {
+    /// Runs `f` on a page block and the setup (none for an empty `setup`) with its model; the block it gives, as JSON.
+    fn with_block(&self, setup: &str, block: &str, f: impl FnOnce(Option<(&Setup, &Model)>, &Block) -> Block) -> Result<String, JsError> {
+        let block: Block = serde_json::from_str(block).map_err(error)?;
         let s: Option<Setup> = if setup.is_empty() { None } else { Some(serde_json::from_str(setup).map_err(error)?) };
         let target = s.as_ref().and_then(|s| find_model(&self.0, &s.model).map(|m| (s, m)));
-        let b = bc_core::emboss_setup::fit_block(target, &bc_core::emboss_setup::Block { layout, cells, lines });
-        Ok(serde_json::json!({ "layout": b.layout, "cells": b.cells, "lines": b.lines }).to_string())
+        serde_json::to_string(&f(target, &block)).map_err(error)
     }
+}
+
+/// The name a setup is kept under beside the setups `taken` (emboss_sheet::kept_name); undefined when it is taken.
+#[wasm_bindgen]
+pub fn kept_setup_name(setup: &str, taken: Vec<String>) -> Result<Option<String>, JsError> {
+    let s: Setup = serde_json::from_str(setup).map_err(error)?;
+    Ok(bc_core::emboss_sheet::kept_name(&s, &taken))
 }
 
 /// The table of old and new values messages 3771 and 3773 end with (with `margins`, the two margins too); empty when
 /// none differs. Each block is JSON { layout, cells, lines }.
 #[wasm_bindgen]
 pub fn embosser_change_table(old: &str, new: &str, margins: bool) -> Result<String, JsError> {
-    let block = |text: &str| -> Result<bc_core::emboss_setup::Block, JsError> {
-        let v: serde_json::Value = serde_json::from_str(text).map_err(error)?;
-        Ok(bc_core::emboss_setup::Block {
-            layout: serde_json::from_value(v["layout"].clone()).map_err(error)?,
-            cells: v["cells"].as_u64().unwrap_or(0) as u32,
-            lines: v["lines"].as_u64().unwrap_or(0) as u32,
-        })
-    };
-    Ok(bc_core::emboss_setup::change_table(&block(old)?, &block(new)?, margins))
+    let (old, new): (Block, Block) = (serde_json::from_str(old).map_err(error)?, serde_json::from_str(new).map_err(error)?);
+    Ok(bc_core::emboss_setup::change_table(&old, &new, margins))
 }
 
-use bc_core::emboss_setup::{find_model, form_name, Layout, Setup};
+use bc_core::emboss_setup::{find_model, form_name, Block, Layout, Setup};
+use bc_core::embossers::Model;
 
 fn parse(setup: &str, layout: &str) -> Result<(Setup, Layout), JsError> {
     Ok((serde_json::from_str(setup).map_err(error)?, serde_json::from_str(layout).map_err(error)?))
@@ -3805,13 +3946,24 @@ pub fn printer_setup_page(setup: &str, lines: u32, chars: u32) -> String {
     s.to_text()
 }
 
-/// The page rule the browser prints with for a setup: the paper size turned by the orientation, and the margins.
+/// The page rule the browser prints with for a setup: the paper size turned by the orientation. The margins are kept on
+/// the pages themselves (printer_page_box), so that the first line can stand with its baseline on the top margin.
 #[wasm_bindgen]
 pub fn printer_page_css(setup: &str) -> String {
     let s = printer_setup_of(setup);
     let (w, h) = if s.landscape { (s.paper.1, s.paper.0) } else { (s.paper.0, s.paper.1) };
-    let m = s.margins.map(|t| format!("{}in", t as f64 / 1000.0));
-    format!("@page {{ size: {}mm {}mm; margin: {} {} {} {}; }}", w as f64 / 10.0, h as f64 / 10.0, m[1], m[2], m[3], m[0])
+    format!("@page {{ size: {}mm {}mm; margin: 0; }}", w as f64 / 10.0, h as f64 / 10.0)
+}
+
+/// The page of a kept setup in CSS pixels: the paper's width and height, turned as the orientation asks, and the margins
+/// (left, top, right, bottom).
+#[wasm_bindgen]
+pub fn printer_page_box(setup: &str) -> Vec<f64> {
+    let s = printer_setup_of(setup);
+    let (w, h) = if s.landscape { (s.paper.1, s.paper.0) } else { (s.paper.0, s.paper.1) };
+    let mut v = vec![w as f64 * 96.0 / 254.0, h as f64 * 96.0 / 254.0];
+    v.extend(s.margins.map(|t| t as f64 * 96.0 / 1000.0));
+    v
 }
 
 #[cfg(test)]
@@ -3933,7 +4085,7 @@ mod tests {
     #[test]
     fn dialog_rule_exports() {
         assert_eq!(code_list_shown(false, 0).len(), 0);
-        let o: serde_json::Value = serde_json::from_str(&code_list_ok("", "abc")).unwrap();
+        let o: serde_json::Value = serde_json::from_str(&code_list_ok(None, "abc", "")).unwrap();
         assert_eq!(o["insert"], serde_json::json!(["abc", false]));
         let d: serde_json::Value = serde_json::from_str(&page_number_disabled(vec![2, 0, 0, 0])).unwrap();
         assert_eq!(d[2][2], true);
@@ -4096,7 +4248,7 @@ mod tests {
         assert_eq!(menu_code(1910), r#"{"text":"[p]"}"#);
         assert_eq!(menu_code(1701), r#"{"setting":"grade0"}"#);
         assert_eq!(menu_code(1), "");
-        assert!(code_list().starts_with(r##"[["#",4,"# (Go to tab stop, by number)"]"##));
+        assert!(code_list().starts_with(r##"[["#",4,"# (Go to tab stop, by number)",true]"##));
         let text = "ab[l]\ncd[l]\nef";
         assert_eq!(position_of(text, 40, 2, true, 2, 1, 1), 12);
         assert_eq!(position_of(text, 40, 2, true, 9, 1, 1), -1);
@@ -4139,9 +4291,11 @@ mod tests {
         let source = String::from_utf8(shipped("tables/en-ueb-g2-forward.bmt")).unwrap();
         let tr = Translator::from_source(&source).unwrap();
         let doc = new_document(false, "", "");
-        let contracted = translate_document(&tr, "The cat sat with the dog.", &doc.0, "", None).unwrap();
-        let uncontracted = translate_document(&tr, "The cat sat with the dog.", &doc.0, "[g1l]", None).unwrap();
-        assert_eq!(contracted, Engine(Translator::from_source(&source).unwrap()).translate("The cat sat with the dog.").ok().unwrap());
+        let contracted = tr.translate_document(&Shown::plain("The cat sat with the dog."), None, &style_table(&doc.0), None).unwrap().0.text;
+        let mut graded = new_document(false, "", "");
+        graded.set_initial_codes("[g1l]");
+        let uncontracted = tr.translate_document(&Shown::plain("The cat sat with the dog."), None, &style_table(&graded.0), None).unwrap().0.text;
+        assert_eq!(contracted, Engine::new(&source).ok().unwrap().translate("The cat sat with the dog.").ok().unwrap());
         assert_ne!(contracted, uncontracted);
         assert!(!uncontracted.contains("g1l"), "{uncontracted:?}");
         let braille = doc.as_kind(true, ",! cat");
@@ -4229,28 +4383,43 @@ mod tests {
     #[test]
     fn a_language_switch_asks_for_its_table_then_uses_it() {
         let source = String::from_utf8(shipped("tables/en-ueb-g2-forward.bmt")).unwrap();
-        let e = Engine(Translator::from_source(&source).unwrap());
-        let doc = new_document(false, "", "");
+        let e = Engine::new(&source).ok().unwrap();
+        let mut doc = new_document(false, "", "");
         let list = LanguageList::new(&String::from_utf8(shipped("tables/languages.tsv")).unwrap()).ok().unwrap();
         let text = "the [lnb~qip]the[lnb] the";
-        let first = translate_document(&e.0, text, &doc.0, "", Some(&web_languages(&list, false))).unwrap();
+        let first = e.translate_document(text, &doc, "enudxp", &list, false, None).ok().unwrap().running;
         assert_eq!(list.missing(), vec!["qipacp".to_string()]);
         list.add_table("qipacp", &String::from_utf8(shipped("tables/ipa-basic-forward.bmt")).unwrap()).ok().unwrap();
-        let second = translate_document(&e.0, text, &doc.0, "", Some(&web_languages(&list, false))).unwrap();
+        let second = e.translate_document(text, &doc, "enudxp", &list, false, None).ok().unwrap().running;
         assert!(list.missing().is_empty());
         assert_ne!(first, second, "{first:?}");
         // A code with no table is noted once; then the switch stays on the current table without asking again.
         let fresh = LanguageList::new(&String::from_utf8(shipped("tables/languages.tsv")).unwrap()).ok().unwrap();
         fresh.add_absent("qipacp");
-        let stayed = translate_document(&e.0, text, &doc.0, "", Some(&web_languages(&fresh, false))).unwrap();
+        let stayed = e.translate_document(text, &doc, "enudxp", &fresh, false, None).ok().unwrap().running;
         assert!(fresh.missing().is_empty());
         assert_eq!(stayed, first);
+        // A document's other tables are those of the entry its first belongs to.
+        doc.0.tables[2] = "engbpc".into();
+        assert!(list.settle(&mut doc));
+        assert_eq!(doc.tables(), new_document(false, "", "").tables());
+        doc.0.tables[0] = "nosuch".into();
+        assert!(!list.settle(&mut doc));
     }
 
-    fn web_languages(list: &LanguageList, braille: bool) -> Languages {
-        let mut l = Languages::from_list(&list.0, LanguageSource::Loaded(list.1.clone()));
-        l.print_document = !braille;
-        l
+    #[test]
+    fn the_translated_line_follows_the_caret() {
+        let e = Engine::new(&String::from_utf8(shipped("tables/en-ueb-g2-forward.bmt")).unwrap()).ok().unwrap();
+        let list = LanguageList::new(&String::from_utf8(shipped("tables/languages.tsv")).unwrap()).ok().unwrap();
+        let doc = new_document(false, "", "");
+        editor_load("The cat sat.\u{1c}p\u{1f}With the dog.");
+        let mut line = TranslatedLine::new();
+        assert!(line.move_to(2, 65, 54, false, false, 65));
+        assert_eq!(e.translated_line(&mut line, &doc, "enudxp", &list, false, "", "").ok().unwrap(), ",! cat sat4");
+        // Another place of the same line is not another line.
+        assert!(!line.move_to(5, 65, 54, false, false, 65));
+        assert!(line.move_to(20, 65, 54, false, false, 65));
+        assert_eq!(e.translated_line(&mut line, &doc, "enudxp", &list, false, "", "").ok().unwrap(), ",) ! dog4");
     }
 
     #[test]
@@ -4296,7 +4465,8 @@ mod tests {
         let s = PrinterSetup::from_text(&a4).unwrap();
         assert_eq!((s.paper, s.landscape, s.margins, s.metric), ((2100, 2970), true, [1000, 1000, 1000, 500], true));
         assert!(read_printer_setup("", "A4 (210 x 297 mm)", false, &m(["x", "1", "1", "1"])).is_err());
-        assert_eq!(printer_page_css(&a4), "@page { size: 297mm 210mm; margin: 1in 1in 0.5in 1in; }");
+        assert_eq!(printer_page_css(&a4), "@page { size: 297mm 210mm; margin: 0; }");
+        assert_eq!(printer_page_box(&a4).iter().map(|x| x.round() as i32).collect::<Vec<_>>(), [1123, 794, 96, 96, 96, 48]);
         let paged = PrinterSetup::from_text(&printer_setup_page(&a4, 40, 200)).unwrap();
         assert_eq!((paged.lines, paged.chars), (40, 65));
     }

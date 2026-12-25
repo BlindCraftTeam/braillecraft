@@ -19,6 +19,7 @@
 #include <atk/atk.h>
 #include <cstring>
 #include "doc_editor_internal.h"
+#include "ui_text.h"
 
 namespace {
 
@@ -347,6 +348,7 @@ AtkObject* bc_get_accessible(GtkWidget* widget)
         // As GTK makes a widget's own accessible: the widget given when it is made, then initialised with it.
         acc = ATK_OBJECT(g_object_new(bc_editor_accessible_get_type(), "widget", widget, nullptr));
         atk_object_initialize(acc, widget);
+        atk_object_set_description(acc, UiText("Type text here. Use Control-[ to enter codes or Control-< to start or end a style.").utf8_str());
         g_object_set_data_full(G_OBJECT(widget), kAccessibleKey, acc, g_object_unref);
     }
     return acc;

@@ -105,6 +105,10 @@ pub struct Setup {
     /// (emboss_p55::vertical_shift). INFERENCE: a new setup has 0, the list's first entry.
     #[serde(default)]
     pub vshift: usize,
+    /// The setup's own page, as Global, Embosser Setup shows it when the setup is chosen; None for a setup kept before
+    /// each had one (emboss_sheet::new_page then).
+    #[serde(default)]
+    pub page: Option<Block>,
 }
 
 /// The Device Settings page's text fields kept in `Setup::device_other`, and its check boxes kept there as 1 or 0
@@ -147,6 +151,11 @@ impl Setup {
     /// leftmost cell placement, 30 the rightmost cell placement, 33 the top margin setting.
     pub fn device_number(&self, cid: i32) -> u32 {
         self.device_field(cid).unwrap_or(0)
+    }
+
+    /// A field of the Device Settings page as text; empty when the setup does not hold it.
+    pub fn device_text(&self, cid: i32) -> String {
+        self.device_other.iter().find(|(c, _)| *c == cid).map(|(_, v)| v.clone()).unwrap_or_default()
     }
 
     /// A number field of the Device Settings page; None when the setup holds no number there.
@@ -556,6 +565,7 @@ impl Setup {
             tiger_legacy: false,
             separate_graphics: None,
             vshift: 0,
+            page: None,
         }
     }
 
@@ -731,7 +741,7 @@ pub const MIN_PAGE_DEPTH: u32 = 1;
 pub const MIN_PAGE_WIDTH: u32 = 10;
 
 /// An embosser page block as Embosser Setup holds it: the layout with its cells per line and lines per page.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Block {
     pub layout: Layout,
     pub cells: u32,

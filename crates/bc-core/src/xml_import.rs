@@ -1133,8 +1133,13 @@ fn pages_walk(e: &Element, ns: &mut Ns, out: &mut Vec<Node>) {
     };
     match sf(&e.name, ns).as_deref() {
         Some("text-storage") => {
-            let body = e.attrs.iter().any(|(a, v)| sf(a, ns).as_deref() == Some("kind") && v == "body");
-            if body {
+            let kind = e.attrs.iter().find(|(a, _)| sf(a, ns).as_deref() == Some("kind")).map(|(_, v)| v.as_str());
+            if kind.is_none() {
+                // A storage that does not say its kind: its paragraphs stand where it does.
+                for c in &e.children {
+                    pages_node(c, ns, out);
+                }
+            } else if kind == Some("body") {
                 let mut b = el("body");
                 for c in &e.children {
                     pages_node(c, ns, &mut b.children);

@@ -142,7 +142,7 @@ pub fn template_text(bytes: &[u8], tocdef: &[crate::toc::TocStyle], name: &str) 
 }
 
 /// The longest template name (151 characters).
-pub const NAME_MAX: usize = 151;
+pub const NAME_MAX: usize = 150;
 
 /// A template name as Create Template and Delete Template check it: empty (2828), longer than 151 characters
 /// (2830), holding "/", ":" or "\\" (2416; the other characters a file name cannot hold fail when the file is
@@ -247,7 +247,7 @@ pub const STYLE_DUMP_ELEMENT: &str = "braillecraftstyledump";
 /// 0x1C and 0x1F ("[" and "]", or "&#001C;" and "&#001F;" in XML), and in XML '"', '&', '<' and '>' as entities.
 /// With `escape`, a '[', ']' or '\' that is text gets a backslash before it, so it is not read as a code mark.
 fn dump_bytes(out: &mut Vec<u8>, running: &str, xml: bool, escape: bool) {
-    for b in crate::internal::encode_lossy(running, b'?') {
+    for b in crate::internal::encode_lossy(running, b'*') {
         let put: &[u8] = match b {
             0x1C if xml => b"&#001C;",
             0x1C => b"[",
@@ -461,14 +461,14 @@ fn header_from_settings(s: &[u8], tables: [String; 4], page_numbering: [u32; 5],
 pub fn write_dxt(header: &DxtHeader, styles: &[(String, String, String)], file_name: &str) -> Vec<u8> {
     let mut out = Vec::new();
     out.extend_from_slice(b"| ");
-    out.extend_from_slice(&crate::internal::encode_lossy(file_name, b'?'));
+    out.extend_from_slice(&crate::internal::encode_lossy(file_name, b'*'));
     out.push(b'\n');
     out.extend_from_slice(TEMPLATE_SIGNATURE.as_bytes());
     out.push(b'\n');
     for (key, value) in header.entries() {
         out.extend_from_slice(key.as_bytes());
         out.extend_from_slice(b": ");
-        out.extend_from_slice(&crate::internal::encode_lossy(&value, b'?'));
+        out.extend_from_slice(&crate::internal::encode_lossy(&value, b'*'));
         out.push(b'\n');
     }
     out.extend_from_slice(b"Styles: \n");
@@ -691,8 +691,8 @@ mod tests {
     #[test]
     fn name_checks() {
         assert_eq!(name_problem("").as_deref(), Some("The template name is empty."));
-        assert!(name_problem(&"a".repeat(152)).unwrap().starts_with("The template name is too long"));
-        assert!(name_problem(&"a".repeat(151)).is_none());
+        assert!(name_problem(&"a".repeat(151)).unwrap().starts_with("The template name is too long"));
+        assert!(name_problem(&"a".repeat(150)).is_none());
         for n in ["a/b", "a:b", "a\\b"] {
             assert_eq!(name_problem(n).as_deref(), Some(INVALID_NAME), "{n}");
         }

@@ -36,6 +36,8 @@ mod writer;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use crate::doctext::Shown;
+
 pub use callbacks::{LanguageSource, Languages, LoadedTables, StyleTable};
 pub use scan_table::{Font, ScanTable};
 pub use table::RuleTable;
@@ -99,6 +101,32 @@ pub(crate) fn read_file(path: &Path) -> Result<Vec<u8>, EngineError> {
     std::fs::read(path).map_err(|e| EngineError::Read(format!("{}: {e}", path.display())))
 }
 
+/// The code that puts a document's initial codes in force: the begin code of its "initial" style.
+pub const INITIAL: &str = "\u{1c}es~initial\u{1f}";
+
+/// Where a translation stands between two pieces of a text: the tables in use and the engine's states.
+#[derive(Clone)]
+pub struct Standing {
+    /// The tables in use, one per language name (spec 07 section A9b): the document's own first; the stack of at most 8
+    /// places in that list, the count going on past 8.
+    tables: Vec<(String, Rc<RuleTable>, ScanTable)>,
+    depth: usize,
+    places: [usize; MAX_TABLE_DEPTH],
+    current: usize,
+    states: Option<rules::States>,
+}
+
+/// The scan table with this name (data/scan-tables.txt), whatever the case of its letters.
+pub fn named_scan_table(name: &str) -> Option<ScanTable> {
+    use std::collections::HashMap;
+    use std::sync::OnceLock;
+    static TABLES: OnceLock<HashMap<String, ScanTable>> = OnceLock::new();
+    TABLES
+        .get_or_init(|| compile::scan_tables(include_str!("../../data/scan-tables.txt")).unwrap_or_default())
+        .get(&name.trim().to_lowercase())
+        .cloned()
+}
+
 /// A rule table and its scan table, ready to translate.
 pub struct Translator {
     rules: Rc<RuleTable>,
@@ -148,6 +176,19 @@ impl Translator {
             line_flags: 0,
             bracket_codes: None,
         })
+    }
+
+    /// The same rule table reading its text through the scan table a document names beside it; through its own scan table
+    /// when no scan table has that name. (The learning steps of two table sets are the same rules with two scan tables.)
+    pub fn with_scan_named(&self, name: &str) -> Translator {
+        Translator {
+            rules: self.rules.clone(),
+            scan: named_scan_table(name).unwrap_or_else(|| self.scan.clone()),
+            chitab: self.chitab.clone(),
+            styles: self.styles.clone(),
+            languages: self.languages.clone(),
+            ..*self
+        }
     }
 
     /// Uses this character table (codes, cases and Unicode forms) in place of the one the translator has.
@@ -208,6 +249,53 @@ impl Translator {
         self.run(text, styles, languages, false)
     }
 
+    /// Translates a document (or a part of one) in the editor's form, its initial codes in force from the start: the
+    /// begin code of its "initial" style stands before the text and is taken off the result. The start of the word the
+    /// caret, at place `caret`, is in goes through as the pair 0x17 "0", which the engine hands on; its place in the
+    /// result comes back (0 when it is not found there). Within a word the pair would change how the word is written.
+    pub fn translate_document(&self, text: &Shown, caret: Option<usize>, styles: &StyleTable, languages: Option<&Languages>) -> Result<(Shown, usize), EngineError> {
+        const CARET: &str = "\u{17}0";
+        let mut running = INITIAL.to_string();
+        match caret {
+            Some(at) => {
+                let len = text.text.chars().count();
+                // Not inside a code.
+                let at = text.codes.iter().find(|c| c.0 < at && at < c.1).map_or(at.min(len), |c| c.0);
+                let code_end = text.codes.iter().map(|c| c.1).filter(|&e| e <= at).max().unwrap_or(0);
+                let at = text.text.chars().take(at).skip(code_end).collect::<Vec<_>>().iter().rposition(|c| c.is_whitespace()).map_or(code_end, |k| code_end + k + 1);
+                running.push_str(&text.slice(0, at).to_running());
+                running.push_str(CARET);
+                let mut rest = text.slice(at, len);
+                if text.is_own_break(at) {
+                    // The line break the editor shows after a [p] or [l] code is no part of the text.
+                    rest = text.slice(at + 1, len);
+                }
+                running.push_str(&rest.to_running());
+            }
+            None => running.push_str(&text.to_running()),
+        }
+        let out = self.translate_marked(&running, Some(styles), languages)?;
+        let out = out.strip_prefix(INITIAL).unwrap_or(&out);
+        let (out, place) = match out.find(CARET).filter(|_| caret.is_some()) {
+            Some(b) => (out[..b].to_string() + &out[b + CARET.len()..], out[..b].chars().count()),
+            None => (out.to_string(), 0),
+        };
+        let place = if place == 0 { 0 } else { Shown::shown_place(&out, place) };
+        Ok((Shown::from_running(&out), place))
+    }
+
+    /// The standing at the start of a text.
+    pub fn begin(&self) -> Standing {
+        Standing { tables: vec![(String::new(), self.rules.clone(), self.scan.clone())], depth: 1, places: [0; MAX_TABLE_DEPTH], current: 0, states: None }
+    }
+
+    /// Translates the next piece of a document's running text from where the last one left off, as the translated line
+    /// does (spec 27, dbtBackTranslator): the piece is read on its own, with the tables and the engine's states as the
+    /// text before it left them.
+    pub fn go_on(&self, at: &mut Standing, text: &str, styles: Option<&StyleTable>, languages: Option<&Languages>) -> Result<String, EngineError> {
+        self.written(at, text, styles, languages, false, self.output_mode)
+    }
+
     /// The text export step of Save As LaTeX and HTML with MathJax (spec 22, A15.9): a document's running text with
     /// its styles and language table switches, written in the rule table's own output mode (-1); the result as
     /// bytes, one for each character the engine writes.
@@ -239,6 +327,18 @@ impl Translator {
         brackets: bool,
         output_mode: i64,
     ) -> Result<String, EngineError> {
+        self.written(&mut self.begin(), text, styles, languages, brackets, output_mode)
+    }
+
+    fn written(
+        &self,
+        at: &mut Standing,
+        text: &str,
+        styles: Option<&StyleTable>,
+        languages: Option<&Languages>,
+        brackets: bool,
+        output_mode: i64,
+    ) -> Result<String, EngineError> {
         let mut w = writer::Writer::new(
             &self.chitab,
             self.rules.tail[2],
@@ -248,7 +348,7 @@ impl Translator {
             output_mode,
         );
         // The engine's codes go to the writer as they come: no vector of the whole output between them.
-        self.engine_run(text, styles, languages, brackets, &mut |c| w.put(c))?;
+        self.engine_run(at, text, styles, languages, brackets, &mut |c| w.put(c))?;
         w.put(EOF);
         Ok(w.text())
     }
@@ -256,6 +356,7 @@ impl Translator {
     /// The scanner and the rule engine, with table switches: each code handed to `out` as it comes.
     fn engine_run(
         &self,
+        at: &mut Standing,
         text: &str,
         style: Option<&StyleTable>,
         languages: Option<&Languages>,
@@ -268,22 +369,20 @@ impl Translator {
         // gets the document's styles too (the same style lookup).
         let bytes = crate::internal::encode(&text).map_err(EngineError::NotEncodable)?;
         drop(text);
-        // The tables in use, one per language name (spec 07 section A9b): the
-        // document's own first; the stack of at most 8 places in that list, the count going on past 8.
-        let mut tables: Vec<(String, Rc<RuleTable>, ScanTable)> = vec![(String::new(), self.rules.clone(), self.scan.clone())];
-        let mut depth = 1usize;
-        let mut places = [0usize; MAX_TABLE_DEPTH];
-        let mut current = 0usize;
-        let (codes, mut stop) = scanner::scan_bytes(&self.scan, &bytes, style, &self.chitab)?;
+        let Standing { tables, depth, places, current, states } = at;
+        let (codes, mut stop) = scanner::scan_bytes(&tables[*current].2, &bytes, style, &self.chitab)?;
         let mut read = 0usize;
-        let mut e = rules::Engine::new(self.rules.clone(), codes, style, &self.chitab, out);
+        let mut e = rules::Engine::new(tables[*current].1.clone(), codes, style, &self.chitab, out);
+        if let Some(s) = states.take() {
+            e.set_states(s);
+        }
         let mut r = e.run();
         while r == 0x15 {
             if e.name_len < 1 {
                 // A bare switch code goes back to the table before the latest switch.
-                if depth > 1 {
-                    depth -= 1;
-                    current = if depth <= MAX_TABLE_DEPTH { places[depth - 1] } else { 0 };
+                if *depth > 1 {
+                    *depth -= 1;
+                    *current = if *depth <= MAX_TABLE_DEPTH { places[*depth - 1] } else { 0 };
                 }
             } else {
                 let name = &e.name[..e.name_len as usize];
@@ -306,10 +405,10 @@ impl Translator {
                         }
                     }
                 };
-                depth += 1;
-                if depth <= MAX_TABLE_DEPTH {
-                    places[depth - 1] = target;
-                    current = target;
+                *depth += 1;
+                if *depth <= MAX_TABLE_DEPTH {
+                    places[*depth - 1] = target;
+                    *current = target;
                 }
             }
             // The next table reads on from where the input ended, with its own scan table; a style's codes running at
@@ -317,7 +416,7 @@ impl Translator {
             let rest = match stop {
                 Some(p) => {
                     read += p;
-                    let (codes, next) = scanner::scan_bytes(&tables[current].2, &bytes[read..], style, &self.chitab)?;
+                    let (codes, next) = scanner::scan_bytes(&tables[*current].2, &bytes[read..], style, &self.chitab)?;
                     stop = next;
                     codes
                 }
@@ -325,12 +424,13 @@ impl Translator {
             };
             let carry = e.expansion();
             let out = e.out;
-            e = rules::Engine::new(tables[current].1.clone(), rest, style, &self.chitab, out);
+            e = rules::Engine::new(tables[*current].1.clone(), rest, style, &self.chitab, out);
             if let Some(x) = carry {
                 e.carry(x);
             }
             r = e.run();
         }
+        *states = Some(e.states());
         Ok(())
     }
 }
@@ -338,6 +438,39 @@ impl Translator {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn paired(rules: &str, scan: &str) -> Rc<Translator> {
+        TableSet::open(concat!(env!("CARGO_MANIFEST_DIR"), "/../../tables")).unwrap().translator_with_scan(rules, scan).unwrap()
+    }
+
+    #[test]
+    fn the_initial_codes_are_in_force_and_not_in_the_result() {
+        let t = paired("enuncp", "enudxp");
+        // Codes that hold text and capitals, which come out changed.
+        let styles = StyleTable::from_text([("initial", "[g1l][rfs]My Book[rfe][SVPNP2]", "")]);
+        let (out, at) = t.translate_document(&Shown::marked("The cat"), None, &styles, None).unwrap();
+        assert_eq!((out.text.as_str(), at), (",the cat", 0));
+        let (out, _) = t.translate_document(&Shown::marked("The cat"), None, &StyleTable::from_text([]), None).unwrap();
+        assert_eq!(out.text, ",! cat");
+    }
+
+    #[test]
+    fn the_caret_goes_along_with_the_text() {
+        let t = paired("enuncp", "enudxp");
+        let styles = StyleTable::from_text([("initial", "", "")]);
+        let text = Shown::marked("[p]The cat with[i]x THE BIG RED DOG[p]and [ts]x=3[te] mother. ");
+        let (whole, _) = t.translate_document(&text, None, &styles, None).unwrap();
+        let mut last = 0;
+        for at in 0..=text.text.chars().count() {
+            let (out, place) = t.translate_document(&text, Some(at), &styles, None).unwrap();
+            assert_eq!(out.text, whole.text, "{at}");
+            assert!(place >= last, "{at}: {place} after {last}");
+            last = place;
+        }
+        assert_eq!(last, whole.text.chars().count());
+        let before_cat = text.text.find("cat").unwrap();
+        assert!(whole.text[t.translate_document(&text, Some(before_cat), &styles, None).unwrap().1..].starts_with("cat"));
+    }
 
     /// The tables, when a folder holding them is named in BC_TABLES.
     fn folder() -> Option<String> {

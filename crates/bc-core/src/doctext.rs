@@ -783,14 +783,18 @@ pub fn code_prompt_default(doc: &Shown, pos: usize, coded_view: bool) -> (String
 }
 
 /// The code the insert-code prompt's answer puts in: the answer closed as a code ("[answer]"); None for an empty
-/// answer (nothing is put in); NO_SPACES when it holds a space.
+/// answer (nothing is put in); NO_SPACES when it holds a space. The answers ' and - are a hard space and a break mark.
 pub fn code_from_answer(answer: &str) -> Result<Option<String>, &'static str> {
     if answer.is_empty() {
         Ok(None)
     } else if answer.contains(' ') {
         Err(NO_SPACES)
     } else {
-        Ok(Some(format!("[{answer}]")))
+        Ok(Some(match answer {
+            "'" => "\u{a0}".to_string(),
+            "-" => "\u{1d}".to_string(),
+            _ => format!("[{answer}]"),
+        }))
     }
 }
 
@@ -1015,6 +1019,7 @@ mod prompt_tests {
         assert_eq!(code_from_answer("ff"), Ok(Some("[ff]".to_string())));
         assert_eq!(code_from_answer("ff x"), Err(NO_SPACES));
         assert_eq!(code_from_answer(""), Ok(None));
+        assert_eq!(code_from_answer("'"), Ok(Some("\u{a0}".to_string())));
     }
 
     #[test]

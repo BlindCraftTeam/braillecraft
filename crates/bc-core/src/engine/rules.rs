@@ -70,6 +70,13 @@ pub(crate) struct Expansion {
     exp_i: usize,
 }
 
+/// The states of a table and their stacks, which go on from one piece of a text to the next.
+#[derive(Clone)]
+pub(crate) struct States {
+    state: Vec<i128>,
+    stack: [u128; 128],
+}
+
 /// The engine's state at a match, for the stop in `run` (see there).
 #[derive(PartialEq)]
 struct Snapshot {
@@ -134,6 +141,16 @@ impl<'a> Engine<'a> {
             m_rid: 0,
             carried: false,
         }
+    }
+
+    pub(crate) fn states(&self) -> States {
+        States { state: self.state.clone(), stack: self.stack }
+    }
+
+    pub(crate) fn set_states(&mut self, s: States) {
+        self.state = s.state;
+        self.state.resize(self.t.width.max(2), 0);
+        self.stack = s.stack;
     }
 
     /// The running style's codes, when a switch comes while they run.

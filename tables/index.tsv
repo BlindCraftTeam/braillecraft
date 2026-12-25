@@ -20,7 +20,7 @@ amel0907	amedxp	english-bana-pre-ueb-textbook-de-bana-amel0907-forward	English (
 amel1001	amedxp	english-bana-pre-ueb-textbook-de-bana-amel1001-forward	English (BANA Pre-UEB Textbook DE) - BANA
 amel1002	amedxp	english-bana-pre-ueb-textbook-de-bana-amel1002-forward	English (BANA Pre-UEB Textbook DE) - BANA
 amerc	amedxp	niso-forward	niso
-amerf	amedxp	english-bana-pre-ueb-textbook-de-bana-forward	English (BANA Pre-UEB Textbook DE) - BANA
+amerf	amidxp	english-bana-pre-ueb-textbook-de-bana-forward	English (BANA Pre-UEB Textbook DE) - BANA
 amets01	amedxp	english-bana-pre-ueb-textbook-de-bana-amets01-forward	English (BANA Pre-UEB Textbook DE) - BANA
 amets03	amedxp	english-bana-pre-ueb-textbook-de-bana-amets03-forward	English (BANA Pre-UEB Textbook DE) - BANA
 amets07	amedxp	english-bana-pre-ueb-textbook-de-bana-amets07-forward	English (BANA Pre-UEB Textbook DE) - BANA
@@ -86,8 +86,8 @@ bhoacp	gendxp	bhojpuri-basic-with-nemeth-forward	Bhojpuri - basic with Nemeth
 boaacb	gendxb	tibetan-basic-back	Tibetan - basic
 boaacp	gendxp	tibetan-basic-forward	Tibetan - basic
 bosacp	gendxp	bosnian-basic-forward	Bosnian - basic
-briafc	gendxp	table-briafc-forward	
-britic	gendxp	table-britic-forward	
+briafc	amedxp	table-briafc-forward	
+britic	amedxp	table-britic-forward	
 catacb	gendxb	catalan-basic-back	Catalan - basic
 catacp	gendxp	catalan-basic-forward	Catalan - basic
 cebucb	gendxb	cebuano-basic-back	Cebuano - basic
@@ -99,7 +99,7 @@ copyb	gendxp	table-copyb-forward
 csaacb	gendxb	czech-basic-back	Czech - basic
 csaacp	gendxp	czech-basic-forward	Czech - basic
 ctgacp	gendxp	chittagonian-basic-forward	Chittagonian - basic
-cym0cp	enudxp	cymraeg-welsh-basic-cym0cp-forward	Cymraeg (Welsh) - basic
+cym0cp	enbdxp	cymraeg-welsh-basic-cym0cp-forward	Cymraeg (Welsh) - basic
 cymla01	enudxp	cymraeg-welsh-basic-cymla01-forward	Cymraeg (Welsh) - basic
 cymla02	enudxp	cymraeg-welsh-basic-cymla02-forward	Cymraeg (Welsh) - basic
 cymla03	enudxp	cymraeg-welsh-basic-cymla03-forward	Cymraeg (Welsh) - basic
@@ -120,8 +120,8 @@ elcacb	gendxb	greek-classical-american-basic-back	Greek (Classical-American) - b
 elcacp	gendxp	greek-classical-american-basic-forward	Greek (Classical-American) - basic
 elmocb	gendxb	greek-modern-basic-back	Greek (Modern) - basic
 elmocp	amedxp	greek-modern-basic-forward	Greek (Modern) - basic
-enaucb	gendxb	table-enaucb-back	
-enaucp	gendxp	table-enaucp-forward	
+enaucb	engdxb	table-enaucb-back	
+enaucp	amedxp	table-enaucp-forward	
 enbfp01	enbdxp	english-british-pre-ueb-no-caps-in-literary-enbfp01-forward	English (British Pre-UEB) - no caps in literary
 enbfp04	enbdxp	english-british-pre-ueb-no-caps-in-literary-enbfp04-forward	English (British Pre-UEB) - no caps in literary
 enbfp05	enbdxp	english-british-pre-ueb-no-caps-in-literary-enbfp05-forward	English (British Pre-UEB) - no caps in literary
@@ -152,67 +152,67 @@ enbtp09	enbdxp	english-british-pre-ueb-no-caps-in-literary-enbtp09-forward	Engli
 enbtp10	enbdxp	english-british-pre-ueb-no-caps-in-literary-enbtp10-forward	English (British Pre-UEB) - no caps in literary
 enbtp11	enbdxp	english-british-pre-ueb-no-caps-in-literary-enbtp11-forward	English (British Pre-UEB) - no caps in literary
 enbtp12	enbdxp	english-british-pre-ueb-no-caps-in-literary-enbtp12-forward	English (British Pre-UEB) - no caps in literary
-engbe04	gendxp	table-engbe04-forward	
-engbe05	gendxp	table-engbe05-forward	
-engbe06	gendxp	table-engbe06-forward	
-engbe07	gendxp	table-engbe07-forward	
-engbe08	gendxp	table-engbe08-forward	
-engbe09	gendxp	table-engbe09-forward	
-engbe10	gendxp	table-engbe10-forward	
-engbe11	gendxp	table-engbe11-forward	
-engbe12	gendxp	table-engbe12-forward	
-engbe13	gendxp	table-engbe13-forward	
-engbe14	gendxp	table-engbe14-forward	
-engbpc	gendxb	table-engbpc-back	
-engun11	gendxp	table-engun11-forward	
-engun13	gendxp	table-engun13-forward	
-engun15	gendxp	table-engun15-forward	
-engun17	gendxp	table-engun17-forward	
-engun18	gendxp	table-engun18-forward	
-engun19	gendxp	table-engun19-forward	
-engun1a	gendxp	table-engun1a-forward	
-engun21	gendxp	table-engun21-forward	
-engun22	gendxp	table-engun22-forward	
-engun23	gendxp	table-engun23-forward	
-engun24	gendxp	table-engun24-forward	
-engun25	gendxp	table-engun25-forward	
-engun26	gendxp	table-engun26-forward	
-engun27	gendxp	table-engun27-forward	
-engun29	gendxp	table-engun29-forward	
-engun2a	gendxp	table-engun2a-forward	
-engun31	gendxp	table-engun31-forward	
-engun32	gendxp	table-engun32-forward	
-engun33	gendxp	table-engun33-forward	
-engun34	gendxp	table-engun34-forward	
-engun37	gendxp	table-engun37-forward	
-engun38	gendxp	table-engun38-forward	
-engun39	gendxp	table-engun39-forward	
-engun41	gendxp	table-engun41-forward	
-engun42	gendxp	table-engun42-forward	
-engun43	gendxp	table-engun43-forward	
-engun44	gendxp	table-engun44-forward	
-engun45	gendxp	table-engun45-forward	
-engun46	gendxp	table-engun46-forward	
-engun47	gendxp	table-engun47-forward	
-engun48	gendxp	table-engun48-forward	
-engun49	gendxp	table-engun49-forward	
-engun4a	gendxp	table-engun4a-forward	
-engun51	gendxp	table-engun51-forward	
-engun52	gendxp	table-engun52-forward	
-engun53	gendxp	table-engun53-forward	
-engus11	gendxp	table-engus11-forward	
-engus12	gendxp	table-engus12-forward	
-engus13	gendxp	table-engus13-forward	
-engus14	gendxp	table-engus14-forward	
-engus21	gendxp	table-engus21-forward	
-engus22	gendxp	table-engus22-forward	
-engus23	gendxp	table-engus23-forward	
-engus24	gendxp	table-engus24-forward	
-engus25	gendxp	table-engus25-forward	
-engus31	gendxp	table-engus31-forward	
-engus32	gendxp	table-engus32-forward	
-engus33	gendxp	table-engus33-forward	
-engus34	gendxp	table-engus34-forward	
+engbe04	enbdxp	table-engbe04-forward	
+engbe05	enbdxp	table-engbe05-forward	
+engbe06	enbdxp	table-engbe06-forward	
+engbe07	enbdxp	table-engbe07-forward	
+engbe08	enbdxp	table-engbe08-forward	
+engbe09	enbdxp	table-engbe09-forward	
+engbe10	enbdxp	table-engbe10-forward	
+engbe11	enbdxp	table-engbe11-forward	
+engbe12	enbdxp	table-engbe12-forward	
+engbe13	enbdxp	table-engbe13-forward	
+engbe14	enbdxp	table-engbe14-forward	
+engbpc	engdxb	table-engbpc-back	
+engun11	enudxp	table-engun11-forward	
+engun13	enudxp	table-engun13-forward	
+engun15	enudxp	table-engun15-forward	
+engun17	enudxp	table-engun17-forward	
+engun18	enudxp	table-engun18-forward	
+engun19	enudxp	table-engun19-forward	
+engun1a	enudxp	table-engun1a-forward	
+engun21	enudxp	table-engun21-forward	
+engun22	enudxp	table-engun22-forward	
+engun23	enudxp	table-engun23-forward	
+engun24	enudxp	table-engun24-forward	
+engun25	enudxp	table-engun25-forward	
+engun26	enudxp	table-engun26-forward	
+engun27	enudxp	table-engun27-forward	
+engun29	enudxp	table-engun29-forward	
+engun2a	enudxp	table-engun2a-forward	
+engun31	enudxp	table-engun31-forward	
+engun32	enudxp	table-engun32-forward	
+engun33	enudxp	table-engun33-forward	
+engun34	enudxp	table-engun34-forward	
+engun37	enudxp	table-engun37-forward	
+engun38	enudxp	table-engun38-forward	
+engun39	enudxp	table-engun39-forward	
+engun41	enudxp	table-engun41-forward	
+engun42	enudxp	table-engun42-forward	
+engun43	enudxp	table-engun43-forward	
+engun44	enudxp	table-engun44-forward	
+engun45	enudxp	table-engun45-forward	
+engun46	enudxp	table-engun46-forward	
+engun47	enudxp	table-engun47-forward	
+engun48	enudxp	table-engun48-forward	
+engun49	enudxp	table-engun49-forward	
+engun4a	enudxp	table-engun4a-forward	
+engun51	enudxp	table-engun51-forward	
+engun52	enudxp	table-engun52-forward	
+engun53	enudxp	table-engun53-forward	
+engus11	enudxp	table-engus11-forward	
+engus12	enudxp	table-engus12-forward	
+engus13	enudxp	table-engus13-forward	
+engus14	enudxp	table-engus14-forward	
+engus21	enudxp	table-engus21-forward	
+engus22	enudxp	table-engus22-forward	
+engus23	enudxp	table-engus23-forward	
+engus24	enudxp	table-engus24-forward	
+engus25	enudxp	table-engus25-forward	
+engus31	enudxp	table-engus31-forward	
+engus32	enudxp	table-engus32-forward	
+engus33	enudxp	table-engus33-forward	
+engus34	enudxp	table-engus34-forward	
 enmocb	engdxb	english-moon-basic-back	English Moon - basic
 enmocp	gendxp	english-moon-basic-forward	English Moon - basic
 enube04	enudxp	english-ueb-australian-formatting-enube04-forward	English (UEB) - Australian formatting
@@ -394,12 +394,12 @@ farscp	amedxp	farsi-persian-basic-forward	Farsi (Persian) - basic
 finnub	gendxb	finnish-basic-back	Finnish - basic
 finnup	gendxp	finnish-basic-forward	Finnish - basic
 frabp	gendxb	table-frabp-back	
-franc	gendxp	table-franc-forward	
+franc	fradxp	table-franc-forward	
 fruncb	gendxb	francais-2006-abrege-back	Francais 2006 - abrege
 fruncp	frudxp	francais-2006-abrege-forward	Francais 2006 - abrege
 fulacb	gendxb	fulah-fula-basic-back	Fulah (Fula) - basic
 fulacp	enudxp	fulah-fula-basic-forward	Fulah (Fula) - basic
-gae0cp	enudxp	irish-gae0cp-forward	Irish
+gae0cp	amedxp	irish-gae0cp-forward	Irish
 gaelcb	gendxb	irish-back	Irish
 gaelcp	enudxp	irish-forward	Irish
 glgacb	gendxb	galician-basic-back	Galician - basic
@@ -519,7 +519,7 @@ ormacb	gendxb	oromo-basic-back	Oromo - basic
 ormacp	enudxp	oromo-basic-forward	Oromo - basic
 panacb	gendxb	panjabi-basic-with-nemeth-back	Panjabi - basic with Nemeth
 panacp	gendxp	panjabi-basic-with-nemeth-forward	Panjabi - basic with Nemeth
-pionier	gendxp	table-pionier-forward	
+pionier	amedxp	table-pionier-forward	
 plaacb	gendxb	polish-basic-back	Polish - basic
 plaacp	amedxp	polish-basic-forward	Polish - basic
 prsacp	amedxp	dari-basic-forward	Dari - basic
@@ -527,14 +527,14 @@ ptbrcb	gendxb	portuguese-uncontracted-basic-back	Portuguese Uncontracted - basic
 ptbrcp	amedxp	portuguese-uncontracted-basic-forward	Portuguese Uncontracted - basic
 pusacp	amedxp	pushto-basic-forward	Pushto - basic
 qafwcb	gendxb	table-qafwcb-back	
-qafwcp	enudxp	west-african-languages-basic-forward	West African Languages - basic
+qafwcp	gendxp	west-african-languages-basic-forward	West African Languages - basic
 qakkcp	enudxp	semitic-language-transcription-basic-forward	Semitic language transcription - basic
-qarmcb	gendxb	table-qarmcb-back	
+qarmcb	gebdxb	table-qarmcb-back	
 qarmcp	gendxp	table-qarmcp-forward	
 qbibcb	gendxb	hebrew-american-basic-back	Hebrew (American) - basic
 qbibcp	enudxp	biblical-original-language-studies-basic-forward	Biblical original language studies - basic
 qcyrub	gendxb	table-qcyrub-back	
-qdemcb	gendxb	table-qdemcb-back	
+qdemcb	gebdxb	table-qdemcb-back	
 qdemcp	gendxp	table-qdemcp-forward	
 qhmacb	gendxb	hmong-rpa-basic-back	Hmong (RPA) - basic
 qhmacp	enudxp	hmong-rpa-basic-forward	Hmong (RPA) - basic
@@ -552,13 +552,13 @@ qngucp	enudxp	nguni-xhosa-or-zulu-basic-forward	Nguni (Xhosa or Zulu) - basic
 qqdisu	gendxp	table-qqdisu-forward	
 qqphcb	qqphcb	ebu-pharmaceutical-back	EBU Pharmaceutical
 qqphcp	qqphcp	ebu-pharmaceutical-forward	EBU Pharmaceutical
-qrumcb	gendxb	table-qrumcb-back	
+qrumcb	gebdxb	table-qrumcb-back	
 qrumcp	gendxp	table-qrumcp-forward	
-qspmcb	gendxb	table-qspmcb-back	
+qspmcb	gebdxb	table-qspmcb-back	
 qspmcp	gendxp	table-qspmcp-forward	
 queacb	gendxb	quechua-basic-back	Quechua - basic
 queacp	enudxp	quechua-basic-forward	Quechua - basic
-quebec	enudxp	quechua-basic-quebec-forward	Quechua - basic
+quebec	fradxp	quechua-basic-quebec-forward	Quechua - basic
 romacb	gendxb	romanian-basic-back	Romanian - basic
 romacp	fradxp	romanian-basic-forward	Romanian - basic
 runacb	gendxb	rundi-kurundi-basic-back	Rundi (Kurundi) - basic

@@ -20,7 +20,7 @@ built with.</p>
 <p>The desktop program embeds CPython 3.12 (https://www.python.org/), Copyright (c) 2001 Python Software Foundation, licensed under the Python Software Foundation License Version 2, in the build of python-build-standalone (https://github.com/astral-sh/python-build-standalone, Mozilla Public License 2.0 for its build scripts). The installers carry it in the python folder beside the program, with its licence text (LICENSE.txt there), which also lists the libraries it carries (OpenSSL, libffi, SQLite, zlib, bzip2, xz and others) under their own licenses. It is linked through pyo3 (https://github.com/PyO3/pyo3, MIT License or Apache License 2.0).</p>
 <p>vendor/wxdragon-sys is wxdragon-sys 0.9.22 (https://github.com/AllenDang/wxDragon), licensed under the MIT License or the Apache License 2.0, at your option. It was modified by the BrailleCraft contributors (2026); the changes are listed in vendor/wxdragon-sys/CHANGES-BrailleCraft.txt.</p>
 <p>vendor/pdf-extract is pdf-extract 0.12.1 (https://github.com/jrmuizel/pdf-extract, Copyright (c) Jeff Muizelaar and the pdf-extract contributors), licensed under the MIT License (vendor/pdf-extract/ LICENSE). It was modified by the BrailleCraft contributors (2026); the changes are listed in vendor/pdf-extract/CHANGES-BrailleCraft.txt. It reads PDF files through lopdf (MIT License).</p>
-<p>The Word 97 to 2003 import (.doc) reads the file with wordcraft-docbin, and its document model wordcraft-doc and wordcraft-geom, of WordCraft (https://github.com/storytold/wordcraft, revision 9b4b948c6ecf29401e01ad58626d3c1983b83770), licensed under the MIT License or the Apache License 2.0, at your option; they read compound files through cfb (MIT License) and pictures through image (MIT License or Apache License 2.0).</p>
+<p>vendor/wordcraft-docbin is wordcraft-docbin of WordCraft (https://github.com/storytold/wordcraft, revision 9b4b948c6ecf29401e01ad58626d3c1983b83770), licensed under the MIT License or the Apache License 2.0, at your option. It was modified by the BrailleCraft contributors (2026); the changes are listed in vendor/wordcraft-docbin/CHANGES-BrailleCraft.txt. The Word 97 to 2003 import (.doc) reads the file with it and with WordCraft&#x27;s document model, wordcraft-doc and wordcraft-geom (the same repository, revision and licenses); they read compound files through cfb (MIT License) and pictures through image (MIT License or Apache License 2.0).</p>
 <p>The RTF import and the LaTeX import read the file with wordcraft-formats of WordCraft (the same repository and revision, MIT License or Apache License 2.0), which reads text in code pages through encoding_rs ((MIT License or Apache License 2.0) and BSD-3-Clause) and chardetng (MIT License or Apache License 2.0) and is built with quick-xml and zip (MIT License).</p>
 <p>The Excel 97-2003 and binary, OpenDocument spreadsheet, CSV and TSV imports read the file with craft-xls, craft-xlsx, craft-ods and craft-csv of craft-libs (https://github.com/storytold/craft-libs, pinned to one revision; with craft-cfb, craft-odf, craft-sheet, craft-xml and craft-zip of the same repository; MIT License or Apache License 2.0), which are built with zip (MIT License), typed-path, aes, cipher, inout, hmac, sha1, getrandom, zeroize, cmov, ctutils and cpubits (MIT License or Apache License 2.0) and constant_time_eq (CC0-1.0, MIT-0 or Apache License 2.0).</p>
 <p>The PowerPoint import reads the presentation with craft-pptx of craft-libs (the same revision; with craft-drawingml and craft-opc of the same repository; MIT License or Apache License 2.0), which is built with kurbo, euclid, polycool, arrayvec and chrono (MIT License or Apache License 2.0).</p>
@@ -60,11 +60,10 @@ built with.</p>
 <p>The FTDI D2XX library (ftd2xx) is not part of BrailleCraft and is not bundled. The desktop program loads it at run time where the FTDI driver has installed it, to reach embossers connected through an FTDI USB device; it is FTDI&#x27;s own software under FTDI&#x27;s license.</p>
 <p>The braille fonts (BrailleCraft Braille and BrailleCraft SimBraille, every encoding) are drawn by tools/fonts and are part of BrailleCraft under the license above. The translation tables in tables/ and the data in crates/bc-desktop/data are part of BrailleCraft under the license above.</p>
 <h2>Rust libraries</h2>
-<p>326 libraries are built into the programs. Each license is given once, after the libraries it covers.</p>
+<p>325 libraries are built into the programs. Each license is given once, after the libraries it covers.</p>
 <h3>Libraries that carry no license file</h3>
 <p>These name their license in their package. The texts of the MIT License and the Apache License, Version 2.0, are below.</p>
 <ul>
-<li>adobe-cmap-parser 0.4.1; MIT; Jeff Muizelaar; https://github.com/jrmuizel/adobe-cmap-parser</li>
 <li>alloc-stdlib 0.2.4; BSD-3-Clause; Daniel Reiter Horn; https://github.com/dropbox/rust-alloc-no-stdlib</li>
 <li>craft-cfb 0.1.0; MIT OR Apache-2.0; https://github.com/storytold/craft-libs</li>
 <li>craft-csv 0.1.0; MIT OR Apache-2.0; https://github.com/storytold/craft-libs</li>
@@ -104,7 +103,6 @@ built with.</p>
 <li>rten-vecmath 0.26.0; MIT OR Apache-2.0; Robert Knight; https://github.com/robertknight/rten</li>
 <li>type1-encoding-parser 0.1.1; MIT; Jeff Muizelaar; https://github.com/jrmuizel/type1-encoding-parser</li>
 <li>wordcraft-doc 0.8.0; MIT OR Apache-2.0</li>
-<li>wordcraft-docbin 0.8.0; MIT OR Apache-2.0</li>
 <li>wordcraft-formats 0.8.0; MIT OR Apache-2.0</li>
 <li>wordcraft-geom 0.8.0; MIT OR Apache-2.0</li>
 <li>wxdragon 0.9.22; MIT OR Apache-2.0; Allen Dang; https://github.com/AllenDang/wxDragon</li>
@@ -4987,6 +4985,28 @@ SOFTWARE.</pre>
     LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE</pre>
+<h3>wordcraft-docbin 0.8.0</h3>
+<pre>MIT License
+
+Copyright (c) 2026 ArtCraft Team and the WordCraft contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the &quot;Software&quot;), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.</pre>
 <h3>yeslogic-fontconfig-sys 6.0.2</h3>
 <pre>The MIT License (MIT)
 

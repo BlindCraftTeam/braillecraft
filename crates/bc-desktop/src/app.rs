@@ -165,9 +165,8 @@ pub struct Doc {
     pub replace: bc_core::find::Search,
     pub replace_with: String,
     pub last_line_key: String,
-    /// The codes carried in ahead of the translated line (running text) and what they translate to alone, kept while
-    /// the caret moves among lines with the same codes before them.
-    pub line_lead: (String, String),
+    /// Where the translation stood at the start of the last translated line (bc_core::translated_line).
+    pub line_memory: bc_core::translated_line::Memory,
     /// Six-key entry (bc_core::sixkey): the keys held down (by their US places), to tell a repeat from a press, and
     /// the chord being held.
     pub six_down: HashSet<char>,
@@ -186,6 +185,8 @@ pub struct Doc {
     /// Document, eBraille Metadata: the package metadata of an eBraille or EPUB 3 save, kept in the document file's
     /// version 2 section as ebraille/package.opf (bc_core::dxfile::DxDocument::ebraille).
     pub ebraille: bc_core::ebraille::Metadata,
+    /// Made by File, Translate in this session (not kept in the file): translating it asks first.
+    pub translated: bool,
 }
 
 impl Doc {
@@ -847,8 +848,8 @@ impl App {
     }
 
     /// View, Translated Line: the line the caret is on, translated: in the formatted view the laid-out page line, in
-    /// the coded view the coded row (bc_core::translated_line), with the codes before it in force. A print document
-    /// shows its braille in the font chosen in Global, Default Views; a braille document shows its print.
+    /// the coded view the coded row (bc_core::translated_line). A print document shows its braille in the font chosen
+    /// in Global, Default Views; a braille document shows its print.
     fn update_translated_line(&mut self, shown: &Shown, pos: i64) {
         use std::hash::{Hash, Hasher};
         let Some(i) = self.active else { return };
@@ -856,28 +857,26 @@ impl App {
             return;
         }
         let p = pos.max(0) as usize;
-        let (from, to) = {
-            let ed = &self.docs[i].ed;
-            if ed.coded {
-                bc_core::translated_line::coded_row_span(&ed.view, ed.len(), p)
-            } else {
-                bc_core::translated_line::page_line_span(&ed.pages, p)
-            }
+        let ed = &self.docs[i].ed;
+        // The coded row's places, or the page line.
+        let (row, line) = if ed.coded {
+            (Some(bc_core::translated_line::coded_row_span(&ed.view, ed.len(), p)), None)
+        } else {
+            (None, bc_core::translated_line::page_line(&ed.pages, p).cloned())
         };
-        let (carried, line) = bc_core::translated_line::line_parts(shown, from, to);
         let d = &self.docs[i];
         let mut h = std::collections::hash_map::DefaultHasher::new();
-        (&carried.text, &carried.codes, &carried.inner).hash(&mut h);
+        // The text up to the end of the line: what stands before it has a say in how it is read.
+        let end = row.map(|r| r.1).or_else(|| line.as_ref().and_then(|l| l.sources.iter().flatten().max()).map(|p| p + 1)).unwrap_or(p);
+        let end = shown.text.char_indices().nth(end).map_or(shown.text.len(), |(k, _)| k);
+        (&shown.text.as_bytes()[..end], &shown.codes, row, line.as_ref().map(|l| &l.text)).hash(&mut h);
         let key = format!(
-            "{}|{:?}|{}|{}|{}|{}|{}|{:?}|{}|{:?}|{:x}",
+            "{}|{:?}|{}|{}|{}|{}|{:?}|{:x}",
             d.key,
             d.kind,
             d.tables.join("+"),
-            d.initial_codes(),
             d.template,
             self.settings.encoding,
-            line.text,
-            line.codes,
             d.view.codes,
             self.settings.view_prefs.line_codes,
             h.finish()
@@ -885,78 +884,63 @@ impl App {
         if key == self.docs[i].last_line_key {
             return;
         }
-        // A key cleared (the styles or the tables changed) drops what the carried codes were kept translating to.
+        // A key cleared: the styles or the tables changed.
         if self.docs[i].last_line_key.is_empty() {
-            self.docs[i].line_lead = Default::default();
+            self.docs[i].line_memory = Default::default();
         }
-        let shown = self.translate_line(i, &carried, &line);
-        let d = &self.docs[i];
-        d.line.set_value(&shown);
-        d.line.set_accessibility_value(&shown);
-        self.docs[i].last_line_key = key;
+        let mut memory = std::mem::take(&mut self.docs[i].line_memory);
+        let text = self.translate_line(i, shown, row, line.as_ref(), &mut memory);
+        let d = &mut self.docs[i];
+        d.line_memory = memory;
+        d.line.set_value(&text);
+        d.line.set_accessibility_value(&text);
+        d.last_line_key = key;
     }
 
-    /// One line of document `i` translated: a print line into braille (in the display encoding), a braille line
-    /// into print, with the document's initial codes and then the codes `carried` (those before the line) in force.
-    /// The engine passes the initial codes through at the start of what it writes, and what the carried codes write
-    /// alone is left off too (bc_core::translated_line::leave_off_lead).
-    pub fn translate_line(&mut self, i: usize, carried: &Shown, line: &Shown) -> String {
+    /// The translated line of a coded row or a page line of document `i`: a print line in braille (in the display
+    /// encoding), a braille line in print.
+    fn translate_line(&self, i: usize, shown: &Shown, row: Option<(usize, usize)>, line: Option<&bc_core::format::Line>, memory: &mut bc_core::translated_line::Memory) -> String {
         let enc = self.encoding();
         let d = &self.docs[i];
+        let print = d.kind == DocKind::Print;
         // A braille document with no braille-to-print table shows the text for message 0;
         // screen reader scripts read "Error message 0" on the translated line as "no back-translation".
-        if d.kind == DocKind::Braille && !crate::translation::has_table(&d.tables[2]) {
+        if !print && !crate::translation::has_table(&d.tables[2]) {
             return bc_core::tr!("Error message 0");
         }
         let styles = crate::translation::style_table(&d.styles);
-        let initial = d.initial_codes();
-        let run = |text: &Shown| match d.kind {
-            DocKind::Print => crate::translation::forward(&d.tables[0], text, &initial, enc, &styles),
-            DocKind::Braille => crate::translation::back(&d.tables[2], text, &initial, enc, &styles),
+        let na = crate::encodings::find(crate::encodings::DEFAULT);
+        let read = |s: &Shown| if print { s.clone() } else { crate::translation::convert_braille(s, enc, na) };
+        let pair = if print { &d.tables[..2] } else { &d.tables[2..] };
+        let out = crate::translation::with_table(pair, print, |translator, languages| {
+            let t = bc_core::translated_line::Translation { translator, styles: &styles, languages, read: &read };
+            match (row, line) {
+                (Some((from, to)), _) => t.coded_row(shown, from, to, memory),
+                (None, Some(line)) => t.page_line(shown, line, memory),
+                (None, None) => Ok(String::new()),
+            }
+            .map_err(|e| e.to_string())
+        });
+        let mut s = match out {
+            Ok(running) => Shown::from_running(&running),
+            Err(e) => return e,
         };
-        let mut lead_kept = None;
-        let r = if carried.text.is_empty() {
-            run(line)
-        } else {
-            // What the carried codes write alone, kept while the caret moves among lines with the same codes before
-            // them.
-            let lead_key = format!("{}|{}|{}", d.tables.join("+"), initial, carried.to_running());
-            let lead = if d.line_lead.0 == lead_key {
-                Ok(d.line_lead.1.clone())
-            } else {
-                run(carried).map(|s| s.to_running())
-            };
-            let mut whole = carried.clone();
-            whole.push(line);
-            lead.and_then(|lead| {
-                let out = run(&whole)?;
-                let rest = bc_core::translated_line::leave_off_lead(&lead, &out.to_running());
-                lead_kept = Some((lead_key, lead));
-                Ok(Shown::from_running(&rest))
-            })
-        };
+        if print {
+            s = crate::translation::convert_braille(&s, na, enc);
+        }
+        // A hard hyphen, which the tables write for a minus sign, is shown as the hyphen it is on the page.
+        s.text = s.text.replace('\u{2011}', "-");
+        // A print document's braille, shown in a braille font, as Unicode braille patterns when they are preferred.
+        if print && self.settings.prefer_patterns && self.settings.default_views.translated_font != ViewFont::Print {
+            s = crate::translation::as_patterns(&s, enc);
+        }
         // The codes the line shows (spec 24 2d.2): every code while the document shows its codes, else
         // as Global, View Preferences says: all, all but the idle code, or none.
-        let codes = if d.view.codes { LineCodes::ShowAll } else { self.settings.view_prefs.line_codes };
-        // A print document's braille, shown in a braille font, as Unicode braille patterns when they are preferred.
-        let patterns = d.kind == DocKind::Print && self.settings.prefer_patterns && self.settings.default_views.translated_font != ViewFont::Print;
-        // A hard hyphen, which the tables write for a minus sign, is shown as the hyphen it is on the page.
-        let r = r.map(|mut s| {
-            s.text = s.text.replace('\u{2011}', "-");
-            s
-        });
-        let r = r.map(|s| if patterns { crate::translation::as_patterns(&s, enc) } else { s });
-        let text = r
-            .map(|s| match codes {
-                LineCodes::ShowAll => s.text,
-                LineCodes::HideIdle => s.text_keeping_codes(|c| !bc_core::doctext::is_idle_code(c)),
-                LineCodes::HideAll => s.text_keeping_codes(|_| false),
-            })
-            .unwrap_or_else(|e| e);
-        if let Some(kept) = lead_kept {
-            self.docs[i].line_lead = kept;
+        match if d.view.codes { LineCodes::ShowAll } else { self.settings.view_prefs.line_codes } {
+            LineCodes::ShowAll => s.text,
+            LineCodes::HideIdle => s.text_keeping_codes(|c| !bc_core::doctext::is_idle_code(c)),
+            LineCodes::HideAll => s.text_keeping_codes(|_| false),
         }
-        text
     }
 
     /// Document `i` laid out into pages: its cells per line and lines per page, its styles, and for a braille

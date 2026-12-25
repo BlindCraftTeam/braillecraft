@@ -1,32 +1,28 @@
-//! View, Translated Line (command 1310): what the translated line translates. In the formatted view it is the
-//! laid-out line the caret is on, as it stands on the page (the document slice of that line, not the whole
-//! paragraph it comes from); in the coded view the coded row the caret is on. The codes in force at the line's start
-//! (grade, emphasis, language switches) apply to it: every code of the document before the line is carried in
-//! ahead of it, and what those codes write is left off the translation. Leading spaces of the line are skipped.
+//! View, Translated Line (command 1310; the reference's dbtBackTranslator and its two views, 007d9960 and 007d9440).
 //!
-//! Only the codes are carried in, never the text before the line, so moving the caret in a long document translates
-//! one line and the codes before it.
+//! In the formatted view it is the laid-out line the caret is on, as it stands on the page: the line's cells in runs
+//! parted by two spaces, a run of text by the part of the document it comes from, a run of cells the page brought
+//! itself (a page number, a running head) by its cells, and a row of guide dots by full stops. The document's codes in
+//! the line are not shown; those the tables write are, as Global, View Preferences says. In the coded view it is the
+//! coded row the caret is on, with every code.
+//!
+//! Each piece is translated with the tables and the engine's states as the text before it left them (Memory), so a
+//! passage or a language begun lines before is in force.
+
+use std::hash::{Hash, Hasher};
 
 use crate::doctext::{Shown, CLOSE, OPEN};
-use crate::format::{locate, Page};
+use crate::engine::{EngineError, Languages, Standing, StyleTable, Translator, INITIAL};
+use crate::format::{locate, Line, Page};
 use crate::fview::View;
 
-/// The document places of the laid-out line that place `pos` is on: from its first cell's place to just after its
-/// last cell's place; an empty span at `pos` for a line with no cell from the document (a blank line).
-pub fn page_line_span(pages: &[Page], pos: usize) -> (usize, usize) {
+/// The line of the page place `pos` is on.
+pub fn page_line(pages: &[Page], pos: usize) -> Option<&Line> {
     if pages.is_empty() {
-        return (pos, pos);
+        return None;
     }
     let (p, l, _) = locate(pages, pos);
-    let Some(line) = pages.get(p - 1).and_then(|pg| pg.lines.get(l - 1)) else { return (pos, pos) };
-    let mut places = line.sources.iter().flatten();
-    match places.next() {
-        Some(first) => {
-            let (lo, hi) = places.fold((first, first), |(lo, hi), s| (lo.min(s), hi.max(s)));
-            (lo, hi + 1)
-        }
-        None => (pos, pos),
-    }
+    pages.get(p - 1)?.lines.get(l - 1)
 }
 
 /// The document places of the coded view's row that place `pos` is on: from the place its first character stands
@@ -39,128 +35,232 @@ pub fn coded_row_span(view: &View, doc_len: usize, pos: usize) -> (usize, usize)
     (from.min(to), to)
 }
 
-/// What the translated line translates for the line `from`..`to` of `doc`: the codes before the line (each code
-/// of the document that ends at or before its start, with the line breaks between them, so a new-line code goes
-/// too; no other text), and the line with its leading spaces skipped. The text before the line is read once.
-pub fn line_parts(doc: &Shown, from: usize, to: usize) -> (Shown, Shown) {
-    let mut inner: Vec<(usize, usize)> = doc.inner.clone();
-    inner.sort_unstable();
-    let mut next_inner = 0;
-    let mut carried = Shown::default();
-    let mut n = 0usize;
-    let mut spans = doc.codes.iter().copied().peekable();
-    let mut current: Option<(usize, usize, usize)> = None;
-    let mut chars = doc.text.chars().enumerate();
-    for (k, c) in chars.by_ref() {
-        if k >= from {
-            break;
-        }
-        if current.is_none() {
-            if let Some(&(s, e)) = spans.peek() {
-                if s == k {
-                    spans.next();
-                    current = Some((s, e, n));
-                }
-            }
-        }
-        match current {
-            Some((s, e, at)) => {
-                if e > from {
-                    break;
-                }
-                carried.text.push(c);
-                n += 1;
-                if k + 1 == e {
-                    carried.codes.push((at, n));
-                    while next_inner < inner.len() && inner[next_inner].0 < e {
-                        let (is, ie) = inner[next_inner];
-                        if is >= s && ie <= e {
-                            carried.inner.push((is - s + at, ie - s + at));
-                        }
-                        next_inner += 1;
-                    }
-                    current = None;
-                }
-            }
-            None if c == '\n' => {
-                carried.text.push(c);
-                n += 1;
-            }
-            None => {}
-        }
-    }
-    let len = doc.text.chars().count();
-    let to = to.min(len);
-    let start = doc.text.chars().skip(from).take(to.saturating_sub(from)).take_while(|&c| c == ' ').count() + from;
-    (carried, doc.slice(start.min(to), to))
+/// How much text before a line is read for the state it leaves, when no line before it was translated: of the text
+/// before that, only the codes. The reference reads all of it, which takes seconds in a book; a passage longer than
+/// this is not known at a line the caret is taken to by one move.
+const READ_BEFORE: usize = 20_000;
+
+/// Where the translation stood at the start of the last line translated; it goes on from there for a line further
+/// down, and starts anew for one above it or when the text before it has changed. To be cleared when the document's
+/// tables, styles or languages change.
+#[derive(Default)]
+pub struct Memory(Option<(usize, u64, Standing)>);
+
+/// What a document's lines are translated with.
+pub struct Translation<'a> {
+    pub translator: &'a Translator,
+    pub styles: &'a StyleTable,
+    pub languages: Option<&'a Languages>,
+    /// A piece of the document as the tables read it (a braille document in another encoding to North American).
+    pub read: &'a dyn Fn(&Shown) -> Shown,
 }
 
-/// The translation of a line that was translated after the codes carried in (`whole`, running text), with what
-/// the carried codes alone translate to (`lead`) left off its start. When the two part ways inside the lead, the
-/// part they share is left off up to the end of its last whole code (INFERENCE: what the codes write is codes and
-/// the indicators they bring, which the line's own text does not change).
-pub fn leave_off_lead(lead: &str, whole: &str) -> String {
-    if let Some(rest) = whole.strip_prefix(lead) {
-        return rest.to_string();
+impl Translation<'_> {
+    fn go_on(&self, at: &mut Standing, piece: &Shown) -> Result<String, EngineError> {
+        self.translator.go_on(at, &(self.read)(piece).to_running(), Some(self.styles), self.languages)
     }
-    let w: Vec<char> = whole.chars().collect();
-    let shared = lead.chars().zip(&w).take_while(|(a, b)| a == *b).count();
-    let mut depth = 0usize;
-    let mut cut = 0;
-    for (k, &c) in w[..shared].iter().enumerate() {
-        match c {
-            OPEN => depth += 1,
-            CLOSE if depth > 0 => {
-                depth -= 1;
-                if depth == 0 {
-                    cut = k + 1;
+
+    /// The standing at the start of a document: its initial codes in force.
+    fn start(&self) -> Result<Standing, EngineError> {
+        let mut at = self.translator.begin();
+        self.translator.go_on(&mut at, INITIAL, Some(self.styles), self.languages)?;
+        Ok(at)
+    }
+
+    /// The standing at document place `place`.
+    fn standing(&self, doc: &Shown, place: usize, memory: &mut Memory) -> Result<Standing, EngineError> {
+        let (from, mut at) = match memory.0.take() {
+            Some((p, h, at)) if p <= place && place - p <= READ_BEFORE && h == before(doc, p) => (p, at),
+            _ => {
+                let mut at = self.start()?;
+                let mut from = 0;
+                if place > READ_BEFORE {
+                    // From the start of a line of the text; of what stands before it, the codes.
+                    let near = place - READ_BEFORE;
+                    from = near + doc.text.chars().skip(near).take(READ_BEFORE).position(|c| c == '\n').map_or(READ_BEFORE, |n| n + 1);
+                    self.go_on(&mut at, &codes_before(doc, from))?;
                 }
+                (from, at)
             }
-            _ if depth == 0 => cut = k + 1,
-            _ => {}
+        };
+        if from < place {
+            self.go_on(&mut at, &doc.slice(from, place))?;
+        }
+        memory.0 = Some((place, before(doc, place), at.clone()));
+        Ok(at)
+    }
+
+    /// The translated line of a line of the page, as running text; `drop` says which codes the tables write are left
+    /// out (given a code's text).
+    pub fn page_line(&self, doc: &Shown, line: &Line, memory: &mut Memory) -> Result<String, EngineError> {
+        let chars: Vec<char> = doc.text.chars().collect();
+        let cells: Vec<char> = line.text.trim_end().chars().collect();
+        let code_at = |p: usize| {
+            let k = doc.codes.partition_point(|c| c.1 <= p);
+            doc.codes.get(k).copied().filter(|c| c.0 <= p)
+        };
+        // The place a cell comes from; the code it comes from, when its text stands on the page ([q~...], [d~...]).
+        let place = |k: usize| line.sources.get(k);
+        let code = |k: usize| place(k).and_then(code_at);
+        let mut out = String::new();
+        let mut k = 0;
+        loop {
+            while cells.get(k) == Some(&' ') {
+                k += 1;
+            }
+            if k >= cells.len() {
+                return Ok(out);
+            }
+            let mut end = k + 1;
+            while end < cells.len() {
+                let hyphen = end + 1 == cells.len() && matches!(cells[end], '-' | '\u{2011}') && place(end).is_none();
+                let two_spaces = cells[end] == ' ' && cells.get(end + 1).map_or(true, |&c| c == ' ');
+                // A single space goes with the cell after it: the layout gives most of them no place.
+                let of = if cells[end] == ' ' { end + 1 } else { end };
+                if two_spaces || code(of).is_some() != code(k).is_some() || (place(of).is_some() != place(k).is_some() && !hyphen) {
+                    break;
+                }
+                end += 1;
+            }
+            if !out.is_empty() {
+                out.push_str("  ");
+            }
+            let from = place(k).map(|p| code(k).map_or(p, |c| c.0));
+            let to = place(end - 1).map(|p| code(end - 1).map_or(p + 1, |c| c.1));
+            match (from, to) {
+                (Some(from), Some(to)) if from < to => out.push_str(&self.text_run(doc, &chars, from, to, memory)?),
+                _ => out.push_str(&self.cell_run(&cells[k..end])?),
+            }
+            k = end;
         }
     }
-    w[cut..].iter().collect()
+
+    /// The text of the document from place `from` to `to`: each code of it, then the text between them.
+    fn text_run(&self, doc: &Shown, chars: &[char], from: usize, to: usize, memory: &mut Memory) -> Result<String, EngineError> {
+        let mut at = self.standing(doc, from, memory)?;
+        let mut out = String::new();
+        let mut p = from;
+        while p < to {
+            let next = doc.codes.iter().find(|c| c.0 >= p).copied().filter(|c| c.0 < to);
+            let (end, is_code) = match next {
+                Some((s, e)) if s == p => (if doc.is_own_break(e) { e + 1 } else { e }, true),
+                Some((s, _)) => (s, false),
+                None => (to, false),
+            };
+            let mut piece = self.go_on(&mut at, &doc.slice(p, end))?;
+            // The space the engine puts at the end of a piece that has none.
+            if chars.get(end - 1) != Some(&' ') && piece.ends_with(' ') {
+                piece.pop();
+            }
+            out.push_str(&if is_code { without_codes(&piece) } else { piece });
+            p = end;
+        }
+        Ok(out)
+    }
+
+    /// Cells the page brought itself: a row of the same guide dots as full stops, else their translation.
+    fn cell_run(&self, cells: &[char]) -> Result<String, EngineError> {
+        if cells.len() > 1 && matches!(cells[0], '"' | '.') && cells.iter().all(|c| *c == cells[0]) {
+            return Ok(".".repeat(cells.len()));
+        }
+        let mut out = self.go_on(&mut self.start()?, &Shown::plain(&cells.iter().collect::<String>()))?;
+        if cells.last() != Some(&' ') && out.ends_with(' ') {
+            out.pop();
+        }
+        Ok(out)
+    }
+
+    /// The translated line of a coded row, the document's places `from` to `to`, as running text.
+    pub fn coded_row(&self, doc: &Shown, from: usize, to: usize, memory: &mut Memory) -> Result<String, EngineError> {
+        let mut at = self.standing(doc, from, memory)?;
+        self.go_on(&mut at, &doc.slice(from, to))
+    }
+}
+
+/// The text and codes before `place`, as a number that changes when they do.
+fn before(doc: &Shown, place: usize) -> u64 {
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    let end = doc.text.char_indices().nth(place).map_or(doc.text.len(), |(k, _)| k);
+    doc.text.as_bytes()[..end].hash(&mut h);
+    doc.codes.partition_point(|c| c.1 <= place).hash(&mut h);
+    h.finish()
+}
+
+/// Every code of `doc` before `place`, with the line breaks between them.
+fn codes_before(doc: &Shown, place: usize) -> Shown {
+    let mut out = Shown::default();
+    for &(s, e) in doc.codes.iter().take_while(|c| c.1 <= place) {
+        out.push(&doc.slice(s, if doc.is_own_break(e) { e + 1 } else { e }));
+    }
+    out
+}
+
+/// What the document's codes leave on the translated line: [q~text] its text, [d~text] its text and a space, a tab two
+/// spaces, any other nothing.
+fn without_codes(running: &str) -> String {
+    let mut out = String::new();
+    let mut rest = running;
+    while let Some(open) = rest.find(OPEN) {
+        out.push_str(&rest[..open]);
+        let code = &rest[open + OPEN.len_utf8()..];
+        let Some(close) = code.find(CLOSE) else { break };
+        rest = &code[close + CLOSE.len_utf8()..];
+        let code = &code[..close];
+        let tab = |t: &str| code.strip_prefix(t).and_then(|r| r.chars().next()).is_some_and(|c| c.is_ascii() && !c.is_ascii_alphabetic());
+        if let Some(text) = code.strip_prefix("q~").or(code.strip_prefix("Q~")) {
+            out.push_str(text);
+        } else if let Some(text) = code.strip_prefix("d~").or(code.strip_prefix("D~")) {
+            out.push_str(text);
+            out.push(' ');
+        } else if code.starts_with(['#', '>']) || matches!(code, "taa" | "tab" | "tas") || ["taa", "tab", "tas"].iter().any(|t| tab(t)) {
+            out.push_str("  ");
+        }
+    }
+    out + rest
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::TableSet;
     use crate::format::{format, Layout};
 
-    #[test]
-    fn the_second_laid_out_line_of_a_paragraph_is_its_own_words() {
-        let doc = Shown::marked("[p]one two three four five six seven eight nine ten");
-        let pages = format(&doc, &Layout::braille(16, 25), None);
-        let lines: Vec<&str> = pages[0].lines.iter().map(|l| l.text.trim()).filter(|t| !t.is_empty()).collect();
-        assert!(lines.len() >= 3, "{lines:?}");
-        let second = doc.text.find(lines[1].split(' ').next().unwrap()).unwrap() + 1;
-        let (from, to) = page_line_span(&pages, second);
-        let (carried, line) = line_parts(&doc, from, to);
-        assert_eq!(line.text, lines[1]);
-        assert_eq!(carried.text, "[p]\n");
-        assert_eq!(carried.codes, vec![(0, 3)]);
+    /// The translated line of each line of `doc` that has text, laid out `cells` wide, by a shipped table.
+    fn lines(table: &str, doc: &Shown, layout: &Layout) -> Vec<String> {
+        let set = TableSet::open(concat!(env!("CARGO_MANIFEST_DIR"), "/../../tables")).unwrap();
+        let translator = set.translator(table).unwrap();
+        let styles = StyleTable::from_text([("initial", "", "")]);
+        let t = Translation { translator: &translator, styles: &styles, languages: None, read: &|s| s.clone() };
+        let mut memory = Memory::default();
+        let mut out = Vec::new();
+        for page in format(doc, layout, None) {
+            for line in page.lines.iter().filter(|l| !l.text.trim().is_empty()) {
+                let once = t.page_line(doc, line, &mut memory).unwrap();
+                // The same line reached with nothing remembered reads the same.
+                assert_eq!(once, t.page_line(doc, line, &mut Memory::default()).unwrap());
+                out.push(once);
+            }
+        }
+        out
     }
 
     #[test]
-    fn a_grade_code_earlier_in_the_paragraph_is_carried_in() {
-        let doc = Shown::marked("[p]one [g1l]two three four five six seven eight nine ten");
-        let pages = format(&doc, &Layout::braille(16, 25), None);
-        let at = doc.text.find("seven").unwrap();
-        let (from, to) = page_line_span(&pages, at);
-        assert!(from > doc.text.find("[g1l]").unwrap());
-        let (carried, line) = line_parts(&doc, from, to);
-        assert_eq!(carried.text, "[p]\n[g1l]");
-        assert_eq!(carried.codes.len(), 2);
-        assert!(line.text.contains("seven") && !line.text.contains("one"), "{}", line.text);
+    fn a_line_is_read_with_what_the_text_before_it_left_in_force() {
+        // A grade 1 passage begun on the first line: "c" on the second is the letter, not "can".
+        let doc = Shown::marked("[p];;;ab cd ef gh ij c kl;' c");
+        assert_eq!(lines("enuncb", &doc, &Layout::braille(16, 25)), ["ab cd ef gh", "ij c kl can"]);
+        // A grade code in the paragraph.
+        let doc = Shown::marked("[p]the [g1l]the the the the");
+        assert_eq!(lines("enuncp", &doc, &Layout::braille(16, 25)), ["! the the", "the the"]);
     }
 
     #[test]
-    fn leading_spaces_are_skipped() {
-        let doc = Shown::marked("[b]  two words");
-        let (carried, line) = line_parts(&doc, 3, doc.text.chars().count());
-        assert_eq!(line.text, "two words");
-        assert_eq!(carried.text, "[b]");
+    fn the_documents_codes_are_not_on_the_line() {
+        let doc = Shown::marked("[p]ab[>]cd[q~xx]ef");
+        let out = lines("enuncb", &doc, &Layout::braille(40, 25));
+        assert!(!out[0].contains(OPEN), "{out:?}");
+        assert_eq!(out, ["about  could  xx  ef"]);
+        assert_eq!(without_codes("a\u{1c}d~bc\u{1f}\u{1c}q~d\u{1f}\u{1c}g1\u{1f}\u{1c}tab:5\u{1f}e"), "abc d  e");
     }
 
     #[test]
@@ -170,16 +270,7 @@ mod tests {
         let len = doc.text.chars().count();
         let at = doc.text.find("second").unwrap() + 2;
         let (from, to) = coded_row_span(&view, len, at);
-        let (carried, line) = line_parts(&doc, from, to);
-        assert!(line.text.contains("second") && !line.text.contains("first"), "{}", line.text);
-        assert!(carried.text.starts_with("[p]"));
-    }
-
-    #[test]
-    fn what_the_carried_codes_write_is_left_off() {
-        assert_eq!(leave_off_lead("\u{1c}g1l\u{1f}", "\u{1c}g1l\u{1f}abc"), "abc");
-        assert_eq!(leave_off_lead("\u{1c}g1l\u{1f};x", "\u{1c}g1l\u{1f};yabc"), "yabc");
-        assert_eq!(leave_off_lead("\u{1c}es~X\u{1f}", "\u{1c}es~x\u{1f}abc"), "\u{1c}es~x\u{1f}abc");
-        assert_eq!(leave_off_lead("", "abc"), "abc");
+        let text = doc.slice(from, to).text;
+        assert!(text.contains("second") && !text.contains("first"), "{text}");
     }
 }

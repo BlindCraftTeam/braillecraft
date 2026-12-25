@@ -7,7 +7,7 @@
 //! The tool's conversion tables (.tbl) are read here too (embossers/print55); USA1_6 is the one every shipped form
 //! names, and the driver's own cell table is the same table.
 
-use crate::emboss::Options;
+use crate::emboss::{JobPieces, Options};
 use crate::emboss_setup::{find_model, Layout, Output, Setup};
 use crate::embossers::{Catalog, Form, Model};
 
@@ -337,7 +337,8 @@ fn column_bytes(out: &mut Vec<u8>, c: Option<&[u8; 16]>) {
 /// blank pairs each followed by ESC H 0 6 or 10 in turn, ESC R 2 'p'; for each sheet the recto and verso columns by
 /// position (the lower first, equal positions together), each pair followed by ESC H and the step from the last
 /// position (a step below 1 is not sent), then ESC R 2 'p'; at the end ESC H 2 'q' and ESC I 0.
-pub fn job_bytes(sheets: &[Sheet]) -> Vec<u8> {
+/// They come in the pieces the progress window follows: what goes before the sheets, each sheet, and the end.
+fn job_pieces(sheets: &[Sheet]) -> JobPieces {
     let mut out = Vec::new();
     esc(&mut out, b'I', &[1]);
     esc(&mut out, b'F', &[0, 0]);
@@ -351,7 +352,8 @@ pub fn job_bytes(sheets: &[Sheet]) -> Vec<u8> {
         esc(&mut out, b'H', &[0, if i % 2 == 0 { 6 } else { 10 }]);
     }
     esc(&mut out, b'R', &[2, 0x70]);
-    for s in sheets {
+    let mut job = JobPieces { start: std::mem::take(&mut out), sides: Vec::new(), end: Vec::new() };
+    for (n, s) in sheets.iter().enumerate() {
         let mut last = 0i64;
         let (mut r, mut v) = (s.recto.iter().peekable(), s.verso.iter().peekable());
         loop {
@@ -380,10 +382,12 @@ pub fn job_bytes(sheets: &[Sheet]) -> Vec<u8> {
             }
         }
         esc(&mut out, b'R', &[2, 0x70]);
+        job.sides.push((n + 1, std::mem::take(&mut out)));
     }
     esc(&mut out, b'H', &[2, 0x71]);
     esc(&mut out, b'I', &[0]);
-    out
+    job.end = out;
+    job
 }
 
 /// The P55 XML text of a job (FUN_10032980): the form's document shell (the 12 shipped shells are the same, and
@@ -437,7 +441,7 @@ pub const TOOL_MESSAGE: &str =
 /// The job the native or XML writer sends: the sheets of `sides` (in document order) in the driver's page order, as
 /// the escape protocol, or as XML text when `output` names an XML file. `month0` is this month (0 January), for Auto
 /// Rotate.
-pub fn job(s: &Setup, form: &Form, o: &Options, sides: &[Option<Vec<String>>], copies: u32, output: Option<&str>, month0: u32) -> Vec<u8> {
+pub fn job(s: &Setup, form: &Form, o: &Options, sides: &[Option<Vec<String>>], copies: u32, output: Option<&str>, month0: u32) -> JobPieces {
     let g = Geometry::new(o, form, vertical_shift(s.vshift, month0));
     let mut ordered: Vec<Option<Vec<String>>> =
         page_order(sides.len(), form.double_page, s.reverse_order, o.interpoint).into_iter().map(|p| p.and_then(|i| sides[i].clone())).collect();
@@ -446,9 +450,9 @@ pub fn job(s: &Setup, form: &Form, o: &Options, sides: &[Option<Vec<String>>], c
     }
     let sheets = sheets(&g, &ordered, copies);
     if output.is_some_and(writes_xml) {
-        job_xml(&sheets).into_bytes()
+        JobPieces::whole(job_xml(&sheets).into_bytes())
     } else {
-        job_bytes(&sheets)
+        job_pieces(&sheets)
     }
 }
 
@@ -544,7 +548,7 @@ mod tests {
         let end = [0x1b, 0x08, 0x02, 0x71, 0x1b, 0x09, 0x00];
         let mut want = lead.clone();
         want.extend(end);
-        assert_eq!(job_bytes(&[]), want);
+        assert_eq!(job_pieces(&[]).joined(), want);
         // Rows 0, 1, 2 (dots 1-3): row 0 to byte 15 bit 0x01, row 1 to byte 0 bit 0x80, row 2 to byte 15 bit 0x02.
         let mut col = [0u8; 16];
         col[0] = 0x07;
@@ -568,7 +572,7 @@ mod tests {
         want.extend([0x1b, 0x08, 0x01, 0x27]);
         want.extend([0x1b, 0x12, 0x02, 0x70]);
         want.extend(end);
-        assert_eq!(job_bytes(&[sheet]), want);
+        assert_eq!(job_pieces(&[sheet]).joined(), want);
         // A data byte 0x1B is sent twice.
         let mut out = Vec::new();
         // Byte 0 = 0x1B needs odd rows with masks 0x10, 0x08, 0x02, 0x01: rows 7, 9, 13, 15.

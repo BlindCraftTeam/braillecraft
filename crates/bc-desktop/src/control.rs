@@ -478,7 +478,7 @@ fn forward(i: usize, text: &str, language: Option<&str>) -> Result<Shown, String
     app::with(|a| {
         let d = &a.docs[i];
         let st = translation::style_table(&d.styles);
-        let out = translation::forward(&tables[0], &Shown::marked(text), &d.initial_codes(), a.encoding(), &st).map_err(|e| format!("Translation failed: {e}"))?;
+        let out = translation::forward(&tables[..2], &Shown::marked(text), a.encoding(), &st).map_err(|e| format!("Translation failed: {e}"))?;
         Ok(translation::convert_braille(&out, a.encoding(), na()))
     })
 }
@@ -489,7 +489,7 @@ fn backward(i: usize, text: &str, language: Option<&str>) -> Result<Shown, Strin
         let d = &a.docs[i];
         let st = translation::style_table(&d.styles);
         let input = braille_in(a, text);
-        translation::back(&tables[2], &input, &d.initial_codes(), a.encoding(), &st).map_err(|e| format!("Translation failed: {e}"))
+        translation::back(&tables[2..], &input, a.encoding(), &st).map_err(|e| format!("Translation failed: {e}"))
     })
 }
 
@@ -886,44 +886,33 @@ fn execute(p: &Value) -> Result<Value, String> {
             use bc_core::menu_codes::{Dynamic, Insert};
             if let Some(what) = bc_core::menu_codes::insert(id) {
                 let i = active()?;
-                app::with(|a| {
-                    let braille = a.docs[i].kind == DocKind::Braille;
-                    let put = match what {
-                        Insert::Text(t) => Shown::marked(t),
-                        // Before each line start of the selection and at its start, in one undo step.
-                        Insert::EachLine(t) => {
-                            let (from, to) = a.docs[i].selection();
-                            if from != to {
-                                let places = bc_core::menu_codes::each_line_places(&a.docs[i].shown().text, from, to);
-                                let code = Shown::marked(t);
-                                a.edit_by(i, |e| {
-                                    e.put_at(&places, &code);
-                                    Shown::default()
-                                });
-                                return;
-                            }
-                            Shown::marked(t)
-                        }
-                        Insert::Pair(x, y) => {
-                            let (from, to) = a.docs[i].selection();
-                            let middle = a.docs[i].shown().slice(from, to);
-                            let mut s = Shown::marked(x);
-                            s.push(&middle);
-                            s.push(&Shown::marked(y));
-                            s
-                        }
-                        Insert::Setting(d) => match d {
-                            Dynamic::Grade0 => Shown::marked("[cz]"),
-                            Dynamic::Cbc => Shown::marked("[cb]"),
-                            Dynamic::FlushRightLeader => Shown::marked("[fr;p~\"]"),
-                            Dynamic::NewPage => Shown::marked("[pg]"),
-                            Dynamic::NewReferencePage => Shown::marked("[lea]"),
-                            Dynamic::TerminationSign => Shown::plain(if braille { ",'" } else { "&@" }),
-                            Dynamic::HardSpace => Shown::plain("\u{a0}"),
-                        },
-                    };
-                    documents::type_in(a, i, &put);
-                });
+                let braille = app::with(|a| a.docs[i].kind == DocKind::Braille);
+                // As the menu does it, a selection replaced without its question.
+                let put = match what {
+                    Insert::Text(t) => Shown::marked(t),
+                    Insert::EachWord(t) => {
+                        commands::insert_each_word(&Shown::marked(t));
+                        return Ok(inspect_doc(i));
+                    }
+                    Insert::Before(t) => {
+                        commands::wrap_selection(&Shown::marked(t), &Shown::default());
+                        return Ok(inspect_doc(i));
+                    }
+                    Insert::Pair(x, y) => {
+                        commands::wrap_selection(&Shown::marked(x), &Shown::marked(y));
+                        return Ok(inspect_doc(i));
+                    }
+                    Insert::Setting(d) => match d {
+                        Dynamic::Grade0 => Shown::marked("[cz]"),
+                        Dynamic::Cbc => Shown::marked("[cb]"),
+                        Dynamic::FlushRightLeader => Shown::marked("[fr;p~\"]"),
+                        Dynamic::NewPage => Shown::marked("[pg]"),
+                        Dynamic::NewReferencePage => Shown::marked("[lea]"),
+                        Dynamic::TerminationSign => Shown::plain(if braille { ",'" } else { "&@" }),
+                        Dynamic::HardSpace => Shown::plain("\u{a0}"),
+                    },
+                };
+                app::with(|a| documents::type_in(a, i, &put));
                 return Ok(inspect_doc(i));
             }
         }

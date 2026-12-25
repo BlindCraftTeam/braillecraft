@@ -38,7 +38,7 @@ pub const USE_NAMES: [&str; 2] = [crate::mark!("Braille Page Numbers"), crate::m
 pub const RANGES: [(i32, i64, i64); 7] = [(18, 0, 8), (27, 0, 8), (16, 1, 8), (23, 1, 8), (25, 0, 8), (20, 0, 10), (30, 0, 10)];
 pub const LEVELS_RANGE: (i32, i64, i64) = (11, 1, 99);
 /// The longest text of a codes field (32, 34, 36 and 44).
-pub const CODES_MAX: usize = 100;
+pub const CODES_MAX: usize = 98;
 
 /// A contents style: an entry of tocdef.txt, or a document's own (Custom) settings.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

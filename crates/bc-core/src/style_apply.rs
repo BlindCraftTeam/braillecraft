@@ -420,7 +420,9 @@ pub fn join_lines(
     let me = t.mark(e0);
     // Join Styles first, with the selection ends carried through it.
     join_styles_in(&mut t, anchor, caret, page_start);
-    let mut p = t.marks[me];
+    // The selection's end as it was before any code went.
+    let to = t.marks[me];
+    let mut p = to;
     while p > t.marks[ms] + 1 {
         p -= 1;
         if t.c[p] != OPEN {
@@ -429,7 +431,7 @@ pub fn join_lines(
         let Some(close) = t.c[p + 1..].iter().position(|&c| c == CLOSE).map(|k| p + 1 + k) else { continue };
         let code: String = t.c[p + 1..close].iter().collect();
         let end = close + 1;
-        let deletable = line_code(&code).is_some() && (end < t.marks[me] || paragraph_style(&code).is_none());
+        let deletable = line_code(&code).is_some() && (end < to || paragraph_style(&code).is_none());
         if deletable {
             let before = if p > 0 { Some(t.c[p - 1]) } else { None };
             let after = t.c.get(end).copied();

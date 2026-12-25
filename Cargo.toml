@@ -74,3 +74,7 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.vello_common]
 opt-level = 3
+
+# The Word 97-2003 reader with what BrailleCraft's .doc import needs added (vendor/wordcraft-docbin/CHANGES-BrailleCraft.txt).
+[patch."https://github.com/storytold/wordcraft"]
+wordcraft-docbin = { path = "vendor/wordcraft-docbin" }

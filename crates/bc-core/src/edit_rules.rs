@@ -206,7 +206,7 @@ pub fn plain_copy(part: &Shown) -> String {
 /// Text from another program as it is put in a document: a tab becomes [>], a page break [pg], a line end the new-line
 /// code; other control characters are left out. A closing curly quote with no opening one before it, or between letters,
 /// is an apostrophe. In a braille document (`cells`: its 64 cell characters, by dots) a braille pattern becomes its cell
-/// and a character the one of its cell.
+/// and a character the one of its cell. A character that has no code in a saved document is "*".
 pub fn pasted(text: &str, cells: Option<&[char; 64]>) -> Shown {
     let chars: Vec<char> = text.replace("\r\n", "\n").replace('\r', "\n").chars().collect();
     let mut out = Shown::default();
@@ -234,7 +234,11 @@ pub fn pasted(text: &str, cells: Option<&[char; 64]>) -> Shown {
             _ => {}
         }
         if c == '\n' || c >= ' ' {
-            run.push(cells.map_or(c, |cells| cell_character(c, cells)));
+            let c = cells.map_or(c, |cells| cell_character(c, cells));
+            // Marks that join characters or take no room are nothing by themselves.
+            if !matches!(c, '\u{200b}'..='\u{200d}' | '\u{2060}' | '\u{fe0e}' | '\u{fe0f}' | '\u{feff}') || crate::internal::code_of(c).is_some() {
+                run.push(crate::internal::held(c));
+            }
         }
     }
     out.push(&Shown::plain(&run));
@@ -321,5 +325,6 @@ mod tests {
         let mut cells = ['?'; 64];
         (cells[1], cells[3]) = ('a', 'b');
         assert_eq!(pasted("\u{2801}\u{2803}AB1", Some(&cells)).text, "abab1");
+        assert_eq!(pasted("a\u{1f600}\u{fe0f} \u{20ac}", None).text, "a* \u{20ac}");
     }
 }

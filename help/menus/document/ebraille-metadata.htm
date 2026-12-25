@@ -12,13 +12,15 @@
 EPUB file: title, creators, language, braille system and more. A document must be open. The dialog also opens each
 time you save as eBraille or EPUB 3; Cancel there stops the save. See <a href="../../ebraille.htm">eBraille files</a>.</p>
 <p>The metadata is kept in the document's file. Where it names no language or braille system, the document's
-translation table gives them. OK keeps your changes and marks the document as changed when something changed.</p>
+translation table gives them. OK keeps your changes and marks the document as changed when something changed. It first
+checks that there is a title, a creator, a producer, a language, a braille system, a date and an identifier of the right
+form for its type, and takes you to the field that needs work.</p>
 <h2>Required</h2>
 <ul>
 <li><strong>Titles</strong>, <strong>Creators</strong> and <strong>Producers</strong>: one per line.</li>
 <li><strong>Language...</strong>: the languages of the book. Pick one under <strong>Language</strong>, then use
 <strong>Add</strong>, <strong>Remove</strong>, <strong>Up</strong> and <strong>Down</strong> on the <strong>Chosen
-languages</strong> list.</li>
+languages</strong> list. The languages are listed by name.</li>
 <li><strong>Braille system...</strong>: the braille systems used. Choose the <strong>Braille system
 language</strong>, the <strong>Grade</strong> (grade0, grade1, grade2 or no-grade) and the
 <strong>Specialization</strong> (None, comp6, math, music or phonetic). <strong>Add</strong>,
@@ -45,7 +47,8 @@ to change the XML yourself; if you change it, the XML as you left it is kept. Un
 from the fields.</p>
 <h2>Options buttons</h2>
 <p>The <strong>Options...</strong> buttons beside the fields, in the Language dialog and on the Additional page set
-attributes for that item. Choose a name in <strong>Optional attributes</strong>, type its <strong>Value</strong>, and use
+attributes for that item. In a field with one item to a line, they are for the line the caret is on, and each line has
+its own. Choose a name in <strong>Optional attributes</strong>, type its <strong>Value</strong>, and use
 <strong>Add</strong>, <strong>Update</strong> and <strong>Remove</strong> on the <strong>Chosen attributes</strong>
 list.</p>
 <p>The web build has the same four pages.</p>

@@ -11,6 +11,7 @@ use std::rc::Rc;
 
 use bc_core::paths::write_over;
 use bc_core::ebraille::{self, BrailleSystem, Metadata, Property};
+use bc_core::ebraille_form;
 use wxdragon::datetime::DateTime;
 use wxdragon::prelude::*;
 use wxdragon::window::Window;
@@ -88,26 +89,57 @@ fn whole_date(value: &str) -> Option<(i32, u16, i16)> {
     parts.next().is_none().then_some(date)
 }
 
-fn list_items(d: &Dlg, name: &str) -> Vec<String> {
-    let Some(l) = named(d, name).and_then(|w| w.as_widget::<ListBox>()) else { return Vec::new() };
-    (0..l.get_count()).filter_map(|i| l.get_string(i)).collect()
-}
-
-fn set_list(d: &Dlg, name: &str, items: &[String]) {
+/// A list filled with `items`, `selected` chosen.
+fn set_list(d: &Dlg, name: &str, items: impl Iterator<Item = String>, selected: Option<usize>) {
     if let Some(l) = named(d, name).and_then(|w| w.as_widget::<ListBox>()) {
         l.clear();
         for i in items {
-            l.append(i);
+            l.append(&i);
+        }
+        if let Some(i) = selected {
+            l.set_selection(i as u32, true);
         }
     }
 }
 
-fn list_selection(d: &Dlg, name: &str) -> Option<u32> {
-    named(d, name).and_then(|w| w.as_widget::<ListBox>()).and_then(|l| l.get_selection())
+fn list_selection(d: &Dlg, name: &str) -> Option<usize> {
+    named(d, name).and_then(|w| w.as_widget::<ListBox>()).and_then(|l| l.get_selection()).map(|i| i as usize)
+}
+
+fn on_list(d: &Dlg, name: &str, handler: impl FnMut() + 'static) {
+    if let Some(l) = named(d, name).and_then(|w| w.as_widget::<ListBox>()) {
+        let mut handler = handler;
+        l.on_selection_changed(move |_| handler());
+    }
+}
+
+fn enable(d: &Dlg, name: &str, on: bool) {
+    if let Some(w) = named(d, name) {
+        w.enable(on);
+    }
+}
+
+fn focus(d: &Dlg, name: &str) {
+    if let Some(w) = named(d, name) {
+        w.set_focus();
+    }
+}
+
+/// The line of a "1 per line" field the cursor is on, trimmed.
+fn cursor_line(d: &Dlg, name: &str) -> String {
+    let Some(t) = named(d, name).and_then(|w| w.as_widget::<TextCtrl>()) else { return String::new() };
+    let line = t.position_to_xy(t.get_insertion_point()).map_or(0, |(_, y)| y);
+    t.get_line_text(line).trim().to_string()
 }
 
 fn combo(d: &Dlg, name: &str) -> String {
     named(d, name).and_then(|w| w.as_widget::<ComboBox>()).map(|c| c.get_value()).unwrap_or_default()
+}
+
+fn set_combo(d: &Dlg, name: &str, value: &str) {
+    if let Some(c) = named(d, name).and_then(|w| w.as_widget::<ComboBox>()) {
+        c.set_value(value);
+    }
 }
 
 fn fill_combo(d: &Dlg, name: &str, items: &[&str]) {
@@ -201,165 +233,219 @@ pub fn save_ebraille() {
     write_package(key, &std::path::Path::new(folder.trim()).join(file));
 }
 
-/// The language codes the Languages and Braille Systems dialogs offer: the translation table entries' eBraille
-/// languages (such as "eng-Brai"), each once, in the list's order. Not known: the dialogs' own list contents.
-fn language_names() -> Vec<String> {
-    crate::translation::with_list(|l| {
-        let mut out: Vec<String> = Vec::new();
-        for e in &l.entries {
-            if let Some(code) = e.ebraille_language() {
-                if !out.iter().any(|c| c == code) {
-                    out.push(code.to_string());
-                }
-            }
+/// The buttons of the Additional page that need a row chosen.
+const PROPERTY_BUTTONS: [&str; 3] = ["btnUpdateProperty", "btnRemoveProperty", "btnShowPropertyAttributes"];
+
+type Attributes = Vec<(String, String)>;
+/// The lines of a list, each with its attributes.
+type Rows = Vec<(String, Attributes)>;
+
+/// The Attributes dialog (26061) for `what`, a line or the name of a field: a name chosen from those `field` takes, a
+/// value, and the chosen attributes as "name=value" rows. Add takes a name already there as its new value; a row chosen
+/// fills the name and the value. Returns the attributes on OK.
+fn attributes_dialog(what: &str, field: &str, current: &[(String, String)]) -> Option<Attributes> {
+    let d = Rc::new(Dlg::open_xrc(&app::frame(), 26061));
+    d.dialog.set_label(&bc_core::tr!("Attributes for {}", what));
+    fill_combo(&d, "cbAvailableAttributes", ebraille_form::attribute_names(field));
+    let rows = Rc::new(RefCell::new(current.to_vec()));
+    let (dd, rr) = (d.clone(), rows.clone());
+    let show = move |selected: Option<usize>| {
+        set_list(&dd, "lbDefinedAttributes", rr.borrow().iter().map(|(n, v)| format!("{n}={v}")), selected);
+        for button in ["btnUpdateAttribute", "btnRemoveAttribute"] {
+            enable(&dd, button, selected.is_some());
         }
-        out
+    };
+    show(None);
+    let (dd, rr) = (d.clone(), rows.clone());
+    on_list(&d, "lbDefinedAttributes", move || {
+        let row = list_selection(&dd, "lbDefinedAttributes").and_then(|i| rr.borrow().get(i).cloned());
+        for button in ["btnUpdateAttribute", "btnRemoveAttribute"] {
+            enable(&dd, button, row.is_some());
+        }
+        if let Some((name, value)) = row {
+            set_combo(&dd, "cbAvailableAttributes", &name);
+            set_text(&dd, "tcAttributeValue", &value);
+        }
+    });
+    let dd = d.clone();
+    let typed = move || Some((combo(&dd, "cbAvailableAttributes").trim().to_string(), text(&dd, "tcAttributeValue"))).filter(|(name, _)| !name.is_empty());
+    let (rr, shown, new) = (rows.clone(), show.clone(), typed.clone());
+    on_button(&d, "btnAddAttribute", move || {
+        let Some(new) = new() else { return };
+        let mut rows = rr.borrow_mut();
+        let at = rows.iter().position(|(n, _)| *n == new.0).unwrap_or(rows.len());
+        if at < rows.len() {
+            rows[at] = new;
+        } else {
+            rows.push(new);
+        }
+        drop(rows);
+        shown(Some(at));
+    });
+    let (dd, rr, shown) = (d.clone(), rows.clone(), show.clone());
+    on_button(&d, "btnUpdateAttribute", move || {
+        let (Some(i), Some(new)) = (list_selection(&dd, "lbDefinedAttributes"), typed()) else { return };
+        if let Some(row) = rr.borrow_mut().get_mut(i) {
+            *row = new;
+        }
+        shown(Some(i));
+    });
+    let (dd, rr) = (d.clone(), rows.clone());
+    on_button(&d, "btnRemoveAttribute", move || {
+        if let Some(i) = list_selection(&dd, "lbDefinedAttributes") {
+            rr.borrow_mut().remove(i);
+            show(None);
+        }
+    });
+    let ok = d.show() == 1;
+    d.dialog.destroy();
+    let rows = rows.borrow().clone();
+    ok.then_some(rows)
+}
+
+/// The controls of the Languages dialog (26063) or the Braille Systems dialog (26062).
+struct ListDialog {
+    id: i32,
+    field: &'static str,
+    combo: &'static str,
+    list: &'static str,
+    options: &'static str,
+    /// OK's message for an empty list.
+    none: &'static str,
+}
+
+/// The Languages or Braille Systems dialog: the chosen lines in order, each with its attributes, with Add, Remove, Up,
+/// Down and Options; `picked` runs when a name is chosen, `value` is the line Add makes of the controls. A line already there is not added, and OK wants one.
+fn list_dialog(c: ListDialog, names: &[&str], current: Rows, picked: impl Fn(&Dlg) + 'static, value: impl Fn(&Dlg) -> String + 'static) -> Option<Rows> {
+    let ListDialog { id, field, combo: box_name, list, options, none } = c;
+    let d = Rc::new(Dlg::open_xrc(&app::frame(), id));
+    fill_combo(&d, box_name, names);
+    if let Some(c) = named(&d, box_name).and_then(|w| w.as_widget::<ComboBox>()) {
+        let dd = d.clone();
+        c.on_selection_changed(move |_| picked(&dd));
+    }
+    let rows = Rc::new(RefCell::new(current));
+    let (dd, rr) = (d.clone(), rows.clone());
+    // What the buttons can do with the row chosen.
+    let grey = move || {
+        let (row, count) = (list_selection(&dd, list), rr.borrow().len());
+        enable(&dd, "btnRemove", row.is_some());
+        enable(&dd, options, row.is_some());
+        enable(&dd, "btnUp", row.is_some_and(|i| i > 0));
+        enable(&dd, "btnDown", row.is_some_and(|i| i + 1 < count));
+    };
+    let (dd, rr, greyed) = (d.clone(), rows.clone(), grey.clone());
+    let show = move |selected: Option<usize>| {
+        set_list(&dd, list, rr.borrow().iter().map(|(line, _)| line.clone()), selected);
+        greyed();
+    };
+    show(None);
+    on_list(&d, list, grey);
+    let (dd, rr, shown) = (d.clone(), rows.clone(), show.clone());
+    on_button(&d, "btnAdd", move || {
+        let line = value(&dd);
+        if line.is_empty() {
+            message(bc_core::mark!("You must pick a Language to add."));
+        } else if rr.borrow().iter().any(|(l, _)| *l == line) {
+            message(&bc_core::tr!("You have already added: '{}'", line));
+        } else {
+            rr.borrow_mut().push((line, Vec::new()));
+            let last = rr.borrow().len() - 1;
+            return shown(Some(last));
+        }
+        focus(&dd, box_name);
+    });
+    let (dd, rr, shown) = (d.clone(), rows.clone(), show.clone());
+    on_button(&d, "btnRemove", move || {
+        if let Some(i) = list_selection(&dd, list) {
+            rr.borrow_mut().remove(i);
+            shown(None);
+            focus(&dd, list);
+        }
+    });
+    for (button, down) in [("btnUp", false), ("btnDown", true)] {
+        let (dd, rr, shown) = (d.clone(), rows.clone(), show.clone());
+        on_button(&d, button, move || {
+            let Some(i) = list_selection(&dd, list) else { return };
+            let to = if down { i + 1 } else { i.wrapping_sub(1) };
+            if to < rr.borrow().len() {
+                rr.borrow_mut().swap(i, to);
+                shown(Some(to));
+            }
+        });
+    }
+    let (dd, rr) = (d.clone(), rows.clone());
+    on_button(&d, options, move || {
+        let Some((i, (line, now))) = list_selection(&dd, list).and_then(|i| Some((i, rr.borrow().get(i)?.clone()))) else { return };
+        if let Some(new) = attributes_dialog(&line, field, &now) {
+            rr.borrow_mut()[i].1 = new;
+        }
+    });
+    let rr = rows.clone();
+    d.check_on_ok(move |d| {
+        rr.borrow().is_empty().then(|| {
+            focus(d, box_name);
+            (0, none.to_string())
+        })
+    });
+    let ok = d.show() == 1;
+    d.dialog.destroy();
+    let rows = rows.borrow().clone();
+    ok.then_some(rows)
+}
+
+/// The Languages dialog (26063).
+fn languages_dialog(current: Rows) -> Option<Rows> {
+    let names: Vec<&str> = ebraille_form::languages().into_iter().map(|(name, _)| name).collect();
+    let c = ListDialog {
+        id: 26063,
+        field: "language",
+        combo: "cbAvailableLanguages",
+        list: "lbDefinedLanguages",
+        options: "btnShowLanguageAttributes",
+        none: bc_core::mark!("You must define at least one Language."),
+    };
+    list_dialog(c, &names, current, |_| (), |d| ebraille_form::language_value(&combo(d, "cbAvailableLanguages")))
+}
+
+/// The Braille Systems dialog (26062): a name chosen puts its own grade and specialization in the two groups, which
+/// may then be changed.
+fn braille_systems_dialog(current: Rows) -> Option<Rows> {
+    let names: Vec<&str> = ebraille_form::systems().into_iter().map(|(name, _)| name).collect();
+    let c = ListDialog {
+        id: 26062,
+        field: "system",
+        combo: "cbAvailableBrailleSystemLanguages",
+        list: "lbDefinedBrailleSystems",
+        options: "btnShowBrailleSystemAttributes",
+        none: bc_core::mark!("You must define at least one Braille system."),
+    };
+    let picked = |d: &Dlg| {
+        // The two groups show the grade and specialization of the system the name stands for.
+        let name = combo(d, "cbAvailableBrailleSystemLanguages");
+        let Some((_, value)) = ebraille_form::systems().into_iter().find(|(n, _)| *n == name) else { return };
+        let value = BrailleSystem::from_value(value);
+        let place = |list: &[&str], item: &str| list.iter().position(|x| *x == item).map(|i| i as u8);
+        if let Some(i) = place(&ebraille::GRADES, &value.grade) {
+            set_radio(d, "rbBrailleSystemGrades", i);
+        }
+        if let Some(i) = place(&ebraille::SPECIALIZATIONS, &value.specialization) {
+            set_radio(d, "rbBrailleSystemSpecializations", i);
+        }
+    };
+    list_dialog(c, &names, current, picked, |d| {
+        let name = combo(d, "cbAvailableBrailleSystemLanguages");
+        if name.trim().is_empty() {
+            return String::new();
+        }
+        let grade = ebraille::GRADES[usize::from(radio(d, "rbBrailleSystemGrades")).min(3)];
+        let specialization = ebraille::SPECIALIZATIONS[usize::from(radio(d, "rbBrailleSystemSpecializations")).min(4)];
+        ebraille_form::system_value(&name, grade, specialization).value()
     })
 }
 
-/// The Attributes dialog (26061) for one field: a name chosen from the attribute names, a value, the chosen
-/// attributes as "name=value" rows with Add, Update and Remove. Returns the attributes on OK.
-fn attributes_dialog(current: &[(String, String)]) -> Option<Vec<(String, String)>> {
-    let d = Rc::new(Dlg::open_xrc(&app::frame(), 26061));
-    fill_combo(&d, "cbAvailableAttributes", &ebraille::ATTRIBUTE_NAMES);
-    let rows: Vec<String> = current.iter().map(|(n, v)| format!("{n}={v}")).collect();
-    set_list(&d, "lbDefinedAttributes", &rows);
-    let dd = d.clone();
-    on_button(&d, "btnAddAttribute", move || {
-        let name = combo(&dd, "cbAvailableAttributes");
-        if name.trim().is_empty() {
-            return;
-        }
-        if let Some(l) = named(&dd, "lbDefinedAttributes").and_then(|w| w.as_widget::<ListBox>()) {
-            l.append(&format!("{}={}", name.trim(), text(&dd, "tcAttributeValue")));
-        }
-    });
-    let dd = d.clone();
-    on_button(&d, "btnUpdateAttribute", move || {
-        let Some(i) = list_selection(&dd, "lbDefinedAttributes") else { return };
-        let name = combo(&dd, "cbAvailableAttributes");
-        if let Some(l) = named(&dd, "lbDefinedAttributes").and_then(|w| w.as_widget::<ListBox>()) {
-            l.set_string(i, &format!("{}={}", name.trim(), text(&dd, "tcAttributeValue")));
-        }
-    });
-    let dd = d.clone();
-    on_button(&d, "btnRemoveAttribute", move || {
-        if let Some(i) = list_selection(&dd, "lbDefinedAttributes") {
-            if let Some(l) = named(&dd, "lbDefinedAttributes").and_then(|w| w.as_widget::<ListBox>()) {
-                l.delete(i);
-            }
-        }
-    });
-    let ok = d.show() == 1;
-    let out = list_items(&d, "lbDefinedAttributes")
-        .iter()
-        .map(|row| match row.split_once('=') {
-            Some((n, v)) => (n.to_string(), v.to_string()),
-            None => (row.clone(), String::new()),
-        })
-        .collect();
-    Rc::try_unwrap(d).ok().map(|d| d.destroy());
-    ok.then_some(out)
-}
-
-/// The Languages dialog (26063): the chosen languages, in order, with Add, Remove, Up and Down.
-fn languages_dialog(current: &[String]) -> Option<Vec<String>> {
-    let d = Rc::new(Dlg::open_xrc(&app::frame(), 26063));
-    let names = language_names();
-    let refs: Vec<&str> = names.iter().map(String::as_str).collect();
-    fill_combo(&d, "cbAvailableLanguages", &refs);
-    set_list(&d, "lbDefinedLanguages", current);
-    let dd = d.clone();
-    on_button(&d, "btnAdd", move || {
-        let v = combo(&dd, "cbAvailableLanguages");
-        if !v.trim().is_empty() {
-            if let Some(l) = named(&dd, "lbDefinedLanguages").and_then(|w| w.as_widget::<ListBox>()) {
-                l.append(v.trim());
-            }
-        }
-    });
-    let dd = d.clone();
-    on_button(&d, "btnRemove", move || remove_selected(&dd, "lbDefinedLanguages"));
-    let dd = d.clone();
-    on_button(&d, "btnUp", move || move_selected(&dd, "lbDefinedLanguages", -1));
-    let dd = d.clone();
-    on_button(&d, "btnDown", move || move_selected(&dd, "lbDefinedLanguages", 1));
-    let dd = d.clone();
-    on_button(&d, "btnShowLanguageAttributes", move || {
-        attributes_dialog(&[]);
-        let _ = &dd;
-    });
-    let ok = d.show() == 1;
-    let out = list_items(&d, "lbDefinedLanguages");
-    Rc::try_unwrap(d).ok().map(|d| d.destroy());
-    ok.then_some(out)
-}
-
-fn remove_selected(d: &Dlg, name: &str) {
-    if let (Some(i), Some(l)) = (list_selection(d, name), named(d, name).and_then(|w| w.as_widget::<ListBox>())) {
-        l.delete(i);
-    }
-}
-
-fn move_selected(d: &Dlg, name: &str, by: i32) {
-    let Some(l) = named(d, name).and_then(|w| w.as_widget::<ListBox>()) else { return };
-    let Some(i) = l.get_selection() else { return };
-    let to = i as i32 + by;
-    if to < 0 || to >= l.get_count() as i32 {
-        return;
-    }
-    let (Some(a), Some(b)) = (l.get_string(i), l.get_string(to as u32)) else { return };
-    l.set_string(i, &b);
-    l.set_string(to as u32, &a);
-    l.set_selection(to as u32, true);
-}
-
-/// The Braille Systems dialog (26062): language, grade and specialization make one chosen system, listed as
-/// "language grade specialization".
-fn braille_systems_dialog(current: &[BrailleSystem]) -> Option<Vec<BrailleSystem>> {
-    let d = Rc::new(Dlg::open_xrc(&app::frame(), 26062));
-    let names = language_names();
-    let refs: Vec<&str> = names.iter().map(String::as_str).collect();
-    fill_combo(&d, "cbAvailableBrailleSystemLanguages", &refs);
-    let rows: Vec<String> = current.iter().map(|s| format!("{} {} {}", s.language, s.grade, s.specialization)).collect();
-    set_list(&d, "lbDefinedBrailleSystems", &rows);
-    let dd = d.clone();
-    on_button(&d, "btnAdd", move || {
-        let language = combo(&dd, "cbAvailableBrailleSystemLanguages");
-        if language.trim().is_empty() {
-            return;
-        }
-        let grade = ebraille::GRADES[usize::from(radio(&dd, "rbBrailleSystemGrades")).min(3)];
-        let spec = ebraille::SPECIALIZATIONS[usize::from(radio(&dd, "rbBrailleSystemSpecializations")).min(4)];
-        if let Some(l) = named(&dd, "lbDefinedBrailleSystems").and_then(|w| w.as_widget::<ListBox>()) {
-            l.append(&format!("{} {grade} {spec}", language.trim()));
-        }
-    });
-    let dd = d.clone();
-    on_button(&d, "btnRemove", move || remove_selected(&dd, "lbDefinedBrailleSystems"));
-    let dd = d.clone();
-    on_button(&d, "btnUp", move || move_selected(&dd, "lbDefinedBrailleSystems", -1));
-    let dd = d.clone();
-    on_button(&d, "btnDown", move || move_selected(&dd, "lbDefinedBrailleSystems", 1));
-    on_button(&d, "btnShowBrailleSystemAttributes", || {
-        attributes_dialog(&[]);
-    });
-    let ok = d.show() == 1;
-    let out = list_items(&d, "lbDefinedBrailleSystems")
-        .iter()
-        .map(|row| {
-            let mut parts = row.rsplitn(3, ' ');
-            let specialization = parts.next().unwrap_or("None").to_string();
-            let grade = parts.next().unwrap_or("grade2").to_string();
-            let language = parts.next().unwrap_or("").to_string();
-            BrailleSystem { language, grade, specialization }
-        })
-        .collect();
-    Rc::try_unwrap(d).ok().map(|d| d.destroy());
-    ok.then_some(out)
-}
-
-/// The metadata as the dialog's controls hold it.
+/// The metadata as the dialog's controls hold it; the languages, the braille systems, the further properties and the
+/// attributes are `state`'s.
 fn read_back(d: &Dlg, state: &Metadata) -> Metadata {
     let mut m = state.clone();
     m.titles = lines(&text(d, "tcTitle"));
@@ -378,14 +464,7 @@ fn read_back(d: &Dlg, state: &Metadata) -> Metadata {
     m.source_type = radio(d, "rbSourceTypes");
     m.source = text(d, "tcSource");
     m.subjects = lines(&text(d, "tcSubject"));
-    m.properties = list_items(d, "lbDefinedProperties")
-        .iter()
-        .map(|row| {
-            let (name, value) = row.split_once('=').unwrap_or((row, ""));
-            let attributes = state.properties.iter().find(|p| p.name == name && p.value == value).map(|p| p.attributes.clone()).unwrap_or_default();
-            Property { name: name.to_string(), value: value.to_string(), attributes }
-        })
-        .collect();
+    m.carry_attributes(state);
     m
 }
 
@@ -437,9 +516,7 @@ fn edit_metadata(key: u64) -> bool {
     set_radio(&d, "rbSourceTypes", meta.source_type);
     set_text(&d, "tcSource", &meta.source);
     set_text(&d, "tcSubject", &meta.subjects.join("\n"));
-    fill_combo(&d, "cbAvailableProperties", &ebraille::PROPERTY_NAMES);
-    let rows: Vec<String> = meta.properties.iter().map(|p| format!("{}={}", p.name, p.value)).collect();
-    set_list(&d, "lbDefinedProperties", &rows);
+    fill_combo(&d, "cbAvailableProperties", &ebraille_form::PROPERTY_NAMES);
     set_checked(&d, "chkAllowEditing", meta.edited_xml.is_some());
     if let Some(t) = named(&d, "tcXMLPreview").and_then(|w| w.as_widget::<TextCtrl>()) {
         t.set_editable(meta.edited_xml.is_some());
@@ -449,77 +526,140 @@ fn edit_metadata(key: u64) -> bool {
         None => refresh_preview(&d, &meta),
     }
 
-    // The Options... buttons of the fields: the attributes of that field.
-    for (button, field) in [
-        ("btnShowTitleAttributes", "title"),
-        ("btnShowCreatorAttributes", "creator"),
-        ("btnShowDateAttributes", "date"),
-        ("btnShowIdentifierAttributes", "identifier"),
-        ("btnShowPublisherAttributes", "publisher"),
-        ("btnShowDescriptionAttributes", "description"),
-        ("btnShowRightsAttributes", "rights"),
-        ("btnShowSourceAttributes", "source"),
-        ("btnShowSubjectAttributes", "subject"),
+    // The Options... buttons of the fields: the attributes of the line the cursor is on, or of a field with one value
+    // (named by its label). A button is greyed while its field is empty.
+    for (button, control, field, one) in [
+        ("btnShowTitleAttributes", "tcTitle", "title", None),
+        ("btnShowCreatorAttributes", "tcCreator", "creator", None),
+        ("btnShowDateAttributes", "dpDate", "date", Some(bc_core::mark!("Date"))),
+        ("btnShowIdentifierAttributes", "tcIdentifier", "identifier", Some(bc_core::mark!("Identifier"))),
+        ("btnShowPublisherAttributes", "tcPublisher", "publisher", None),
+        ("btnShowDescriptionAttributes", "tcDescription", "description", Some(bc_core::mark!("Description"))),
+        ("btnShowRightsAttributes", "tcRights", "rights", None),
+        ("btnShowSourceAttributes", "tcSource", "source", Some(bc_core::mark!("Source"))),
+        ("btnShowSubjectAttributes", "tcSubject", "subject", None),
     ] {
-        let st = state.clone();
+        if let Some(t) = named(&d, control).and_then(|w| w.as_widget::<TextCtrl>()) {
+            enable(&d, button, !t.get_value().trim().is_empty());
+            let dd = d.clone();
+            t.on_text_changed(move |_| enable(&dd, button, !text(&dd, control).trim().is_empty()));
+        }
+        let (dd, st) = (d.clone(), state.clone());
         on_button(&d, button, move || {
-            let current = st.borrow().field_attributes.iter().find(|(f, _)| f == field).map(|(_, a)| a.clone()).unwrap_or_default();
-            if let Some(attrs) = attributes_dialog(&current) {
-                let mut s = st.borrow_mut();
-                s.field_attributes.retain(|(f, _)| f != field);
-                s.field_attributes.push((field.to_string(), attrs));
+            let line = if one.is_some() { String::new() } else { cursor_line(&dd, control) };
+            if one.is_none() && line.is_empty() {
+                message(bc_core::mark!("The cursor must be located on a line with text."));
+                return focus(&dd, control);
+            }
+            let now = read_back(&dd, &st.borrow());
+            *st.borrow_mut() = now;
+            let current = st.borrow().attributes(field, &line).to_vec();
+            let what = one.map_or(line.clone(), bc_core::ui_text::tr);
+            if let Some(new) = attributes_dialog(&what, field, &current) {
+                st.borrow_mut().set_attributes(field, &line, new);
             }
         });
     }
     let st = state.clone();
     on_button(&d, "btnShowLanguages", move || {
-        let current = st.borrow().languages.clone();
-        if let Some(l) = languages_dialog(&current) {
-            st.borrow_mut().languages = l;
+        let current = st.borrow().languages.iter().map(|l| (l.clone(), st.borrow().attributes("language", l).to_vec())).collect();
+        if let Some(rows) = languages_dialog(current) {
+            let mut s = st.borrow_mut();
+            s.line_attributes.retain(|(f, _, _)| f != "language");
+            s.languages = rows.iter().map(|(l, _)| l.clone()).collect();
+            rows.into_iter().for_each(|(l, a)| s.set_attributes("language", &l, a));
         }
     });
     let st = state.clone();
     on_button(&d, "btnShowBrailleSystems", move || {
-        let current = st.borrow().braille_systems.clone();
-        if let Some(s) = braille_systems_dialog(&current) {
-            st.borrow_mut().braille_systems = s;
+        let current = st.borrow().braille_systems.iter().map(BrailleSystem::value).map(|v| (v.clone(), st.borrow().attributes("system", &v).to_vec())).collect();
+        if let Some(rows) = braille_systems_dialog(current) {
+            let mut s = st.borrow_mut();
+            s.line_attributes.retain(|(f, _, _)| f != "system");
+            s.braille_systems = rows.iter().map(|(v, _)| BrailleSystem::from_value(v)).collect();
+            rows.into_iter().for_each(|(v, a)| s.set_attributes("system", &v, a));
         }
     });
-    // The Additional page: properties as "name=value" rows.
-    let dd = d.clone();
+    // The label beside the identifier and the source is the type chosen.
+    for (types, label, control) in [("rbIdentifierTypes", "lblIdentifier", "tcIdentifier"), ("rbSourceTypes", "lblSource", "tcSource")] {
+        let dd = d.clone();
+        let show = move || {
+            let kind = ["ISBN", "DOI", "UUID"][usize::from(radio(&dd, types)).min(2)];
+            if let Some(l) = named(&dd, label) {
+                l.set_label(&format!("{kind}:"));
+            }
+            if let Some(w) = named(&dd, control) {
+                crate::speech::set_name(&w, kind);
+            }
+        };
+        show();
+        if let Some(r) = named(&d, types).and_then(|w| w.as_widget::<RadioBox>()) {
+            r.on_selected(move |_| show());
+        }
+    }
+    // The Additional page: the properties as "name=value" rows, kept in the state; a row chosen fills the name and value.
+    let (dd, st) = (d.clone(), state.clone());
+    let show_properties = move |selected: Option<usize>| {
+        set_list(&dd, "lbDefinedProperties", st.borrow().properties.iter().map(|p| format!("{}={}", p.name, p.value)), selected);
+        for button in PROPERTY_BUTTONS {
+            enable(&dd, button, selected.is_some());
+        }
+    };
+    show_properties(None);
+    let (dd, st) = (d.clone(), state.clone());
+    on_list(&d, "lbDefinedProperties", move || {
+        let row = list_selection(&dd, "lbDefinedProperties").and_then(|i| st.borrow().properties.get(i).cloned());
+        for button in PROPERTY_BUTTONS {
+            enable(&dd, button, row.is_some());
+        }
+        if let Some(p) = row {
+            set_combo(&dd, "cbAvailableProperties", &p.name);
+            set_text(&dd, "tcPropertyValue", &p.value);
+        }
+    });
+    let (dd, st, show) = (d.clone(), state.clone(), show_properties.clone());
     on_button(&d, "btnAddProperty", move || {
-        let name = combo(&dd, "cbAvailableProperties");
-        if name.trim().is_empty() {
+        let name = combo(&dd, "cbAvailableProperties").trim().to_string();
+        if name.is_empty() {
             return;
         }
-        if let Some(l) = named(&dd, "lbDefinedProperties").and_then(|w| w.as_widget::<ListBox>()) {
-            l.append(&format!("{}={}", name.trim(), text(&dd, "tcPropertyValue")));
-        }
+        st.borrow_mut().properties.push(Property { name, value: text(&dd, "tcPropertyValue"), attributes: Vec::new() });
+        let last = st.borrow().properties.len() - 1;
+        show(Some(last));
     });
-    let dd = d.clone();
+    let (dd, st, show) = (d.clone(), state.clone(), show_properties.clone());
     on_button(&d, "btnUpdateProperty", move || {
-        let Some(i) = list_selection(&dd, "lbDefinedProperties") else { return };
-        let name = combo(&dd, "cbAvailableProperties");
-        if let Some(l) = named(&dd, "lbDefinedProperties").and_then(|w| w.as_widget::<ListBox>()) {
-            l.set_string(i, &format!("{}={}", name.trim(), text(&dd, "tcPropertyValue")));
+        let name = combo(&dd, "cbAvailableProperties").trim().to_string();
+        let Some(i) = list_selection(&dd, "lbDefinedProperties").filter(|_| !name.is_empty()) else { return };
+        if let Some(p) = st.borrow_mut().properties.get_mut(i) {
+            (p.name, p.value) = (name, text(&dd, "tcPropertyValue"));
+        }
+        show(Some(i));
+    });
+    let (dd, st) = (d.clone(), state.clone());
+    on_button(&d, "btnRemoveProperty", move || {
+        if let Some(i) = list_selection(&dd, "lbDefinedProperties") {
+            st.borrow_mut().properties.remove(i);
+            show_properties(None);
         }
     });
-    let dd = d.clone();
-    on_button(&d, "btnRemoveProperty", move || remove_selected(&dd, "lbDefinedProperties"));
     let (dd, st) = (d.clone(), state.clone());
     on_button(&d, "btnShowPropertyAttributes", move || {
-        let Some(i) = list_selection(&dd, "lbDefinedProperties") else { return };
-        let Some(row) = named(&dd, "lbDefinedProperties").and_then(|w| w.as_widget::<ListBox>()).and_then(|l| l.get_string(i)) else { return };
-        let (name, value) = row.split_once('=').unwrap_or((row.as_str(), ""));
-        let current = st.borrow().properties.iter().find(|p| p.name == name && p.value == value).map(|p| p.attributes.clone()).unwrap_or_default();
-        if let Some(attrs) = attributes_dialog(&current) {
-            let mut s = st.borrow_mut();
-            match s.properties.iter_mut().find(|p| p.name == name && p.value == value) {
-                Some(p) => p.attributes = attrs,
-                None => s.properties.push(Property { name: name.to_string(), value: value.to_string(), attributes: attrs }),
-            }
+        let Some((i, p)) = list_selection(&dd, "lbDefinedProperties").and_then(|i| Some((i, st.borrow().properties.get(i)?.clone()))) else { return };
+        if let Some(new) = attributes_dialog(&p.name, "property", &p.attributes) {
+            st.borrow_mut().properties[i].attributes = new;
         }
     });
+    // The XML Preview page is made afresh from the fields each time it is shown while Allow editing is off.
+    let notebook = named(&d, "m_Notebook").and_then(|w| w.as_widget::<Notebook>());
+    if let Some(n) = &notebook {
+        let (dd, st) = (d.clone(), state.clone());
+        n.on_page_changed(move |e| {
+            if e.get_selection() == Some(3) && !checked(&dd, "chkAllowEditing") {
+                refresh_preview(&dd, &st.borrow());
+            }
+        });
+    }
     // Allow editing: the preview becomes editable; off again, it is made afresh from the fields.
     if let Some(c) = named(&d, "chkAllowEditing").and_then(|w| w.as_widget::<CheckBox>()) {
         let (dd, st) = (d.clone(), state.clone());
@@ -533,8 +673,26 @@ fn edit_metadata(key: u64) -> bool {
             }
         });
     }
-    let answer = d.show();
-    let ok = answer == 1;
+    let st = state.clone();
+    d.check_on_ok(move |d| {
+        let (field, text) = ebraille_form::problem(&read_back(d, &st.borrow()))?;
+        if let Some(n) = named(d, "m_Notebook").and_then(|w| w.as_widget::<Notebook>()) {
+            n.set_selection(0);
+        }
+        let control = match field {
+            "titles" => "tcTitle",
+            "creators" => "tcCreator",
+            "producers" => "tcProducer",
+            "languages" => "btnShowLanguages",
+            "braille_systems" => "btnShowBrailleSystems",
+            "date" => "dpDate",
+            "identifier" => "tcIdentifier",
+            _ => "dpDateCopyrighted",
+        };
+        focus(d, control);
+        Some((0, text.to_string()))
+    });
+    let ok = d.show() == 1;
     if ok {
         let mut new = read_back(&d, &state.borrow());
         new.edited_xml = if checked(&d, "chkAllowEditing") {
@@ -554,6 +712,6 @@ fn edit_metadata(key: u64) -> bool {
             }
         });
     }
-    Rc::try_unwrap(d).ok().map(|d| d.destroy());
+    d.dialog.destroy();
     ok
 }

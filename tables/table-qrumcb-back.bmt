@@ -1,4 +1,4 @@
-# The rules of qrumcb.btb and gendxb.sct, recreated as BrailleCraft table source.
+# The rules of qrumcb.btb and gebdxb.sct, recreated as BrailleCraft table source.
 table "qrumcb, braille to print"
 default-char 42
 raw 0
@@ -1566,7 +1566,7 @@ scan fold-codes 1
 scan fold-words 1
 scan capital-cessation 0
 scan map-braces 0
-scan spare 0
+scan spare 3
 scan passage-ends 0
 scan nxsls 0
 scan format-word 28

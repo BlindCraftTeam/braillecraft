@@ -282,6 +282,15 @@ impl Dlg {
         }
     }
 
+    /// Brings this page of a sheet to the front.
+    pub fn show_page(&self) {
+        let Some(panel) = self.page else { return };
+        let Some(book) = panel.get_parent().and_then(|w| w.as_widget::<Notebook>()) else { return };
+        if let Some(i) = (0..book.get_page_count()).find(|i| book.get_page(*i).is_some_and(|w| w.handle_ptr() == panel.handle_ptr())) {
+            book.set_selection(i);
+        }
+    }
+
     /// The window the controls are in: the page of a sheet, or the dialog.
     pub fn container(&self) -> &dyn WxWidget {
         match &self.page {

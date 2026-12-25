@@ -151,19 +151,16 @@ pub fn change(running: &str, anchor: usize, caret: usize, has_selection: bool, s
 
     // 3.1: the level in force at the selection start and the code to change.
     let (mut level, mut found): (u32, Option<usize>) = (1, None);
-    let mut q = p;
-    while q < s_mark {
-        if matches_at(&r, q, "\x1cHL", true) {
-            if let Some((name, after)) = code_at(&r, q) {
-                found = Some(q);
-                if let Some(n) = all_digits(&name) {
-                    level = n;
-                }
-                q = after;
-                continue;
-            }
+    let mut from = p;
+    // One that starts right at the caret counts, when text stands before it.
+    while from < s_mark {
+        let hit = (from..=s_mark).find_map(|q| if matches_at(&r, q, "\x1cHL", true) { Some((q, code_at(&r, q)?)) } else { None });
+        let Some((q, (name, after))) = hit else { break };
+        found = Some(q);
+        if let Some(n) = all_digits(&name) {
+            level = n;
         }
-        q += 1;
+        from = after;
     }
     let mut q = found.unwrap_or(p);
     while q < s_mark {
@@ -375,6 +372,13 @@ mod tests {
         assert_eq!(page_style(t, t.chars().count()), None);
         let t = "\x1ces~h.\x1fone\x1cee~b\x1ftwo";
         assert_eq!(page_style(t, t.chars().count()), Some(("h.".into(), 0)));
+    }
+
+    #[test]
+    fn a_level_right_at_the_caret_changes() {
+        let t = "\x1ces~h.\x1f\x1chl1\x1fOne\x1c<\x1f\x1chl2\x1fTwo";
+        let o = change(t, 18, 18, false, 1, 0, None, 3);
+        assert_eq!(o.running, "\x1ces~h.\x1f\x1chl1\x1fOne\x1c<\x1f\x1chl3\x1fTwo");
     }
 
     #[test]

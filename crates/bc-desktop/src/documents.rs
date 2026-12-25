@@ -132,7 +132,7 @@ pub fn new_document(kind: DocKind, name: Option<String>, shown: &Shown) -> u64 {
         replace: Default::default(),
         replace_with: String::new(),
         last_line_key: String::new(),
-        line_lead: Default::default(),
+        line_memory: Default::default(),
         six_down: HashSet::new(),
         chord: Default::default(),
         last_applied: String::new(),
@@ -141,6 +141,7 @@ pub fn new_document(kind: DocKind, name: Option<String>, shown: &Shown) -> u64 {
         layout: default_layout,
         file_sections: Vec::new(),
         ebraille: Default::default(),
+        translated: false,
     };
     let title = doc.full_name();
     app::with(|a| {
@@ -683,6 +684,7 @@ pub fn area_char(key: u64, unicode: i32, _mods: i32) {
         if let Some(i) = a.index_of(key) {
             // In a braille document a capital is its cell's letter.
             let c = if a.docs[i].kind == DocKind::Braille { bc_core::edit_rules::cell_character(c, &a.encoding().cell_chars()) } else { c };
+            let c = bc_core::internal::held(c);
             type_in(a, i, &Shown::plain(&c.to_string()));
         }
     });

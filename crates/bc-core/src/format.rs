@@ -3698,7 +3698,7 @@ impl Formatter {
             }
             // [svsblN]: N blank lines after every line (1 when not given), at most (lines - 4) / 2.
             "svsbl" => {
-                let most = (self.layout.lines as i64 - 4).max(0) / 2;
+                let most = (self.layout.lines as i64 - self.reserve as i64 - 4).max(0) / 2;
                 self.blank_between = first.unwrap_or(1).clamp(0, most) as usize;
             }
             // [pgN~X] ends the page, a page with nothing on it too; the next one is numbered N, with X before its number.
@@ -4751,23 +4751,31 @@ pub fn reference_page_position(pages: &[Page], number: u32, braille: bool) -> Op
     pages.iter().flat_map(|p| &p.print_labels).find(|(l, _)| l.eq_ignore_ascii_case(&label)).map(|(_, place)| *place)
 }
 
-/// The character position at page `page`, line `line`, column `column` (all 1-based): the cell there, else the
-/// first cell after it on that line, else just after the line's last cell; on a line with no text, the first text
-/// after it. None for a page or line the document does not have.
+/// The character position at page `page`, line `line`, column `column` (all 1-based): the cell there, a space's own
+/// place, else the first cell after it on that line, else where the line ends; on a line with no text, the first
+/// text after it. None for a page or line the document does not have.
 pub fn position_of(pages: &[Page], page: usize, line: usize, column: usize) -> Option<usize> {
     let pg = pages.get(page.checked_sub(1)?)?;
     let ln = pg.lines.get(line.checked_sub(1)?)?;
-    if let Some(s) = ln.sources.iter().skip(column.saturating_sub(1)).flatten().next() {
+    let col = column.saturating_sub(1);
+    // Between two words the space there, not the word after it.
+    if ln.sources.iter().nth(col).flatten().is_none() && ln.sources.iter().take(col).flatten().next().is_some() {
+        if let Some(m) = ln.marks.iter().filter(|m| m.1 == col).min() {
+            return Some(m.0);
+        }
+    }
+    if let Some(s) = ln.sources.iter().skip(col).flatten().next() {
         return Some(s);
     }
+    // After a cut word's last cell, when no place with no cell stands further right.
+    let last = ln.sources.iter().enumerate().filter_map(|(c, s)| Some((c, s?))).last();
+    if let Some((_, s)) = last.filter(|l| ln.marks.iter().all(|m| m.1 <= l.0)) {
+        return Some(s + 1);
+    }
     // A place with no cell where the pen stood at or after the column (the first such), else the line's last.
-    let col = column.saturating_sub(1);
     let mark = ln.marks.iter().filter(|m| m.1 >= col).min_by_key(|m| (m.1, m.0)).or_else(|| ln.marks.iter().max_by_key(|m| (m.1, m.0)));
     if let Some(m) = mark {
         return Some(m.0);
-    }
-    if let Some(s) = ln.sources.iter().flatten().last() {
-        return Some(s + 1);
     }
     let later = pages[page - 1].lines[line..].iter().chain(pages[page..].iter().flat_map(|p| &p.lines));
     later.flat_map(|l| l.sources.iter().flatten()).next()

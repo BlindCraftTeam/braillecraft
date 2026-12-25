@@ -282,32 +282,25 @@ impl Headless {
         found.map(|e| e.tables.clone()).ok_or_else(|| format!("no language named {name} (see list_tables)"))
     }
 
-    fn translator(&self, code: &str) -> Result<Rc<Translator>, String> {
-        self.tables.translator(code).map_err(|e| format!("table {code}: {e:?}"))
+    /// The translator of a rules table and its scan table.
+    fn translator(&self, pair: &[String]) -> Result<Rc<Translator>, String> {
+        self.tables.translator_with_scan(&pair[0], &pair[1]).map_err(|e| format!("table {}: {e:?}", pair[0]))
     }
 
     /// Print text with codes to braille with the document's (or a language's) forward tables: the document's
-    /// initial codes in force from the start, its styles looked up, the echo of the initial codes left off.
+    /// initial codes in force from the start, its styles looked up.
     fn forward(&self, text: &Shown, language: Option<&str>) -> Result<Shown, String> {
-        let tables = self.tables_for(language)?;
-        let tr = self.translator(&tables[0])?;
-        let lead = self.doc.initial_codes();
-        let running = format!("{lead}{}", text.to_running());
-        let out = tr.translate_marked(&running, Some(&self.doc.styles), Some(&self.languages(true))).map_err(|e| format!("Translation failed: {e:?}"))?;
-        Ok(Shown::from_running(out.strip_prefix(lead.as_str()).unwrap_or(&out)))
+        self.translated(&self.tables_for(language)?[..2], text, None, &self.doc, true).map(|r| r.0)
     }
 
     fn backward(&self, text: &Shown, language: Option<&str>) -> Result<Shown, String> {
-        self.back_with(&self.tables_for(language)?[2], text, &self.doc)
+        self.translated(&self.tables_for(language)?[2..], text, None, &self.doc, false).map(|r| r.0)
     }
 
-    /// Braille to print with the rules table `code` and `doc`'s initial codes and styles.
-    fn back_with(&self, code: &str, text: &Shown, doc: &Doc) -> Result<Shown, String> {
-        let tr = self.translator(code)?;
-        let lead = doc.initial_codes();
-        let running = format!("{lead}{}", text.to_running());
-        let out = tr.translate_marked(&running, Some(&doc.styles), Some(&self.languages(false))).map_err(|e| format!("Translation failed: {e:?}"))?;
-        Ok(Shown::from_running(out.strip_prefix(lead.as_str()).unwrap_or(&out)))
+    /// `text` through the rules table and scan table `pair` with `doc`'s initial codes and styles, and the place in the
+    /// result of the caret at place `caret`.
+    fn translated(&self, pair: &[String], text: &Shown, caret: Option<usize>, doc: &Doc, to_braille: bool) -> Result<(Shown, usize), String> {
+        self.translator(pair)?.translate_document(text, caret, &doc.styles, Some(&self.languages(to_braille))).map_err(|e| format!("Translation failed: {e:?}"))
     }
 
     /// Reads a file into a document of the kind its name and content say (or `kind`). `params` may also name a
@@ -363,7 +356,7 @@ impl Headless {
                 };
                 let mut doc = Doc::empty(true);
                 doc.apply_template(&text);
-                return Ok((false, self.back_with(code, &shown, &doc)?, None));
+                return Ok((false, self.translated(&[code.to_string(), String::new()], &shown, None, &doc, false)?.0, None));
             }
             Ok((braille, shown, None))
         };
@@ -384,7 +377,12 @@ impl Headless {
                 let mut reader = bc_ocr::reader(&bytes, crate::ocr::engine);
                 let got = bc_core::pdf_import::import_with(&bytes, &Default::default(), &styles, Some(&mut reader), &mut |_, _| true)?;
                 *notice.borrow_mut() = got.ocr.notice();
-                Ok((false, Shown::from_running(&got.text), None))
+                let text = import_chain::run(got.text.as_bytes(), &Recipe::Pdf(word, unknown), &files);
+                if !text.errors.is_empty() {
+                    let messages: Vec<String> = notice.take().into_iter().chain(text.errors).collect();
+                    *notice.borrow_mut() = Some(messages.join("\n"));
+                }
+                Ok((false, Shown::from_running(&bc_core::internal::decode(&text.text)), None))
             }
             FileKind::Docx => chain(Recipe::Docx(word, map, unknown), false),
             FileKind::Word => chain(Recipe::Doc(word, map, unknown), false),
@@ -476,7 +474,7 @@ impl Headless {
         if bc_core::music::is_music(&bytes) {
             let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             let code = bc_core::music::insert(&mut self.doc.music, &name, &bytes);
-            self.insert_shown(&code);
+            self.insert_at_caret(&code);
             return with_notice(self.inspect(), Some(bc_core::music::NOT_TRANSLATED.into()));
         }
         let (braille, mut shown, file, notice) = self.read_file(&path, params)?;
@@ -486,8 +484,16 @@ impl Headless {
         if let Some(f) = file {
             shown = Shown::from_running(&bc_core::music::join(&mut self.doc.music, &f.sections, &f.text));
         }
-        self.insert_shown(&shown);
+        self.insert_at_caret(&shown);
         with_notice(self.inspect(), notice)
+    }
+
+    /// Puts `put` in at the caret, which stays before it; a selection is only given up.
+    fn insert_at_caret(&mut self, put: &Shown) {
+        let at = self.doc.caret;
+        self.doc.anchor = at;
+        self.insert_shown(put);
+        (self.doc.caret, self.doc.anchor) = (at, at);
     }
 
     fn insert_shown(&mut self, put: &Shown) {
@@ -854,13 +860,13 @@ impl Headless {
                 let Some(what) = bc_core::menu_codes::insert(id) else { return Err(format!("command {id} inserts nothing")) };
                 let put = match what {
                     Insert::Text(t) => Shown::marked(t),
-                    // Before each line start of the selection and at its start.
-                    Insert::EachLine(t) => {
+                    // Before each word of the selection and at its start.
+                    Insert::EachWord(t) => {
                         let (from, to) = (self.doc.caret.min(self.doc.anchor), self.doc.caret.max(self.doc.anchor));
                         if from != to {
                             self.remember();
                             let code = Shown::marked(t);
-                            for p in bc_core::menu_codes::each_line_places(&self.doc.shown.text, from, to) {
+                            for p in bc_core::menu_codes::each_word_places(&self.doc.shown.text, from, to) {
                                 let len = self.doc.shown.text.chars().count();
                                 let mut out = self.doc.shown.slice(0, p);
                                 out.push(&code);
@@ -874,7 +880,8 @@ impl Headless {
                         }
                         Shown::marked(t)
                     }
-                    Insert::Pair(a, b) => {
+                    Insert::Pair(..) | Insert::Before(_) => {
+                        let (a, b) = if let Insert::Pair(a, b) = what { (a, b) } else if let Insert::Before(a) = what { (a, "") } else { ("", "") };
                         let (from, to) = (self.doc.caret.min(self.doc.anchor), self.doc.caret.max(self.doc.anchor));
                         let middle = self.doc.shown.slice(from, to);
                         let mut s = Shown::marked(a);
@@ -900,16 +907,18 @@ impl Headless {
     }
 
     fn translate_document(&mut self) -> Result<Value, String> {
-        if self.doc.shown.text.trim().is_empty() {
+        if self.doc.shown.text.is_empty() {
             return Err("The file that you are trying to translate is empty.".into());
         }
-        let out = if self.doc.braille { self.backward(&self.doc.shown, None)? } else { self.forward(&self.doc.shown, None)? };
+        let tables = self.tables_for(None)?;
+        let pair = if self.doc.braille { &tables[2..] } else { &tables[..2] };
+        let (out, caret) = self.translated(pair, &self.doc.shown, Some(self.doc.caret), &self.doc, !self.doc.braille)?;
         let to_braille = !self.doc.braille;
         self.remember();
         self.doc.braille = to_braille;
         self.doc.shown = out;
-        self.doc.caret = 0;
-        self.doc.anchor = 0;
+        self.doc.caret = caret;
+        self.doc.anchor = caret;
         self.doc.path = None;
         let stem = self.doc.name.rsplit_once('.').map(|(s, _)| s.to_string()).unwrap_or_else(|| self.doc.name.clone());
         self.doc.name = if stem.is_empty() { String::new() } else { format!("{stem}.{}", if to_braille { "brf" } else { "txt" }) };
@@ -1075,10 +1084,10 @@ pub fn emboss_job(catalog: Option<&bc_core::embossers::Catalog>, params: &Value,
     let options = es::job_options(&setup, model, &layout, cells, lines, copies, None);
     Ok(match p55::elekul_form(catalog, &setup, &layout) {
         Some((_, form)) => {
-            // shortcut: the month of UTC for Auto Rotate, as desktop does; a day off at most at a month's turn.
+            // shortcut: the month of UTC for Auto Rotate; a day off at most at a month's turn.
             let month0 = bc_core::ebraille::utc_now().1.saturating_sub(1);
             let port = params.get("port").and_then(Value::as_str).filter(|p| !p.is_empty());
-            p55::job(&setup, form, &options, sides, copies, port, month0)
+            p55::job(&setup, form, &options, sides, copies, port, month0).joined()
         }
         None => bc_core::emboss::job(&options, sides, copies),
     })

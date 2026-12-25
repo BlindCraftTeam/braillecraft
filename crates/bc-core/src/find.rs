@@ -1,11 +1,12 @@
 //! Edit, Find, Find Again and Replace (spec 32). The text is the running text (codes marked
-//! 0x1C ... 0x1F) with the two codes [-] and ['] taken as one unit each (0x1D and 0x1E);
+//! 0x1C ... 0x1F) with the two codes [-] and ['] taken as one unit each (the break mark U+001D and the hard space);
 //! places given to and answered by this module are places in the running text.
 
 use crate::doctext::{CLOSE, OPEN};
 
 const HYPHEN: char = '\u{1d}';
-const APOSTROPHE: char = '\u{1e}';
+/// The hard space, as the document holds it.
+const APOSTROPHE: char = '\u{a0}';
 const WILD: char = '\u{1b}';
 
 /// A search: what is looked for and how, with the state kept between searches of one window.
@@ -328,9 +329,10 @@ pub fn style_end_after(running: &str, start: usize, name: &str) -> Option<(usize
         .map(|p| (p, p + code.len()))
 }
 
-/// The running text of a codes field (codes written in brackets).
+/// The running text of a codes field (codes written in brackets; ['] a hard space and [-] a break mark).
 pub fn field_to_running(field: &str) -> String {
-    field.chars().map(|c| match c {
+    let text = field.replace("[']", &APOSTROPHE.to_string()).replace("[-]", &HYPHEN.to_string());
+    text.chars().map(|c| match c {
         '[' => OPEN,
         ']' => CLOSE,
         c => c,
@@ -344,6 +346,8 @@ pub fn running_to_field(running: &str, codes: bool) -> String {
     let mut depth = 0usize;
     for c in running.chars() {
         match c {
+            APOSTROPHE => out.push_str("[']"),
+            HYPHEN => out.push_str("[-]"),
             OPEN => {
                 depth += 1;
                 if codes {
@@ -525,6 +529,18 @@ mod tests {
         assert_eq!(step_from(&r, 0, &plain("b"), false), 4);
         assert_eq!(step_from(&r, 0, &Search { text: run("[-]b"), ..Search::default() }, false), 1);
         assert_eq!(step_from(&r, 4, &plain("a"), true), 0);
+    }
+
+    #[test]
+    fn a_hard_space_is_found_and_put_in() {
+        let r = "a\u{a0}cat b";
+        let mut s = Search { whole_words: true, ..plain("cat") };
+        assert_eq!(find(r, 0, &mut s, true, false, &mut |_| false).map(|m| m.0), Some(2));
+        let mut s = plain(&field_to_running("[']"));
+        let m = find(r, 0, &mut s, true, false, &mut |_| false).unwrap();
+        assert_eq!((m.0, m.1), (1, 2));
+        assert_eq!(replace_match(r, &m, &s, &field_to_running("[-]"), false).text, "a\u{1d}cat b");
+        assert_eq!(running_to_field(&field_to_running("x['][-][p]"), true), "x['][-][p]");
     }
 
     #[test]

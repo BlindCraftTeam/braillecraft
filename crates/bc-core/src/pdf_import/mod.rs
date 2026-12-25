@@ -96,6 +96,8 @@ struct Page {
     chars: Vec<Char>,
     /// The page box from (0, 0).
     bbox: Rect,
+    /// Whether the page has characters the PDF gives no letters for.
+    unknown: bool,
 }
 
 /// The output device: characters with their boxes per page, and the text of each marked-content id.
@@ -126,7 +128,7 @@ impl OutputDev for Collector {
         };
         let (a, b) = (apply(&self.ctm, x0, y0), apply(&self.ctm, x1, y1));
         let bbox = Rect::new(0.0, 0.0, (a.0 - b.0).abs(), (a.1 - b.1).abs());
-        self.pages.push(Page { object, media_box: mb, chars: Vec::new(), bbox });
+        self.pages.push(Page { object, media_box: mb, chars: Vec::new(), bbox, unknown: false });
         Ok(())
     }
     fn end_page(&mut self) -> Result<(), OutputError> {
@@ -137,6 +139,7 @@ impl OutputDev for Collector {
     }
     fn output_glyph(&mut self, trm: &Transform, width: f64, _spacing: f64, font_size: f64, descent: f64, char: &str) -> Result<(), OutputError> {
         let Some(page) = self.pages.last_mut() else { return Ok(()) };
+        page.unknown |= matches!(char, "" | "\0") && (self.mcid.is_some() || self.figure_depth == 0);
         // The tagged device adds every character to the current MCID's text, figures included.
         if let Some(m) = self.mcid {
             if let Some(s) = self.spans.get_mut(&(page.object, m)) {
@@ -438,7 +441,7 @@ fn scrape(pages: Vec<Page>, opts: &PdfOptions, styles: &HashSet<String>) -> Stri
 
 /// u8kdkc.sbt: a letter followed by combining marks becomes the one precomposed character whose decomposition it
 /// is, where there is one.
-fn compose(text: &str) -> String {
+pub(crate) fn compose(text: &str) -> String {
     use unicode_normalization::char::is_combining_mark;
     use unicode_normalization::UnicodeNormalization;
     let chars: Vec<char> = text.chars().collect();
@@ -477,43 +480,18 @@ pub fn page_lines(bytes: &[u8], opts: &PdfOptions, page: usize) -> Result<Vec<(R
     Ok(table::group_lines(&layout).into_iter().map(|l| (layout.lines[l].rect, layout.line_text(l))).collect())
 }
 
-/// The steps after the script: unimap (a character internal text has no code for becomes "*"), u8kdkc.sbt, and
-/// utf8dusci (a leading U+FEFF goes; U+200D goes unless after U+0D4D).
-fn after_script(text: &str) -> String {
-    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
-    let mapped: String = text
-        .chars()
-        .map(|c| if c == OPEN || c == CLOSE || c == '\n' || crate::internal::code_of(c).is_some() || c == '\u{200d}' { c.to_string() } else { "*".to_string() })
-        .collect();
-    let composed = compose(&mapped);
-    let mut out = String::with_capacity(composed.len());
-    let mut prev = None;
-    for c in composed.chars() {
-        if c == '\u{200d}' && prev != Some('\u{0d4d}') {
-            prev = Some(c);
-            continue;
-        }
-        out.push(c);
-        prev = Some(c);
-    }
-    out
-}
+const PROTECTED: &str = crate::mark!("This PDF is protected by a password. Open it in its own program, remove the password, save it, and import it again.");
 
-/// Imports a PDF: running text with codes marked 0x1C ... 0x1F. `styles` are the names of the styles of the
-/// document the text goes into (they decide between the long and short heading and paragraph style names).
-/// Scanned pages are left without text; [`import_with`] reads them.
-pub fn import(bytes: &[u8], opts: &PdfOptions, styles: &[String]) -> Result<String, String> {
-    import_with(bytes, opts, styles, None, &mut |_, _| true).map(|i| i.text)
-}
-
-/// What [`import_with`] gives: the running text, and how its scanned pages were read.
+/// What [`import_with`] gives: the text in Unicode with codes marked 0x1C ... 0x1F, which
+/// [`crate::import_chain::Recipe::Pdf`] makes a document's text, and how its scanned pages were read.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Imported {
     pub text: String,
     pub ocr: ocr::Report,
 }
 
-/// Imports a PDF as [`import`] does, reading its scanned pages with `reader` (bc-ocr's, asked only for scanned
+/// Reads a PDF. `styles` are the names of the styles of the document the text goes into (they decide between the long
+/// and short heading and paragraph style names). Its scanned pages are read with `reader` (bc-ocr's, asked only for scanned
 /// pages). A PDF read through its structure tree is not recognised. `progress` is told
 /// (pages read, scanned pages) before each scanned page and once at the end; when it answers false the pages not yet
 /// read are left without text.
@@ -528,7 +506,12 @@ pub fn import_with(
     // The PDF reader stops with a panic on some damaged files; that is reported as an error, not a crash.
     let run = crate::crash::guarded(|| -> Result<Imported, String> {
         let doc = Document::load_mem(bytes).map_err(|e| crate::tr!("This file could not be read as a PDF: {e}", e))?;
+        // The reader tries the empty password; a file that needs another stays locked.
+        if doc.trailer.has(b"Encrypt") {
+            return Err(PROTECTED.into());
+        }
         let mut collected = read_pages(&doc)?;
+        let unknown = collected.pages.iter().enumerate().filter(|(_, p)| p.unknown).map(|(i, _)| i + 1).collect();
         let tagged = if opts.allow_tagged { convert_tagged(&doc, &collected.spans, &styles) } else { None };
         let (text, report) = match tagged {
             Some(t) => (t, ocr::Report::default()),
@@ -537,7 +520,7 @@ pub fn import_with(
                 (scrape(collected.pages, opts, &styles), report)
             }
         };
-        Ok(Imported { text: after_script(&text), ocr: report })
+        Ok(Imported { text, ocr: ocr::Report { unknown, ..report } })
     });
     match run {
         Ok(r) => r,
@@ -623,8 +606,17 @@ mod tests {
 
     #[test]
     fn steps_after_the_script() {
-        assert_eq!(after_script("\u{feff}cafe\u{301} a\u{200d}b \u{d4d}\u{200d}"), "café ab \u{d4d}\u{200d}");
-        assert_eq!(after_script("x\u{10fffd}y"), "x*y");
+        let steps = |text: &str, language: u8| {
+            let opt = crate::word::Options { han_auto: false, han_language: language, ..Default::default() };
+            let got = crate::import_chain::run(text.as_bytes(), &crate::import_chain::Recipe::Pdf(opt, 0), &crate::import_chain::tests::Shipped);
+            assert!(got.errors.is_empty(), "{:?}", got.errors);
+            crate::internal::decode(&got.text)
+        };
+        assert_eq!(steps("\u{feff}cafe\u{301} a\u{200d}b \u{d4d}\u{200d}", 0), "café ab \u{d4d}\u{200d}");
+        assert_eq!(steps("x\u{10fffd}y", 0), "x*y");
+        assert_eq!(steps("\u{1c}es~para.\u{1f}“It’s” a\n b\u{1c}ee~para.\u{1f}", 0), "\u{1c}es~para.\u{1f}“It’s” a\n b\u{1c}ee~para.\u{1f}");
+        // Chinese characters by the language: their Korean reading, or Pinyin.
+        assert!(!steps("日本", 3).contains('*') && !steps("日本", 0).contains('*') && steps("日本", 3) != steps("日本", 0));
     }
 
     /// The scanned sample (one page, a 200-dot picture of a heading and two paragraphs, no text) read with the
@@ -688,12 +680,16 @@ mod tests {
 
     /// A one-page PDF drawing `content` with Helvetica as /F1.
     fn one_page(content: &str) -> Vec<u8> {
+        with_font(content, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+    }
+
+    fn with_font(content: &str, font: &str) -> Vec<u8> {
         let objs = [
             "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
             "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>".to_string(),
             format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()),
-            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
+            font.to_string(),
         ];
         let mut out = b"%PDF-1.4\n".to_vec();
         let mut at = Vec::new();
@@ -731,6 +727,53 @@ mod tests {
         let got = import_with(&bytes, &PdfOptions::default(), &[], Some(&mut reader), &mut |_, _| true).unwrap();
         assert_eq!(got.ocr.failed, Some(("no models".to_string(), vec![1])));
         assert_eq!(got.ocr.notice().unwrap(), "Page 1 had no text, and text recognition could not read it: no models");
+    }
+
+    fn import(bytes: &[u8], opts: &PdfOptions, styles: &[String]) -> Result<String, String> {
+        import_with(bytes, opts, styles, None, &mut |_, _| true).map(|i| i.text)
+    }
+
+    #[test]
+    fn a_font_with_a_named_character_map_is_read() {
+        let font = |map: &str| format!("<< /Type /Font /Subtype /Type0 /BaseFont /X /Encoding /{map} /DescendantFonts [<< /Subtype /CIDFontType2 >>] >>");
+        for (map, codes) in [("UniJIS-UCS2-H", "65E5672C"), ("UniJIS-UTF16-H", "65E5672C"), ("90ms-RKSJ-H", "93FA967B"), ("GBK-EUC-H", "C8D5B1BE"), ("EUC-H", "C6FCCBDC"), ("ETen-B5-V", "A4E9A5BB")] {
+            let bytes = with_font(&format!("BT /F1 12 Tf 72 700 Td <{codes}> Tj ET"), &font(map));
+            let got = import_with(&bytes, &PdfOptions::default(), &[], None, &mut |_, _| true).unwrap();
+            assert!(got.text.contains("日本"), "{map}: {:?}", got.text);
+            assert_eq!(got.ocr.notice(), None);
+        }
+        // Codes without letters: the page is read, and the notice names it.
+        let bytes = with_font("BT /F1 12 Tf 72 700 Td <00030004> Tj ET", &font("Identity-H"));
+        let got = import_with(&bytes, &PdfOptions::default(), &[], None, &mut |_, _| true).unwrap();
+        assert_eq!(got.ocr.unknown, vec![1]);
+        assert!(got.ocr.notice().unwrap().contains("on page 1."));
+    }
+
+    #[test]
+    fn a_missing_font_and_the_next_line_operators_do_not_stop_the_page() {
+        let bytes = one_page("BT /F9 12 Tf 72 700 Td (lost) Tj /F1 12 Tf 14 TL (One) Tj (Two) ' 0 0 (Three) \" ET /Nothing gs /No Do 1 cm");
+        let got = import(&bytes, &PdfOptions::default(), &[]).unwrap();
+        for word in ["One", "Two", "Three"] {
+            assert!(got.contains(word), "{got:?}");
+        }
+        assert!(!got.contains("lost"));
+    }
+
+    #[test]
+    fn a_pdf_that_needs_a_password_says_so() {
+        use pdf_extract::encryption::{EncryptionState, EncryptionVersion, Permissions};
+        for (password, text) in [("secret", None), ("", Some("Some text"))] {
+            let mut doc = Document::load_mem(&one_page("BT /F1 12 Tf 72 700 Td (Some text) Tj ET")).unwrap();
+            doc.trailer.set("ID", Object::Array(vec![Object::string_literal(&b"0123456789abcdef"[..]), Object::string_literal(&b"0123456789abcdef"[..])]));
+            let state = EncryptionState::try_from(EncryptionVersion::V2 { document: &doc, owner_password: "owner", user_password: password, key_length: 128, permissions: Permissions::all() }).unwrap();
+            doc.encrypt(&state).unwrap();
+            let mut bytes = Vec::new();
+            doc.save_to(&mut bytes).unwrap();
+            match (import(&bytes, &PdfOptions::default(), &[]), text) {
+                (Ok(got), Some(text)) => assert!(got.contains(text), "{got:?}"),
+                (got, _) => assert_eq!(got, Err(PROTECTED.to_string())),
+            }
+        }
     }
 
     #[test]

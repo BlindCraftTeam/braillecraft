@@ -1,4 +1,4 @@
-# The rules of cym0cp.btb and enudxp.sct, recreated as BrailleCraft table source.
+# The rules of cym0cp.btb and enbdxp.sct, recreated as BrailleCraft table source.
 table "Cymraeg (Welsh) - basic, print to braille"
 default-char 42
 raw 0
@@ -5354,6 +5354,10 @@ scan fold-codes 1
 scan fold-words 1
 scan capital-cessation 1
 scan map-braces 0
+scan font "fts~i fte~i 4 3"
+scan font "fts~b fte~b 4 4"
+scan font "fts~u fte~u 4 3"
+scan font "fts~s fte~s 4 3"
 scan spare 0
 scan passage-ends 0
 scan nxsls 0

@@ -720,12 +720,19 @@ jobs:
       id-token: write
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}help/
+      url: ${{ steps.deploy.outputs.page_url || steps.again.outputs.page_url }}help/
     steps:
       - uses: actions/checkout@v7
       - run: mkdir pages && cp -r help pages/help
       - uses: actions/upload-pages-artifact@v3
         with:
           path: pages
+      # The upload is not always listed yet when the deployment asks for it: then once more, half a minute later.
       - id: deploy
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+      - if: steps.deploy.outcome == 'failure'
+        run: sleep 30
+      - id: again
+        if: steps.deploy.outcome == 'failure'
         uses: actions/deploy-pages@v4

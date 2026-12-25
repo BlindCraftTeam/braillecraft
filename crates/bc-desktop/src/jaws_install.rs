@@ -190,7 +190,8 @@ fn modified(p: &Path) -> Option<SystemTime> {
     std::fs::metadata(p).and_then(|m| m.modified()).ok()
 }
 
-/// True when every shipped file is in the folder and not older than the shipped one.
+/// True when every shipped file is in the folder and not older than the shipped one, and every script's compiled file
+/// is there and not older than what it is made from.
 fn up_to_date(t: &Target, files: &[PathBuf], log: &mut Log) -> bool {
     log.line(&format!("Scanning scripts in \"{}\"", t.folder.display()));
     for f in files {
@@ -207,7 +208,27 @@ fn up_to_date(t: &Target, files: &[PathBuf], log: &mut Log) -> bool {
             _ => {}
         }
     }
+    for f in files.iter().filter(|f| f.extension().is_some_and(|x| x == "jss")) {
+        let jsb = t.folder.join(f.file_name().unwrap_or_default()).with_extension("jsb");
+        match modified(&jsb) {
+            Some(b) if newest_input(t, files).map_or(true, |i| b >= i) => {}
+            _ => {
+                log.line(&format!("Target {} does not exist or is out-of-date", jsb.display()));
+                return false;
+            }
+        }
+    }
     true
+}
+
+/// When the newest file a compiled script depends on was changed: the scripts, and every header and message file
+/// shipped with them.
+fn newest_input(t: &Target, files: &[PathBuf]) -> Option<std::time::SystemTime> {
+    files
+        .iter()
+        .filter(|d| d.extension().is_some_and(|x| x == "jss" || x == "jsh" || x == "jsm"))
+        .filter_map(|d| modified(&t.folder.join(d.file_name().unwrap_or_default())))
+        .max()
 }
 
 /// Backs up, copies and compiles in one folder; false on the first failure.
@@ -233,13 +254,7 @@ fn install(t: &Target, files: &[PathBuf], log: &mut Log) -> bool {
     for f in files.iter().filter(|f| f.extension().is_some_and(|x| x == "jss")) {
         let jss = t.folder.join(f.file_name().unwrap_or_default());
         let jsb = jss.with_extension("jsb");
-        // The compiled file depends on the script and on every header and message file shipped with it.
-        let newest_input = files
-            .iter()
-            .filter(|d| d.extension().is_some_and(|x| x == "jss" || x == "jsh" || x == "jsm"))
-            .filter_map(|d| modified(&t.folder.join(d.file_name().unwrap_or_default())))
-            .max();
-        match (modified(&jsb), newest_input) {
+        match (modified(&jsb), newest_input(t, files)) {
             (None, _) => log.line(&format!("Target {} does not exist: scompile will be run to create it", jsb.display())),
             (Some(b), Some(i)) if b < i => {
                 log.line(&format!("Target {} is out-of-date: scompile will be run to update it", jsb.display()))

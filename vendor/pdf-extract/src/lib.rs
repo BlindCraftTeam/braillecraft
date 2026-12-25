@@ -2,8 +2,8 @@
 #![allow(warnings)]
 extern crate lopdf;
 
-use adobe_cmap_parser::{ByteMapping, CodeRange, CIDRange};
 use encoding_rs::UTF_16BE;
+use cmap::{ByteMapping, CidRange, CodeRange};
 use lopdf::content::Content;
 pub use lopdf::*;
 use euclid::*;
@@ -11,7 +11,6 @@ use lopdf::encryption::DecryptionError;
 use std::fmt::{Debug, Formatter};
 extern crate encoding_rs;
 extern crate euclid;
-extern crate adobe_cmap_parser;
 extern crate type1_encoding_parser;
 extern crate unicode_normalization;
 use euclid::vec2;
@@ -26,6 +25,7 @@ use std::rc::Rc;
 use std::marker::PhantomData;
 use std::result::Result;
 use log::{warn, error, debug};
+mod cmap;
 mod core_fonts;
 mod glyphnames;
 mod zapfglyphnames;
@@ -153,30 +153,33 @@ const PDFDocEncoding: &'static [u16] = &[
 
 fn pdf_to_utf8(s: &[u8]) -> String {
     if s.len() > 2 && s[0] == 0xfe && s[1] == 0xff {
-        return UTF_16BE.decode_without_bom_handling_and_without_replacement(&s[2..]).unwrap().to_string()
+        return UTF_16BE.decode_without_bom_handling(&s[2..]).0.to_string()
     } else {
         let r : Vec<u8> = s.iter().map(|x| *x).flat_map(|x| {
                let k = PDFDocEncoding[x as usize];
                vec![(k>>8) as u8, k as u8].into_iter()}).collect();
-        return UTF_16BE.decode_without_bom_handling_and_without_replacement(&r).unwrap().to_string()
+        return UTF_16BE.decode_without_bom_handling(&r).0.to_string()
     }
 }
 
 fn to_utf8(encoding: &[u16], s: &[u8]) -> String {
     if s.len() > 2 && s[0] == 0xfe && s[1] == 0xff {
-        return UTF_16BE.decode_without_bom_handling_and_without_replacement(&s[2..]).unwrap().to_string()
+        return UTF_16BE.decode_without_bom_handling(&s[2..]).0.to_string()
     } else {
         let r : Vec<u8> = s.iter().map(|x| *x).flat_map(|x| {
             let k = encoding[x as usize];
             vec![(k>>8) as u8, k as u8].into_iter()}).collect();
-        return UTF_16BE.decode_without_bom_handling_and_without_replacement(&r).unwrap().to_string()
+        return UTF_16BE.decode_without_bom_handling(&r).0.to_string()
     }
 }
 
 
+static NULL: Object = Object::Null;
+
 fn maybe_deref<'a>(doc: &'a Document, o: &'a Object) -> &'a Object {
     match o {
-        &Object::Reference(r) => doc.get_object(r).expect("missing object reference"),
+        // BrailleCraft: a reference to nothing is null, as the PDF specification has it.
+        &Object::Reference(r) => doc.get_object(r).unwrap_or(&NULL),
         _ => o
     }
 }
@@ -211,9 +214,9 @@ impl<'a, T: FromObj<'a>> FromOptObj<'a> for T {
 // on arrays, streams and dicts
 impl<'a, T: FromObj<'a>> FromObj<'a> for Vec<T> {
     fn from_obj(doc: &'a Document, obj: &'a Object) -> Option<Self> {
-        maybe_deref(doc, obj).as_array().map(|x| x.iter()
-            .map(|x| T::from_obj(doc, x).expect("wrong type"))
-            .collect()).ok()
+        maybe_deref(doc, obj).as_array().ok()?.iter()
+            .map(|x| T::from_obj(doc, x))
+            .collect()
     }
 }
 
@@ -240,8 +243,8 @@ impl<'a, T: FromObj<'a>> FromObj<'a> for [T; 3] {
 }
 
 impl<'a> FromObj<'a> for f64 {
-    fn from_obj(_doc: &Document, obj: &Object) -> Option<Self> {
-        match obj {
+    fn from_obj(doc: &Document, obj: &Object) -> Option<Self> {
+        match maybe_deref(doc, obj) {
             &Object::Integer(i) => Some(i as f64),
             &Object::Real(f) => Some(real_f64(f)),
             _ => None
@@ -285,7 +288,7 @@ fn maybe_get<'a, T: FromObj<'a>>(doc: &'a Document, dict: &'a Dictionary, key: &
 }
 
 fn get_name_string<'a>(doc: &'a Document, dict: &'a Dictionary, key: &[u8]) -> String {
-    pdf_to_utf8(dict.get(key).map(|o| maybe_deref(doc, o)).unwrap_or_else(|_| panic!("deref")).as_name().expect("name"))
+    maybe_get_name_string(doc, dict, key).unwrap_or_default()
 }
 
 #[allow(dead_code)]
@@ -358,7 +361,8 @@ fn encoding_to_unicode_table(name: &[u8]) -> Vec<u16> {
         b"MacRomanEncoding" => encodings::MAC_ROMAN_ENCODING,
         b"MacExpertEncoding" => encodings::MAC_EXPERT_ENCODING,
         b"WinAnsiEncoding" => encodings::WIN_ANSI_ENCODING,
-        _ => panic!("unexpected encoding {:?}", pdf_to_utf8(name))
+        // BrailleCraft: a name the specification does not have reads as the other text of the PDF.
+        _ => return Vec::from(PDFDocEncoding),
     };
     let encoding_table = encoding.iter()
         .map(|x| if let &Some(x) = x { glyphnames::name_to_unicode(x).unwrap() } else { 0 })
@@ -377,7 +381,8 @@ impl<'a> PdfSimpleFont<'a> {
         let base_name = get_name_string(doc, font, b"BaseFont");
         let subtype = get_name_string(doc, font, b"Subtype");
 
-        let encoding: Option<&Object> = get(doc, font, b"Encoding");
+        // BrailleCraft: a reference to nothing is no encoding.
+        let encoding: Option<&Object> = get::<Option<&Object>>(doc, font, b"Encoding").filter(|o| !o.is_null());
         dlog!("base_name {} {} enc:{:?} {:?}", base_name, subtype, encoding, font);
         let descriptor: Option<&Dictionary> = get(doc, font, b"FontDescriptor");
         let mut type1_encoding = None;
@@ -390,7 +395,7 @@ impl<'a> PdfSimpleFont<'a> {
                     Some(&Object::Stream(ref s)) => {
                         let s = get_contents(s);
                         //dlog!("font contents {:?}", pdf_to_utf8(&s));
-                        type1_encoding = Some(type1_encoding_parser::get_encoding_map(&s).expect("encoding"));
+                        type1_encoding = type1_encoding_parser::get_encoding_map(&s).ok();
                     }
                     _ => { dlog!("font file {:?}", file) }
                 }
@@ -411,15 +416,15 @@ impl<'a> PdfSimpleFont<'a> {
                     let subtype = get_name_string(doc, &s.dict, b"Subtype");
                     dlog!("font file {}, {:?}", subtype, s);
                     let s = get_contents(s);
-                    if subtype == "Type1C" {
-                        let table = cff_parser::Table::parse(&s).unwrap();
+                    let table = if subtype == "Type1C" { cff_parser::Table::parse(&s) } else { None };
+                    if let Some(table) = table {
                         //use std::io::Write;
                         //File::create(format!("/tmp/{}", base_name)).unwrap().write_all(&s);
                         
                         let encoding = table.encoding.get_code_to_sid_table(&table.charset);
 
                         let mapping: HashMap<u32, String> = encoding.into_iter().filter_map(|(cid, sid)| {
-                            let name = cff_parser::string_by_id(&table, sid).unwrap();
+                            let name = cff_parser::string_by_id(&table, sid)?;
                             if name == ".notdef" {
                                 return None;
                             }
@@ -430,7 +435,7 @@ impl<'a> PdfSimpleFont<'a> {
                                 warn!("Couldn't find unicode for {}", name);
                                 return None;
                             }
-                            let str = String::from_utf16(&[unicode.unwrap()]).unwrap();
+                            let str = String::from_utf16_lossy(&[unicode.unwrap()]);
                             Some((cid as u32, str))
                         }).collect();
                         unicode_map = Some(mapping);
@@ -490,15 +495,15 @@ impl<'a> PdfSimpleFont<'a> {
                                 // unicode names, so we should probably handle this differently
                                 let unicode = glyphnames::name_to_unicode(&name);
                                 if let Some(unicode) = unicode{
-                                    table[code as usize] = unicode;
+                                    if let Some(at) = table.get_mut(code as usize) { *at = unicode; }
                                     if let Some(ref mut unicode_map) = unicode_map {
                                         let be = [unicode];
                                         match unicode_map.entry(code as u32) {
                                             // If there's a unicode table entry missing use one based on the name
-                                            Entry::Vacant(v) => { v.insert(String::from_utf16(&be).unwrap()); }
+                                            Entry::Vacant(v) => { v.insert(String::from_utf16_lossy(&be)); }
                                             Entry::Occupied(e) => {
-                                                if e.get() != &String::from_utf16(&be).unwrap() {
-                                                    let normal_match  = e.get().nfkc().eq(String::from_utf16(&be).unwrap().nfkc());
+                                                if e.get() != &String::from_utf16_lossy(&be) {
+                                                    let normal_match  = e.get().nfkc().eq(String::from_utf16_lossy(&be).nfkc());
                                                     if !normal_match {
                                                         warn!("Unicode mismatch {} {} {:?} {:?} {:?}", normal_match, name, e.get(), String::from_utf16(&be), be);
                                                     }
@@ -513,9 +518,7 @@ impl<'a> PdfSimpleFont<'a> {
                                             // code point, so we'll use an empty string instead. See issue #76
                                             match unicode_map.entry(code as u32) {
                                                 Entry::Vacant(v) => { v.insert("".to_owned()); }
-                                                Entry::Occupied(e) => {
-                                                    panic!("unexpected entry in unicode map")
-                                                }
+                                                Entry::Occupied(_) => {}
                                             }
                                         }
                                         _ => {
@@ -533,7 +536,7 @@ impl<'a> PdfSimpleFont<'a> {
                                 }
                                 code += 1;
                             }
-                            _ => { panic!("wrong type {:?}", o); }
+                            _ => {}
                         }
                     }
                 }
@@ -550,7 +553,7 @@ impl<'a> PdfSimpleFont<'a> {
                     for (code, name) in type1_encoding {
                         let unicode = glyphnames::name_to_unicode(&pdf_to_utf8(&name));
                         if let Some(unicode) = unicode {
-                            table[code as usize] = unicode;
+                            if let Some(at) = table.get_mut(code as usize) { *at = unicode; }
                         } else {
                             dlog!("unknown character {}", pdf_to_utf8(&name));
                         }
@@ -562,7 +565,7 @@ impl<'a> PdfSimpleFont<'a> {
                         .collect());
                 }
             }
-            _ => { panic!() }
+            _ => {}
         }
 
         let mut width_map = HashMap::new();
@@ -574,16 +577,14 @@ impl<'a> PdfSimpleFont<'a> {
             Note: some PDFs include a descriptor but still don't include these entries */
 
         // If we have widths prefer them over the core font widths. Needed for https://dkp.de/wp-content/uploads/parteitage/Sozialismusvorstellungen-der-DKP.pdf
-        if let (Some(first_char), Some(last_char), Some(widths)) = (maybe_get::<i64>(doc, font, b"FirstChar"), maybe_get::<i64>(doc, font, b"LastChar"), maybe_get::<Vec<f64>>(doc, font, b"Widths")) {
+        if let (Some(first_char), Some(_), Some(widths)) = (maybe_get::<i64>(doc, font, b"FirstChar"), maybe_get::<i64>(doc, font, b"LastChar"), maybe_get::<Vec<f64>>(doc, font, b"Widths")) {
             // Some PDF's don't have these like fips-197.pdf
             let mut i: i64 = 0;
-            dlog!("first_char {:?}, last_char: {:?}, widths: {} {:?}", first_char, last_char, widths.len(), widths);
 
             for w in widths {
                 width_map.insert((first_char + i) as CharCode, w);
                 i += 1;
             }
-            assert_eq!(first_char + i - 1, last_char);
         } else {
             let name = if is_core_font(&base_name) {
                 &base_name
@@ -697,7 +698,7 @@ impl<'a> PdfType3Font<'a> {
         let unicode_map = get_unicode_map(doc, font);
         let encoding: Option<&Object> = get(doc, font, b"Encoding");
 
-        let encoding_table;
+        let mut encoding_table = None;
         match encoding {
             Some(&Object::Name(ref encoding_name)) => {
                 dlog!("encoding {:?}", pdf_to_utf8(encoding_name));
@@ -724,7 +725,7 @@ impl<'a> PdfType3Font<'a> {
                                 // unicode names, so we should probably handle this differently
                                 let unicode = glyphnames::name_to_unicode(&name);
                                 if let Some(unicode) = unicode{
-                                    table[code as usize] = unicode;
+                                    if let Some(at) = table.get_mut(code as usize) { *at = unicode; }
                                 }
                                 dlog!("{} = {} ({:?})", code, name, unicode);
                                 if let Some(ref unicode_map) = unicode_map {
@@ -732,7 +733,7 @@ impl<'a> PdfType3Font<'a> {
                                 }
                                 code += 1;
                             }
-                            _ => { panic!("wrong type"); }
+                            _ => {}
                         }
                     }
                 }
@@ -745,23 +746,20 @@ impl<'a> PdfType3Font<'a> {
 
                 encoding_table = Some(table);
             }
-            _ => { panic!() }
+            _ => {}
         }
 
-        let first_char: i64 = get(doc, font, b"FirstChar");
-        let last_char: i64 = get(doc, font, b"LastChar");
-        let widths: Vec<f64> = get(doc, font, b"Widths");
+        let first_char: i64 = maybe_get(doc, font, b"FirstChar").unwrap_or(0);
+        let widths: Vec<f64> = maybe_get(doc, font, b"Widths").unwrap_or_default();
 
         let mut width_map = HashMap::new();
 
         let mut i = 0;
-        dlog!("first_char {:?}, last_char: {:?}, widths: {} {:?}", first_char, last_char, widths.len(), widths);
 
         for w in widths {
             width_map.insert((first_char + i) as CharCode, w);
             i += 1;
         }
-        assert_eq!(first_char + i - 1, last_char);
         PdfType3Font {doc, font, widths: width_map, encoding: encoding_table, unicode_map}
     }
 }
@@ -853,7 +851,7 @@ impl<'a> PdfFont for PdfSimpleFont<'a> {
                     debug!("missing char {:?} in unicode map {:?} for {:?}", char, unicode_map, self.font);
                     // some pdf's like http://arxiv.org/pdf/2312.00064v1 are missing entries in their unicode map but do have
                     // entries in the encoding.
-                    let encoding = self.encoding.as_ref().map(|x| &x[..]).expect("missing unicode map and encoding");
+                    let encoding = self.encoding.as_ref().map(|x| &x[..]).unwrap_or(&PDFDocEncoding);
                     let s = to_utf8(encoding, &slice);
                     debug!("falling back to encoding {} -> {:?}", char, s);
                     s
@@ -883,7 +881,8 @@ impl<'a> PdfFont for PdfType3Font<'a> {
         if let Some(width) = width {
             return *width;
         } else {
-            panic!("missing width for {} {:?}", id, self.font);
+            // BrailleCraft: a character without a width takes no room, as in a simple font without MissingWidth.
+            return 0.;
         }
     }
     /*fn decode(&self, chars: &[u8]) -> String {
@@ -903,7 +902,7 @@ impl<'a> PdfFont for PdfType3Font<'a> {
                     debug!("missing char {:?} in unicode map {:?} for {:?}", char, unicode_map, self.font);
                     // some pdf's like http://arxiv.org/pdf/2312.00577v1 are missing entries in their unicode map but do have
                     // entries in the encoding.
-                    let encoding = self.encoding.as_ref().map(|x| &x[..]).expect("missing unicode map and encoding");
+                    let encoding = self.encoding.as_ref().map(|x| &x[..]).unwrap_or(&PDFDocEncoding);
                     let s = to_utf8(encoding, &slice);
                     debug!("falling back to encoding {} -> {:?}", char, s);
                     s
@@ -933,6 +932,8 @@ struct PdfCIDFont<'a> {
     doc: &'a Document,
     #[allow(dead_code)]
     encoding: ByteMapping,
+    /// BrailleCraft: the character set of a predefined character map: a code is a character of it.
+    charset: Option<&'static encoding_rs::Encoding>,
     to_unicode: Option<HashMap<u32, String>>,
     widths: HashMap<CharCode, f64>, // should probably just use i32 here
     default_width: Option<f64>, // only used for CID fonts and we should probably brake out the different font types
@@ -945,45 +946,14 @@ fn get_unicode_map<'a>(doc: &'a Document, font: &'a Dictionary) -> Option<HashMa
     match to_unicode {
         Some(&Object::Stream(ref stream)) => {
             let contents = get_contents(stream);
-            dlog!("Stream: {}", String::from_utf8(contents.clone()).unwrap());
 
-            let cmap = adobe_cmap_parser::get_unicode_map(&contents).unwrap();
-            let mut unicode = HashMap::new();
-            // "It must use the beginbfchar, endbfchar, beginbfrange, and endbfrange operators to
-            // define the mapping from character codes to Unicode character sequences expressed in
-            // UTF-16BE encoding."
-            for (&k, v) in cmap.iter() {
-                let mut be: Vec<u16> = Vec::new();
-                let mut i = 0;
-                assert!(v.len() % 2 == 0);
-                while i < v.len() {
-                    be.push(((v[i] as u16) << 8) | v[i+1] as u16);
-                    i += 2;
-                }
-                match &be[..] {
-                    [0xd800 ..= 0xdfff] => {
-                        // this range is not specified as not being encoded
-                        // we ignore them so we don't an error from from_utt16
-                        continue;
-                    }
-                    _ => {}
-                }
-                let s = String::from_utf16(&be).unwrap();
-
-                unicode.insert(k, s);
-            }
-            unicode_map = Some(unicode);
+            unicode_map = Some(cmap::unicode_map(&contents));
 
             dlog!("map: {:?}", unicode_map);
         }
         None => { }
-        Some(&Object::Name(ref name)) => {
-            let name = pdf_to_utf8(name);
-            if name != "Identity-H" {
-                todo!("unsupported ToUnicode name: {:?}", name);
-            }
-        }
-        _ => { panic!("unsupported cmap {:?}", to_unicode)}
+        // BrailleCraft: a map given by name or broken is no map.
+        _ => {}
     }
     unicode_map
 }
@@ -992,28 +962,18 @@ fn get_unicode_map<'a>(doc: &'a Document, font: &'a Dictionary) -> Option<HashMa
 impl<'a> PdfCIDFont<'a> {
     fn new(doc: &'a Document, font: &'a Dictionary) -> PdfCIDFont<'a> {
         let base_name = get_name_string(doc, font, b"BaseFont");
-        let descendants = maybe_get_array(doc, font, b"DescendantFonts").expect("Descendant fonts required");
-        let ciddict = maybe_deref(doc, &descendants[0]).as_dict().expect("should be CID dict");
-        let encoding = maybe_get_obj(doc, font, b"Encoding").expect("Encoding required in type0 fonts");
-        dlog!("base_name {} {:?}", base_name, font);
-
-        let encoding = match encoding {
-            &Object::Name(ref name) => {
-                let name = pdf_to_utf8(name);
-                dlog!("encoding {:?}", name);
-                if name == "Identity-H" || name == "Identity-V" {
-                    ByteMapping { codespace: vec![CodeRange{width: 2, start: 0, end: 0xffff }], cid: vec![CIDRange{ src_code_lo: 0, src_code_hi: 0xffff, dst_CID_lo: 0 }]}
-                } else {
-                    panic!("unsupported encoding {}", name);
-                }
+        // BrailleCraft: a part that is missing or broken is taken as empty; no font stops the file.
+        let ciddict = maybe_get_array(doc, font, b"DescendantFonts").and_then(|d| d.first()).and_then(|d| maybe_deref(doc, d).as_dict().ok()).unwrap_or(font);
+        let mut charset = None;
+        let encoding = match maybe_get_obj(doc, font, b"Encoding") {
+            Some(&Object::Name(ref name)) => {
+                let (map, set) = predefined_map(&pdf_to_utf8(name));
+                charset = set;
+                Some(map)
             }
-            &Object::Stream(ref stream) => {
-                let contents = get_contents(stream);
-                dlog!("Stream: {}", String::from_utf8(contents.clone()).unwrap());
-                adobe_cmap_parser::get_byte_mapping(&contents).unwrap()
-            }
-            _ => { panic!("unsupported encoding {:?}", encoding)}
-        };
+            Some(&Object::Stream(ref stream)) => Some(cmap::byte_mapping(&get_contents(stream))),
+            _ => None,
+        }.filter(|m| !m.codespace.is_empty()).unwrap_or_else(two_byte_codes);
 
         // Sometimes a Type0 font might refer to the same underlying data as regular font. In this case we may be able to extract some encoding
         // data.
@@ -1022,39 +982,58 @@ impl<'a> PdfCIDFont<'a> {
         // a global library of glyph hashes
         let unicode_map = get_unicode_map(doc, font);
 
-        dlog!("descendents {:?} {:?}", descendants, ciddict);
-
-        let font_dict = maybe_get_obj(doc, ciddict, b"FontDescriptor").expect("required");
-        dlog!("{:?}", font_dict);
-        let _f = font_dict.as_dict().expect("must be dict");
         let default_width = get::<Option<i64>>(doc, ciddict, b"DW").unwrap_or(1000);
         let w: Option<Vec<&Object>> = get(doc, ciddict, b"W");
         dlog!("widths {:?}", w);
         let mut widths = HashMap::new();
         let mut i = 0;
         if let Some(w) = w {
-            while i < w.len() {
-                if let &Object::Array(ref wa) = w[i+1] {
-                    let cid = w[i].as_i64().expect("id should be num");
-                    let mut j = 0;
-                    dlog!("wa: {:?} -> {:?}", cid, wa);
-                    for w in wa {
-                        widths.insert((cid + j) as CharCode, as_num(w) );
-                        j += 1;
+            // BrailleCraft: "c [w1 w2 ...]" or "first last width", the last character included.
+            while let (Some(first), Some(next)) = (w.get(i).and_then(|o| o.as_i64().ok()), w.get(i + 1)) {
+                if let &Object::Array(ref wa) = *next {
+                    for (j, w) in wa.iter().enumerate() {
+                        widths.insert((first + j as i64) as CharCode, as_num(maybe_deref(doc, w)));
                     }
                     i += 2;
                 } else {
-                    let c_first = w[i].as_i64().expect("first should be num");
-                    let c_last = w[i].as_i64().expect("last should be num");
-                    let c_width = as_num(&w[i]);
-                    for id in c_first..c_last {
-                        widths.insert(id as CharCode, c_width);
+                    let (Ok(last), Some(width)) = (next.as_i64(), w.get(i + 2)) else { break };
+                    for id in first..=last.min(0xffff) {
+                        widths.insert(id as CharCode, as_num(width));
                     }
                     i += 3;
                 }
             }
         }
-        PdfCIDFont{doc, font, widths, to_unicode: unicode_map, encoding, default_width: Some(default_width as f64) }
+        PdfCIDFont{doc, font, widths, to_unicode: unicode_map, encoding, charset, default_width: Some(default_width as f64) }
+    }
+}
+
+/// BrailleCraft: two-byte codes that are the font's characters, as Identity-H has them.
+fn two_byte_codes() -> ByteMapping {
+    ByteMapping { codespace: vec![CodeRange{width: 2, start: 0, end: 0xffff }], cid: vec![CidRange { lo: 0, hi: 0xffff, cid: 0 }] }
+}
+
+/// BrailleCraft: the codes of a character map known by its name (PDF 1.7 section 9.7.5.2), and the character set they are
+/// in, which gives their text. The font's own numbers for the characters, which the widths go by, are not known: every
+/// character has the default width, the full width of these scripts. Identity and unknown names have no character set.
+fn predefined_map(name: &str) -> (ByteMapping, Option<&'static encoding_rs::Encoding>) {
+    let ranges = |r: &[(u32, u32, u32)]| ByteMapping { codespace: r.iter().map(|&(width, start, end)| CodeRange { width, start, end }).collect(), cid: Vec::new() };
+    let double = |set| (ranges(&[(1, 0, 0x80), (2, 0x8100, 0xfeff)]), Some(set));
+    let has = |s: &str| name.contains(s);
+    if has("UCS2") || has("UTF16") {
+        (ranges(&[(2, 0, 0xd7ff), (2, 0xe000, 0xffff), (4, 0xd800_dc00, 0xdbff_dfff)]), Some(UTF_16BE))
+    } else if has("RKSJ") {
+        (ranges(&[(1, 0, 0x80), (1, 0xa0, 0xdf), (2, 0x8100, 0x9fff), (2, 0xe000, 0xfcff)]), Some(encoding_rs::SHIFT_JIS))
+    } else if name.starts_with("GB") {
+        double(encoding_rs::GBK)
+    } else if has("B5") || has("HKscs") {
+        double(encoding_rs::BIG5)
+    } else if name.starts_with("KSC") && !has("Johab") {
+        double(encoding_rs::EUC_KR)
+    } else if name == "EUC-H" || name == "EUC-V" {
+        (ranges(&[(1, 0, 0x80), (2, 0x8ea0, 0x8edf), (2, 0xa1a1, 0xfefe)]), Some(encoding_rs::EUC_JP))
+    } else {
+        (two_byte_codes(), None)
     }
 }
 
@@ -1071,6 +1050,11 @@ impl<'a> PdfFont for PdfCIDFont<'a> {
     }
 
     fn get_width(&self, id: CharCode) -> f64 {
+        // BrailleCraft: the widths go by the font's own number for the code; a predefined map's are not known.
+        if self.charset.is_some() {
+            return self.default_width.unwrap();
+        }
+        let id = self.encoding.cid.iter().find(|r| (r.lo..=r.hi).contains(&id)).map_or(0, |r| id - r.lo + r.cid);
         let width = self.widths.get(&id);
         if let Some(width) = width {
             dlog!("GetWidth {} -> {}", id, *width);
@@ -1090,30 +1074,32 @@ impl<'a> PdfFont for PdfCIDFont<'a> {
     }*/
 
     fn next_char(&self, iter: &mut Iter<u8>) -> Option<(CharCode, u8)> {
-        let mut c = *iter.next()? as u32;
-        let mut code = None;
-        'outer: for width in 1..=4 {
-            for range in &self.encoding.codespace {
-                if c as u32 >= range.start && c as u32 <= range.end && range.width == width {
-                    code = Some((c as u32, width));
-                    break 'outer;
-                }
-            }
-            let next = *iter.next()?;
-            c = ((c as u32) << 8) | next as u32;
-        }
-        let code = code?;
-        for range in &self.encoding.cid {
-            if code.0 >= range.src_code_lo && code.0 <= range.src_code_hi {
-                return Some((code.0 + range.dst_CID_lo, code.1 as u8));
+        // BrailleCraft: the code itself is given; its width and its text (ToUnicode goes by codes) are found from it. A
+        // code outside the ranges is an unknown character as long as the shortest, and the text goes on after it.
+        let rest = iter.as_slice();
+        let mut c = 0;
+        for (n, &b) in rest.iter().take(4).enumerate() {
+            c = c << 8 | b as u32;
+            if self.encoding.codespace.iter().any(|r| r.width as usize == n + 1 && (r.start..=r.end).contains(&c)) {
+                *iter = rest[n + 1..].iter();
+                return Some((c, n as u8 + 1));
             }
         }
-        None
+        let n = self.encoding.codespace.iter().map(|r| r.width as usize).min().unwrap_or(1).clamp(1, rest.len().max(1));
+        let code = rest.get(..n)?.iter().fold(0, |c, &b| c << 8 | b as u32);
+        *iter = rest[n..].iter();
+        Some((code, n as u8))
     }
     fn decode_char(&self, char: CharCode) -> String {
         let s = self.to_unicode.as_ref().and_then(|x| x.get(&char));
         if let Some(s) = s {
             s.clone()
+        } else if let Some(set) = self.charset {
+            // BrailleCraft: the code's bytes in the map's character set.
+            let bytes = char.to_be_bytes();
+            let length = if set == UTF_16BE { 2 } else { 1 };
+            let skip = bytes.iter().take_while(|&&b| b == 0).count().min(4 - length) / length * length;
+            set.decode_without_bom_handling_and_without_replacement(&bytes[skip..]).map(|s| s.into_owned()).unwrap_or_default()
         } else {
             dlog!("Unknown character {:?} in {:?} {:?}", char, self.font, self.to_unicode);
             "".to_string()
@@ -1148,120 +1134,6 @@ impl<'a> fmt::Debug for PdfFontDescriptor<'a> {
     }
 }
 
-#[derive(Clone, Debug)]
-struct Type0Func {
-    domain: Vec<f64>,
-    range: Vec<f64>,
-    contents: Vec<u8>,
-    size: Vec<i64>,
-    bits_per_sample: i64,
-    encode: Vec<f64>,
-    decode: Vec<f64>,
-}
-
-#[allow(dead_code)]
-fn interpolate(x: f64, x_min: f64, _x_max: f64, y_min: f64, y_max: f64) -> f64 {
-    let divisor = x - x_min;
-    if divisor != 0. {
-        y_min + (x - x_min) * ((y_max - y_min) / divisor)
-    } else {
-        // (x - x_min) will be 0 which means we want to discard the interpolation
-        // and arbitrarily choose y_min to match pdfium
-        y_min
-    }
-}
-
-impl Type0Func {
-    #[allow(dead_code)]
-    fn eval(&self, _input: &[f64], _output: &mut [f64]) {
-        let _n_inputs = self.domain.len() / 2;
-        let _n_ouputs = self.range.len() / 2;
-
-    }
-}
-
-#[derive(Clone, Debug)]
-struct Type2Func {
-    c0: Option<Vec<f64>>,
-    c1: Option<Vec<f64>>,
-    n: f64,
-}
-
-#[derive(Clone, Debug)]
-enum Function {
-    Type0(Type0Func),
-    Type2(Type2Func),
-    #[allow(dead_code)]
-    Type3,
-    #[allow(dead_code)]
-    Type4(Vec<u8>)
-}
-
-impl Function {
-    fn new(doc: &Document, obj: &Object) -> Function {
-        let dict = match obj {
-            &Object::Dictionary(ref dict) => dict,
-            &Object::Stream(ref stream) => &stream.dict,
-            _ => panic!()
-        };
-        let function_type: i64 = get(doc, dict, b"FunctionType");
-        let f = match function_type {
-            0 => {
-                // Sampled function
-                let stream = match obj {
-                    &Object::Stream(ref stream) => stream,
-                    _ => panic!()
-                };
-                let range: Vec<f64> = get(doc, dict, b"Range");
-                let domain: Vec<f64> = get(doc, dict, b"Domain");
-                let contents = get_contents(stream);
-                let size: Vec<i64> = get(doc, dict, b"Size");
-                let bits_per_sample = get(doc, dict, b"BitsPerSample");
-                // We ignore 'Order' like pdfium, poppler and pdf.js
-
-                let encode = get::<Option<Vec<f64>>>(doc, dict, b"Encode");
-                // maybe there's some better way to write this.
-                let encode = encode.unwrap_or_else(|| {
-                    let mut default = Vec::new();
-                    for i in &size {
-                        default.extend([0., (i - 1) as f64].iter());
-                    }
-                    default
-                });
-                let decode = get::<Option<Vec<f64>>>(doc, dict, b"Decode").unwrap_or_else(|| range.clone());
-
-                Function::Type0(Type0Func { domain, range, size, contents, bits_per_sample, encode, decode })
-            }
-            2 => {
-                // Exponential interpolation function
-                let c0 = get::<Option<Vec<f64>>>(doc, dict, b"C0");
-                let c1 = get::<Option<Vec<f64>>>(doc, dict, b"C1");
-                let n = get::<f64>(doc, dict, b"N");
-                Function::Type2(Type2Func { c0, c1, n})
-            }
-            3 => {
-                // Stitching function
-                Function::Type3
-            }
-            4 => {
-                // PostScript calculator function
-                let contents = match obj {
-                    &Object::Stream(ref stream) => {
-                        let contents = get_contents(stream);
-                        warn!("unhandled type-4 function");
-                        warn!("Stream: {}", String::from_utf8(contents.clone()).unwrap());
-                        contents
-                    }
-                    _ => { panic!("type 4 functions should be streams") }
-                };
-                Function::Type4(contents)
-            }
-            _ => { panic!("unhandled function type {}", function_type) }
-        };
-        f
-    }
-}
-
 // BrailleCraft: lopdf keeps a real number as f32; its shortest decimal form is the number as the file wrote it, which
 // then reads as the f64 a reader parsing the text in double precision (as pdfminer does) gets.
 pub fn real_f64(f: f32) -> f64 {
@@ -1272,7 +1144,8 @@ fn as_num(o: &Object) -> f64 {
     match o {
         &Object::Integer(i) => { i as f64 }
         &Object::Real(f) => { real_f64(f) }
-        _ => { panic!("not a number") }
+        // BrailleCraft: anything else counts as nothing.
+        _ => 0.,
     }
 }
 
@@ -1316,7 +1189,8 @@ fn show_text(gs: &mut GraphicsState, s: &[u8],
              _flip_ctm: &Transform,
              output: &mut dyn OutputDev) -> Result<(), OutputError> {
     let ts = &mut gs.ts;
-    let font = ts.font.as_ref().unwrap();
+    // BrailleCraft: text before any font is chosen is left out.
+    let Some(font) = ts.font.as_ref() else { return Ok(()) };
     //let encoding = font.encoding.as_ref().map(|x| &x[..]).unwrap_or(&PDFDocEncoding);
     dlog!("{:?}", font.decode(s));
     dlog!("{:?}", font.decode(s).as_bytes());
@@ -1376,25 +1250,7 @@ fn apply_state(doc: &Document, gs: &mut GraphicsState, state: &Dictionary) {
     for (k, v) in state.iter() {
         let k : &[u8] = k.as_ref();
         match k {
-            b"SMask" => { match maybe_deref(doc, v)  {
-                &Object::Name(ref name) => {
-                    if name == b"None" {
-                        gs.smask = None;
-                    } else {
-                        panic!("unexpected smask name")
-                    }
-                }
-                &Object::Dictionary(ref dict) => {
-                    gs.smask = Some(dict.clone());
-                }
-                _ => { panic!("unexpected smask type {:?}", v) }
-            }}
-            b"Type" => { match v {
-                &Object::Name(ref name) => {
-                    assert_eq!(name, b"ExtGState")
-                }
-                _ => { panic!("unexpected type") }
-            }}
+            b"SMask" => { gs.smask = maybe_deref(doc, v).as_dict().ok().cloned(); }
             _ => {  dlog!("unapplied state: {:?} {:?}", k, v); }
         }
     }
@@ -1421,11 +1277,11 @@ impl Path {
         Path { ops: Vec::new() }
     }
     fn current_point(&self) -> (f64, f64) {
-        match self.ops.last().unwrap() {
-            &PathOp::MoveTo(x, y) => { (x, y) }
-            &PathOp::LineTo(x, y) => { (x, y) }
-            &PathOp::CurveTo(_, _, _, _, x, y) => { (x, y) }
-            _ => { panic!() }
+        match self.ops.last() {
+            Some(&PathOp::MoveTo(x, y)) => { (x, y) }
+            Some(&PathOp::LineTo(x, y)) => { (x, y) }
+            Some(&PathOp::CurveTo(_, _, _, _, x, y)) => { (x, y) }
+            _ => (0., 0.)
         }
     }
 }
@@ -1464,13 +1320,6 @@ pub enum AlternateColorSpace {
 }
 
 #[derive(Clone)]
-pub struct Separation {
-    name: String,
-    alternate_space: AlternateColorSpace,
-    tint_transform: Box<Function>,
-}
-
-#[derive(Clone)]
 pub enum ColorSpace {
     DeviceGray,
     DeviceRGB,
@@ -1480,134 +1329,22 @@ pub enum ColorSpace {
     CalRGB(CalRGB),
     CalGray(CalGray),
     Lab(Lab),
-    Separation(Separation),
     ICCBased(Vec<u8>)
 }
 
-fn make_colorspace<'a>(doc: &'a Document, name: &[u8], resources: &'a Dictionary) -> ColorSpace {
+// BrailleCraft: colours are not used, so a color space of the page's own is not read; it counts as gray.
+fn make_colorspace(name: &[u8]) -> ColorSpace {
     match name {
-        b"DeviceGray" => ColorSpace::DeviceGray,
         b"DeviceRGB" => ColorSpace::DeviceRGB,
         b"DeviceCMYK" => ColorSpace::DeviceCMYK,
         b"Pattern" => ColorSpace::Pattern,
-        _ => {
-            let colorspaces: &Dictionary = get(&doc, resources, b"ColorSpace");
-            let cs: &Object = maybe_get_obj(doc, colorspaces, &name[..]).unwrap_or_else(|| panic!("missing colorspace {:?}", &name[..]));
-            if let Ok(cs) = cs.as_array() {
-                let cs_name = pdf_to_utf8(cs[0].as_name().expect("first arg must be a name"));
-                match cs_name.as_ref() {
-                    "Separation" => {
-                        let name = pdf_to_utf8(cs[1].as_name().expect("second arg must be a name"));
-                        let alternate_space = match &maybe_deref(doc, &cs[2]) {
-                            Object::Name(name) => {
-                                match &name[..] {
-                                    b"DeviceGray" => AlternateColorSpace::DeviceGray,
-                                    b"DeviceRGB" => AlternateColorSpace::DeviceRGB,
-                                    b"DeviceCMYK" => AlternateColorSpace::DeviceCMYK,
-                                    _ => panic!("unexpected color space name")
-                                }
-                            }
-                            Object::Array(cs) => {
-                                let cs_name = pdf_to_utf8(cs[0].as_name().expect("first arg must be a name"));
-                                match cs_name.as_ref() {
-                                    "ICCBased" => {
-                                        let stream = maybe_deref(doc, &cs[1]).as_stream().unwrap();
-                                        dlog!("ICCBased {:?}", stream);
-                                        // XXX: we're going to be continually decompressing everytime this object is referenced
-                                        AlternateColorSpace::ICCBased(get_contents(stream))
-                                    }
-                                    "CalGray" => {
-                                        let dict = cs[1].as_dict().expect("second arg must be a dict");
-                                        AlternateColorSpace::CalGray(CalGray {
-                                            white_point: get(&doc, dict, b"WhitePoint"),
-                                            black_point: get(&doc, dict, b"BackPoint"),
-                                            gamma: get(&doc, dict, b"Gamma"),
-                                        })
-                                    }
-                                    "CalRGB" => {
-                                        let dict = cs[1].as_dict().expect("second arg must be a dict");
-                                        AlternateColorSpace::CalRGB(CalRGB {
-                                            white_point: get(&doc, dict, b"WhitePoint"),
-                                            black_point: get(&doc, dict, b"BackPoint"),
-                                            gamma: get(&doc, dict, b"Gamma"),
-                                            matrix: get(&doc, dict, b"Matrix"),
-                                        })
-                                    }
-                                    "Lab" => {
-                                        let dict = cs[1].as_dict().expect("second arg must be a dict");
-                                        AlternateColorSpace::Lab(Lab {
-                                            white_point: get(&doc, dict, b"WhitePoint"),
-                                            black_point: get(&doc, dict, b"BackPoint"),
-                                            range: get(&doc, dict, b"Range"),
-                                        })
-                                    }
-                                    _ => panic!("Unexpected color space name")
-                                }
-                            }
-                            _ => panic!("Alternate space should be name or array {:?}", cs[2])
-                        };
-                        let tint_transform = Box::new(Function::new(doc, maybe_deref(doc, &cs[3])));
-
-                        dlog!("{:?} {:?} {:?}", name, alternate_space, tint_transform);
-                        ColorSpace::Separation(Separation{ name, alternate_space, tint_transform})
-                    }
-                    "ICCBased" => {
-                        let stream = maybe_deref(doc, &cs[1]).as_stream().unwrap();
-                        dlog!("ICCBased {:?}", stream);
-                        // XXX: we're going to be continually decompressing everytime this object is referenced
-                        ColorSpace::ICCBased(get_contents(stream))
-                    }
-                    "CalGray" => {
-                        let dict = cs[1].as_dict().expect("second arg must be a dict");
-                        ColorSpace::CalGray(CalGray {
-                            white_point: get(&doc, dict, b"WhitePoint"),
-                            black_point: get(&doc, dict, b"BackPoint"),
-                            gamma: get(&doc, dict, b"Gamma"),
-                        })
-                    }
-                    "CalRGB" => {
-                        let dict = cs[1].as_dict().expect("second arg must be a dict");
-                        ColorSpace::CalRGB(CalRGB {
-                            white_point: get(&doc, dict, b"WhitePoint"),
-                            black_point: get(&doc, dict, b"BackPoint"),
-                            gamma: get(&doc, dict, b"Gamma"),
-                            matrix: get(&doc, dict, b"Matrix"),
-                        })
-                    }
-                    "Lab" => {
-                        let dict = cs[1].as_dict().expect("second arg must be a dict");
-                        ColorSpace::Lab(Lab {
-                            white_point: get(&doc, dict, b"WhitePoint"),
-                            black_point: get(&doc, dict, b"BackPoint"),
-                            range: get(&doc, dict, b"Range"),
-                        })
-                    }
-                    "Pattern" => {
-                        ColorSpace::Pattern
-                    },
-                    "DeviceGray" => ColorSpace::DeviceGray,
-                    "DeviceRGB" => ColorSpace::DeviceRGB,
-                    "DeviceCMYK" => ColorSpace::DeviceCMYK,
-                    "DeviceN" => ColorSpace::DeviceN,
-                    _ => {
-                        panic!("color_space {:?} {:?} {:?}", name, cs_name, cs)
-                    }
-                }
-            } else if let Ok(cs) = cs.as_name() {
-                match pdf_to_utf8(cs).as_ref() {
-                    "DeviceRGB" => ColorSpace::DeviceRGB,
-                    "DeviceGray" => ColorSpace::DeviceGray,
-                    _ => panic!()
-                }
-            } else {
-                panic!();
-            }
-        }
+        _ => ColorSpace::DeviceGray,
     }
 }
 
 struct Processor<'a> {
-    font_table: HashMap<Vec<u8>, Rc<dyn PdfFont + 'a>>,
+    // BrailleCraft: by the font's dictionary, as a form XObject can give a name of its page to another font.
+    font_table: HashMap<*const Dictionary, Rc<dyn PdfFont + 'a>>,
     _none: PhantomData<&'a ()>,
 }
 
@@ -1617,7 +1354,10 @@ impl<'a> Processor<'a> {
     }
 
     fn process_stream(&mut self, doc: &'a Document, content: Vec<u8>, resources: &'a Dictionary, media_box: &MediaBox, output: &mut dyn OutputDev, page_num: u32) -> Result<(), OutputError> {
-        let content = Content::decode(&content).unwrap();
+        let Ok(content) = Content::decode(&content) else {
+            warn!("content that cannot be read");
+            return Ok(());
+        };
         let mut gs: GraphicsState = GraphicsState {
             ts: TextState {
                 font: None,
@@ -1647,6 +1387,19 @@ impl<'a> Processor<'a> {
         dlog!("MediaBox {:?}", media_box);
         for operation in &content.operations {
             //dlog!("op: {:?}", operation);
+            // BrailleCraft: an operator with too few operands is left out.
+            let needed = match operation.operator.as_ref() {
+                "cm" | "Tm" | "c" => 6,
+                "v" | "y" | "re" => 4,
+                "\"" => 3,
+                "Td" | "TD" | "Tf" | "m" | "l" => 2,
+                "CS" | "cs" | "TJ" | "Tj" | "'" | "Tc" | "Tw" | "Tz" | "TL" | "Ts" | "gs" | "w" | "Do" => 1,
+                _ => 0,
+            };
+            if operation.operands.len() < needed {
+                continue;
+            }
+            let name = operation.operands.first().and_then(|o| o.as_name().ok()).unwrap_or_default();
 
             match operation.operator.as_ref() {
                 "BT" => {
@@ -1658,7 +1411,6 @@ impl<'a> Processor<'a> {
                     gs.ts.tm = tlm;
                 }
                 "cm" => {
-                    assert!(operation.operands.len() == 6);
                     let m = Transform2D::row_major(as_num(&operation.operands[0]),
                                                    as_num(&operation.operands[1]),
                                                    as_num(&operation.operands[2]),
@@ -1669,12 +1421,10 @@ impl<'a> Processor<'a> {
                     dlog!("matrix {:?}", gs.ctm);
                 }
                 "CS" => {
-                    let name = operation.operands[0].as_name().unwrap();
-                    gs.stroke_colorspace = make_colorspace(doc, name, resources);
+                    gs.stroke_colorspace = make_colorspace(name);
                 }
                 "cs" => {
-                    let name = operation.operands[0].as_name().unwrap();
-                    gs.fill_colorspace = make_colorspace(doc, name, resources);
+                    gs.fill_colorspace = make_colorspace(name);
                 }
                 "SC" | "SCN" => {
                     gs.stroke_color = match gs.stroke_colorspace {
@@ -1729,7 +1479,20 @@ impl<'a> Processor<'a> {
                         Object::String(ref s, _) => {
                             show_text(&mut gs, s, &tlm, &flip_ctm, output)?;
                         }
-                        _ => { panic!("unexpected Tj operand {:?}", operation) }
+                        _ => {}
+                    }
+                }
+                // BrailleCraft: the next line's text, and the same with its word and character spacing.
+                "'" | "\"" => {
+                    if operation.operator == "\"" {
+                        gs.ts.word_spacing = as_num(&operation.operands[0]);
+                        gs.ts.character_spacing = as_num(&operation.operands[1]);
+                    }
+                    tlm = tlm.pre_transform(&Transform2D::create_translation(0., -gs.ts.leading));
+                    gs.ts.tm = tlm;
+                    output.end_line()?;
+                    if let Some(&Object::String(ref s, _)) = operation.operands.last() {
+                        show_text(&mut gs, s, &tlm, &flip_ctm, output)?;
                     }
                 }
                 "Tc" => {
@@ -1745,19 +1508,10 @@ impl<'a> Processor<'a> {
                     gs.ts.leading = as_num(&operation.operands[0]);
                 }
                 "Tf" => {
-                    let fonts: &Dictionary = get(&doc, resources, b"Font");
-                    let name = operation.operands[0].as_name().unwrap();
-                    let font = self.font_table.entry(name.to_owned()).or_insert_with(|| make_font(doc, get::<&Dictionary>(doc, fonts, name))).clone();
-                    {
-                        /*let file = font.get_descriptor().and_then(|desc| desc.get_file());
-                    if let Some(file) = file {
-                        let file_contents = filter_data(file.as_stream().unwrap());
-                        let mut cursor = Cursor::new(&file_contents[..]);
-                        //let f = Font::read(&mut cursor);
-                        //dlog!("font file: {:?}", f);
-                    }*/
-                    }
-                    gs.ts.font = Some(font);
+                    // BrailleCraft: a font that is not there leaves its text out.
+                    let font = maybe_get::<&Dictionary>(doc, resources, b"Font").and_then(|fonts| maybe_get::<&Dictionary>(doc, fonts, name))
+                        .map(|font| self.font_table.entry(font as *const Dictionary).or_insert_with(|| make_font(doc, font)).clone());
+                    gs.ts.font = font;
 
                     gs.ts.font_size = as_num(&operation.operands[1]);
                     dlog!("font {} size: {} {:?}", pdf_to_utf8(name), gs.ts.font_size, operation);
@@ -1766,7 +1520,6 @@ impl<'a> Processor<'a> {
                     gs.ts.rise = as_num(&operation.operands[0]);
                 }
                 "Tm" => {
-                    assert!(operation.operands.len() == 6);
                     tlm = Transform2D::row_major(as_num(&operation.operands[0]),
                                                  as_num(&operation.operands[1]),
                                                  as_num(&operation.operands[2]),
@@ -1782,7 +1535,6 @@ impl<'a> Processor<'a> {
                    tx and ty are numbers expressed in unscaled text space units.
                    More precisely, this operator performs the following assignments:
                  */
-                    assert!(operation.operands.len() == 2);
                     let tx = as_num(&operation.operands[0]);
                     let ty = as_num(&operation.operands[1]);
                     dlog!("translation: {} {}", tx, ty);
@@ -1797,7 +1549,6 @@ impl<'a> Processor<'a> {
                     /* Move to the start of the next line, offset from the start of the current line by (tx , ty ).
                    As a side effect, this operator sets the leading parameter in the text state.
                  */
-                    assert!(operation.operands.len() == 2);
                     let tx = as_num(&operation.operands[0]);
                     let ty = as_num(&operation.operands[1]);
                     dlog!("translation: {} {}", tx, ty);
@@ -1828,10 +1579,9 @@ impl<'a> Processor<'a> {
                     }
                 }
                 "gs" => {
-                    let ext_gstate: &Dictionary = get(doc, resources, b"ExtGState");
-                    let name = operation.operands[0].as_name().unwrap();
-                    let state: &Dictionary = get(doc, ext_gstate, name);
-                    apply_state(doc, &mut gs, state);
+                    if let Some(state) = maybe_get::<&Dictionary>(doc, resources, b"ExtGState").and_then(|d| maybe_get::<&Dictionary>(doc, d, name)) {
+                        apply_state(doc, &mut gs, state);
+                    }
                 }
                 "i" => { dlog!("unhandled graphics state flattness operator {:?}", operation); }
                 "w" => { gs.line_width = as_num(&operation.operands[0]); }
@@ -1912,9 +1662,8 @@ impl<'a> Processor<'a> {
                 "Do" => {
                     // `Do` process an entire subdocument, so we do a recursive call to `process_stream`
                     // with the subdocument content and resources
-                    let xobject: &Dictionary = get(&doc, resources, b"XObject");
-                    let name = operation.operands[0].as_name().unwrap();
-                    let xf: &Stream = get(&doc, xobject, name);
+                    let xobject = maybe_get::<&Dictionary>(doc, resources, b"XObject").and_then(|d| maybe_get::<&Stream>(doc, d, name));
+                    let Some(xf) = xobject else { continue };
                     // BrailleCraft: only a form XObject has content to run (an image's data is not content
                     // operators), and its content is reported as a figure, as pdfminer's layout keeps it apart.
                     if get_name_string(&doc, &xf.dict, b"Subtype") != "Form" {
@@ -2479,12 +2228,12 @@ fn output_doc_inner<'a>(page_num: u32, object_id: ObjectId, doc: &'a Document, p
     let resources = get_inherited(doc, page_dict, b"Resources").unwrap_or(empty_resources);
     dlog!("resources {:?}", resources);
     // pdfium searches up the page tree for MediaBoxes as needed
-    let media_box: Vec<f64> = get_inherited(doc, page_dict, b"MediaBox").expect("MediaBox");
+    let media_box: Vec<f64> = get_inherited(doc, page_dict, b"MediaBox").filter(|b: &Vec<f64>| b.len() == 4).unwrap_or_else(|| vec![0., 0., 612., 792.]);
     let media_box = MediaBox { llx: media_box[0], lly: media_box[1], urx: media_box[2], ury: media_box[3] };
-    let art_box = get::<Option<Vec<f64>>>(&doc, page_dict, b"ArtBox")
+    let art_box = get::<Option<Vec<f64>>>(&doc, page_dict, b"ArtBox").filter(|b| b.len() == 4)
         .map(|x| (x[0], x[1], x[2], x[3]));
     output.begin_page(page_num, &media_box, art_box)?;
-    p.process_stream(&doc, doc.get_page_content(object_id).unwrap(), resources, &media_box, output, page_num)?;
+    p.process_stream(&doc, doc.get_page_content(object_id).unwrap_or_default(), resources, &media_box, output, page_num)?;
     output.end_page()?;
     Ok(())
 }
