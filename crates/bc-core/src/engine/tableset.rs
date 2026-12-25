@@ -98,3 +98,36 @@ impl TableSet {
         Ok(t)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every shipped table file is in the index, and every table a language names is there, but for Bashkir's from
+    /// braille to print, which the list names and nobody has. (engine::tests compiles them all.)
+    #[test]
+    fn every_language_has_its_tables() {
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tables");
+        let set = TableSet::open(&folder).unwrap();
+        let mut named: Vec<String> = set.entries().iter().map(|e| format!("{}.bmt", e.table)).collect();
+        named.sort();
+        named.dedup();
+        let mut files: Vec<String> = std::fs::read_dir(&folder)
+            .unwrap()
+            .map(|f| f.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|n| n.ends_with(".bmt"))
+            .collect();
+        files.sort();
+        assert_eq!(named, files);
+        let list = crate::table_list::TableList::read(folder.join("languages.tsv")).unwrap();
+        let mut missing = Vec::new();
+        for e in &list.entries {
+            for code in [&e.tables[0], &e.tables[2]] {
+                if set.entry(code).is_none() {
+                    missing.push(format!("{}: {code}", e.name));
+                }
+            }
+        }
+        assert_eq!(missing, ["Bashkir: bakacb"]);
+    }
+}

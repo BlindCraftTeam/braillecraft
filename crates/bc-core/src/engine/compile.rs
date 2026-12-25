@@ -16,7 +16,8 @@
 //! class space " "
 //! class gap space punct   # a class may also be the union of classes named before it
 //! set word-end = space | punct "'"   # alternatives split by |; items: class, "literal", any, @set
-//! char "a" default "a" then set in-word   # default output (one byte, or one action), and its state change
+//! char "a" default "a" then set in-word   # default output (one byte, or one action), and its state change; with
+//!                         # several characters, each is given them
 //! rule "and" -> "&" when !in-word followed-by @word-end then set in-word
 //! rule "1" -> "#a" when !numeric then set numeric
 //! scan fold-words 1       # scanner settings, see `apply_scan`
@@ -514,14 +515,22 @@ impl Builder {
             }
             "char" | "unknown-record" => {
                 let unknown = head == "unknown-record";
-                let (mut def, mut i) = if unknown {
-                    (CharDef::default(), 0)
-                } else {
-                    let b = string(line, rest.first())?;
-                    if b.len() != 1 {
-                        return Err(err(line, "char takes one character"));
+                // Several characters: each is given what the line says.
+                let codes = if unknown { Vec::new() } else { string(line, rest.first())? };
+                if !unknown && codes.len() != 1 {
+                    if codes.is_empty() {
+                        return Err(err(line, "char needs a character"));
                     }
-                    (self.chars[b[0] as usize].clone(), 1)
+                    for b in codes {
+                        let mut one = vec![Tok::Word("char".into()), Tok::Str(vec![b])];
+                        one.extend_from_slice(&rest[1..]);
+                        self.statement(line, one)?;
+                    }
+                    return Ok(());
+                }
+                let (mut def, mut i) = match codes.first() {
+                    None => (CharDef::default(), 0),
+                    Some(&b) => (self.chars[b as usize].clone(), 1),
                 };
                 def.defined = true;
                 while i < rest.len() {
@@ -548,11 +557,9 @@ impl Builder {
                         _ => return Err(err(line, "char is followed by default, rules and then")),
                     }
                 }
-                if unknown {
-                    self.unknown_record = Some(def);
-                } else {
-                    let b = string(line, rest.first())?;
-                    self.chars[b[0] as usize] = def;
+                match codes.first() {
+                    None => self.unknown_record = Some(def),
+                    Some(&b) => self.chars[b as usize] = def,
                 }
             }
             "rule" => self.rule(line, rest)?,
@@ -1174,6 +1181,22 @@ rule "2" -> "b" when numeric
         for (text, want) in cases {
             assert_eq!(t.translate(text).unwrap(), want, "{text}");
         }
+    }
+
+    /// The example of docs/translation-tables.md, and the lines its table gives.
+    #[test]
+    fn documented_table() {
+        let page = include_str!("../../../../docs/translation-tables.md").replace('\r', "");
+        let source = page.split("```bmt\n").nth(1).unwrap().split("```").next().unwrap();
+        let t = Translator::from_source(source).unwrap();
+        let rows = page.split("| Print | Braille |\n|---|---|\n").nth(1).unwrap();
+        let mut n = 0;
+        for row in rows.lines().take_while(|l| l.starts_with('|')) {
+            let cells: Vec<&str> = row.split('|').map(|c| c.trim().trim_matches('`')).collect();
+            assert_eq!(t.translate(cells[1]).unwrap(), cells[2], "{row}");
+            n += 1;
+        }
+        assert_eq!(n, 4);
     }
 
     #[test]

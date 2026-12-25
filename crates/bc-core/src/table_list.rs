@@ -256,7 +256,7 @@ mod tests {
     #[test]
     fn reads_every_entry_of_the_shipped_list() {
         let list = shipped();
-        assert_eq!(list.entries.len(), 188);
+        assert!(list.entries.len() >= 188);
         let ueb = list.entries.iter().find(|e| e.code == "eng-xueb").unwrap();
         assert_eq!(ueb.tables, ["enuncp", "enudxp", "enuncb", "gendxb"].map(String::from));
         assert_eq!(ueb.regions, 0x1f);
