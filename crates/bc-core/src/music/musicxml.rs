@@ -55,10 +55,6 @@ pub fn read(bytes: &[u8]) -> Result<Score, String> {
     if score.title.is_empty() {
         score.title = std::mem::take(&mut score.subtitle);
     }
-    // Some programs give the work's number again beside a title that ends in it.
-    if score.title == score.subtitle || score.title.ends_with(&format!(", {}", score.subtitle)) {
-        score.subtitle.clear();
-    }
     for c in root.element("identification").iter().flat_map(|i| i.elements("creator")) {
         let name = c.text().split_whitespace().collect::<Vec<_>>().join(" ");
         match c.attr("type").unwrap_or_default() {
@@ -76,6 +72,10 @@ pub fn read(bytes: &[u8]) -> Result<Score, String> {
             "composer" if score.composer.is_empty() => score.composer = words,
             _ => {}
         }
+    }
+    // Some programs give the work's number again beside a title that ends in it.
+    if score.title == score.subtitle || score.title.ends_with(&format!(", {}", score.subtitle)) {
+        score.subtitle.clear();
     }
     let mut measures: BTreeMap<String, Vec<(&Element, &Element)>> = BTreeMap::new();
     if root.name == "score-timewise" {

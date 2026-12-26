@@ -470,7 +470,7 @@ fn chord_symbols_stand_under_their_notes() {
 #[test]
 fn scores_as_other_programs_write_them() {
     let part = |name: &str, body: &str| {
-        format!("<score-partwise><work><work-title>Song, Op. 1</work-title></work><movement-title>Op. 1</movement-title><part-list><score-part id=\"A\"><part-name>{name}</part-name><score-instrument id=\"I\"><instrument-name>Grand Piano</instrument-name></score-instrument></score-part></part-list><part id=\"A\">{body}</part></score-partwise>")
+        format!("<score-partwise><work><work-title>Song, Op. 1</work-title></work><credit><credit-type>subtitle</credit-type><credit-words>Op. 1</credit-words></credit><part-list><score-part id=\"A\"><part-name>{name}</part-name><score-instrument id=\"I\"><instrument-name>Grand Piano</instrument-name></score-instrument></score-part></part-list><part id=\"A\">{body}</part></score-partwise>")
     };
     let read = |xml: &str| super::musicxml::read(xml.as_bytes()).unwrap();
     let note = |step: &str, octave: u8, rest: &str| format!("<note>{rest}<pitch><step>{step}</step><octave>{octave}</octave></pitch><duration>1</duration>");
