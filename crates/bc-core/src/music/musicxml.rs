@@ -55,7 +55,8 @@ pub fn read(bytes: &[u8]) -> Result<Score, String> {
     if score.title.is_empty() {
         score.title = std::mem::take(&mut score.subtitle);
     }
-    if score.subtitle == score.title {
+    // Some programs give the work's number again beside a title that ends in it.
+    if score.title == score.subtitle || score.title.ends_with(&format!(", {}", score.subtitle)) {
         score.subtitle.clear();
     }
     for c in root.element("identification").iter().flat_map(|i| i.elements("creator")) {
@@ -93,7 +94,10 @@ pub fn read(bytes: &[u8]) -> Result<Score, String> {
     for p in root.element("part-list").iter().flat_map(|l| l.elements("score-part")) {
         let id = p.attr("id").unwrap_or_default();
         let Some(list) = measures.get(id) else { continue };
+        let name = text(p, &["part-name"]).to_lowercase();
+        let sounds = p.elements("score-instrument").any(|i| text(i, &["instrument-sound"]).starts_with("strings"));
         let mut reader = Reader {
+            strings: sounds || ["violin", "viola", "cello", "contrabass", "double bass"].iter().any(|n| name.contains(n)),
             left_out: &mut left_out,
             broken: 0,
             voices: BTreeMap::new(),
@@ -106,7 +110,11 @@ pub fn read(bytes: &[u8]) -> Result<Score, String> {
         broken += reader.broken;
         part.name = text(p, &["part-name"]);
         part.short_name = text(p, &["part-abbreviation"]);
-        let name = part.name.to_lowercase();
+        if part.name == "MusicXML Part" {
+            // Finale's name for a part that has none in print. Its instrument says what it is, but not the sound chosen
+            // for a singer.
+            part.name = if part.kind == Kind::Voice { "Voice".to_string() } else { text(p, &["score-instrument", "instrument-name"]) };
+        }
         if part.kind == Kind::Instrument && ["guitar", "lute", "ukulele", "banjo", "mandolin"].iter().any(|n| name.contains(n)) {
             part.kind = Kind::Plucked;
         }
@@ -119,6 +127,8 @@ pub fn read(bytes: &[u8]) -> Result<Score, String> {
     if score.parts.iter().all(|p| p.measures.is_empty()) {
         return Err(crate::mark!("The file holds no music.").to_string());
     }
+    blank_beginning(&mut score);
+    blank_end(&mut score);
     if broken > 0 {
         score.notices.push(crate::tr!("Slurs without a beginning or an end were left out: {}.", broken));
     }
@@ -127,6 +137,47 @@ pub fn read(bytes: &[u8]) -> Result<Score, String> {
         score.notices.push(crate::tr!("These signs of the score have no braille here and were left out: {}.", names.join(", ")));
     }
     Ok(score)
+}
+
+/// Takes the empty time before the first note out of the first measure, when no part has a sign there: print begins with
+/// that note, whether the file counts the time before it or not.
+fn blank_beginning(score: &mut Score) {
+    let first = |e: &&mut Event| e.measure == 0;
+    let events = |p: &Part| p.staves.iter().flat_map(|s| s.voices.values().flatten()).filter(|e| e.measure == 0 && !e.rest.is_some_and(|r| r.added)).map(|e| e.at).min();
+    let Some(blank) = score.parts.iter().filter_map(events).min().filter(|&b| b > 0) else { return };
+    for p in &mut score.parts {
+        let Some(m) = p.measures.first_mut().filter(|m| m.len > blank) else { continue };
+        m.len -= blank;
+        m.short = true;
+        m.symbols.iter_mut().for_each(|s| s.at = (s.at - blank).max(0));
+        for v in p.staves.iter_mut().flat_map(|s| s.voices.values_mut()) {
+            v.retain(|e| e.measure > 0 || !e.rest.is_some_and(|r| r.added) || e.end() > blank);
+            for e in v.iter_mut().filter(first) {
+                let at = (e.at - blank).max(0);
+                e.len = (e.end() - blank - at).max(0);
+                e.at = at;
+            }
+        }
+    }
+}
+
+/// The same for empty time after the last note.
+fn blank_end(score: &mut Score) {
+    let ends = |p: &Part| {
+        let last = p.measures.len().checked_sub(1)?;
+        p.staves.iter().flat_map(|s| s.voices.values().flatten()).filter(|e| e.measure == last && !e.rest.is_some_and(|r| r.added)).map(Event::end).max()
+    };
+    let Some(end) = score.parts.iter().filter_map(ends).max().filter(|&e| e > 0) else { return };
+    for p in &mut score.parts {
+        let last = p.measures.len().saturating_sub(1);
+        let Some(m) = p.measures.last_mut().filter(|m| m.len > end) else { continue };
+        m.len = end;
+        m.short = true;
+        for v in p.staves.iter_mut().flat_map(|s| s.voices.values_mut()) {
+            v.retain(|e| e.measure < last || e.at < end || e.len == 0);
+            v.iter_mut().filter(|e| e.measure == last).for_each(|e| e.len = e.len.min(end - e.at).max(0));
+        }
+    }
 }
 
 /// Something between the notes: where it stands and what it is.
@@ -155,6 +206,8 @@ struct SlurEnd {
 }
 
 struct Reader<'a> {
+    /// The part is for violins or their like.
+    strings: bool,
     left_out: &'a mut BTreeSet<String>,
     broken: usize,
     voices: BTreeMap<(usize, u32), Vec<Event>>,
@@ -285,7 +338,9 @@ impl Reader<'_> {
                         }
                         lyrics |= e.element("lyric").is_some();
                         unpitched |= e.element("unpitched").is_some();
-                        let voice = number(e, "voice").unwrap_or(1).max(0) as u32;
+                        // The notes of a chord after its first may come without their voice (Sibelius).
+                        let voice = number(e, "voice").map(|v| v.max(0) as u32);
+                        let voice = voice.or(stream.filter(|_| chord).map(|k| k.1)).unwrap_or(1);
                         let staff = number(e, "staff").unwrap_or(1).clamp(1, 9) as usize - 1;
                         let key = match stream {
                             Some(k) if k.1 == voice => k,
@@ -319,6 +374,9 @@ impl Reader<'_> {
                     }
                     "print" if e.attr("new-page") == Some("yes") => {
                         info.page = e.attr("page-number").and_then(|n| n.parse().ok());
+                    }
+                    "figured-bass" => {
+                        self.left_out.insert(e.name.clone());
                     }
                     _ => {}
                 }
@@ -440,6 +498,8 @@ impl Reader<'_> {
                         head.fingers.push_str(finger);
                     }
                     "open-string" => head.fingers.push('K'),
+                    // The same circle over a note is an open string here, and an open horn or cymbal elsewhere.
+                    "open" if self.strings => head.fingers.push('K'),
                     "thumb-position" => head.fingers.push_str("*K"),
                     "harmonic" if t.element("artificial").is_none() => head.fingers.push('K'),
                     _ => {}
@@ -515,6 +575,7 @@ impl Reader<'_> {
                             "harmonic" => event.artificial_harmonic |= t.element("artificial").is_some(),
                             // Written with the note, or left to the print's tablature.
                             "fingering" | "open-string" | "thumb-position" | "fret" | "pluck" => {}
+                            "open" if self.strings => {}
                             other => {
                                 self.left_out.insert(other.to_string());
                             }
@@ -522,6 +583,15 @@ impl Reader<'_> {
                     }
                 }
                 "ornaments" => ornaments(n, event, self.left_out),
+                "dynamics" => {
+                    let cells: String = n.element_children().filter(|d| d.name != "other-dynamics").map(|d| d.name.to_uppercase()).collect();
+                    if !cells.is_empty() {
+                        event.words.push(Word { cells, rank: 2 });
+                    }
+                }
+                "non-arpeggiate" => {
+                    self.left_out.insert(n.name.clone());
+                }
                 _ => {}
             }
         }
@@ -586,6 +656,9 @@ impl Reader<'_> {
                 "rehearsal" => info.rehearsal = kind.text().trim().to_string(),
                 "segno" => info.segno = true,
                 "coda" => info.coda = true,
+                "harp-pedals" | "string-mute" | "scordatura" | "accordion-registration" | "percussion" | "image" => {
+                    self.left_out.insert(kind.name.clone());
+                }
                 _ => {}
             }
         }

@@ -465,3 +465,34 @@ fn chord_symbols_stand_under_their_notes() {
     let first = lines.iter().position(|l| l.starts_with("#A \"")).unwrap();
     assert_eq!(&lines[first..first + 2], ["#A \"??\\\\ [[R  ]]$$ ::\" \"N \\\\]] $$O", "   ,C    ,F,C ,F,C ,G#G,C ,C,F ,C,G#G"]);
 }
+
+/// What programs leave out or add in their files: found with scores from Sibelius, Finale and MuseScore.
+#[test]
+fn scores_as_other_programs_write_them() {
+    let part = |name: &str, body: &str| {
+        format!("<score-partwise><work><work-title>Song, Op. 1</work-title></work><movement-title>Op. 1</movement-title><part-list><score-part id=\"A\"><part-name>{name}</part-name><score-instrument id=\"I\"><instrument-name>Grand Piano</instrument-name></score-instrument></score-part></part-list><part id=\"A\">{body}</part></score-partwise>")
+    };
+    let read = |xml: &str| super::musicxml::read(xml.as_bytes()).unwrap();
+    let note = |step: &str, octave: u8, rest: &str| format!("<note>{rest}<pitch><step>{step}</step><octave>{octave}</octave></pitch><duration>1</duration>");
+    let time = "<attributes><divisions>1</divisions><time><beats>2</beats><beat-type>4</beat-type></time></attributes>";
+    let quarter = "<type>quarter</type>";
+    // Sibelius gives a chord's voice with its first note only.
+    let left = |step, octave| format!("{}<voice>3</voice>{quarter}<staff>2</staff></note>", note(step, octave, ""));
+    let chord = |step, octave| format!("{}{quarter}<staff>2</staff></note>", note(step, octave, "<chord/>"));
+    let body = format!("<measure number=\"1\">{time}{0}{0}<backup><duration>2</duration></backup>{1}{2}{3}{4}</measure>", format!("{}<voice>1</voice>{quarter}<staff>1</staff></note>", note("G", 4, "")), left("C", 3), chord("E", 3), left("A", 2), chord("C", 3));
+    let score = read(&part("MusicXML Part", &body));
+    let voices: Vec<Vec<usize>> = score.parts[0].staves.iter().flat_map(|s| s.voices.values()).map(|v| v.iter().map(|e| e.heads.len()).collect()).collect();
+    assert_eq!(voices, [[1, 1], [2, 2]]);
+    // Finale's name for a part without one; a title that has the work's number in it already.
+    assert_eq!((score.parts[0].name.as_str(), score.title.as_str(), score.subtitle.as_str()), ("Grand Piano", "Song, Op. 1", ""));
+    // Time without a sign before the first note and after the last one is not in print.
+    let one = format!("{}<voice>1</voice>{quarter}</note>", note("G", 4, ""));
+    let body = format!("<measure number=\"1\">{time}<forward><duration>1</duration></forward>{one}</measure><measure number=\"2\">{one}<forward><duration>1</duration></forward></measure>");
+    let pages = |score: &Score| super::layout::pages(score, &Default::default()).concat().join("\n");
+    assert!(pages(&read(&part("Flute", &body))).ends_with("#A \"\\ \\<K") , "{}", pages(&read(&part("Flute", &body))));
+    // A circle over a note is an open string for a violin; of what has no braille here, the user is told.
+    let circle = format!("<measure number=\"1\">{time}<figured-bass/>{}<voice>1</voice>{quarter}<notations><technical><open/></technical></notations></note></measure>", note("G", 4, ""));
+    assert!(pages(&read(&part("Violin", &circle))).contains("\"\\K"));
+    assert!(read(&part("Violin", &circle)).notices[0].ends_with(": figured-bass."));
+    assert!(read(&part("Horn", &circle)).notices[0].ends_with(": figured-bass, open."));
+}

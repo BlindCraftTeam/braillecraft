@@ -1350,7 +1350,7 @@ pub fn pages(score: &Score, options: &Options) -> Vec<Vec<String>> {
                 let mut list = part_blocks(part, &frame, &options);
                 if score.parts.len() > 1 {
                     let name = literal::ueb(&part.name);
-                    let lines = fold(&name, options.width - 10, options.width - 10).into_iter().map(|l| centered(&l, options.width)).collect();
+                    let lines = fold(&name, options.width - 10, options.width - 10).into_iter().filter(|l| !l.is_empty()).map(|l| centered(&l, options.width)).collect();
                     blocks.push((i, Block { lines, keep: true, apart: true, page: i > 0, ..Block::default() }));
                 }
                 if let Some(first) = list.first_mut() {
