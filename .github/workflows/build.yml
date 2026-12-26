@@ -534,7 +534,9 @@ jobs:
             '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"translate","arguments":{"text":"Hello world"}}}' \
             | arch -x86_64 $app/braillecraft-cli mcp > mcp-intel.txt
           grep -q ',hello _w' mcp-intel.txt
-          hdiutil detach /tmp/bcdmg
+          # The system may hold the image for a moment after its programs end.
+          for _ in 1 2 3 4 5 6; do hdiutil detach /tmp/bcdmg && break; sleep 5; done
+          if [ -d "$app" ]; then hdiutil detach -force /tmp/bcdmg; fi
 
       - uses: actions/upload-artifact@v7
         if: runner.os == 'macOS'
