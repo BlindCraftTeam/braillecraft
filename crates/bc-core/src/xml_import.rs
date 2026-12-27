@@ -540,8 +540,9 @@ impl Od<'_> {
             // (The original's stylesheet writes nothing for a tab.)
             (TEXT, "tab") => out.push(empty("bc:tab")),
             (TEXT, "line-break") => out.push(empty("bc:l")),
-            // The number written out for programs that do not count; what a change took out, and who changed what when.
-            (TEXT, "number" | "tracked-changes") => {}
+            // The number written out for programs that do not count; what a change took out, and who changed what when;
+            // a script put in the text, which LibreOffice does not show.
+            (TEXT, "number" | "tracked-changes" | "script") => {}
             // A comment's writer and time stand on no page, nor does the comment, as in a Word document; the signs in
             // the formats of dates are not text either.
             (OFFICE, "annotation" | "automatic-styles" | "scripts" | "font-face-decls") => {}
