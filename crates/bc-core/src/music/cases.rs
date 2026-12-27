@@ -568,6 +568,14 @@ fn a_figured_bass_has_its_figures_after_the_notes() {
     // Notes above the bass are a voice of their own and not intervals, one of which is the number sign.
     let chord = bass(&["6"], "G2q", "") + &bass(&[], "C3q", "chord") + &bass(&[], "A2q", "");
     assert_eq!(line(std::slice::from_ref(&chord)), "#A ;>^\\#6\"1_?.K^[<K");
+    // Figures typed as words under a bass are figures, and its notes have no slurs of syllables; numbers alone are words.
+    let typed = |n: &str, texts: &[&str]| bass(&[], n, &texts.iter().enumerate().map(|(i, t)| format!("<lyric number=\"{}\"><text>{t}</text></lyric>", i + 1)).collect::<String>());
+    assert_eq!(line(&[typed("G2q", &["6/5"]) + &typed("A2q", &[]), typed("B2q", &["6", "#"]) + &typed("C3q", &["5"])]), "#A ;>^\\#56[ W#%K6?#5<K");
+    assert!(!line(&[typed("G2q", &["1"]) + &typed("A2q", &["2"])]).contains(";>"));
+    // Words after each other on one note are figures after each other, each under the one it follows.
+    let after = |n: &str, texts: &[&str]| bass(&[], n, &format!("<lyric number=\"1\">{}</lyric>", texts.iter().map(|t| format!("<text>{t}</text>")).collect::<Vec<_>>().join("<elision>\u{a0}</elision>")));
+    let got = line(&[after("G2q", &["5/4", "3"]) + &after("A2q", &["7/3", "6"]), after("B2q", &["9", "", "8"]) + &after("C3q", &["", "3"])]);
+    assert!(got.contains("#45#3'") && got.contains("#37#'6") && got.contains("#9#8") && got.contains("#'#3"), "{got}");
     // In keyboard music its sign stands for the left hand's; in a score it follows the instrument.
     let right = "<note><pitch><step>G</step><octave>4</octave></pitch><duration>4</duration><voice>5</voice><type>half</type><staff>1</staff></note><backup><duration>4</duration></backup>";
     let left = notes(&[(&["6"], "G2q"), (&["5"], "A2q")]).replace("</type>", "</type><staff>2</staff>");

@@ -500,7 +500,7 @@ const DEFAULT_FONTS = {
 };
 const DEFAULT_SHORTCUTS = {
   grade0: "[cz]",
-  flush_right_leader: '[fr;p~"]',
+  flush_right_leader: '[fr;p~".]',
   cbc: "[cb]",
   new_line: "[<]",
   new_page: "[pg]",
@@ -3471,11 +3471,14 @@ async function emboss() {
   const sides = cat.manual_interpoint(setupJson, layoutJson) && (job.flags & 8) !== 0 ? [1, 2] : [0];
   const codes = await encodingCodes(setup.encoding);
   const ink = await ownInk(cat, setupJson, layoutJson, text, braille, job);
+  // What a banner page says: the document's name and the date and time.
+  const now = new Date();
+  cat.set_banner(doc.name, now.getFullYear(), now.getMonth() + 1, now.getDate(), now.getHours(), now.getMinutes());
   // A Tiger (not in Legacy Mode) to a printer is driven through the system's printer driver, which embosses what is
   // drawn (spec 06 section 9.6): its sides are drawn and go through the browser's print dialog.
   const tiger = cat.tiger_job(setupJson, layoutJson, text, braille, doc.cells, doc.lines, job.copies, Int32Array.from(job.pages), codes, 0, new Date().getMonth(), ink);
   if (tiger) {
-    printTiger(JSON.parse(tiger), job.copies);
+    printTiger(JSON.parse(tiger));
     return;
   }
   const bluetooth = kind === "Port" && target === BLUETOOTH_PORT;
@@ -3623,12 +3626,12 @@ async function ownInk(cat, setupJson, layoutJson, text, braille, job) {
 
 // A Tiger job through the browser's print dialog, where the Tiger's printer is chosen: each side's dots (hundredths of
 // a millimetre from the printable area's top left, core tiger_job) as filled circles on a canvas at 12 pixels a
-// millimetre, printed at their size, `copies` times, as the desktop program draws them on the printer.
-function printTiger(tiger, copies) {
+// millimetre, printed at their size, as many times as the core says, as the desktop program draws them on the printer.
+function printTiger(tiger) {
   const area = $("print-area");
   area.replaceChildren();
   const px = 0.12;
-  for (let copy = 0; copy < copies; copy++) {
+  for (let copy = 0; copy < tiger.copies; copy++) {
     for (const [n, dots] of tiger.pages.entries()) {
       const page = document.createElement("section");
       page.className = "printed-page";
@@ -5254,7 +5257,8 @@ async function saveAs(title = tr("Save as:")) {
 // faces and point size, drawn by the core (page_file) with font files fetched from fonts/ beside the page: the
 // braille fonts of the shown encoding and the Liberation family that stands in for the Print font (Liberation Mono
 // for Courier New and any face it has no stand-in for, Liberation Serif for Times New Roman, Liberation Sans for
-// Arial), with Liberation Serif for the interline print. A page cannot read the computer's own fonts.
+// Arial), with Liberation Serif for the interline print, and DejaVu Sans and Noto Sans Math where the text has a sign
+// these lack. A page cannot read the computer's own fonts.
 const PRINT_STAND_INS = { "courier new": "LiberationMono", "times new roman": "LiberationSerif", arial: "LiberationSans" };
 async function pageFile(name, kind) {
   await documentFile();
@@ -5272,6 +5276,10 @@ async function pageFile(name, kind) {
   const family = PRINT_STAND_INS[String(f.print_face).toLowerCase()] ?? "LiberationMono";
   if (view === 0) for (const style of ["Regular", "Bold", "Italic", "BoldItalic"]) files.push(`fonts/print/${family}-${style}.ttf`);
   if (interline) files.push("fonts/print/LiberationSerif-Regular.ttf");
+  // Signs past the Latin, Greek and Cyrillic letters and the usual punctuation; the codes' own marks are private use.
+  if ((view === 0 || interline) && /[^\0-\u052f\u2010-\u2022\u2026\u20ac\u2122\ue000-\uf8ff]/u.test(editorText())) {
+    files.push("fonts/print/DejaVuSans.ttf", "fonts/print/NotoSansMath-Regular.ttf");
+  }
   const fonts = await Promise.all(files.map(fetchBytes));
   const all = new Uint8Array(fonts.reduce((n, b) => n + b.length, 0));
   let at = 0;

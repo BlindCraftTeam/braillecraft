@@ -940,6 +940,8 @@ pub fn tiger_sheet(model: &Model, layout: &Layout) -> crate::emboss::TigerSheet 
 /// the drivers make them (audit print-emboss E2 to E5). An Index V3 or later makes the copies itself (MC): its
 /// parameter string carries the count, and the pages go once (spec A17.12).
 pub fn job_options(s: &Setup, model: &Model, layout: &Layout, cells: u32, lines: u32, copies: u32, encoding: Option<[u8; 64]>) -> Options {
+    // An embosser that makes the copies itself would make the banner page with each: with a banner the copies are sent.
+    let copies = if layout.banner { 1 } else { copies };
     let form = model.forms.iter().find(|f| f.id.eq_ignore_ascii_case(&layout.form));
     let driver = s.driver(model);
     let (index, enabling) = (driver.contains("Index"), driver.contains("Enabling"));
@@ -1080,6 +1082,8 @@ pub fn job_options(s: &Setup, model: &Model, layout: &Layout, cells: u32, lines:
         own: own_driver(s, model, form, interpoint),
         // The program puts the print itself in (ink::prints).
         ink: prints_ink(s, model, layout).then(crate::emboss_ink::Ink::default),
+        // The program puts the banner page's lines in (emboss_banner::side).
+        banner: None,
     }
 }
 

@@ -3624,6 +3624,9 @@ pub fn emboss_with(skip: Option<u32>) {
     if options.ink.is_some() {
         options.ink = Some(own_ink(i, &options, &layout, &pages, &chosen, &sides));
     }
+    if layout.banner {
+        options.banner = Some(bc_core::emboss_banner::side(&name, &emb::banner_date(), copies, cells, lines));
+    }
     // The Interpoint 55 renders its own dots (spec B30).
     if setup.driver(&model) == bc_core::emboss_p55::DRIVER {
         if let Some(form) = model.forms.iter().find(|f| f.id.eq_ignore_ascii_case(&layout.form)).or(model.forms.first()) {
@@ -3649,10 +3652,11 @@ pub fn emboss_with(skip: Option<u32>) {
         // Hundredths of a millimetre to twips (1440 to the inch, 2540 hundredths).
         let twips = |v: u32| (i64::from(v) * 1440 / 2540) as i32;
         let sheet = bc_core::emboss_setup::tiger_sheet(&model, &layout);
-        let dots = bc_core::emboss::tiger_pages(&options, &sheet, &sides).into_iter().map(|p| p.into_iter().map(|(x, y)| (twips(x), twips(y))).collect()).collect::<Vec<_>>();
+        // With a banner page the copies are drawn, as the printer would make the banner with each.
+        let (drawn, copies) = if options.banner.is_some() { (copies, 1) } else { (1, copies) };
         // The print, on a Tiger that prints ink: 12 point Times New Roman (FUN_10042010).
-        let mut ink_pages = bc_core::emboss::tiger_prints(&options, &sheet, &sides);
-        ink_pages.resize_with(dots.len(), Vec::new);
+        let (dots, ink_pages) = bc_core::emboss::tiger_job(&options, &sheet, &sides, drawn);
+        let dots = dots.into_iter().map(|p| p.into_iter().map(|(x, y)| (twips(x), twips(y))).collect()).collect::<Vec<_>>();
         // INFERENCE: 1.5 mm dots; the driver turns what is drawn into its own dots.
         let job = crate::print::InkJob { title: name.clone(), pages: ink_pages, face: String::new(), height: 240, dots, dot: twips(150) };
         if !matches!(crate::print::run_ink(printer, job, copies), crate::print::Outcome::Printed | crate::print::Outcome::Cancelled) {

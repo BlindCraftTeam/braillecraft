@@ -876,12 +876,48 @@ fn with_formulas(text: &[u8], read: &crate::latex::Text, files: &dyn Files, erro
     out
 }
 
+/// A brace or bracket lying over or under a formula, the character that carries it through the scripts, and its braille:
+/// in UEB as a transcriber-defined shape with its name, in Nemeth by the code's horizontal grouping signs.
+const LYING: [(char, char, &str, &str); 4] = [
+    ('\u{23de}', '\u{2336}', "@$overbrace:", ".("),
+    ('\u{23df}', '\u{2337}', "@$underbrace:", ".)"),
+    ('\u{23b4}', '\u{2338}', "@$overbracket:", "@("),
+    ('\u{23b5}', '\u{2339}', "@$underbracket:", "@)"),
+];
+
+fn replaced(text: &[u8], from: &[u8], to: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(text.len());
+    let mut i = 0;
+    while i < text.len() {
+        if text[i..].starts_with(from) {
+            out.extend_from_slice(to);
+            i += from.len();
+        } else {
+            // A two-byte code is one character.
+            let n = if crate::internal::is_first_byte(text[i]) && i + 1 < text.len() { 2 } else { 1 };
+            out.extend_from_slice(&text[i..i + n]);
+            i += n;
+        }
+    }
+    out
+}
+
 /// One row of a formula as math codes, without the codes the translator puts round a document.
 fn formula_codes(row: &str, pre: &mut RuleScript, codes: &mut RuleScript) -> Result<(Vec<u8>, Option<String>), String> {
+    // Braces and brackets lying over or under the formula have no character of their own in internal text: others that
+    // the row does not have carry them through the scripts.
+    let carried = !row.contains(|c| LYING.iter().any(|l| l.1 == c));
+    let row = if carried { LYING.iter().fold(row.to_string(), |r, l| r.replace(l.0, &l.1.to_string())) } else { row.to_string() };
     let source = format!("\\begin{{document}}\n{row}\n\\end{{document}}\n");
     let text = pre.run(source.as_bytes()).map_err(|e| format!("tex-pre.rules: {e}"))?;
     let (text, error) = crate::mavis::translate_reporting(&text);
     let mut text = codes.run(&text).map_err(|e| format!("tex-codes.rules: {e}"))?;
+    if carried {
+        for (_, by, ueb, _) in LYING {
+            let by = crate::internal::encode_lossy(&by.to_string(), b'*');
+            text = replaced(&text, &by, &[b"\x1cq~", ueb.as_bytes(), b"\x1f"].concat());
+        }
+    }
     // "[big]." is the missing side of a table's brackets; "[ts][te]" holds nothing.
     for extra in [&b"\x1ctcs\x1f"[..], b"\x1ctce\x1f", b"\x1ces~para.\x1f", b"\x1cee~para.\x1f", b"\x1cbig\x1f.", b"\x1cts\x1f\x1cte\x1f"] {
         remove(&mut text, extra);
@@ -1090,6 +1126,9 @@ fn math_tail(mut text: Vec<u8>, opt: &crate::word::Options, ref_pages: bool, fil
     reverse(&mut text, progress);
     if has("math") {
         script("math-styles.rules", &mut text, progress);
+        for (_, _, ueb, nemeth) in LYING {
+            text = replaced(&text, &[b"\x1cq~", ueb.as_bytes(), b"\x1f"].concat(), &[b"\x1cq~", nemeth.as_bytes(), b"\x1f"].concat());
+        }
     }
     if nle {
         script("math-nle-1.rules", &mut text, progress);
@@ -1436,6 +1475,10 @@ pub(crate) mod tests {
             assert_eq!(read("x = (f'')/2 \" if all\"", &|o| Recipe::AsciiMath(o, 0), styles), want);
             assert_eq!(read("$x=\\frac{f''}{2}\\text{ if all}$", &|o| Recipe::Markdown(o, 0), styles), want);
             assert_eq!(read("\\begin{document}$x=\\frac{f''}{2}\\text{ if all}$\\end{document}", &|o| Recipe::Latex(o, 0), styles), want);
+            // A brace over a formula and a bracket under one: named in UEB, the code's own signs in Nemeth.
+            let lying = read("\\begin{document}$\\overbrace{ab}+\\underbracket{cd}$\\end{document}", &|o| Recipe::Latex(o, 0), styles);
+            let (over, under) = if styles.is_empty() { ("[q~@$overbrace:]", "[q~@$underbracket:]") } else { ("[q~.(]", "[q~@)]") };
+            assert!(lying.contains(&format!("ab[os]{over}[oe]")) && lying.contains(&format!("cd[us]{under}[ue]")), "{lying}");
         }
     }
 

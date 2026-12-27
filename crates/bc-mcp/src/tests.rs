@@ -98,6 +98,20 @@ fn commands_text_translation_and_pages() {
     assert!(!err, "{text}");
     let p55 = crate::unbase64(serde_json::from_str::<Value>(&text).unwrap()["base64"].as_str().unwrap()).unwrap();
     assert!(p55.starts_with(&[0x1b, b'I' - 0x40, 1]), "{:?}", &p55[..p55.len().min(8)]);
+    // With a banner page the job has one side more, the first.
+    let job = |s: &mut _, embosser: &str, banner: bool| {
+        let (err, text) = tool(s, "emboss_bytes", json!({"cells": 40, "lines": 25, "embosser": embosser, "copies": 2, "banner": banner}));
+        assert!(!err, "{text}");
+        crate::unbase64(serde_json::from_str::<Value>(&text).unwrap()["base64"].as_str().unwrap()).unwrap()
+    };
+    let sheets = |job: &[u8]| job.iter().filter(|b| **b == 0x0c).count();
+    // The Index makes the copies itself, but not of the banner: with one they are sent one by one.
+    for (embosser, copies_more) in [("Index Everest-D V5", 1), ("", 0)] {
+        let (without, with) = (job(&mut s, embosser, false), job(&mut s, embosser, true));
+        assert_eq!(sheets(&with), sheets(&without) + 1 + copies_more, "{embosser}");
+        // An embosser that takes pictures gets the side as dots, its words too.
+        assert_eq!(String::from_utf8_lossy(&with).to_lowercase().contains("2 copies"), embosser.is_empty());
+    }
     let (err, text) = tool(&mut s, "emboss_bytes", json!({"embosser": "No Such Embosser"}));
     assert!(err && text.contains("not found"), "{text}");
     // Undo brings the print document back.

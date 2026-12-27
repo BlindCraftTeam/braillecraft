@@ -40,6 +40,8 @@ thread_local! {
     /// The font file a Super Gemini's print is drawn with (Embossers::set_ink_font).
     static INK_FONT: std::cell::RefCell<Vec<u8>> = const { std::cell::RefCell::new(Vec::new()) };
     static EDITOR: std::cell::RefCell<Tracker> = std::cell::RefCell::new(Tracker::default());
+    /// What a banner page says: the document's name and the date and time (Embossers::set_banner).
+    static BANNER: std::cell::RefCell<(String, String)> = const { std::cell::RefCell::new((String::new(), String::new())) };
 }
 
 thread_local! {
@@ -2909,8 +2911,8 @@ pub fn page_lines(text: &str, cells: u32, lines: u32, braille: bool, pages: Vec<
 /// for the size found for the page), "line_numbers", "number_face" and "number_size" (the window font),
 /// "interline" (for each page, each line's print or null; empty for none), "setup" (the printer setup as Printer
 /// Setup keeps it), "language" (the translation table's eBraille language). `fonts` holds the font files the page
-/// fetched one after another, `lengths` their sizes: the braille fonts of the display encoding and the Liberation families (a browser page cannot read the computer's
-/// fonts).
+/// fetched one after another, `lengths` their sizes: the braille fonts of the display encoding and the Liberation
+/// families, with DejaVu Sans and Noto Sans Math for signs they lack (a browser page cannot read the computer's fonts).
 #[wasm_bindgen]
 #[allow(clippy::too_many_arguments)]
 pub fn page_file(text: &str, cells: u32, lines: u32, braille: bool, kind: &str, options: &str, fonts: &[u8], lengths: Vec<u32>) -> Result<Vec<u8>, JsError> {
@@ -3558,14 +3560,17 @@ impl Embossers {
             return Ok(String::new());
         }
         let (options, sides, _) = self.job_input(setup, layout, text, braille, (cells, lines, copies), pages, encoding, pass_sides, ink)?;
-        let pages: Vec<Vec<u32>> = bc_core::emboss::tiger_pages(&options, &bc_core::emboss_setup::tiger_sheet(model, &l), &sides).into_iter().map(|p| p.into_iter().flat_map(|(x, y)| [x, y]).collect()).collect();
+        // With a banner page the copies are drawn, as it goes before the first alone.
+        let drawn = if options.banner.is_some() { copies.max(1) } else { 1 };
+        let (pages, prints) = bc_core::emboss::tiger_job(&options, &bc_core::emboss_setup::tiger_sheet(model, &l), &sides, drawn);
+        let pages: Vec<Vec<u32>> = pages.into_iter().map(|p| p.into_iter().flat_map(|(x, y)| [x, y]).collect()).collect();
         // The print, on a Tiger that prints ink, in twips.
-        let ink: Vec<Vec<serde_json::Value>> = bc_core::emboss::tiger_prints(&options, &bc_core::emboss_setup::tiger_sheet(model, &l), &sides)
+        let ink: Vec<Vec<serde_json::Value>> = prints
             .into_iter()
             .map(|side| side.into_iter().map(|i| serde_json::json!({ "x": i.x, "top": i.top, "bottom": i.bottom, "width": i.width, "text": i.text })).collect())
             .collect();
         // INFERENCE: 1.5 mm dots, as the desktop program draws them; the driver turns what is drawn into its own dots.
-        Ok(serde_json::json!({ "pages": pages, "ink": ink, "dot": 150 }).to_string())
+        Ok(serde_json::json!({ "pages": pages, "ink": ink, "dot": 150, "copies": copies.max(1) / drawn }).to_string())
     }
 
     /// The same job as `job`, in the pieces it is sent in a page at a time (the progress window shows each page and
@@ -3650,6 +3655,10 @@ impl Embossers {
                 })
             });
             options.ink = Some(bc_core::emboss_ink::Ink { sides, drawn });
+        }
+        if l.banner {
+            let (title, date) = BANNER.with_borrow(Clone::clone);
+            options.banner = Some(bc_core::emboss_banner::side(&title, &date, copies, cells, lines));
         }
         let which = match pass_sides {
             1 => bc_core::emboss::Sides::Fronts,
@@ -3745,6 +3754,11 @@ impl Embossers {
     /// The font file the print is drawn with.
     pub fn set_ink_font(&self, font: Vec<u8>) {
         INK_FONT.set(font);
+    }
+
+    /// The document's name and the date and time (the month from 1) a banner page has.
+    pub fn set_banner(&self, title: &str, year: i32, month: u32, day: u32, hour: u32, minute: u32) {
+        BANNER.set((title.to_string(), bc_core::emboss_banner::date(year, month, day, hour, minute)));
     }
 
     /// Whether a job through this setup and layout is embossed in two passes, fronts then backs (spec 25 19.1): a
@@ -4291,6 +4305,13 @@ mod tests {
         assert!(job.starts_with(b"\x1bD"), "{:?}", String::from_utf8_lossy(&job));
         assert!(String::from_utf8_lossy(&job).contains("ef"));
         assert!(!String::from_utf8_lossy(&job).contains("ab"));
+        // A banner page goes before the first copy, and the copies are sent one by one.
+        emb.set_banner("menu.dxb", 2026, 12, 26, 22, 49);
+        let layout = layout.replace("\"banner\":false", "\"banner\":true");
+        let job = emb.job(&setup, &layout, text, true, 40, 4, 3, vec![0], Vec::new(), 0, 0, "").ok().unwrap();
+        let job = String::from_utf8_lossy(&job).to_lowercase();
+        assert_eq!((job.matches("menu").count(), job.matches("22:49").count(), job.matches("3 copies").count(), job.matches("ef").count()), (1, 1, 1, 3), "{job:?}");
+        assert!(job.find("menu") < job.find("ef") && !job.contains("mc3"));
     }
 
     #[test]

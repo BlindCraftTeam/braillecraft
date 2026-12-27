@@ -31,6 +31,7 @@ mod scan_table;
 mod scanner;
 mod table;
 mod tableset;
+mod ueb_signs;
 mod writer;
 
 use std::path::{Path, PathBuf};
@@ -164,7 +165,7 @@ impl Translator {
     /// Compiles a table source (.bmt, see `compile`) and makes a translator from it, with the built-in character
     /// table; no table files are needed.
     pub fn from_source(source: &str) -> Result<Translator, EngineError> {
-        let c = compile::compile(source)?;
+        let c = compile::compile(&ueb_signs::added(source))?;
         let rules = RuleTable::read(&c.table)?;
         Ok(Translator {
             rules: Rc::new(rules),
@@ -365,6 +366,13 @@ impl Translator {
     ) -> Result<(), EngineError> {
         let text: std::borrow::Cow<str> =
             if brackets { std::borrow::Cow::Owned(text.replace('[', "\u{1c}").replace(']', "\u{1f}")) } else { std::borrow::Cow::Borrowed(text) };
+        // Roman numeral signs and the like, which no table has rules for.
+        let text = if text.contains(|c| ueb_signs::read_as(c).is_some()) {
+            let letters = text.chars().map(|c| ueb_signs::read_as(c).unwrap_or(c.to_string()));
+            std::borrow::Cow::Owned(letters.collect::<String>())
+        } else {
+            text
+        };
         // Internal text, two-byte codes as their two bytes, first byte first, as the scanner reads them; the scanner
         // gets the document's styles too (the same style lookup).
         let bytes = crate::internal::encode(&text).map_err(EngineError::NotEncodable)?;

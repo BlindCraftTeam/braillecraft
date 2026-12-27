@@ -752,14 +752,14 @@ fn dispatch(method: &str, p: &Value) -> Result<Value, String> {
             let copies = u32_param(p, "copies").unwrap_or(1).max(1);
             let pages = pages_of(i, Some(cells), Some(lines));
             let sides: Vec<Option<Vec<String>>> = pages.iter().map(|page| Some(bc_core::picture::side_lines(page, |t| line_text(i, t)))).collect();
-            let bytes = crate::embosser::with_catalog(|c| bc_mcp::headless::emboss_job(c.ok(), p, &sides, cells, lines, copies))?;
+            let name = app::with(|a| a.docs[i].name.clone());
+            let bytes = crate::embosser::with_catalog(|c| bc_mcp::headless::emboss_job(c.ok(), p, &name, &sides, cells, lines, copies))?;
             let mut result = json!({"bytes": bytes.len(), "pages": pages.len(), "base64": bc_mcp::base64(&bytes)});
             if let Some(port) = p.get("port").and_then(Value::as_str).filter(|s| !s.is_empty()) {
                 let looks_like_file = port.contains(['/', '\\']) || Path::new(port).extension().is_some();
                 let target = if let Some((host, port)) = bc_core::emboss_net::parse_url(port) {
                     bc_core::emboss_out::Target::Network { host, port }
                 } else if looks_like_file { bc_core::emboss_out::Target::File(PathBuf::from(port)) } else { bc_core::emboss_out::Target::Port { name: port.to_string(), serial: None, slow: None } };
-                let name = app::with(|a| a.docs[i].name.clone());
                 bc_core::emboss_out::send(&target, &name, &bytes).map_err(|e| e.message())?;
                 result["sent_to"] = json!(port);
             }
@@ -905,7 +905,7 @@ fn execute(p: &Value) -> Result<Value, String> {
                     Insert::Setting(d) => match d {
                         Dynamic::Grade0 => Shown::marked("[cz]"),
                         Dynamic::Cbc => Shown::marked("[cb]"),
-                        Dynamic::FlushRightLeader => Shown::marked("[fr;p~\"]"),
+                        Dynamic::FlushRightLeader => Shown::marked("[fr;p~\".]"),
                         Dynamic::NewPage => Shown::marked("[pg]"),
                         Dynamic::NewReferencePage => Shown::marked("[lea]"),
                         Dynamic::TerminationSign => Shown::plain(if braille { ",'" } else { "&@" }),

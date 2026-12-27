@@ -38,9 +38,10 @@ const PER_INCH: i32 = 1440;
 /// The width of a picture's dot outline: one screen pixel (1/96 inch), as the printer's pen of width 1.
 const DOT_LINE: f32 = 72.0 / 96.0;
 /// The faces tried for a character the face lacks, after the catalog's generic families (BrailleCraft's choice of
-/// faces that cover many scripts on each system).
+/// faces that cover many scripts on each system). The first two come with the program (ui/fonts/print).
 const FALLBACK_FAMILIES: &[&str] = &[
     "DejaVu Sans",
+    "Noto Sans Math",
     "Noto Sans",
     "Noto Sans Symbols",
     "Noto Sans Symbols 2",
@@ -229,7 +230,7 @@ impl Face {
         let Some(font) = self.data.harfrust() else { return Vec::new() };
         let shaper = self.shaper.shaper(&font).build();
         let mut buffer = harfrust::UnicodeBuffer::new();
-        buffer.push_str(text);
+        buffer.push_str(&text.chars().map(|c| like(c).filter(|&l| !self.covers(c) && self.covers(l)).unwrap_or(c)).collect::<String>());
         buffer.guess_segment_properties();
         let out = shaper.shape(buffer, harfrust::ShapeOptions::new());
         let infos = out.glyph_infos();
@@ -247,6 +248,16 @@ impl Face {
                 (info.glyph_id, start..end, pos.x_advance, pos.x_offset, pos.y_offset)
             })
             .collect()
+    }
+}
+
+/// The sign a character may be drawn as where no face has it, as long in UTF-8: the angle brackets of mathematics for
+/// text, which formulas are read with.
+fn like(c: char) -> Option<char> {
+    match c {
+        '\u{2329}' | '\u{3008}' => Some('\u{27e8}'),
+        '\u{232a}' | '\u{3009}' => Some('\u{27e9}'),
+        _ => None,
     }
 }
 
@@ -316,10 +327,11 @@ impl<'a> Fonts<'a> {
         let mut names: Vec<String> = [Generic::Monospace, Generic::SansSerif, Generic::Serif].into_iter().filter_map(|g| self.catalog.generic_family(g)).collect();
         names.extend(FALLBACK_FAMILIES.iter().map(|s| s.to_string()));
         let mut list: Vec<Rc<Face>> = Vec::new();
-        let mut seen: Vec<(Option<std::path::PathBuf>, u32)> = Vec::new();
+        let mut seen: Vec<(Result<std::path::PathBuf, String>, u32)> = Vec::new();
         for family in names {
             let Some((info, _)) = self.catalog.resolve(&family, "Regular") else { continue };
-            let id = (info.path.clone(), info.index);
+            // Faces given as bytes have no file (the web version).
+            let id = (info.path.clone().ok_or_else(|| info.family.clone()), info.index);
             if seen.contains(&id) {
                 continue;
             }
@@ -522,7 +534,8 @@ impl PdfCanvas<'_, '_, '_, '_> {
                 current.clone().filter(|_| is_mark(c)).unwrap_or_else(|| font.face.clone())
             } else {
                 let list = fallbacks.get_or_insert_with(|| self.fonts.fallbacks());
-                list.iter().find(|f| f.covers(c)).cloned().unwrap_or_else(|| font.face.clone())
+                let drawn = |c: char| list.iter().find(|f| f.covers(c)).cloned();
+                drawn(c).or_else(|| drawn(like(c)?)).unwrap_or_else(|| font.face.clone())
             };
             if current.as_ref().is_some_and(|f| !Rc::ptr_eq(f, &face)) {
                 if let Some(f) = current.take() {
@@ -747,6 +760,29 @@ mod tests {
             attributes: crate::format::text_attributes(&shown),
             structure: Structure::of(&shown),
             language: Some("en".to_string()),
+        }
+    }
+
+    #[test]
+    fn signs_of_formulas_are_drawn_in_the_programs_own_fonts() {
+        // As files, and as bytes (the web version).
+        let files = shipped_fonts();
+        let bytes = Catalog::new(craft_font_catalog::FontEnv { os: craft_font_catalog::Os::None, ..Default::default() }).with_font_service(false);
+        for f in ["LiberationMono-Regular", "DejaVuSans", "NotoSansMath-Regular"] {
+            let path = format!("{}/../../ui/fonts/print/{f}.ttf", env!("CARGO_MANIFEST_DIR"));
+            bytes.add_bytes(std::fs::read(path).unwrap(), craft_font_catalog::Source::Bundled, &craft_font_catalog::Limits::default()).unwrap();
+        }
+        for catalog in [files, bytes] {
+            let fonts = Fonts::new(&catalog);
+            let list = fonts.fallbacks();
+            for c in "\u{2208}\u{2282}\u{21d2}\u{211d}\u{230a}\u{2297}\u{22c6}\u{23de}\u{23df}\u{27e8}\u{1d431}".chars() {
+                assert!(list.iter().any(|f| f.covers(c)), "{c}");
+            }
+            let face = list.iter().find(|f| f.covers('\u{27e8}')).unwrap();
+            assert_eq!(face.shape("x\u{2329}x"), face.shape("x\u{27e8}x"));
+            assert_eq!(face.shape("x\u{3008}x"), face.shape("x\u{27e8}x"));
+            assert_eq!(face.shape("x\u{3008}x")[1].1, 1..4);
+            assert!(face.shape("\u{3008}")[0].0 != 0);
         }
     }
 

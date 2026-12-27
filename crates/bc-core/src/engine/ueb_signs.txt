@@ -1,0 +1,1598 @@
+# UEB for print signs that the UEB tables have no rule for: the code, the sign, its braille ("~" is where a grade 1
+# indicator goes outside grade 1). Double-struck and script letters as script (Rules of UEB 9.2, Guidelines for
+# Technical Material 11.6), a sign inside a shape by physical enclosure (Rules 11.7.3), a crossed sign with the line
+# through the one before; the others are transcriber-defined shapes with their names, as the import's character map
+# writes the signs it knows.
+2000		 
+2001		 
+2002		 
+2003		 
+2004		 
+2005		 
+2006		 
+2007		 
+2008		 
+2009		 
+200a		 
+200b		
+200c		
+200d		
+200e		
+200f		
+2016	‖	_\_\
+2017	‗	@$<double low line>
+201a	‚	,8
+201b	‛	,8
+201e	„	8
+201f	‟	8
+2023	‣	@$<triangular bullet>
+2024	․	4
+2025	‥	44
+2027	‧	4
+2028		 
+2029		 
+202a		
+202b		
+202c		
+202d		
+202e		
+2030	‰	@$<per mille>
+2031	‱	@$<per ten thousand>
+2035	‵	@$<reversed prime>
+2036	‶	@$<reversed double prime>
+2037	‷	@$<reversed triple prime>
+2039	‹	,8
+203a	›	,0
+203b	※	@$<reference mark>
+203c	‼	66
+203d	‽	@$<interrobang>
+203e	‾	@$<overline>
+2040	⁀	@$<character tie>
+2041	⁁	@$<caret insertion point>
+2042	⁂	@$<asterism>
+2043	⁃	@$<hyphen bullet>
+2044	⁄	_/
+2045	⁅	@$<left square bracket with quill>
+2046	⁆	@$<right square bracket with quill>
+206a		
+206b		
+206d		
+206e		
+206f		
+2070	⁰	~9#j
+2074	⁴	~9#d
+2075	⁵	~9#e
+2076	⁶	~9#f
+2077	⁷	~9#g
+2078	⁸	~9#h
+2079	⁹	~9#i
+207c	⁼	~9"7
+207d	⁽	@$<superscript left parenthesis>
+207e	⁾	@$<superscript right parenthesis>
+207f	ⁿ	~9n
+2080	₀	~5#j
+2081	₁	~5#a
+2082	₂	~5#b
+2083	₃	~5#c
+2084	₄	~5#d
+2085	₅	~5#e
+2086	₆	~5#f
+2087	₇	~5#g
+2088	₈	~5#h
+2089	₉	~5#i
+208c	₌	~5"7
+208d	₍	@$<subscript left parenthesis>
+208e	₎	@$<subscript right parenthesis>
+20a0	₠	@$<euro-currency>
+20a1	₡	@$<colon>
+20a2	₢	@$<cruzeiro>
+20a4	₤	@$<lira>
+20a5	₥	@$<mill>
+20a7	₧	@$<peseta>
+20a8	₨	@$<rupee>
+20a9	₩	@$<won>
+20aa	₪	@$<new sheqel>
+20ab	₫	@$<dong>
+20ae	₮	@$<tugrik>
+20b4	₴	@$<hryvnia>
+20bd	₽	@$<ruble>
+20bf	₿	@$<bitcoin>
+2100	℀	@$<account of>
+2101	℁	@$<addressed to the subject>
+2102	ℂ	@2~,c
+2103	℃	^j,c
+2104	℄	@$<centre line>
+2105	℅	@$<care of>
+2106	℆	@$<cada una>
+2107	ℇ	@$<euler constant>
+2108	℈	@$<scruple>
+2109	℉	^j,f
+210a	ℊ	@2~g
+210b	ℋ	@2~,h
+210c	ℌ	^2~,h
+210d	ℍ	@2~,h
+210e	ℎ	~h
+2110	ℐ	@2,i
+2112	ℒ	@2~,l
+2113	ℓ	@2~l
+2114	℔	@$<l b bar>
+2115	ℕ	@2~,n
+2116	№	,no
+2117	℗	@$<sound recording copyright>
+2119	ℙ	@2~,p
+211a	ℚ	@2~,q
+211b	ℛ	@2~,r
+211d	ℝ	@2~,r
+211f	℟	@$<response>
+2120	℠	^,,sm
+2121	℡	,,tel
+2123	℣	@$<versicle>
+2124	ℤ	@2~,z
+2125	℥	@$<ounce>
+2126	Ω	,.w
+2127	℧	@$<inverted ohm>
+2128	ℨ	^2~,z
+2129	℩	@$<turned greek small letter iota>
+212a	K	~,k
+212b	Å	,^$a
+212c	ℬ	@2~,b
+212d	ℭ	^2~,c
+212e	℮	@$<estimated>
+2130	ℰ	@2~,e
+2131	ℱ	@2~,f
+2132	Ⅎ	@$<turned capital f>
+2133	ℳ	@2~,m
+2134	ℴ	@2o
+2139	ℹ	@$<information source>
+213a	℺	@$<rotated capital q>
+213b	℻	@$<facsimile>
+213c	ℼ	@$<double-struck small pi>
+213d	ℽ	@$<double-struck small gamma>
+213e	ℾ	@$<double-struck capital gamma>
+213f	ℿ	@$<double-struck capital pi>
+2140	⅀	@$<double-struck n-ary summation>
+2141	⅁	@$<turned sans-serif capital g>
+2142	⅂	@$<turned sans-serif capital l>
+2143	⅃	@$<reversed sans-serif capital l>
+2144	⅄	@$<turned sans-serif capital y>
+2145	ⅅ	@2~,d
+2146	ⅆ	@2~d
+2147	ⅇ	@2~e
+2148	ⅈ	@2i
+2149	ⅉ	@2~j
+214a	⅊	@$<property line>
+214b	⅋	@$<turned ampersand>
+214c	⅌	@$<per>
+214d	⅍	@$<aktieselskab>
+214e	ⅎ	@$<turned small f>
+214f	⅏	@$<symbol for samaritan source>
+215f	⅟	@$<fraction numerator one>
+2180	ↀ	@$<roman numeral one thousand c d>
+2181	ↁ	@$<roman numeral five thousand>
+2182	ↂ	@$<roman numeral ten thousand>
+2201	∁	@$<complement>
+220e	∎	@$<end of proof>
+2210	∐	@$<n-ary coproduct>
+2214	∔	@$<dot plus>
+2215	∕	_/
+2216	∖	_*
+2219	∙	"4
+221b	∛	@$<cube root>
+221c	∜	@$<fourth root>
+221f	∟	@$<right angle>
+2222	∢	@$<spherical angle>
+2223	∣	_\
+2224	∤	_\@:
+222f	∯	@$<surface integral>
+2230	∰	@$<volume integral>
+2231	∱	@$<clockwise integral>
+2232	∲	@$<clockwise contour integral>
+2233	∳	@$<anticlockwise contour integral>
+2238	∸	@$<dot minus>
+2239	∹	@$<excess>
+223a	∺	@$<geometric proportion>
+223b	∻	@$<homothetic>
+223d	∽	@$<reversed tilde>
+223e	∾	@$<inverted lazy s>
+223f	∿	@$<sine wave>
+2240	≀	@$<wreath product>
+2242	≂	@$<minus tilde>
+2246	≆	@$<approximately but not actually equal to>
+2247	≇	"_9@:
+224a	≊	@$<almost equal or equal to>
+224b	≋	@$<triple tilde>
+224c	≌	@$<all equal to>
+224d	≍	@$<equivalent to>
+224e	≎	@$<geometrically equivalent to>
+2250	≐	@$<approaches the limit>
+2252	≒	@$<approximately equal to or the image of>
+2253	≓	@$<image of or approximately equal to>
+2254	≔	3"7
+2255	≕	"73
+2256	≖	@$<ring in equal to>
+2258	≘	@$<corresponds to>
+2259	≙	@$<estimates>
+225a	≚	@$<equiangular to>
+225b	≛	@$<star equals>
+225c	≜	@$<delta equal to>
+225d	≝	@$<equal to by definition>
+225e	≞	@$<measured by>
+2263	≣	@$<strictly equivalent to>
+2268	≨	@$<less-than but not equal to>
+2269	≩	@$<greater-than but not equal to>
+226c	≬	@$<between>
+226d	≭	@$<not equivalent to>
+2270	≰	_@<@:
+2271	≱	_@>@:
+2272	≲	@$<less-than or equivalent to>
+2273	≳	@$<greater-than or equivalent to>
+2274	≴	@$<neither less-than nor equivalent to>
+2275	≵	@$<neither greater-than nor equivalent to>
+2276	≶	@$<less-than or greater-than>
+2277	≷	@$<greater-than or less-than>
+2278	≸	@$<neither less-than nor greater-than>
+2279	≹	@$<neither greater-than nor less-than>
+227a	≺	@$<precedes>
+227b	≻	@$<succeeds>
+227c	≼	@$<precedes or equal to>
+227d	≽	@$<succeeds or equal to>
+227e	≾	@$<precedes or equivalent to>
+227f	≿	@$<succeeds or equivalent to>
+2280	⊀	@$<does not precede>
+2281	⊁	@$<does not succeed>
+2288	⊈	_^<@:
+2289	⊉	_^>@:
+228c	⊌	@$<multiset>
+228d	⊍	@$<multiset multiplication>
+228e	⊎	@$<multiset union>
+228f	⊏	@$<square image of>
+2290	⊐	@$<square original of>
+2291	⊑	@$<square image of or equal to>
+2292	⊒	@$<square original of or equal to>
+2293	⊓	@$<square cap>
+2294	⊔	@$<square cup>
+2297	⊗	~$=["8
+2298	⊘	~$=[_/
+2299	⊙	~$=["4
+229a	⊚	~$=["0
+229c	⊜	~$=["7
+229d	⊝	~$=[-
+229e	⊞	~$#d["6
+229f	⊟	~$#d["-
+22a0	⊠	~$#d["8
+22a1	⊡	~$#d["4
+22a4	⊤	@$<down tack>
+22a7	⊧	@$<models>
+22a9	⊩	@$<forces>
+22aa	⊪	@$<triple vertical bar right turnstile>
+22ab	⊫	@$<double vertical bar double right turnstile>
+22ac	⊬	_3@:
+22ae	⊮	@$<does not force>
+22af	⊯	@$<negated double vertical bar double right turnstile>
+22b0	⊰	@$<precedes under relation>
+22b1	⊱	@$<succeeds under relation>
+22b6	⊶	@$<original of>
+22b7	⊷	@$<image of>
+22b8	⊸	@$<multimap>
+22b9	⊹	@$<hermitian conjugate matrix>
+22ba	⊺	@$<intercalate>
+22bb	⊻	@$<xor>
+22bc	⊼	@$<nand>
+22bd	⊽	@$<nor>
+22bf	⊿	@$<right triangle>
+22c0	⋀	@8
+22c1	⋁	@6
+22c2	⋂	.8
+22c3	⋃	.6
+22c4	⋄	@$<diamond operator>
+22c6	⋆	@$<star operator>
+22c7	⋇	@$<division times>
+22c8	⋈	@$<bowtie>
+22c9	⋉	@$<left normal factor semidirect product>
+22ca	⋊	@$<right normal factor semidirect product>
+22cb	⋋	@$<left semidirect product>
+22cc	⋌	@$<right semidirect product>
+22cd	⋍	@$<reversed tilde equals>
+22ce	⋎	@$<curly logical or>
+22cf	⋏	@$<curly logical and>
+22d0	⋐	@$<double subset>
+22d1	⋑	@$<double superset>
+22d2	⋒	@$<double intersection>
+22d3	⋓	@$<double union>
+22d4	⋔	@$<pitchfork>
+22d5	⋕	@$<equal and parallel to>
+22d6	⋖	@$<less-than with dot>
+22d7	⋗	@$<greater-than with dot>
+22d8	⋘	@$<very much less-than>
+22d9	⋙	@$<very much greater-than>
+22da	⋚	@$<less-than equal to or greater-than>
+22db	⋛	@$<greater-than equal to or less-than>
+22dc	⋜	@$<equal to or less-than>
+22dd	⋝	@$<equal to or greater-than>
+22de	⋞	@$<equal to or precedes>
+22df	⋟	@$<equal to or succeeds>
+22e0	⋠	@$<does not precede or equal>
+22e1	⋡	@$<does not succeed or equal>
+22e2	⋢	@$<not square image of or equal to>
+22e3	⋣	@$<not square original of or equal to>
+22e4	⋤	@$<square image of or not equal to>
+22e5	⋥	@$<square original of or not equal to>
+22e6	⋦	@$<less-than but not equivalent to>
+22e7	⋧	@$<greater-than but not equivalent to>
+22e8	⋨	@$<precedes but not equivalent to>
+22e9	⋩	@$<succeeds but not equivalent to>
+22ee	⋮	@$<vertical ellipsis>
+22f0	⋰	@$<up right diagonal ellipsis>
+22f1	⋱	@$<down right diagonal ellipsis>
+2300	⌀	@$<diameter>
+2302	⌂	@$<house>
+2303	⌃	@$<up arrowhead>
+2304	⌄	@$<down arrowhead>
+2305	⌅	@$<projective>
+2306	⌆	@$<perspective>
+2307	⌇	@$<wavy line>
+2308	⌈	@$<left ceiling>
+2309	⌉	@$<right ceiling>
+230a	⌊	@$<left floor>
+230b	⌋	@$<right floor>
+230c	⌌	@$<bottom right crop>
+230d	⌍	@$<bottom left crop>
+230e	⌎	@$<top right crop>
+230f	⌏	@$<top left crop>
+2310	⌐	@$<reversed not>
+2311	⌑	@$<square lozenge>
+2313	⌓	@$<segment>
+2314	⌔	@$<sector>
+2315	⌕	@$<telephone recorder>
+2316	⌖	@$<position indicator>
+2317	⌗	@$<viewdata square>
+2318	⌘	@$<place of interest>
+2319	⌙	@$<turned not>
+231a	⌚	@$<watch>
+231b	⌛	@$<hourglass>
+231c	⌜	@$<top left corner>
+231d	⌝	@$<top right corner>
+231e	⌞	@$<bottom left corner>
+231f	⌟	@$<bottom right corner>
+2320	⌠	@$<top half integral>
+2321	⌡	@$<bottom half integral>
+2322	⌢	@$<frown>
+2323	⌣	@$<smile>
+2324	⌤	@$<up arrowhead between two horizontal bars>
+2325	⌥	@$<option key>
+2326	⌦	@$<erase to the right>
+2327	⌧	@$<x in a rectangle box>
+2328	⌨	@$<keyboard>
+232b	⌫	@$<erase to the left>
+232c	⌬	@$<benzene ring>
+232d	⌭	@$<cylindricity>
+232e	⌮	@$<all around-profile>
+232f	⌯	@$<symmetry>
+2330	⌰	@$<total runout>
+2331	⌱	@$<dimension origin>
+2332	⌲	@$<conical taper>
+2333	⌳	@$<slope>
+2335	⌵	@$<countersink>
+2336	⌶	@$<i-beam>
+2337	⌷	@$<squish quad>
+2338	⌸	@$<quad equal>
+2339	⌹	@$<quad divide>
+233a	⌺	@$<quad diamond>
+233b	⌻	@$<quad jot>
+233c	⌼	@$<quad circle>
+233d	⌽	@$<circle stile>
+233e	⌾	@$<circle jot>
+233f	⌿	@$<slash bar>
+2340	⍀	@$<backslash bar>
+2341	⍁	@$<quad slash>
+2342	⍂	@$<quad backslash>
+2343	⍃	@$<quad less-than>
+2344	⍄	@$<quad greater-than>
+2345	⍅	@$<leftwards vane>
+2346	⍆	@$<rightwards vane>
+2347	⍇	@$<quad leftwards arrow>
+2348	⍈	@$<quad rightwards arrow>
+2349	⍉	@$<circle backslash>
+234a	⍊	@$<down tack underbar>
+234b	⍋	@$<delta stile>
+234c	⍌	@$<quad down caret>
+234d	⍍	@$<quad delta>
+234e	⍎	@$<down tack jot>
+234f	⍏	@$<upwards vane>
+2350	⍐	@$<quad upwards arrow>
+2351	⍑	@$<up tack overbar>
+2352	⍒	@$<del stile>
+2353	⍓	@$<quad up caret>
+2354	⍔	@$<quad del>
+2355	⍕	@$<up tack jot>
+2356	⍖	@$<downwards vane>
+2357	⍗	@$<quad downwards arrow>
+2358	⍘	@$<quote underbar>
+2359	⍙	@$<delta underbar>
+235a	⍚	@$<diamond underbar>
+235b	⍛	@$<jot underbar>
+235c	⍜	@$<circle underbar>
+235d	⍝	@$<up shoe jot>
+235e	⍞	@$<quote quad>
+235f	⍟	@$<circle star>
+2360	⍠	@$<quad colon>
+2361	⍡	@$<up tack diaeresis>
+2362	⍢	@$<del diaeresis>
+2363	⍣	@$<star diaeresis>
+2364	⍤	@$<jot diaeresis>
+2365	⍥	@$<circle diaeresis>
+2366	⍦	@$<down shoe stile>
+2367	⍧	@$<left shoe stile>
+2368	⍨	@$<tilde diaeresis>
+2369	⍩	@$<greater-than diaeresis>
+236a	⍪	@$<comma bar>
+236b	⍫	@$<del tilde>
+236d	⍭	@$<stile tilde>
+236e	⍮	@$<semicolon underbar>
+236f	⍯	@$<quad not equal>
+2370	⍰	@$<quad question>
+2371	⍱	@$<down caret tilde>
+2372	⍲	@$<up caret tilde>
+2373	⍳	@$<iota>
+2374	⍴	@$<rho>
+2375	⍵	@$<omega>
+2376	⍶	@$<alpha underbar>
+2377	⍷	@$<epsilon underbar>
+2378	⍸	@$<iota underbar>
+2379	⍹	@$<omega underbar>
+237a	⍺	@$<alpha>
+2500	─	-
+2501	━	-
+2502	│	_\
+2504	┄	@$<light triple dash horizontal>
+2505	┅	@$<heavy triple dash horizontal>
+2506	┆	@$<light triple dash vertical>
+2507	┇	@$<heavy triple dash vertical>
+2508	┈	@$<light quadruple dash horizontal>
+2509	┉	@$<heavy quadruple dash horizontal>
+250a	┊	@$<light quadruple dash vertical>
+250b	┋	@$<heavy quadruple dash vertical>
+250c	┌	"6
+250d	┍	"6
+250e	┎	"6
+250f	┏	"6
+2510	┐	"6
+2511	┑	"6
+2512	┒	"6
+2513	┓	"6
+2514	└	"6
+2515	┕	"6
+2516	┖	"6
+2517	┗	"6
+2518	┘	"6
+2519	┙	"6
+251a	┚	"6
+251b	┛	"6
+251c	├	"6
+251d	┝	"6
+251e	┞	"6
+251f	┟	"6
+2520	┠	"6
+2521	┡	"6
+2522	┢	"6
+2523	┣	"6
+2524	┤	"6
+2525	┥	"6
+2526	┦	"6
+2527	┧	"6
+2528	┨	"6
+2529	┩	"6
+252a	┪	"6
+252b	┫	"6
+252c	┬	"6
+252d	┭	"6
+252e	┮	"6
+252f	┯	"6
+2530	┰	"6
+2531	┱	"6
+2532	┲	"6
+2533	┳	"6
+2534	┴	"6
+2535	┵	"6
+2536	┶	"6
+2537	┷	"6
+2538	┸	"6
+2539	┹	"6
+253a	┺	"6
+253b	┻	"6
+253c	┼	"6
+253d	┽	"6
+253e	┾	"6
+253f	┿	"6
+2540	╀	"6
+2541	╁	"6
+2542	╂	"6
+2543	╃	"6
+2544	╄	"6
+2545	╅	"6
+2546	╆	"6
+2547	╇	"6
+2548	╈	"6
+2549	╉	"6
+254a	╊	"6
+254c	╌	@$<light double dash horizontal>
+254d	╍	@$<heavy double dash horizontal>
+254e	╎	@$<light double dash vertical>
+254f	╏	@$<heavy double dash vertical>
+2550	═	"7
+2551	║	_\_\
+2552	╒	"6
+2553	╓	"6
+2554	╔	"6
+2555	╕	"6
+2556	╖	"6
+2557	╗	"6
+2558	╘	"6
+2559	╙	"6
+255a	╚	"6
+255b	╛	"6
+255c	╜	"6
+255d	╝	"6
+255e	╞	"6
+255f	╟	"6
+2560	╠	"6
+2561	╡	"6
+2562	╢	"6
+2563	╣	"6
+2564	╤	"6
+2565	╥	"6
+2566	╦	"6
+2567	╧	"6
+2568	╨	"6
+2569	╩	"6
+256a	╪	"6
+256b	╫	"6
+256c	╬	"6
+256d	╭	@$<light arc down and right>
+256e	╮	@$<light arc down and left>
+256f	╯	@$<light arc up and left>
+2570	╰	@$<light arc up and right>
+2571	╱	@$<light diagonal upper right to lower left>
+2572	╲	@$<light diagonal upper left to lower right>
+2573	╳	@$<light diagonal cross>
+2574	╴	@$<light left>
+2575	╵	@$<light up>
+2576	╶	@$<light right>
+2577	╷	@$<light down>
+2578	╸	@$<heavy left>
+2579	╹	@$<heavy up>
+257a	╺	@$<heavy right>
+257b	╻	@$<heavy down>
+257c	╼	@$<light left and heavy right>
+257d	╽	@$<light up and heavy down>
+257e	╾	@$<heavy left and light right>
+257f	╿	@$<heavy up and light down>
+2580	▀	@$<upper half block>
+2581	▁	@$<lower one eighth block>
+2582	▂	@$<lower one quarter block>
+2583	▃	@$<lower three eighths block>
+2584	▄	@$<lower half block>
+2585	▅	@$<lower five eighths block>
+2586	▆	@$<lower three quarters block>
+2587	▇	@$<lower seven eighths block>
+2588	█	@$<full block>
+2589	▉	@$<left seven eighths block>
+258a	▊	@$<left three quarters block>
+258b	▋	@$<left five eighths block>
+258c	▌	@$<left half block>
+258d	▍	@$<left three eighths block>
+258e	▎	@$<left one quarter block>
+258f	▏	@$<left one eighth block>
+2590	▐	@$<right half block>
+2591	░	@$<light shade>
+2592	▒	@$<medium shade>
+2593	▓	@$<dark shade>
+2594	▔	@$<upper one eighth block>
+2595	▕	@$<right one eighth block>
+2596	▖	@$<quadrant lower left>
+2597	▗	@$<quadrant lower right>
+2598	▘	@$<quadrant upper left>
+2599	▙	@$<quadrant upper left and lower left and lower right>
+259a	▚	@$<quadrant upper left and lower right>
+259b	▛	@$<quadrant upper left and upper right and lower left>
+259c	▜	@$<quadrant upper left and upper right and lower>
+259d	▝	@$<quadrant upper right>
+259e	▞	@$<quadrant upper right and lower left>
+259f	▟	@$<quadrant upper right and lower left and lower>
+25a2	▢	@$<white square with rounded corners>
+25a3	▣	@$<white square containing black small square>
+25a4	▤	@$<square with horizontal fill>
+25a5	▥	@$<square with vertical fill>
+25a6	▦	@$<square with orthogonal crosshatch fill>
+25a8	▨	@$<square with upper right to lower left fill>
+25aa	▪	_$#d
+25ab	▫	~$#d
+25ac	▬	@$<black rectangle>
+25ad	▭	@$<white rectangle>
+25ae	▮	@$<black vertical rectangle>
+25af	▯	@$<white vertical rectangle>
+25b0	▰	@$<black parallelogram>
+25b1	▱	@$<white parallelogram>
+25b4	▴	_$#c
+25b5	▵	~$#c
+25b6	▶	@$<black right-pointing triangle>
+25b7	▷	@$<white right-pointing triangle>
+25b8	▸	@$<black right-pointing small triangle>
+25b9	▹	@$<white right-pointing small triangle>
+25ba	►	@$<black right-pointing pointer>
+25bb	▻	@$<white right-pointing pointer>
+25bc	▼	@$<black down-pointing triangle>
+25bd	▽	@$<white down-pointing triangle>
+25be	▾	@$<black down-pointing small triangle>
+25bf	▿	@$<white down-pointing small triangle>
+25c0	◀	@$<black left-pointing triangle>
+25c1	◁	@$<white left-pointing triangle>
+25c2	◂	@$<black left-pointing small triangle>
+25c3	◃	@$<white left-pointing small triangle>
+25c4	◄	@$<black left-pointing pointer>
+25c5	◅	@$<white left-pointing pointer>
+25c6	◆	@$<black diamond>
+25c7	◇	@$<white diamond>
+25c8	◈	@$<white diamond containing black small diamond>
+25c9	◉	@$<fisheye>
+25ca	◊	@$<lozenge>
+25cc	◌	@$<dotted circle>
+25ce	◎	@$<bullseye>
+25cf	●	_$=
+25d0	◐	@$<circle with left half black>
+25d1	◑	@$<circle with right half black>
+25d2	◒	@$<circle with lower half black>
+25d3	◓	@$<circle with upper half black>
+25d4	◔	@$<circle with upper right quadrant black>
+25d5	◕	@$<circle with all but upper left quadrant black>
+25d6	◖	@$<left half black circle>
+25d7	◗	@$<right half black circle>
+25d8	◘	@$<inverse bullet>
+25d9	◙	@$<inverse white circle>
+25da	◚	@$<upper half inverse white circle>
+25db	◛	@$<lower half inverse white circle>
+25dc	◜	@$<upper left quadrant circular arc>
+25dd	◝	@$<upper right quadrant circular arc>
+25de	◞	@$<lower right quadrant circular arc>
+25df	◟	@$<lower left quadrant circular arc>
+25e0	◠	@$<upper half circle>
+25e1	◡	@$<lower half circle>
+25e2	◢	@$<black lower right triangle>
+25e3	◣	@$<black lower left triangle>
+25e4	◤	@$<black upper left triangle>
+25e5	◥	@$<black upper right triangle>
+25e7	◧	@$<square with left half black>
+25e8	◨	@$<square with right half black>
+25e9	◩	@$<square with upper left diagonal half black>
+25ea	◪	@$<square with lower right diagonal half black>
+25eb	◫	@$<white square with vertical bisecting line>
+25ec	◬	@$<white up-pointing triangle with dot>
+25ed	◭	@$<up-pointing triangle with left half black>
+25ee	◮	@$<up-pointing triangle with right half black>
+25ef	◯	~$=
+2600	☀	@$<black sun with rays>
+2601	☁	@$<cloud>
+2602	☂	@$<umbrella>
+2603	☃	@$<snowman>
+2604	☄	@$<comet>
+2605	★	@$<black star>
+2606	☆	@$<white star>
+2607	☇	@$<lightning>
+2608	☈	@$<thunderstorm>
+2609	☉	@$<sun>
+260a	☊	@$<ascending node>
+260b	☋	@$<descending node>
+260c	☌	@$<conjunction>
+260d	☍	@$<opposition>
+260e	☎	@$<black telephone>
+260f	☏	@$<white telephone>
+2610	☐	@$<ballot box>
+2611	☑	@$<ballot box with check>
+2612	☒	@$<ballot box with x>
+2613	☓	@$<saltire>
+2614	☔	@$<umbrella with rain drops>
+2615	☕	@$<hot beverage>
+2616	☖	@$<white shogi piece>
+2617	☗	@$<black shogi piece>
+2618	☘	@$<shamrock>
+2619	☙	@$<reversed rotated floral heart bullet>
+261a	☚	@$<black left pointing index>
+261b	☛	@$<black right pointing index>
+261c	☜	@$<white left pointing index>
+261d	☝	@$<white up pointing index>
+261e	☞	@$<white right pointing index>
+261f	☟	@$<white down pointing index>
+2620	☠	@$<skull and crossbones>
+2621	☡	@$<caution>
+2622	☢	@$<radioactive>
+2623	☣	@$<biohazard>
+2624	☤	@$<caduceus>
+2625	☥	@$<ankh>
+2626	☦	@$<orthodox cross>
+2627	☧	@$<chi rho>
+2628	☨	@$<cross of lorraine>
+2629	☩	@$<cross of jerusalem>
+262a	☪	@$<star and crescent>
+262b	☫	@$<farsi>
+262c	☬	@$<adi shakti>
+262d	☭	@$<hammer and sickle>
+262e	☮	@$<peace>
+262f	☯	@$<yin yang>
+2630	☰	@$<trigram for heaven>
+2631	☱	@$<trigram for lake>
+2632	☲	@$<trigram for fire>
+2633	☳	@$<trigram for thunder>
+2634	☴	@$<trigram for wind>
+2635	☵	@$<trigram for water>
+2636	☶	@$<trigram for mountain>
+2637	☷	@$<trigram for earth>
+2638	☸	@$<wheel of dharma>
+2639	☹	@$<white frowning face>
+263a	☺	@$<white smiling face>
+263b	☻	@$<black smiling face>
+263c	☼	@$<white sun with rays>
+263d	☽	@$<first quarter moon>
+263e	☾	@$<last quarter moon>
+263f	☿	@$<mercury>
+2641	♁	@$<earth>
+2643	♃	@$<jupiter>
+2644	♄	@$<saturn>
+2645	♅	@$<uranus>
+2646	♆	@$<neptune>
+2647	♇	@$<pluto>
+2648	♈	@$<aries>
+2649	♉	@$<taurus>
+264a	♊	@$<gemini>
+264b	♋	@$<cancer>
+264c	♌	@$<leo>
+264d	♍	@$<virgo>
+264e	♎	@$<libra>
+264f	♏	@$<scorpius>
+2650	♐	@$<sagittarius>
+2651	♑	@$<capricorn>
+2652	♒	@$<aquarius>
+2653	♓	@$<pisces>
+2654	♔	@$<white chess king>
+2655	♕	@$<white chess queen>
+2656	♖	@$<white chess rook>
+2657	♗	@$<white chess bishop>
+2658	♘	@$<white chess knight>
+2659	♙	@$<white chess pawn>
+265a	♚	@$<black chess king>
+265b	♛	@$<black chess queen>
+265c	♜	@$<black chess rook>
+265d	♝	@$<black chess bishop>
+265e	♞	@$<black chess knight>
+265f	♟	@$<black chess pawn>
+2660	♠	@$<black spade suit>
+2661	♡	@$<white heart suit>
+2662	♢	@$<white diamond suit>
+2663	♣	@$<black club suit>
+2664	♤	@$<white spade suit>
+2665	♥	@$<black heart suit>
+2666	♦	@$<black diamond suit>
+2667	♧	@$<white club suit>
+2668	♨	@$<hot springs>
+2669	♩	@$<quarter note>
+266a	♪	@$<eighth note>
+266b	♫	@$<beamed eighth notes>
+266c	♬	@$<beamed sixteenth notes>
+2670	♰	@$<west syriac cross>
+2671	♱	@$<east syriac cross>
+2672	♲	@$<universal recycling>
+2673	♳	@$<recycling symbol for type-1 plastics>
+2674	♴	@$<recycling symbol for type-2 plastics>
+2675	♵	@$<recycling symbol for type-3 plastics>
+2676	♶	@$<recycling symbol for type-4 plastics>
+2677	♷	@$<recycling symbol for type-5 plastics>
+2678	♸	@$<recycling symbol for type-6 plastics>
+2679	♹	@$<recycling symbol for type-7 plastics>
+267a	♺	@$<recycling symbol for generic materials>
+267b	♻	@$<black universal recycling>
+267c	♼	@$<recycled paper>
+267d	♽	@$<partially-recycled paper>
+267e	♾	@$<permanent paper>
+267f	♿	@$<wheelchair>
+2680	⚀	@$<die face-1>
+2681	⚁	@$<die face-2>
+2682	⚂	@$<die face-3>
+2683	⚃	@$<die face-4>
+2684	⚄	@$<die face-5>
+2685	⚅	@$<die face-6>
+2686	⚆	@$<white circle with dot right>
+2687	⚇	@$<white circle with two dots>
+2688	⚈	@$<black circle with white dot right>
+2689	⚉	@$<black circle with two white dots>
+268a	⚊	@$<monogram for yang>
+268b	⚋	@$<monogram for yin>
+268c	⚌	@$<digram for greater yang>
+268d	⚍	@$<digram for lesser yin>
+268e	⚎	@$<digram for lesser yang>
+268f	⚏	@$<digram for greater yin>
+2690	⚐	@$<white flag>
+2691	⚑	@$<black flag>
+2692	⚒	@$<hammer and pick>
+2693	⚓	@$<anchor>
+2694	⚔	@$<crossed swords>
+2695	⚕	@$<staff of aesculapius>
+2696	⚖	@$<scales>
+2697	⚗	@$<alembic>
+2698	⚘	@$<flower>
+2699	⚙	@$<gear>
+269a	⚚	@$<staff of hermes>
+269b	⚛	@$<atom>
+269c	⚜	@$<fleur-de-lis>
+269d	⚝	@$<outlined white star>
+269e	⚞	@$<three lines converging right>
+269f	⚟	@$<three lines converging left>
+26a0	⚠	@$<warning>
+26a1	⚡	@$<high voltage>
+26a2	⚢	@$<doubled female>
+26a3	⚣	@$<doubled male>
+26a4	⚤	@$<interlocked female and male>
+26a5	⚥	@$<male and female>
+26a6	⚦	@$<male with stroke>
+26a7	⚧	@$<male with stroke and male and female>
+26a8	⚨	@$<vertical male with stroke>
+26a9	⚩	@$<horizontal male with stroke>
+26aa	⚪	~$=
+26ab	⚫	_$=
+26ac	⚬	@$<medium small white circle>
+26ad	⚭	@$<marriage>
+26ae	⚮	@$<divorce>
+26af	⚯	@$<unmarried partnership>
+26b0	⚰	@$<coffin>
+26b1	⚱	@$<funeral urn>
+26b2	⚲	@$<neuter>
+26b3	⚳	@$<ceres>
+26b4	⚴	@$<pallas>
+26b5	⚵	@$<juno>
+26b6	⚶	@$<vesta>
+26b7	⚷	@$<chiron>
+26b8	⚸	@$<black moon lilith>
+26b9	⚹	@$<sextile>
+26ba	⚺	@$<semisextile>
+26bb	⚻	@$<quincunx>
+26bc	⚼	@$<sesquiquadrate>
+26bd	⚽	@$<soccer ball>
+26be	⚾	@$<baseball>
+26bf	⚿	@$<squared key>
+26c0	⛀	@$<white draughts man>
+26c1	⛁	@$<white draughts king>
+26c2	⛂	@$<black draughts man>
+26c3	⛃	@$<black draughts king>
+26c4	⛄	@$<snowman without snow>
+26c5	⛅	@$<sun behind cloud>
+26c6	⛆	@$<rain>
+26c7	⛇	@$<black snowman>
+26c8	⛈	@$<thunder cloud and rain>
+26c9	⛉	@$<turned white shogi piece>
+26ca	⛊	@$<turned black shogi piece>
+26cb	⛋	@$<white diamond in square>
+26cc	⛌	@$<crossing lanes>
+26cd	⛍	@$<disabled car>
+26ce	⛎	@$<ophiuchus>
+26cf	⛏	@$<pick>
+26d0	⛐	@$<car sliding>
+26d1	⛑	@$<helmet with white cross>
+26d2	⛒	@$<circled crossing lanes>
+26d3	⛓	@$<chains>
+26d4	⛔	@$<no entry>
+26d5	⛕	@$<alternate one-way left way traffic>
+26d6	⛖	@$<black two-way left way traffic>
+26d7	⛗	@$<white two-way left way traffic>
+26d8	⛘	@$<black left lane merge>
+26d9	⛙	@$<white left lane merge>
+26da	⛚	@$<drive slow>
+26db	⛛	@$<heavy white down-pointing triangle>
+26dc	⛜	@$<left closed entry>
+26dd	⛝	@$<squared saltire>
+26de	⛞	@$<falling diagonal in white circle in black square>
+26df	⛟	@$<black truck>
+26e0	⛠	@$<restricted left entry-1>
+26e1	⛡	@$<restricted left entry-2>
+26e2	⛢	@$<astronomical symbol for uranus>
+26e3	⛣	@$<heavy circle with stroke and two dots above>
+26e4	⛤	@$<pentagram>
+26e5	⛥	@$<right-handed interlaced pentagram>
+26e6	⛦	@$<left-handed interlaced pentagram>
+26e7	⛧	@$<inverted pentagram>
+26e8	⛨	@$<black cross on shield>
+26e9	⛩	@$<shinto shrine>
+26ea	⛪	@$<church>
+26eb	⛫	@$<castle>
+26ec	⛬	@$<historic site>
+26ed	⛭	@$<gear without hub>
+26ee	⛮	@$<gear with handles>
+26ef	⛯	@$<map symbol for lighthouse>
+26f0	⛰	@$<mountain>
+26f1	⛱	@$<umbrella on ground>
+26f2	⛲	@$<fountain>
+26f3	⛳	@$<flag in hole>
+26f4	⛴	@$<ferry>
+26f5	⛵	@$<sailboat>
+26f6	⛶	@$<square four corners>
+26f7	⛷	@$<skier>
+26f8	⛸	@$<ice skate>
+26f9	⛹	@$<person with ball>
+26fa	⛺	@$<tent>
+26fb	⛻	@$<japanese bank>
+26fc	⛼	@$<headstone graveyard>
+26fd	⛽	@$<fuel pump>
+26fe	⛾	@$<cup on black square>
+26ff	⛿	@$<white flag with horizontal middle black stripe>
+2701	✁	@$<upper blade scissors>
+2702	✂	@$<black scissors>
+2703	✃	@$<lower blade scissors>
+2704	✄	@$<white scissors>
+2706	✆	@$<telephone location>
+2707	✇	@$<tape drive>
+2708	✈	@$<airplane>
+2709	✉	@$<envelope>
+270c	✌	@$<victory hand>
+270d	✍	@$<writing hand>
+270e	✎	@$<lower right pencil>
+270f	✏	@$<pencil>
+2710	✐	@$<upper right pencil>
+2711	✑	@$<white nib>
+2712	✒	@$<black nib>
+2715	✕	@$<multiplication x>
+2716	✖	@$<heavy multiplication x>
+2717	✗	@$<ballot x>
+2718	✘	@$<heavy ballot x>
+2719	✙	@$<outlined greek cross>
+271a	✚	@$<heavy greek cross>
+271b	✛	@$<open centre cross>
+271c	✜	@$<heavy open centre cross>
+271d	✝	@$<latin cross>
+271e	✞	@$<shadowed white latin cross>
+271f	✟	@$<outlined latin cross>
+2720	✠	@$<maltese cross>
+2721	✡	@$<star of david>
+2722	✢	@$<four teardrop-spoked asterisk>
+2723	✣	@$<four balloon-spoked asterisk>
+2724	✤	@$<heavy four balloon-spoked asterisk>
+2725	✥	@$<four club-spoked asterisk>
+2726	✦	@$<black four pointed star>
+2727	✧	@$<white four pointed star>
+2729	✩	@$<stress outlined white star>
+272a	✪	@$<circled white star>
+272b	✫	@$<open centre black star>
+272c	✬	@$<black centre white star>
+272d	✭	@$<outlined black star>
+272e	✮	@$<heavy outlined black star>
+272f	✯	@$<pinwheel star>
+2730	✰	@$<shadowed white star>
+2731	✱	@$<heavy asterisk>
+2732	✲	@$<open centre asterisk>
+2733	✳	@$<eight spoked asterisk>
+2734	✴	@$<eight pointed black star>
+2735	✵	@$<eight pointed pinwheel star>
+2736	✶	@$<six pointed black star>
+2737	✷	@$<eight pointed rectilinear black star>
+2738	✸	@$<heavy eight pointed rectilinear black star>
+2739	✹	@$<twelve pointed black star>
+273a	✺	@$<sixteen pointed asterisk>
+273b	✻	@$<teardrop-spoked asterisk>
+273c	✼	@$<open centre teardrop-spoked asterisk>
+273d	✽	@$<heavy teardrop-spoked asterisk>
+273e	✾	@$<six petalled black and white florette>
+273f	✿	@$<black florette>
+2740	❀	@$<white florette>
+2741	❁	@$<eight petalled outlined black florette>
+2742	❂	@$<circled open centre eight pointed star>
+2743	❃	@$<heavy teardrop-spoked pinwheel asterisk>
+2744	❄	@$<snowflake>
+2745	❅	@$<tight trifoliate snowflake>
+2746	❆	@$<heavy chevron snowflake>
+2747	❇	@$<sparkle>
+2748	❈	@$<heavy sparkle>
+2749	❉	@$<balloon-spoked asterisk>
+274a	❊	@$<eight teardrop-spoked propeller asterisk>
+274b	❋	@$<heavy eight teardrop-spoked propeller asterisk>
+274d	❍	@$<shadowed white circle>
+274f	❏	@$<lower right drop-shadowed white square>
+2750	❐	@$<upper right drop-shadowed white square>
+2751	❑	@$<lower right shadowed white square>
+2752	❒	@$<upper right shadowed white square>
+2756	❖	@$<black diamond minus white x>
+2757	❗	@$<heavy exclamation mark>
+2758	❘	@$<light vertical bar>
+2759	❙	@$<medium vertical bar>
+275a	❚	@$<heavy vertical bar>
+275b	❛	,8
+275c	❜	,0
+275d	❝	8
+275e	❞	0
+2761	❡	@$<curved stem paragraph sign ornament>
+2762	❢	@$<heavy exclamation mark ornament>
+2763	❣	@$<heavy heart exclamation mark ornament>
+2764	❤	@$<heavy black heart>
+2765	❥	@$<rotated heavy black heart bullet>
+2766	❦	@$<floral heart>
+2767	❧	@$<rotated floral heart bullet>
+2768	❨	"<
+2769	❩	">
+276a	❪	"<
+276b	❫	">
+276c	❬	@<
+276d	❭	@>
+276e	❮	@$<heavy left-pointing angle quotation mark ornament>
+276f	❯	@$<heavy right-pointing angle quotation mark ornament>
+2770	❰	@$<heavy left-pointing angle bracket ornament>
+2771	❱	@$<heavy right-pointing angle bracket ornament>
+2772	❲	@$<light left tortoise shell bracket ornament>
+2773	❳	@$<light right tortoise shell bracket ornament>
+2774	❴	_<
+2775	❵	_>
+2776	❶	@$<negative circled digit one>
+2777	❷	@$<negative circled digit two>
+2778	❸	@$<negative circled digit three>
+2779	❹	@$<negative circled digit four>
+277a	❺	@$<negative circled digit five>
+277b	❻	@$<negative circled digit six>
+277c	❼	@$<negative circled digit seven>
+277d	❽	@$<negative circled digit eight>
+277e	❾	@$<negative circled digit nine>
+277f	❿	@$<negative circled number ten>
+2780	➀	@$<circled sans-serif digit one>
+2781	➁	@$<circled sans-serif digit two>
+2782	➂	@$<circled sans-serif digit three>
+2783	➃	@$<circled sans-serif digit four>
+2784	➄	@$<circled sans-serif digit five>
+2785	➅	@$<circled sans-serif digit six>
+2786	➆	@$<circled sans-serif digit seven>
+2787	➇	@$<circled sans-serif digit eight>
+2788	➈	@$<circled sans-serif digit nine>
+2789	➉	@$<circled sans-serif number ten>
+278a	➊	@$<negative circled sans-serif digit one>
+278b	➋	@$<negative circled sans-serif digit two>
+278c	➌	@$<negative circled sans-serif digit three>
+278d	➍	@$<negative circled sans-serif digit four>
+278e	➎	@$<negative circled sans-serif digit five>
+278f	➏	@$<negative circled sans-serif digit six>
+2790	➐	@$<negative circled sans-serif digit seven>
+2791	➑	@$<negative circled sans-serif digit eight>
+2792	➒	@$<negative circled sans-serif digit nine>
+2793	➓	@$<negative circled sans-serif number ten>
+27c0	⟀	@$<three dimensional angle>
+27c1	⟁	@$<white triangle containing small white triangle>
+27c3	⟃	@$<open subset>
+27c4	⟄	@$<open superset>
+27c5	⟅	@$<left s-shaped bag delimiter>
+27c6	⟆	@$<right s-shaped bag delimiter>
+27c7	⟇	@$<or with dot inside>
+27c8	⟈	@$<reverse solidus preceding subset>
+27c9	⟉	@$<superset preceding solidus>
+27ca	⟊	@$<vertical bar with horizontal stroke>
+27d0	⟐	@$<white diamond with centred dot>
+27d1	⟑	@$<and with dot>
+27d2	⟒	@$<element of opening upwards>
+27d3	⟓	@$<lower right corner with dot>
+27d4	⟔	@$<upper left corner with dot>
+27d5	⟕	@$<left outer join>
+27d6	⟖	@$<right outer join>
+27d7	⟗	@$<full outer join>
+27d8	⟘	@$<large up tack>
+27d9	⟙	@$<large down tack>
+27da	⟚	@$<left and right double turnstile>
+27db	⟛	@$<left and right tack>
+27dc	⟜	@$<left multimap>
+27dd	⟝	@$<long right tack>
+27de	⟞	@$<long left tack>
+27df	⟟	@$<up tack with circle above>
+27e0	⟠	@$<lozenge divided by horizontal rule>
+27e1	⟡	@$<white concave-sided diamond>
+27e2	⟢	@$<white concave-sided diamond with leftwards tick>
+27e3	⟣	@$<white concave-sided diamond with rightwards tick>
+27e4	⟤	@$<white square with leftwards tick>
+27e5	⟥	@$<white square with rightwards tick>
+27e6	⟦	@$<left white square bracket>
+27e7	⟧	@$<right white square bracket>
+27ea	⟪	@$<left double angle bracket>
+27eb	⟫	@$<right double angle bracket>
+27ec	⟬	@$<left white tortoise shell bracket>
+27ed	⟭	@$<right white tortoise shell bracket>
+2900	⤀	@$<rightwards two-headed arrow with vertical stroke>
+2901	⤁	@$<rightwards two-headed arrow with double vertical>
+2902	⤂	@$<leftwards double arrow with vertical stroke>
+2903	⤃	@$<rightwards double arrow with vertical stroke>
+2904	⤄	@$<left right double arrow with vertical stroke>
+2905	⤅	@$<rightwards two-headed arrow from bar>
+2906	⤆	@$<leftwards double arrow from bar>
+2907	⤇	@$<rightwards double arrow from bar>
+2908	⤈	@$<downwards arrow with horizontal stroke>
+2909	⤉	@$<upwards arrow with horizontal stroke>
+290a	⤊	@$<upwards triple arrow>
+290b	⤋	@$<downwards triple arrow>
+290c	⤌	@$<leftwards double dash arrow>
+290d	⤍	@$<rightwards double dash arrow>
+290e	⤎	@$<leftwards triple dash arrow>
+290f	⤏	@$<rightwards triple dash arrow>
+2910	⤐	@$<rightwards two-headed triple dash arrow>
+2911	⤑	@$<rightwards arrow with dotted stem>
+2912	⤒	@$<upwards arrow to bar>
+2913	⤓	@$<downwards arrow to bar>
+2914	⤔	@$<rightwards arrow with tail with vertical stroke>
+2915	⤕	@$<rightwards arrow with tail with double vertical>
+2916	⤖	@$<rightwards two-headed arrow with tail>
+2917	⤗	@$<rightwards two-headed arrow with tail with>
+2918	⤘	@$<rightwards two-headed arrow with tail with double>
+2919	⤙	@$<leftwards arrow-tail>
+291a	⤚	@$<rightwards arrow-tail>
+291b	⤛	@$<leftwards double arrow-tail>
+291c	⤜	@$<rightwards double arrow-tail>
+291d	⤝	@$<leftwards arrow to black diamond>
+291e	⤞	@$<rightwards arrow to black diamond>
+291f	⤟	@$<leftwards arrow from bar to black diamond>
+2920	⤠	@$<rightwards arrow from bar to black diamond>
+2921	⤡	@$<north west and south east arrow>
+2923	⤣	@$<north west arrow with hook>
+2924	⤤	@$<north east arrow with hook>
+2925	⤥	@$<south east arrow with hook>
+2926	⤦	@$<south west arrow with hook>
+2927	⤧	@$<north west arrow and north east arrow>
+2928	⤨	@$<north east arrow and south east arrow>
+2929	⤩	@$<south east arrow and south west arrow>
+292a	⤪	@$<south west arrow and north west arrow>
+292b	⤫	@$<rising diagonal crossing falling diagonal>
+292c	⤬	@$<falling diagonal crossing rising diagonal>
+292d	⤭	@$<south east arrow crossing north east arrow>
+292e	⤮	@$<north east arrow crossing south east arrow>
+292f	⤯	@$<falling diagonal crossing north east arrow>
+2930	⤰	@$<rising diagonal crossing south east arrow>
+2931	⤱	@$<north east arrow crossing north west arrow>
+2932	⤲	@$<north west arrow crossing north east arrow>
+2933	⤳	@$<wave arrow pointing directly right>
+2934	⤴	@$<arrow pointing rightwards then curving upwards>
+2935	⤵	@$<arrow pointing rightwards then curving downwards>
+2936	⤶	@$<arrow pointing downwards then curving leftwards>
+2937	⤷	@$<arrow pointing downwards then curving rightwards>
+2938	⤸	@$<right-side arc clockwise arrow>
+2939	⤹	@$<left-side arc anticlockwise arrow>
+293a	⤺	@$<top arc anticlockwise arrow>
+293b	⤻	@$<bottom arc anticlockwise arrow>
+293c	⤼	@$<top arc clockwise arrow with minus>
+293d	⤽	@$<top arc anticlockwise arrow with plus>
+293e	⤾	@$<lower right semicircular clockwise arrow>
+293f	⤿	@$<lower left semicircular anticlockwise arrow>
+2940	⥀	@$<anticlockwise closed circle arrow>
+2941	⥁	@$<clockwise closed circle arrow>
+2943	⥃	@$<leftwards arrow above short rightwards arrow>
+2945	⥅	@$<rightwards arrow with plus below>
+2946	⥆	@$<leftwards arrow with plus below>
+2947	⥇	@$<rightwards arrow through x>
+2948	⥈	@$<left right arrow through small circle>
+2949	⥉	@$<upwards two-headed arrow from small circle>
+294a	⥊	@$<left barb up right barb down harpoon>
+294b	⥋	@$<left barb down right barb up harpoon>
+294c	⥌	@$<up barb right down barb left harpoon>
+294d	⥍	@$<up barb left down barb right harpoon>
+294e	⥎	@$<left barb up right barb up harpoon>
+294f	⥏	@$<up barb right down barb right harpoon>
+2950	⥐	@$<left barb down right barb down harpoon>
+2951	⥑	@$<up barb left down barb left harpoon>
+2952	⥒	@$<leftwards harpoon with barb up to bar>
+2953	⥓	@$<rightwards harpoon with barb up to bar>
+2954	⥔	@$<upwards harpoon with barb right to bar>
+2955	⥕	@$<downwards harpoon with barb right to bar>
+2956	⥖	@$<leftwards harpoon with barb down to bar>
+2957	⥗	@$<rightwards harpoon with barb down to bar>
+2958	⥘	@$<upwards harpoon with barb left to bar>
+2959	⥙	@$<downwards harpoon with barb left to bar>
+295a	⥚	@$<leftwards harpoon with barb up from bar>
+295b	⥛	@$<rightwards harpoon with barb up from bar>
+295c	⥜	@$<upwards harpoon with barb right from bar>
+295d	⥝	@$<downwards harpoon with barb right from bar>
+295e	⥞	@$<leftwards harpoon with barb down from bar>
+295f	⥟	@$<rightwards harpoon with barb down from bar>
+2960	⥠	@$<upwards harpoon with barb left from bar>
+2961	⥡	@$<downwards harpoon with barb left from bar>
+2962	⥢	@$<leftwards harpoon with barb up above leftwards>
+2963	⥣	@$<upwards harpoon with barb left beside upwards>
+2964	⥤	@$<rightwards harpoon with barb up above rightwards>
+2965	⥥	@$<downwards harpoon with barb left beside downwards>
+2966	⥦	@$<leftwards harpoon with barb up above rightwards>
+2967	⥧	@$<leftwards harpoon with barb down above rightwards>
+2968	⥨	@$<rightwards harpoon with barb up above leftwards>
+2969	⥩	@$<rightwards harpoon with barb down above leftwards>
+296a	⥪	@$<leftwards harpoon with barb up above long dash>
+296b	⥫	@$<leftwards harpoon with barb down below long dash>
+296c	⥬	@$<rightwards harpoon with barb up above long dash>
+296d	⥭	@$<rightwards harpoon with barb down below long dash>
+296e	⥮	@$<upwards harpoon with barb left beside downwards>
+296f	⥯	@$<downwards harpoon with barb left beside upwards>
+2970	⥰	@$<right double arrow with rounded head>
+2971	⥱	@$<equals sign above rightwards arrow>
+2972	⥲	@$<tilde operator above rightwards arrow>
+2973	⥳	@$<leftwards arrow above tilde operator>
+2974	⥴	@$<rightwards arrow above tilde operator>
+2975	⥵	@$<rightwards arrow above almost equal to>
+2976	⥶	@$<less-than above leftwards arrow>
+2977	⥷	@$<leftwards arrow through less-than>
+2978	⥸	@$<greater-than above rightwards arrow>
+2979	⥹	@$<subset above rightwards arrow>
+297a	⥺	@$<leftwards arrow through subset>
+297b	⥻	@$<superset above leftwards arrow>
+297c	⥼	@$<left fish tail>
+297d	⥽	@$<right fish tail>
+297e	⥾	@$<up fish tail>
+297f	⥿	@$<down fish tail>
+2981	⦁	@$<z notation spot>
+2982	⦂	@$<z notation type colon>
+2983	⦃	@$<left white curly bracket>
+2984	⦄	@$<right white curly bracket>
+2985	⦅	@$<left white parenthesis>
+2986	⦆	@$<right white parenthesis>
+2987	⦇	@$<z notation left image bracket>
+2988	⦈	@$<z notation right image bracket>
+2989	⦉	@$<z notation left binding bracket>
+298a	⦊	@$<z notation right binding bracket>
+298b	⦋	@$<left square bracket with underbar>
+298c	⦌	@$<right square bracket with underbar>
+298d	⦍	@$<left square bracket with tick in top corner>
+298e	⦎	@$<right square bracket with tick in bottom corner>
+298f	⦏	@$<left square bracket with tick in bottom corner>
+2990	⦐	@$<right square bracket with tick in top corner>
+2991	⦑	@$<left angle bracket with dot>
+2992	⦒	@$<right angle bracket with dot>
+2993	⦓	@$<left arc less-than bracket>
+2994	⦔	@$<right arc greater-than bracket>
+2995	⦕	@$<double left arc greater-than bracket>
+2996	⦖	@$<double right arc less-than bracket>
+2997	⦗	@$<left black tortoise shell bracket>
+2998	⦘	@$<right black tortoise shell bracket>
+2999	⦙	@$<dotted fence>
+299a	⦚	@$<vertical zigzag line>
+299b	⦛	@$<measured angle opening left>
+299c	⦜	@$<right angle variant with square>
+299d	⦝	@$<measured right angle with dot>
+299e	⦞	@$<angle with s inside>
+299f	⦟	@$<acute angle>
+29a0	⦠	@$<spherical angle opening left>
+29a1	⦡	@$<spherical angle opening up>
+29a2	⦢	@$<turned angle>
+29a3	⦣	@$<reversed angle>
+29a4	⦤	@$<angle with underbar>
+29a5	⦥	@$<reversed angle with underbar>
+29a6	⦦	@$<oblique angle opening up>
+29a7	⦧	@$<oblique angle opening down>
+29a8	⦨	@$<measured angle with open arm ending in arrow>
+29a9	⦩	@$<measured angle with open arm ending in arrow>
+29aa	⦪	@$<measured angle with open arm ending in arrow>
+29ab	⦫	@$<measured angle with open arm ending in arrow>
+29ac	⦬	@$<measured angle with open arm ending in arrow>
+29ad	⦭	@$<measured angle with open arm ending in arrow>
+29ae	⦮	@$<measured angle with open arm ending in arrow>
+29af	⦯	@$<measured angle with open arm ending in arrow>
+29b0	⦰	@$<reversed empty set>
+29b1	⦱	@$<empty set with overbar>
+29b2	⦲	@$<empty set with small circle above>
+29b3	⦳	@$<empty set with right arrow above>
+29b4	⦴	@$<empty set with left arrow above>
+29b5	⦵	@$<circle with horizontal bar>
+29b6	⦶	@$<circled vertical bar>
+29b7	⦷	@$<circled parallel>
+29b8	⦸	@$<circled reverse solidus>
+29b9	⦹	@$<circled perpendicular>
+29ba	⦺	@$<circle divided by horizontal bar and top half>
+29bb	⦻	@$<circle with superimposed x>
+29bc	⦼	@$<circled anticlockwise-rotated division>
+29bd	⦽	@$<up arrow through circle>
+29be	⦾	@$<circled white bullet>
+29bf	⦿	@$<circled bullet>
+29c0	⧀	@$<circled less-than>
+29c1	⧁	@$<circled greater-than>
+29c2	⧂	@$<circle with small circle to the right>
+29c3	⧃	@$<circle with two horizontal strokes to the right>
+29c4	⧄	@$<squared rising diagonal slash>
+29c5	⧅	@$<squared falling diagonal slash>
+29c6	⧆	@$<squared asterisk>
+29c7	⧇	@$<squared small circle>
+29c8	⧈	@$<squared square>
+29c9	⧉	@$<two joined squares>
+29ca	⧊	@$<triangle with dot above>
+29cb	⧋	@$<triangle with underbar>
+29cc	⧌	@$<s in triangle>
+29cd	⧍	@$<triangle with serifs at bottom>
+29ce	⧎	@$<right triangle above left triangle>
+29cf	⧏	@$<left triangle beside vertical bar>
+29d0	⧐	@$<vertical bar beside right triangle>
+29d1	⧑	@$<bowtie with left half black>
+29d2	⧒	@$<bowtie with right half black>
+29d3	⧓	@$<black bowtie>
+29d4	⧔	@$<times with left half black>
+29d5	⧕	@$<times with right half black>
+29d6	⧖	@$<white hourglass>
+29d7	⧗	@$<black hourglass>
+29d8	⧘	@$<left wiggly fence>
+29d9	⧙	@$<right wiggly fence>
+29da	⧚	@$<left double wiggly fence>
+29db	⧛	@$<right double wiggly fence>
+29dc	⧜	@$<incomplete infinity>
+29dd	⧝	@$<tie over infinity>
+29de	⧞	@$<infinity negated with vertical bar>
+29df	⧟	@$<double-ended multimap>
+29e0	⧠	@$<square with contoured outline>
+29e1	⧡	@$<increases as>
+29e2	⧢	@$<shuffle product>
+29e3	⧣	@$<equals sign and slanted parallel>
+29e4	⧤	@$<equals sign and slanted parallel with tilde above>
+29e5	⧥	@$<identical to and slanted parallel>
+29e6	⧦	@$<gleich stark>
+29e7	⧧	@$<thermodynamic>
+29e8	⧨	@$<down-pointing triangle with left half black>
+29e9	⧩	@$<down-pointing triangle with right half black>
+29ea	⧪	@$<black diamond with down arrow>
+29eb	⧫	@$<black lozenge>
+29ec	⧬	@$<white circle with down arrow>
+29ed	⧭	@$<black circle with down arrow>
+29ee	⧮	@$<error-barred white square>
+29ef	⧯	@$<error-barred black square>
+29f0	⧰	@$<error-barred white diamond>
+29f1	⧱	@$<error-barred black diamond>
+29f2	⧲	@$<error-barred white circle>
+29f3	⧳	@$<error-barred black circle>
+29f4	⧴	@$<rule-delayed>
+29f5	⧵	@$<reverse solidus operator>
+29f6	⧶	@$<solidus with overbar>
+29f7	⧷	@$<reverse solidus with horizontal stroke>
+29f8	⧸	@$<big solidus>
+29f9	⧹	@$<big reverse solidus>
+29fa	⧺	@$<double plus>
+29fb	⧻	@$<triple plus>
+29fc	⧼	@$<left-pointing curved angle bracket>
+29fd	⧽	@$<right-pointing curved angle bracket>
+29fe	⧾	@$<tiny>
+29ff	⧿	@$<miny>
+2a00	⨀	~$=["4
+2a01	⨁	~$=["6
+2a02	⨂	~$=["8
+2a03	⨃	@$<n-ary union operator with dot>
+2a04	⨄	@$<n-ary union operator with plus>
+2a05	⨅	@$<n-ary square intersection operator>
+2a06	⨆	@$<n-ary square union operator>
+2a07	⨇	@$<two logical and operator>
+2a08	⨈	@$<two logical or operator>
+2a09	⨉	@$<n-ary times operator>
+2a0a	⨊	@$<modulo two sum>
+2a0b	⨋	@$<summation with integral>
+2a0c	⨌	@$<quadruple integral operator>
+2a0d	⨍	@$<finite part integral>
+2a0e	⨎	@$<integral with double stroke>
+2a0f	⨏	@$<integral average with slash>
+2a10	⨐	@$<circulation function>
+2a11	⨑	@$<anticlockwise integration>
+2a12	⨒	@$<line integration with rectangular path around pole>
+2a13	⨓	@$<line integration with semicircular path around>
+2a14	⨔	@$<line integration not including the pole>
+2a15	⨕	@$<integral around a point operator>
+2a17	⨗	@$<integral with leftwards arrow with hook>
+2a18	⨘	@$<integral with times>
+2a19	⨙	@$<integral with intersection>
+2a1a	⨚	@$<integral with union>
+2a1b	⨛	@$<integral with overbar>
+2a1c	⨜	@$<integral with underbar>
+2a1d	⨝	@$<join>
+2a1e	⨞	@$<large left triangle operator>
+2a1f	⨟	@$<z notation schema composition>
+2a20	⨠	@$<z notation schema piping>
+2a21	⨡	@$<z notation schema projection>
+2a22	⨢	@$<plus sign with small circle above>
+2a23	⨣	@$<plus sign with circumflex accent above>
+2a24	⨤	@$<plus sign with tilde above>
+2a25	⨥	@$<plus sign with dot below>
+2a26	⨦	@$<plus sign with tilde below>
+2a27	⨧	@$<plus sign with subscript two>
+2a28	⨨	@$<plus sign with black triangle>
+2a29	⨩	@$<minus sign with comma above>
+2a2a	⨪	@$<minus sign with dot below>
+2a2b	⨫	@$<minus sign with falling dots>
+2a2c	⨬	@$<minus sign with rising dots>
+2a2d	⨭	@$<plus sign in left half circle>
+2a2e	⨮	@$<plus sign in right half circle>
+2a2f	⨯	"8
+2a30	⨰	@$<multiplication sign with dot above>
+2a31	⨱	@$<multiplication sign with underbar>
+2a32	⨲	@$<semidirect product with bottom closed>
+2a33	⨳	@$<smash product>
+2a34	⨴	@$<multiplication sign in left half circle>
+2a35	⨵	@$<multiplication sign in right half circle>
+2a36	⨶	@$<circled multiplication sign with circumflex accent>
+2a37	⨷	@$<multiplication sign in double circle>
+2a38	⨸	@$<circled division>
+2a39	⨹	@$<plus sign in triangle>
+2a3a	⨺	@$<minus sign in triangle>
+2a3b	⨻	@$<multiplication sign in triangle>
+2a3c	⨼	@$<interior product>
+2a3d	⨽	@$<righthand interior product>
+2a3e	⨾	@$<z notation relational composition>
+2a3f	⨿	@$<amalgamation or coproduct>
+2a40	⩀	@$<intersection with dot>
+2a41	⩁	@$<union with minus>
+2a42	⩂	@$<union with overbar>
+2a43	⩃	@$<intersection with overbar>
+2a44	⩄	@$<intersection with logical and>
+2a45	⩅	@$<union with logical or>
+2a46	⩆	@$<union above intersection>
+2a47	⩇	@$<intersection above union>
+2a48	⩈	@$<union above bar above intersection>
+2a49	⩉	@$<intersection above bar above union>
+2a4a	⩊	@$<union beside and joined with union>
+2a4b	⩋	@$<intersection beside and joined with intersection>
+2a4c	⩌	@$<closed union with serifs>
+2a4d	⩍	@$<closed intersection with serifs>
+2a4e	⩎	@$<double square intersection>
+2a4f	⩏	@$<double square union>
+2a50	⩐	@$<closed union with serifs and smash product>
+2a51	⩑	@$<logical and with dot above>
+2a52	⩒	@$<logical or with dot above>
+2a53	⩓	@$<double logical and>
+2a54	⩔	@$<double logical or>
+2a55	⩕	@$<two intersecting logical and>
+2a56	⩖	@$<two intersecting logical or>
+2a57	⩗	@$<sloping large or>
+2a58	⩘	@$<sloping large and>
+2a59	⩙	@$<logical or overlapping logical and>
+2a5a	⩚	@$<logical and with middle stem>
+2a5b	⩛	@$<logical or with middle stem>
+2a5c	⩜	@$<logical and with horizontal dash>
+2a5d	⩝	@$<logical or with horizontal dash>
+2a5e	⩞	@$<logical and with double overbar>
+2a5f	⩟	@$<logical and with underbar>
+2a60	⩠	@$<logical and with double underbar>
+2a61	⩡	@$<small vee with underbar>
+2a62	⩢	@$<logical or with double overbar>
+2a63	⩣	@$<logical or with double underbar>
+2a64	⩤	@$<z notation domain antirestriction>
+2a65	⩥	@$<z notation range antirestriction>
+2a66	⩦	@$<equals sign with dot below>
+2a67	⩧	@$<identical with dot above>
+2a68	⩨	@$<triple horizontal bar with double vertical stroke>
+2a69	⩩	@$<triple horizontal bar with triple vertical stroke>
+2a6a	⩪	@$<tilde operator with dot above>
+2a6b	⩫	@$<tilde operator with rising dots>
+2a6c	⩬	@$<similar minus similar>
+2a6d	⩭	@$<congruent with dot above>
+2a6e	⩮	@$<equals with asterisk>
+2a6f	⩯	@$<almost equal to with circumflex accent>
+2a70	⩰	@$<approximately equal or equal to>
+2a71	⩱	@$<equals sign above plus>
+2a72	⩲	@$<plus sign above equals>
+2a73	⩳	@$<equals sign above tilde operator>
+2a74	⩴	@$<double colon equal>
+2a75	⩵	@$<two consecutive equals signs>
+2a76	⩶	@$<three consecutive equals signs>
+2a77	⩷	@$<equals sign with two dots above and two dots below>
+2a78	⩸	@$<equivalent with four dots above>
+2a79	⩹	@$<less-than with circle inside>
+2a7a	⩺	@$<greater-than with circle inside>
+2a7b	⩻	@$<less-than with question mark above>
+2a7c	⩼	@$<greater-than with question mark above>
+2a7d	⩽	@$<less-than or slanted equal to>
+2a7e	⩾	@$<greater-than or slanted equal to>
+2a7f	⩿	@$<less-than or slanted equal to with dot inside>
+2a80	⪀	@$<greater-than or slanted equal to with dot inside>
+2a81	⪁	@$<less-than or slanted equal to with dot above>
+2a82	⪂	@$<greater-than or slanted equal to with dot above>
+2a83	⪃	@$<less-than or slanted equal to with dot above right>
+2a84	⪄	@$<greater-than or slanted equal to with dot above>
+2a85	⪅	@$<less-than or approximate>
+2a86	⪆	@$<greater-than or approximate>
+2a87	⪇	@$<less-than and single-line not equal to>
+2a88	⪈	@$<greater-than and single-line not equal to>
+2a89	⪉	@$<less-than and not approximate>
+2a8a	⪊	@$<greater-than and not approximate>
+2a8b	⪋	@$<less-than above double-line equal above>
+2a8c	⪌	@$<greater-than above double-line equal above>
+2a8d	⪍	@$<less-than above similar or equal>
+2a8e	⪎	@$<greater-than above similar or equal>
+2a8f	⪏	@$<less-than above similar above greater-than>
+2a90	⪐	@$<greater-than above similar above less-than>
+2a91	⪑	@$<less-than above greater-than above double-line>
+2a92	⪒	@$<greater-than above less-than above double-line>
+2a93	⪓	@$<less-than above slanted equal above greater-than>
+2a94	⪔	@$<greater-than above slanted equal above less-than>
+2a95	⪕	@$<slanted equal to or less-than>
+2a96	⪖	@$<slanted equal to or greater-than>
+2a97	⪗	@$<slanted equal to or less-than with dot inside>
+2a98	⪘	@$<slanted equal to or greater-than with dot inside>
+2a99	⪙	@$<double-line equal to or less-than>
+2a9a	⪚	@$<double-line equal to or greater-than>
+2a9b	⪛	@$<double-line slanted equal to or less-than>
+2a9c	⪜	@$<double-line slanted equal to or greater-than>
+2a9d	⪝	@$<similar or less-than>
+2a9e	⪞	@$<similar or greater-than>
+2a9f	⪟	@$<similar above less-than above equals>
+2aa0	⪠	@$<similar above greater-than above equals>
+2aa1	⪡	@$<double nested less-than>
+2aa2	⪢	@$<double nested greater-than>
+2aa3	⪣	@$<double nested less-than with underbar>
+2aa4	⪤	@$<greater-than overlapping less-than>
+2aa5	⪥	@$<greater-than beside less-than>
+2aa6	⪦	@$<less-than closed by curve>
+2aa7	⪧	@$<greater-than closed by curve>
+2aa8	⪨	@$<less-than closed by curve above slanted equal>
+2aa9	⪩	@$<greater-than closed by curve above slanted equal>
+2aaa	⪪	@$<smaller than>
+2aab	⪫	@$<larger than>
+2aac	⪬	@$<smaller than or equal to>
+2aad	⪭	@$<larger than or equal to>
+2aae	⪮	@$<equals sign with bumpy above>
+2aaf	⪯	@$<precedes above single-line equals>
+2ab0	⪰	@$<succeeds above single-line equals>
+2ab1	⪱	@$<precedes above single-line not equal to>
+2ab2	⪲	@$<succeeds above single-line not equal to>
+2ab3	⪳	@$<precedes above equals>
+2ab4	⪴	@$<succeeds above equals>
+2ab5	⪵	@$<precedes above not equal to>
+2ab6	⪶	@$<succeeds above not equal to>
+2ab7	⪷	@$<precedes above almost equal to>
+2ab8	⪸	@$<succeeds above almost equal to>
+2ab9	⪹	@$<precedes above not almost equal to>
+2aba	⪺	@$<succeeds above not almost equal to>
+2abb	⪻	@$<double precedes>
+2abc	⪼	@$<double succeeds>
+2abd	⪽	@$<subset with dot>
+2abe	⪾	@$<superset with dot>
+2abf	⪿	@$<subset with plus sign below>
+2ac0	⫀	@$<superset with plus sign below>
+2ac1	⫁	@$<subset with multiplication sign below>
+2ac2	⫂	@$<superset with multiplication sign below>
+2ac3	⫃	@$<subset of or equal to with dot above>
+2ac4	⫄	@$<superset of or equal to with dot above>
+2ac5	⫅	@$<subset of above equals>
+2ac6	⫆	@$<superset of above equals>
+2ac7	⫇	@$<subset of above tilde operator>
+2ac8	⫈	@$<superset of above tilde operator>
+2ac9	⫉	@$<subset of above almost equal to>
+2aca	⫊	@$<superset of above almost equal to>
+2acb	⫋	@$<subset of above not equal to>
+2acc	⫌	@$<superset of above not equal to>
+2acd	⫍	@$<square left open box operator>
+2ace	⫎	@$<square right open box operator>
+2acf	⫏	@$<closed subset>
+2ad0	⫐	@$<closed superset>
+2ad1	⫑	@$<closed subset or equal to>
+2ad2	⫒	@$<closed superset or equal to>
+2ad3	⫓	@$<subset above superset>
+2ad4	⫔	@$<superset above subset>
+2ad5	⫕	@$<subset above subset>
+2ad6	⫖	@$<superset above superset>
+2ad7	⫗	@$<superset beside subset>
+2ad8	⫘	@$<superset beside and joined by dash with subset>
+2ad9	⫙	@$<element of opening downwards>
+2ada	⫚	@$<pitchfork with tee top>
+2adb	⫛	@$<transversal intersection>
+2adc	⫝̸	@$<forking>
+2add	⫝	@$<nonforking>
+2ade	⫞	@$<short left tack>
+2adf	⫟	@$<short down tack>
+2ae0	⫠	@$<short up tack>
+2ae1	⫡	@$<perpendicular with s>
+2ae2	⫢	@$<vertical bar triple right turnstile>
+2ae3	⫣	@$<double vertical bar left turnstile>
+2ae5	⫥	@$<double vertical bar double left turnstile>
+2ae6	⫦	@$<long dash from left member of double vertical>
+2ae7	⫧	@$<short down tack with overbar>
+2ae8	⫨	@$<short up tack with underbar>
+2ae9	⫩	@$<short up tack above short down tack>
+2aea	⫪	@$<double down tack>
+2aeb	⫫	@$<double up tack>
+2aec	⫬	@$<double stroke not>
+2aed	⫭	@$<reversed double stroke not>
+2aee	⫮	@$<does not divide with reversed negation slash>
+2aef	⫯	@$<vertical line with circle above>
+2af0	⫰	@$<vertical line with circle below>
+2af1	⫱	@$<down tack with circle below>
+2af2	⫲	@$<parallel with horizontal stroke>
+2af3	⫳	@$<parallel with tilde operator>
+2af6	⫶	@$<triple colon operator>
+2af7	⫷	@$<triple nested less-than>
+2af8	⫸	@$<triple nested greater-than>
+2af9	⫹	@$<double-line slanted less-than or equal to>
+2afa	⫺	@$<double-line slanted greater-than or equal to>
+2afb	⫻	@$<triple solidus binary relation>
+2afd	⫽	@$<double solidus operator>
+2afe	⫾	@$<white vertical bar>
+2aff	⫿	@$<n-ary white vertical bar>

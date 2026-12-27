@@ -602,7 +602,7 @@ program). Its tools: `list_commands` and `execute` (every menu command by id), `
 braille, refreshable braille, HTML, HTML with MathJax, LaTeX, Markdown, Word, PDF, the document formats), `get_text`,
 `inspect_document`, `type_text`, `select_text`, `translate` and `back_translate` (the document, or a given text;
 braille returned as North American ASCII and as Unicode braille patterns), `format_document` (the pages as they
-would be embossed), `emboss_bytes` (the Generic driver's job, or a named embosser model's, an Interpoint 55 through
+would be embossed), `emboss_bytes` (the Generic driver's job, or a named embosser model's, with a banner page when asked, an Interpoint 55 through
 its own dot rendering as in the program), `list_tables`, `list_templates`, `list_embossers`, `undo` and `redo`; and
 resources for the document, the commands, the tables, the templates and the embossers.
 

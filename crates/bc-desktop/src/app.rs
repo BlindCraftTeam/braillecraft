@@ -345,7 +345,7 @@ impl Default for Settings {
             },
             shortcuts: Shortcuts {
                 grade0: "[cz]".into(),
-                flush_right_leader: "[fr;p~\"]".into(),
+                flush_right_leader: "[fr;p~\".]".into(),
                 cbc: "[cb]".into(),
                 new_line: "[<]".into(),
                 new_page: "[pg]".into(),

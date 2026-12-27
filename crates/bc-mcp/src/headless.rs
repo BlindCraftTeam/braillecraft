@@ -908,7 +908,7 @@ impl Headless {
                     Insert::Setting(d) => match d {
                         Dynamic::Grade0 => Shown::marked("[cz]"),
                         Dynamic::Cbc => Shown::marked("[cb]"),
-                        Dynamic::FlushRightLeader => Shown::marked("[fr;p~\"]"),
+                        Dynamic::FlushRightLeader => Shown::marked("[fr;p~\".]"),
                         Dynamic::NewPage => Shown::marked("[pg]"),
                         Dynamic::NewReferencePage => Shown::marked("[lea]"),
                         Dynamic::TerminationSign => Shown::plain(if self.doc.braille { ",'" } else { "&@" }),
@@ -1054,7 +1054,7 @@ impl Headless {
                     Some(_) => Some(bc_core::embossers::Catalog::read(&self.dirs.embossers.join("embossers.txt"), None)?),
                     None => None,
                 };
-                let bytes = emboss_job(catalog.as_ref(), &params, &sides, cells, lines, copies)?;
+                let bytes = emboss_job(catalog.as_ref(), &params, &self.doc.name, &sides, cells, lines, copies)?;
                 let mut result = json!({"bytes": bytes.len(), "pages": pages.len(), "base64": crate::base64(&bytes)});
                 if let Some(port) = port {
                     if let Some((host, port)) = bc_core::emboss_net::parse_url(port) {
@@ -1085,19 +1085,27 @@ impl Headless {
 
 /// The bytes of the emboss tool's job: the Generic driver's, or with `embosser` (a model in `catalog`) that model's
 /// driver's; an Interpoint 55 renders its own dots and goes in one piece, as desktop and web do (spec B30), as XML
-/// text when `port` names an .x55, .xml or .txt file. `form` and `interpoint` choose the layout.
-pub fn emboss_job(catalog: Option<&bc_core::embossers::Catalog>, params: &Value, sides: &[Option<Vec<String>>], cells: u32, lines: u32, copies: u32) -> Result<Vec<u8>, String> {
+/// text when `port` names an .x55, .xml or .txt file. `form`, `interpoint` and `banner` (a page with the document's
+/// `name` before the first copy) choose the layout.
+pub fn emboss_job(catalog: Option<&bc_core::embossers::Catalog>, params: &Value, name: &str, sides: &[Option<Vec<String>>], cells: u32, lines: u32, copies: u32) -> Result<Vec<u8>, String> {
     use bc_core::{emboss_p55 as p55, emboss_setup as es};
+    let flag = |k: &str| params.get(k).and_then(Value::as_bool).unwrap_or(false);
+    let banner = flag("banner").then(|| {
+        // shortcut: the time of UTC; File, Emboss has the time of the place.
+        let (year, month, day, hour, minute, _) = bc_core::ebraille::utc_now();
+        bc_core::emboss_banner::side(name, &bc_core::emboss_banner::date(year as i32, month, day, hour, minute), copies, cells, lines)
+    });
     let label = params.get("embosser").and_then(Value::as_str).filter(|e| !e.is_empty());
     let Some(label) = label else {
-        return Ok(bc_core::emboss::job(&bc_core::emboss::Options { cells, lines, ..bc_core::emboss::Options::default() }, sides, copies));
+        return Ok(bc_core::emboss::job(&bc_core::emboss::Options { cells, lines, banner, ..bc_core::emboss::Options::default() }, sides, copies));
     };
     let catalog = catalog.ok_or("The embosser models were not found.")?;
     let model = es::find_model(catalog, label).ok_or_else(|| format!("embosser `{label}` not found (see list_embossers)"))?;
     let setup = es::Setup::for_model(catalog, label, false);
     let form = params.get("form").and_then(Value::as_str).map_or_else(|| setup.form.clone(), str::to_string);
-    let layout = es::Layout { form, interpoint: params.get("interpoint").and_then(Value::as_bool).unwrap_or(false), ..es::Layout::default() };
-    let options = es::job_options(&setup, model, &layout, cells, lines, copies, None);
+    let layout = es::Layout { form, interpoint: flag("interpoint"), banner: flag("banner"), ..es::Layout::default() };
+    let mut options = es::job_options(&setup, model, &layout, cells, lines, copies, None);
+    options.banner = banner;
     Ok(match p55::elekul_form(catalog, &setup, &layout) {
         Some((_, form)) => {
             // shortcut: the month of UTC for Auto Rotate; a day off at most at a month's turn.

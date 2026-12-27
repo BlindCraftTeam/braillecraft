@@ -448,7 +448,15 @@ pub fn job(s: &Setup, form: &Form, o: &Options, sides: &[Option<Vec<String>>], c
     if g.mode == 2 && ordered.len() % 2 == 1 && o.make_up_sides {
         ordered.push(None);
     }
-    let sheets = sheets(&g, &ordered, copies);
+    // The banner on a sheet of its own first.
+    let mut all = Vec::new();
+    if let Some(banner) = &o.banner {
+        let mut side = vec![Some(banner.clone())];
+        side.resize(g.mode.max(1) as usize, None);
+        all = sheets(&g, &side, 1);
+    }
+    all.extend(sheets(&g, &ordered, copies));
+    let sheets = all;
     if output.is_some_and(writes_xml) {
         JobPieces::whole(job_xml(&sheets).into_bytes())
     } else {

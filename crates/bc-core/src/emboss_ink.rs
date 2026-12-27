@@ -288,7 +288,10 @@ impl Own {
         let turned = !matches!(self, Own::Gemini { manual: false, .. });
         let mut sides = Vec::new();
         let mut number = 0;
-        for _ in 0..copies.max(1) {
+        // The banner side, with a blank back on both sides, then the copies.
+        let banner = [o.banner.clone()];
+        let runs = o.banner.iter().map(|_| (&banner[..], o.interpoint, false)).chain((0..copies.max(1)).map(|_| (pages, blank, true)));
+        for (pages, blank, printed) in runs {
             for n in 1..=pages.len() + usize::from(blank) {
                 let back = o.interpoint && n % 2 == 0;
                 if matches!((which, back), (Sides::Fronts, true) | (Sides::Backs, false)) {
@@ -318,7 +321,7 @@ impl Own {
                             (i, row)
                         })
                         .collect(),
-                    side: (n <= pages.len()).then(|| n - 1),
+                    side: (printed && n <= pages.len()).then(|| n - 1),
                 };
                 number += 1;
                 sides.push((number, self.page(o, &page, number)));

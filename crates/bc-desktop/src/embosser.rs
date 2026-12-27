@@ -280,6 +280,12 @@ pub fn job_options(s: &Setup, model: &Model, layout: &Layout, cells: u32, lines:
     bc_core::emboss_setup::job_options(s, model, layout, cells, lines, copies, encoding_codes(&s.encoding))
 }
 
+/// The date and time on a banner page, in the C library's form without its seconds: "Sat Dec 26 22:49".
+pub fn banner_date() -> String {
+    let now = wxdragon::DateTime::now();
+    bc_core::emboss_banner::date(now.year(), now.month().into(), now.day().max(1) as u32, now.hour().max(0) as u32, now.minute().max(0) as u32)
+}
+
 /// An Interpoint 55 job (spec B30): through the Interpoint 55 tool when the setup names it and the file is there
 /// (the job's text written to a file, the tool run on it with the form's settings and waited for, its output sent),
 /// else the driver's own rendering: the escape protocol, or the P55 XML text to a file named .x55, .xml or .txt.
@@ -306,7 +312,9 @@ pub fn elekul_job(
             let ordered: Vec<Option<Vec<String>>> = order.into_iter().map(|p| p.and_then(|i| sides[i].clone())).collect();
             // INFERENCE: the text file is the job's text as the shared line pipeline writes it (spec 25 4; the tool's
             // writer FUN_100353c0 follows the same rules); the copies go to the tool.
-            let text = bc_core::emboss::job(options, &ordered, 1);
+            // With a banner page the copies go in the text, as the tool would make the banner with each.
+            let (written, copies) = if options.banner.is_some() { (copies, 1) } else { (1, copies) };
+            let text = bc_core::emboss::job(options, &ordered, written);
             bc_core::emboss::JobPieces::whole(run_tool(&exe, &text, copies, p55::vertical_shift(s.vshift, month0), &form.id)?)
         }
         _ => p55::job(s, form, options, sides, copies, output.as_deref(), month0),

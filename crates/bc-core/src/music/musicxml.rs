@@ -443,6 +443,8 @@ impl Reader<'_> {
             }
             self.measures.push(info);
         }
+        let bass = clefs.get(&0).is_some_and(|c| c.0 == "F");
+        lyrics &= !(staves == 1 && bass && self.typed_figures());
         self.close_rests();
         self.join_slurs();
         self.place_directions();
@@ -909,6 +911,56 @@ impl Reader<'_> {
         find(&|e| e.at <= c.at + NEAR && e.end() > c.at + NEAR).or_else(|| find(&|e| e.at <= c.at + NEAR)).or_else(|| find(&|_| true))
     }
 
+    /// The figures of a bass typed as the words under its notes become figures: `6/5` or verses for figures over each
+    /// other, words after each other on one note for figures after each other. Numbers with none over another may be
+    /// fingers, beats or steps of the scale: those stay words.
+    fn typed_figures(&mut self) -> bool {
+        // The figures of an event, column by column, from the top down; a column may be empty.
+        let of = |e: &Event| -> Vec<Vec<String>> {
+            let mut lyrics: Vec<&Lyric> = e.lyrics.iter().collect();
+            lyrics.sort_by_key(|l| l.verse.parse().unwrap_or(0u32));
+            let mut columns: Vec<Vec<String>> = Vec::new();
+            for l in lyrics {
+                for (i, word) in l.text.split(' ').enumerate() {
+                    if columns.len() <= i {
+                        columns.push(Vec::new());
+                    }
+                    columns[i].extend(word.split('/').map(|t| t.trim().to_string()).filter(|t| !t.is_empty()));
+                }
+            }
+            columns
+        };
+        let is_figure = |t: &String| t.chars().any(|c| c.is_ascii_digit() || "#bn\u{266d}\u{266e}\u{266f}".contains(c)) && t.chars().all(|c| c.is_ascii_digit() || "#bnx+-\\\u{266d}\u{266e}\u{266f}".contains(c));
+        let all: Vec<Vec<String>> = self.voices.values().flatten().flat_map(of).collect();
+        let figures = all.iter().flatten().filter(|t| is_figure(t)).count();
+        // A slip of the typist's here and there does not make them words.
+        if !self.columns.is_empty() || figures * 10 < all.iter().flatten().count() * 9 || !all.iter().any(|t| t.len() > 1 && t.iter().all(is_figure)) {
+            return false;
+        }
+        // An accidental alone stands for the third.
+        let number = |t: &String| t.chars().filter(char::is_ascii_digit).collect::<String>().parse().unwrap_or(3i32);
+        for (&key, events) in &mut self.voices {
+            for e in events.iter_mut().filter(|e| !e.lyrics.is_empty()) {
+                let typed = of(e);
+                let mut above: &[String] = &[];
+                for (i, column) in typed.iter().enumerate().filter(|(_, c)| !c.is_empty()) {
+                    if !column.iter().all(is_figure) {
+                        self.left_out.insert("lyric".to_string());
+                    }
+                    // One figure after several follows the nearest of them: the 3 after 5/4 the 4, the 6 after 7/3 the 7.
+                    let row = if let [one] = &column[..] { (0..above.len()).min_by_key(|&r| (number(&above[r]) - number(one)).abs()).unwrap_or(0) } else { 0 };
+                    let mut figures = vec![Figure::default(); row];
+                    figures.extend(column.iter().map(|t| written(&[], t, None)));
+                    let at = e.at + (e.end() - e.at) * i as i64 / typed.len() as i64;
+                    self.columns.push(Column { measure: e.measure, at, len: None, key: Some(key), parentheses: false, figures });
+                    above = column;
+                }
+                e.lyrics.clear();
+            }
+        }
+        true
+    }
+
     /// Writes the figures of a figured bass to their notes (Par. 30.2).
     fn place_figures(&mut self) {
         let mut columns = std::mem::take(&mut self.columns);
@@ -979,10 +1031,16 @@ const NEAR: i64 = QUARTER / 128;
 /// One figure of a figured bass (Par. 30.2.1, Table 26): signs before the number wherever print has them, a stroke
 /// through it as dots 5-6, an accidental alone with dots 1-3 after it.
 fn figure(e: &Element) -> Figure {
+    let line = e.element("extend").map(|x| if x.attr("type") == Some("stop") { Line::Stops } else { Line::GoesOn });
+    written(&[text(e, &["prefix"]), text(e, &["suffix"])], &text(e, &["figure-number"]), line)
+}
+
+/// A figure from the names of its signs, its number, which may have signs typed with it, and its line.
+fn written(names: &[String], number: &str, line: Option<Line>) -> Figure {
     let mut signs = String::new();
     let mut crossed = false;
     let mut dash = false;
-    for name in [text(e, &["prefix"]), text(e, &["suffix"])] {
+    for name in names {
         match name.as_str() {
             "plus" => signs.push('+'),
             "slash" | "back-slash" | "vertical" | "cross" => crossed = true,
@@ -990,7 +1048,7 @@ fn figure(e: &Element) -> Figure {
         }
     }
     let mut digits = String::new();
-    for c in text(e, &["figure-number"]).chars() {
+    for c in number.chars() {
         match c {
             '0'..='9' => digits.push(c),
             '#' | '\u{266f}' => signs.push('%'),
@@ -1004,7 +1062,6 @@ fn figure(e: &Element) -> Figure {
             _ => {}
         }
     }
-    let line = e.element("extend").map(|x| if x.attr("type") == Some("stop") { Line::Stops } else { Line::GoesOn });
     let alone = if signs.ends_with(['%', '<', '*']) { "K" } else { "" };
     let cells = match () {
         _ if !digits.is_empty() => format!("{signs}{}{digits}", if crossed { ";" } else { "" }),

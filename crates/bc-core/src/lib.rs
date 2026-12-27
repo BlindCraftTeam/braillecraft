@@ -27,6 +27,7 @@ pub mod edit_rules;
 pub mod editor;
 pub mod dxfile;
 pub mod emboss;
+pub mod emboss_banner;
 pub mod emboss_braillo;
 pub mod emboss_ink;
 pub mod emboss_net;

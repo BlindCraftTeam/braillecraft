@@ -1639,6 +1639,12 @@ U+2182: * | ↂ
 *22
 U+229B: {U+22C5} | ⊛ -> ⋅
 *23
+U+23B4: [q~@$<][i]top [i]square [i]bracket[q~>] | ⎴
+U+23B5: [q~@$<][i]bottom [i]square [i]bracket[q~>] | ⎵
+U+23DC: [q~@$<][i]top [i]parenthesis[q~>] | ⏜
+U+23DD: [q~@$<][i]bottom [i]parenthesis[q~>] | ⏝
+U+23DE: [q~@$<][i]top [i]curly [i]bracket[q~>] | ⏞
+U+23DF: [q~@$<][i]bottom [i]curly [i]bracket[q~>] | ⏟
 *24
 |      would be handled in translator
 U+2400: NUL | ␀

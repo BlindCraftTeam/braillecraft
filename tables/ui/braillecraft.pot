@@ -3359,6 +3359,10 @@ msgstr ""
 msgid "Cancelling..."
 msgstr ""
 
+#: crates/bc-core/src/emboss_banner.rs
+msgid "{} Copies"
+msgstr ""
+
 #: crates/bc-core/src/emboss_out.rs
 msgid "Embossing failed because the output file cannot be created. Please check to be sure that the path to the file exists and that you have permission to write to it."
 msgstr ""

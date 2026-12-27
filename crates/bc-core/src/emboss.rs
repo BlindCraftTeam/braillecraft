@@ -79,6 +79,8 @@ pub struct Options {
     pub own: Option<crate::emboss_ink::Own>,
     /// The print between the braille lines, on an embosser that prints it itself; none when it is off.
     pub ink: Option<crate::emboss_ink::Ink>,
+    /// The banner side's lines (emboss_banner), embossed once before the first copy.
+    pub banner: Option<Vec<String>>,
 }
 
 /// The model's picture flags and the driver's picture behaviour (spec 06 section 9, spec 39 section 8). A model with
@@ -222,6 +224,7 @@ impl Default for Options {
             braillo: None,
             own: None,
             ink: None,
+            banner: None,
         }
     }
 }
@@ -782,13 +785,16 @@ pub fn job_pieces(o: &Options, pages: &[Option<Vec<String>>], copies: u32, which
     let start = std::mem::take(&mut w.out);
     let mut out_sides = Vec::new();
     // The order the sides go in: page numbers from 1, 0 a blank side.
-    let order: Vec<u32> = match &o.braillo {
-        Some(b) => b.order(count, o),
-        None => {
-            let blank = o.interpoint && count % 2 == 1 && o.make_up_sides;
-            (1..=count).chain(blank.then_some(0)).collect()
+    let order_of = |count: u32| -> Vec<u32> {
+        match &o.braillo {
+            Some(b) => b.order(count, o),
+            None => {
+                let blank = o.interpoint && count % 2 == 1 && o.make_up_sides;
+                (1..=count).chain(blank.then_some(0)).collect()
+            }
         }
     };
+    let order = order_of(count);
     let copies = if o.copies_by_embosser { 1 } else { copies.max(1) };
     let mut front = true;
     let mut push = |front: &mut bool, number: usize, piece: Vec<u8>| {
@@ -802,6 +808,28 @@ pub fn job_pieces(o: &Options, pages: &[Option<Vec<String>>], copies: u32, which
         }
         *front = !*front;
     };
+    if let Some(banner) = &o.banner {
+        // A copy of its own with one page, on a sheet of its own: with interpoint the back is blank on an embosser that
+        // makes up no sides too.
+        w.count = 1;
+        if let Some(b) = &o.braillo {
+            w.out.extend(b.copy_start(1, o));
+        }
+        let mut order = order_of(1);
+        if o.interpoint && order.len() % 2 == 1 {
+            order.push(0);
+        }
+        for (i, &n) in order.iter().enumerate() {
+            w.side((n == 1).then_some(banner.as_slice()), 0, i % 2 == 0);
+            let piece = std::mem::take(&mut w.out);
+            push(&mut front, 0, piece);
+        }
+        for blank in w.end_copy() {
+            push(&mut front, 0, blank);
+        }
+        w.count = count;
+        front = true;
+    }
     for _ in 0..copies {
         w.opened = 0;
         w.sent = 0;
@@ -894,7 +922,9 @@ pub fn typewriter_job(o: &Options, pages: &[Option<Vec<String>>], copies: u32, w
     let mut front = true;
     let top = o.top_margin as i64 - o.device_top as i64;
     let form_lines = i64::from(o.form_lines);
-    for _ in 0..copies {
+    let banner = [o.banner.clone(), None];
+    let banner = &banner[..if o.banner.is_none() { 0 } else if o.interpoint { 2 } else { 1 }];
+    for pages in std::iter::once(banner).chain((0..copies).map(|_| pages)) {
         for page in pages {
             let mut side = Vec::new();
             for _ in 0..top.max(0) {
@@ -1012,6 +1042,26 @@ pub fn tiger_prints(o: &Options, sheet: &TigerSheet, pages: &[Option<Vec<String>
             items
         })
         .collect()
+}
+
+/// The sheets of a whole Tiger job, copies and all, with its banner before the first copy: tiger_pages and tiger_prints
+/// for `copies` copies.
+#[allow(clippy::type_complexity)]
+pub fn tiger_job(o: &Options, sheet: &TigerSheet, pages: &[Option<Vec<String>>], copies: u32) -> (Vec<Vec<(u32, u32)>>, Vec<Vec<crate::ink::Item>>) {
+    let mut dots = Vec::new();
+    if let Some(banner) = &o.banner {
+        let mut side = vec![Some(banner.clone())];
+        side.extend(o.interpoint.then_some(None));
+        dots.extend(tiger_pages(&Options { ink: None, ..o.clone() }, sheet, &side));
+    }
+    let mut prints = vec![Vec::new(); dots.len()];
+    let (page_dots, page_prints) = (tiger_pages(o, sheet, pages), tiger_prints(o, sheet, pages));
+    for _ in 0..copies.max(1) {
+        dots.extend(page_dots.iter().cloned());
+        prints.extend(page_prints.iter().cloned());
+        prints.resize_with(dots.len(), Vec::new);
+    }
+    (dots, prints)
 }
 
 /// A Tiger job (spec 06 section 9.6): the Tiger is driven through the system's printer driver, which embosses what
