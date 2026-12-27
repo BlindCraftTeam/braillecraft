@@ -19,6 +19,12 @@ const NEMETH_KNOWN: &str = r#"-> "@;,h""#;
 const NEMETH: &str = "2110\t\u{2110}\t@;,i\n212c\t\u{212c}\t@;,b\n2130\t\u{2130}\t@;,e\n2131\t\u{2131}\t@;,f\n2133\t\u{2133}\t@;,m\n2134\t\u{2134}\t@;o\n\
     210c\t\u{210c}\t_,h\n2128\t\u{2128}\t_,z\n212d\t\u{212d}\t_,c\n210e\t\u{210e}\th\n2aaf\t\u{2aaf}\t.\"k:\n2ab0\t\u{2ab0}\t..1:";
 
+/// The Nemeth table's rule for the start of script type: the sign and a space, in the states where bold and italic
+/// type turn their own state on. Its state for script type (result 251: the sign, with the English letter indicator
+/// before a Latin letter) has no rule that turns it on.
+const NEMETH_SCRIPT: &str = r#"result 16 consume 6 -> {drop-space} {style 2} "@\x1e" {style 3}"#;
+const NEMETH_SCRIPT_ON: &str = "result 251 consume 6 -> {drop-space}";
+
 /// The signs of a list and their braille.
 fn signs(list: &'static str) -> impl Iterator<Item = (char, &'static str)> {
     list.lines().filter(|l| !l.starts_with('#')).filter_map(|l| {
@@ -56,7 +62,10 @@ fn literal(node: &str) -> Option<u8> {
 /// A UEB or Nemeth table's source with rules for the signs it lacks; any other source as it is.
 pub fn added(source: &str) -> Cow<'_, str> {
     match with(source, KNOWN, INDICATED, LIST) {
-        Cow::Borrowed(s) => with(s, NEMETH_KNOWN, INDICATED, NEMETH),
+        Cow::Borrowed(s) => match with(s, NEMETH_KNOWN, INDICATED, NEMETH) {
+            Cow::Owned(more) if more.contains(NEMETH_SCRIPT) && more.contains("\nresult 251 when !s14 !s22 !s23 !s24 then ") => Cow::Owned(more.replace(NEMETH_SCRIPT, NEMETH_SCRIPT_ON)),
+            more => more,
+        },
         more => more,
     }
 }
@@ -153,7 +162,7 @@ mod tests {
         assert_eq!(ueb.translate("a \u{27e8}x\u{27e9}").unwrap(), "a @<x@>");
         let nemeth = set.entries().iter().find(|e| e.table == "math-notation-nemeth-1972-math-mode-only-basic-forward").unwrap().rules.clone();
         let nemeth = set.translator(&nemeth).unwrap();
-        for (text, braille) in [("\u{2131}", "@;,f"), ("\u{212d}", "_,c"), ("\u{2ab0}", "..1:"), ("\u{211d}", ",_;,r")] {
+        for (text, braille) in [("\u{1c}fts~s\u{1f}x\u{1c}fte~s\u{1f}", "@;x"), ("a+\u{1c}fts~s\u{1f}L\u{1c}fte~s\u{1f}+b", "a+@;,l+b"), ("\u{1c}fts~s\u{1f}\u{3b1}\u{1c}fte~s\u{1f}", "@.a"), ("\u{1c}fts~b\u{1f}x\u{1c}fte~b\u{1f}", "_;x"), ("\u{2131}", "@;,f"), ("\u{212d}", "_,c"), ("\u{2ab0}", "..1:"), ("\u{211d}", ",_;,r")] {
             assert_eq!(nemeth.translate(text).unwrap().trim(), braille, "{text}");
         }
         // No sign of the list comes out as the bytes of its code any more.
