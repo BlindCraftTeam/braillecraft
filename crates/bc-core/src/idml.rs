@@ -14,6 +14,7 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 
+use crate::web_page::Kind;
 use crate::docx::{self, Element, Part};
 
 /// The first bytes of an InDesign database (.indd, .indt).
@@ -84,6 +85,24 @@ pub(crate) struct Look {
     pub level: Option<usize>,
     /// The block's element: h1 to h6, blockquote or p.
     pub tag: Option<&'static str>,
+    pub numbers: Numbers,
+}
+
+/// How a numbered paragraph's number is made.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct Numbers {
+    pub kind: Option<Kind>,
+    /// What is written: "^#" stands for the number, "^1" to "^9" for the last number of a level.
+    pub form: Option<String>,
+    pub start: Option<i64>,
+    /// Whether it goes on from the number before, else it begins at `start`.
+    pub goes_on: Option<bool>,
+    /// Whether it begins again after a paragraph that has no number in its list.
+    pub side_by_side: Option<bool>,
+    /// Whether it begins again after an item of a level above.
+    pub under: Option<bool>,
+    /// The list it counts in.
+    pub list: Option<String>,
 }
 
 impl Look {
@@ -100,6 +119,25 @@ impl Look {
             _ => "",
         });
         look.level = number(e, "NumberingLevel");
+        let property = |name: &str| e.element("Properties").and_then(|p| p.element(name));
+        look.numbers = Numbers {
+            kind: property("NumberingFormat").map(Element::text).or(e.attr("NumberingFormat").map(str::to_string)).map(|f| {
+                let f = f.trim();
+                if f.starts_with("01") || f.starts_with("001") {
+                    Kind::Zero
+                } else if let Some(k) = ["i,", "I,", "a,", "A,"].iter().position(|p| f.starts_with(p)) {
+                    [Kind::LowerRoman, Kind::UpperRoman, Kind::Lower, Kind::Upper][k]
+                } else {
+                    Kind::Decimal
+                }
+            }),
+            form: e.attr("NumberingExpression").map(str::to_string),
+            start: e.attr("NumberingStartAt").and_then(|v| v.trim().parse().ok()),
+            goes_on: e.attr("NumberingContinue").map(|v| v != "false"),
+            side_by_side: None,
+            under: e.attr("NumberingApplyRestartPolicy").map(|v| v != "false"),
+            list: property("AppliedNumberingList").map(Element::text).or(e.attr("AppliedNumberingList").map(str::to_string)),
+        };
         look
     }
 
@@ -119,6 +157,15 @@ impl Look {
             list: self.list.or(base.list),
             level: self.level.or(base.level),
             tag: self.tag.or(base.tag),
+            numbers: Numbers {
+                kind: self.numbers.kind.or(base.numbers.kind),
+                form: self.numbers.form.or_else(|| base.numbers.form.clone()),
+                start: self.numbers.start.or(base.numbers.start),
+                goes_on: self.numbers.goes_on.or(base.numbers.goes_on),
+                side_by_side: self.numbers.side_by_side.or(base.numbers.side_by_side),
+                under: self.numbers.under.or(base.numbers.under),
+                list: self.numbers.list.or_else(|| base.numbers.list.clone()),
+            },
         }
     }
 }
@@ -325,6 +372,9 @@ struct Doc {
     /// The numbers given to the endnotes so far, by the Self of their text's range: in the order they are met, as the
     /// endnotes themselves come at the end.
     endnotes: RefCell<HashMap<String, usize>>,
+    /// The lists that count on from story to story, and the last numbers.
+    running: HashSet<String>,
+    counts: RefCell<Counts>,
 }
 
 pub(crate) struct Placed<'a> {
@@ -374,6 +424,7 @@ impl Doc {
                 }
             }
         }
+        let running = map.elements("NumberingList").filter(|l| at(l, "ContinueNumbersAcrossStories") == "true").map(|l| at(l, "Self").to_string()).collect();
         let mut options = Vec::new();
         let mut page_size = (612.0, 792.0);
         for p in named("idPkg:Preferences")?.iter().chain([map]) {
@@ -383,7 +434,7 @@ impl Doc {
             let size = |d: &Element| Some((at(d, "PageWidth").parse().ok()?, at(d, "PageHeight").parse().ok()?));
             page_size = p.element("DocumentPreference").and_then(size).unwrap_or(page_size);
         }
-        Ok(Doc { spreads, stories, paragraphs, characters, unprinted_layers, links, first_note: options.first().copied().unwrap_or(1), page_size, endnotes: RefCell::default() })
+        Ok(Doc { spreads, stories, paragraphs, characters, unprinted_layers, links, first_note: options.first().copied().unwrap_or(1), page_size, endnotes: RefCell::default(), running, counts: RefCell::default() })
     }
 
     /// Whether an item prints.
@@ -609,17 +660,77 @@ pub(crate) struct Run<'a> {
     pub link: &'a str,
 }
 
-/// The list levels open in the output: each its element.
-pub(crate) type Lists = Vec<&'static str>;
+/// The lists of a story.
+#[derive(Default)]
+pub(crate) struct Lists {
+    /// The levels open in the output: each its element.
+    pub open: Vec<&'static str>,
+    pub counts: Counts,
+}
+
+/// The last numbers of each list by its name, and how each level writes its number.
+pub(crate) type Counts = HashMap<String, Count>;
+
+#[derive(Default, Clone)]
+pub(crate) struct Count {
+    levels: [Option<(i64, Kind)>; 9],
+    /// The last paragraph was one of its items.
+    last: bool,
+}
+
+/// The number of the next paragraph of its look, as it is written.
+fn next_number(look: &Look, level: usize, counts: &mut Counts) -> String {
+    let n = &look.numbers;
+    let name = n.list.clone().unwrap_or_default();
+    for (_, c) in counts.iter_mut().filter(|(k, _)| **k != name) {
+        c.last = false;
+    }
+    let count = counts.entry(name).or_default();
+    let at = level.clamp(1, 9) - 1;
+    let goes_on = n.goes_on.unwrap_or(true) && (count.last || !n.side_by_side.unwrap_or(false));
+    let start = n.start.unwrap_or(1);
+    let value = count.levels[at].filter(|_| goes_on).map_or(start, |(v, _)| v.saturating_add(1));
+    let kind = n.kind.unwrap_or(Kind::Decimal);
+    count.levels[at] = Some((value, kind));
+    count.last = true;
+    if n.under.unwrap_or(true) {
+        count.levels[at + 1..].fill(None);
+    }
+    let mut out = String::new();
+    let mut form = n.form.as_deref().unwrap_or("^#.^t").chars();
+    while let Some(c) = form.next() {
+        if c != '^' {
+            out.push(c);
+            continue;
+        }
+        match form.next() {
+            Some('#') => out.push_str(&kind.number(value)),
+            Some(d @ '1'..='9') => {
+                if let Some((v, k)) = count.levels[d as usize - '1' as usize] {
+                    out.push_str(&k.number(v));
+                }
+            }
+            Some('_') => out.push('\u{2014}'),
+            Some('=') => out.push('\u{2013}'),
+            Some('~' | '-') => out.push('-'),
+            Some('^') => out.push('^'),
+            Some('t' | 's' | 'm' | '>' | '<' | '|' | 'S' | 'f' | '%' | '/') => out.push(' '),
+            _ => {}
+        }
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
 
 impl Flow<'_> {
     /// The paragraphs, lists and tables of `parent` (a story, a cell or a footnote).
     fn blocks(&mut self, parent: &Element, out: &mut String) {
         let mut para = Para::default();
-        let mut lists = Lists::new();
+        let mut lists = Lists { counts: self.doc.counts.take(), ..Default::default() };
+        lists.counts.retain(|name, _| self.doc.running.contains(name));
         self.ranges(parent, &mut para, &mut lists, out);
         end(&mut para, &mut lists, out);
         close(&mut lists, 0, out);
+        self.doc.counts.replace(lists.counts);
     }
 
     /// The paragraph ranges of `parent`; text ranges that are in none (an endnote's) take no paragraph style.
@@ -829,11 +940,16 @@ pub(crate) fn end(para: &mut Para, lists: &mut Lists, out: &mut String) {
         match done.look.list {
             Some(list) if !list.is_empty() => {
                 let level = done.look.level.unwrap_or(1).clamp(1, 9);
-                open(lists, level, list, out);
+                let number = (list == "ol").then(|| next_number(&done.look, level, &mut lists.counts));
+                if number.is_none() {
+                    lists.counts.values_mut().for_each(|c| c.last = false);
+                }
+                open(lists, level, list, number.as_deref(), out);
                 out.push_str(&text);
             }
             _ => {
                 close(lists, 0, out);
+                lists.counts.values_mut().for_each(|c| c.last = false);
                 let tag = done.look.tag.unwrap_or("p");
                 if tag == "blockquote" {
                     let _ = writeln!(out, "<blockquote>\n<p>{text}</p>\n</blockquote>");
@@ -849,31 +965,32 @@ pub(crate) fn end(para: &mut Para, lists: &mut Lists, out: &mut String) {
     }
 }
 
-/// Opens and closes lists so that the next item is at `level` in a `list`, and begins the item.
-fn open(lists: &mut Lists, level: usize, list: &'static str, out: &mut String) {
+/// Opens and closes lists so that the next item is at `level` in a `list`, and begins the item, with its number.
+fn open(lists: &mut Lists, level: usize, list: &'static str, number: Option<&str>, out: &mut String) {
+    let item = number.map_or("<li>".to_string(), crate::web_page::item_tag);
     // A level is not skipped: a deeper item opens one list only.
-    let level = level.min(lists.len() + 1);
+    let level = level.min(lists.open.len() + 1);
     close(lists, level, out);
-    if lists.len() == level {
-        if lists[level - 1] == list {
-            out.push_str("</li>\n<li>");
+    if lists.open.len() == level {
+        if lists.open[level - 1] == list {
+            let _ = write!(out, "</li>\n{item}");
             return;
         }
         close(lists, level - 1, out);
     }
-    if !lists.is_empty() {
+    if !lists.open.is_empty() {
         out.push('\n');
     }
-    let _ = write!(out, "<{list}><li>");
-    lists.push(list);
+    let _ = write!(out, "<{list}>{item}");
+    lists.open.push(list);
 }
 
 /// Closes the lists deeper than `level`.
 pub(crate) fn close(lists: &mut Lists, level: usize, out: &mut String) {
-    while lists.len() > level {
-        let list = lists.pop().unwrap_or("ul");
+    while lists.open.len() > level {
+        let list = lists.open.pop().unwrap_or("ul");
         let _ = write!(out, "</li></{list}>");
-        if lists.is_empty() {
+        if lists.open.is_empty() {
             out.push('\n');
         }
     }
@@ -1086,6 +1203,27 @@ mod tests {
              <p>1 Not at the sun.</p>\n<ul><li>Wren\n<ul><li>Its egg</li></ul></li>\n<li>Owl</li></ul>\n\
              <blockquote>\n<p>Who?</p>\n</blockquote>\n<p>1 Mind the step.</p>\n"
         );
+    }
+
+    /// Numbers of two levels, across other text, begun again, and in a list that runs from story to story.
+    #[test]
+    fn numbered_paragraphs() {
+        let list = |l: &str| format!("<AppliedNumberingList type=\"object\">NumberingList/{l}</AppliedNumberingList>");
+        let style = |name: &str, more: &str, inside: &str| {
+            format!("<ParagraphStyle Self=\"ParagraphStyle/{name}\" Name=\"{name}\" BulletsAndNumberingListType=\"NumberedList\" {more}><Properties>{inside}</Properties></ParagraphStyle>")
+        };
+        let styles = style("N", "NumberingExpression=\"^#.^t\"", &list("own"))
+            + &style("S", "NumberingLevel=\"2\" NumberingExpression=\"^1.^#)^t\"", &format!("<NumberingFormat type=\"string\">a, b, c, d...</NumberingFormat>{}", list("own")))
+            + &style("F", "NumberingExpression=\"Figure ^#:^t\" NumberingStartAt=\"5\"", &list("run"))
+            + "<ParagraphStyle Self=\"ParagraphStyle/B\" Name=\"Body\"/>";
+        let map = "<NumberingList Self=\"NumberingList/own\" ContinueNumbersAcrossStories=\"false\"/><NumberingList Self=\"NumberingList/run\" ContinueNumbersAcrossStories=\"true\"/>";
+        let p = |s: &str, t: &str| para(s, &format!("<CharacterStyleRange><Content>{t}</Content><Br/></CharacterStyleRange>"));
+        let one = [p("N", "a"), p("S", "b"), p("S", "c"), p("N", "d"), p("S", "e"), p("B", "text"), p("N", "f"), p("N", "g").replace("AppliedP", "NumberingContinue=\"false\" NumberingStartAt=\"7\" AppliedP"), p("F", "h")].concat();
+        let two = [p("N", "i"), p("F", "j")].concat();
+        let spread = [page("1", 0), frame("a", [20, 20, 580, 380], ""), frame("b", [20, 420, 580, 780], "")].concat();
+        let html = body(&package(map, &spread, &styles, &[("a", &one), ("b", &two)]));
+        let numbers: Vec<String> = html.split("bc:number=\"").skip(1).map(|p| p.replace("\">", " ").split('<').next().unwrap_or("").trim().to_string()).collect();
+        assert_eq!(numbers, ["1. a", "1.a) b", "1.b) c", "2. d", "2.a) e", "3. f", "7. g", "Figure 5: h", "1. i", "Figure 6: j"]);
     }
 
     /// A table splits its paragraph, a cell under a merge is empty, an anchored frame and a picture's alt text follow

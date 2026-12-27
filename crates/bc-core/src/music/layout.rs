@@ -113,6 +113,8 @@ struct Frame<'a> {
     starts: &'a BTreeSet<usize>,
     /// The measure that is cut at the end of the music shown: a hyphen stands after it.
     hyphen: Option<usize>,
+    /// A single line that is a figured bass: its sign stands before the first measure (Par. 30.2).
+    figured: bool,
 }
 
 impl Frame<'_> {
@@ -211,6 +213,21 @@ impl Frame<'_> {
         out
     }
 
+    /// The sign of a figured bass where it stands before `next`, the first cells of the measure.
+    fn sign(&self, m: usize, next: &str) -> String {
+        if self.figured && m == 0 { format!("{FIGURED}{}", if next.starts_with(low_dots) { "'" } else { "" }) } else { String::new() }
+    }
+
+    /// Writes what stands after the measure's last piece. An accidental among figures needs no sign after it to set it
+    /// off where a blank follows (Par. 30.2.1).
+    fn finish(&self, m: usize, last: &Atom, out: &mut String) {
+        let after = self.after(m);
+        if last.figures && out.ends_with('K') && (after.is_empty() || after.starts_with(' ')) {
+            out.pop();
+        }
+        out.push_str(&after);
+    }
+
     /// Nothing but rests may stand here, so that the measure can be counted together with others.
     fn bare(&self, m: usize) -> bool {
         let (words, signs) = self.before(m);
@@ -237,8 +254,11 @@ impl Frame<'_> {
             out = out.replacen("<7", "'<7", 1);
         }
         out.push_str(&notes);
+        if from == 0 {
+            out.insert_str(0, &self.sign(m, &out));
+        }
         if to == atoms.len() {
-            out.push_str(&self.after(m));
+            self.finish(m, &atoms[to - 1], &mut out);
         } else if to > 0 && atoms[to - 1].rest_after != 4 {
             out.push('"');
         }
@@ -411,6 +431,7 @@ fn single(part: &Part, frame: &Frame, options: &Options) -> Vec<Block> {
     for (s, staff) in part.staves.iter().enumerate() {
         let style = Style { up: staff.low, plucked: part.kind == Kind::Plucked, repeats: true, ..Style::default() };
         let row = row(part, s, String::new(), style, frame.starts, options);
+        let frame = &Frame { figured: staff.figured(), ..*frame };
         let mut m = 0;
         while m < part.measures.len() {
             let above = frame.above(m);
@@ -704,11 +725,17 @@ impl Parallels<'_> {
 }
 
 const SIGNS: [&str; 3] = [".>", "_>", "^>"];
+const FIGURED: &str = ";>";
+
+/// The sign before a hand's or the pedals' line; a figured bass has its own in their place.
+fn side(part: &Part, staff: usize) -> String {
+    if part.staves[staff].figured() { FIGURED } else { SIGNS[staff.min(2)] }.to_string()
+}
 
 /// Keyboard music, bar over bar (Par. 28, 29); a third staff is an organ's pedals.
 fn keyboard(part: &Part, frame: &Frame, options: &Options) -> Vec<Block> {
     let rows = (0..part.staves.len())
-        .map(|s| row(part, s, SIGNS[s.min(2)].to_string(), Style { up: s > 0, each_measure: true, repeats: true, ..Style::default() }, frame.starts, options))
+        .map(|s| row(part, s, side(part, s), Style { up: s > 0, each_measure: true, repeats: true, ..Style::default() }, frame.starts, options))
         .collect();
     Parallels { rows, numbers: true, drop_silent: false, words: Vec::new(), frame }.blocks()
 }
@@ -716,7 +743,7 @@ fn keyboard(part: &Part, frame: &Frame, options: &Options) -> Vec<Block> {
 /// Keyboard music, some measures of one hand and then of the other (Appendix, 40).
 fn sections(part: &Part, frame: &Frame, options: &Options) -> Vec<Block> {
     let rows: Vec<Row> = (0..part.staves.len())
-        .map(|s| row(part, s, SIGNS[s.min(2)].to_string(), Style { up: s > 0, repeats: true, ..Style::default() }, frame.starts, options))
+        .map(|s| row(part, s, side(part, s), Style { up: s > 0, repeats: true, ..Style::default() }, frame.starts, options))
         .collect();
     let hand = |row: &Row, measures: std::ops::Range<usize>| {
         let mut lines = frame.wrap(row, measures.clone(), &row.label, 2);
@@ -845,6 +872,7 @@ fn song(part: &Part, frame: &Frame, options: &Options) -> Vec<Block> {
     let chords = part.measures.iter().any(|m| !m.symbols.is_empty());
     for (s, staff) in part.staves.iter().enumerate() {
         let row = row(part, s, String::new(), Style { up: staff.low, vocal: true, repeats: true, ..Style::default() }, frame.starts, options);
+        let frame = &Frame { figured: staff.figured(), ..*frame };
         let syllables = all.first().map(|v| sung(staff, v)).unwrap_or_default();
         // Where a pair of lines may begin: the note of a word's first syllable, or the barline before it.
         let mut places: Vec<(usize, (usize, usize))> = Vec::new();
@@ -1035,6 +1063,7 @@ fn with_symbols(sung: &[Syllable], part: &Part, from: (usize, usize), to: (usize
 /// Music with chord symbols below it (Par. 27).
 fn lead_sheet(part: &Part, frame: &Frame, options: &Options) -> Vec<Block> {
     let row = row(part, 0, String::new(), Style { up: part.staves[0].low, repeats: true, ..Style::default() }, frame.starts, options);
+    let frame = &Frame { figured: part.staves[0].figured(), ..*frame };
     let mut out = Vec::new();
     let mut m = 0;
     while m < part.measures.len() {
@@ -1056,7 +1085,9 @@ fn lead_sheet(part: &Part, frame: &Frame, options: &Options) -> Vec<Block> {
                 fill(&mut a, column);
             }
             let (words, signs) = frame.before(end);
-            a.push_str(&(words + &signs));
+            let before = words + &signs;
+            a.push_str(&frame.sign(end, &(before.clone() + &encode::place(&atoms[..1], first, end == m).0)));
+            a.push_str(&before);
             for (k, atom) in atoms.iter().enumerate() {
                 let until = atoms.get(k + 1).map_or(i64::MAX, |n| n.at);
                 let own: Vec<&Symbol> = info.symbols.iter().filter(|s| s.at >= atom.at && s.at < until || k == 0 && s.at < atom.at).collect();
@@ -1068,6 +1099,9 @@ fn lead_sheet(part: &Part, frame: &Frame, options: &Options) -> Vec<Block> {
                 }
                 if k > 0 && atoms[k - 1].word_end && cells.0.starts_with(low_dots) {
                     a.push('\'');
+                }
+                if k > 0 && atoms[k - 1].figures && atom.long.is_empty() && atom.rest_after != 4 && encode::like_figures(&cells.0) {
+                    a.push('-');
                 }
                 if !own.is_empty() {
                     let free = if b.is_empty() { 0 } else { len(&b) + usize::from(below_needs_blank(&b)) };
@@ -1091,7 +1125,7 @@ fn lead_sheet(part: &Part, frame: &Frame, options: &Options) -> Vec<Block> {
                 a.push_str(&cells.0);
                 first &= !noted(alone);
             }
-            a.push_str(&frame.after(end));
+            frame.finish(end, &atoms[atoms.len() - 1], &mut a);
             if end > m && len(&a).max(len(&b)) > frame.width {
                 break;
             }
@@ -1181,7 +1215,8 @@ fn full_score(score: &Score, frame: &Frame, options: &Options) -> Vec<Block> {
             let side = if p.staves.len() < 2 { "" } else { ["R", "L", "PED"][s.min(2)] };
             let key = if own_keys { p.measures.iter().take(1).filter_map(|m| m.key).map(|k| Key { cancel: 0, ..k }.cells()).collect() } else { String::new() };
             let style = Style { up: !voice || p.staves[s].low, vocal: voice, repeats: true, ..Style::default() };
-            rows.push(row(p, s, format!(">{}{side}'{key}", names[i]), style, frame.starts, options));
+            let sign = if p.staves[s].figured() { FIGURED } else { "" };
+            rows.push(row(p, s, format!(">{}{side}'{key}{sign}", names[i]), style, frame.starts, options));
             if let Some(verse) = verses(p).first() {
                 let mut text = vec![String::new(); p.measures.len()];
                 for y in sung(&p.staves[s], verse) {
@@ -1342,11 +1377,11 @@ pub fn pages(score: &Score, options: &Options) -> Vec<Vec<String>> {
                     }
                 }
             }
-            let frame = Frame { measures: &measures, width: options.width, starts: &starts[0], hyphen: None };
+            let frame = Frame { measures: &measures, width: options.width, starts: &starts[0], hyphen: None, figured: false };
             blocks.extend(full_score(score, &frame, &options).into_iter().map(|b| (0, b)));
         } else {
             for (i, part) in score.parts.iter().enumerate().filter(|(_, p)| !p.measures.is_empty()) {
-                let frame = Frame { measures: &part.measures, width: options.width, starts: &starts[i], hyphen: None };
+                let frame = Frame { measures: &part.measures, width: options.width, starts: &starts[i], hyphen: None, figured: false };
                 let mut list = part_blocks(part, &frame, &options);
                 if score.parts.len() > 1 {
                     let name = literal::ueb(&part.name);

@@ -3,6 +3,7 @@
 //! Notebook translator (`mavis`) reads, and the text left is read by WordCraft's LaTeX reader and given as HTML for
 //! the HTML recipe, with a word in each formula's place.
 
+use crate::web_page::Kind;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::sync::OnceLock;
@@ -51,6 +52,22 @@ impl Text {
     pub fn placeholder(&self, n: usize) -> String {
         format!("{}{n}q", self.mark)
     }
+
+    /// The first formula in the text: where its placeholder stands, which it is, and how long the placeholder is.
+    pub fn next_formula(&self, text: &[u8]) -> Option<(usize, usize, usize)> {
+        let mark = self.mark.as_bytes();
+        let mut from = 0;
+        while let Some(at) = text[from..].windows(mark.len().max(1)).position(|w| w == mark).map(|k| from + k) {
+            let digits = &text[at + mark.len()..];
+            let digits = &digits[..digits.iter().take_while(|b| b.is_ascii_digit()).count()];
+            let n = std::str::from_utf8(digits).ok().and_then(|d| d.parse::<usize>().ok()).filter(|&n| n < self.formulas.len());
+            match n {
+                Some(n) if text.get(at + mark.len() + digits.len()) == Some(&b'q') => return Some((at, n, mark.len() + digits.len() + 1)),
+                _ => from = at + mark.len(),
+            }
+        }
+        None
+    }
 }
 
 /// Deepest nesting of commands and groups followed.
@@ -66,15 +83,15 @@ pub fn read(bytes: &[u8]) -> Text {
     // A word that is nowhere in the file marks the formulas.
     let all: String = whole.iter().collect();
     let mut out = Text::marked(&all);
-    let text = take_formulas(&whole, &mut out);
+    let mut numbers = Vec::new();
+    let text = take_formulas(&whole, &expander.commands, &mut out, &mut numbers);
     let mut flow = reader::parse(&text);
     plain_styles(&mut flow.blocks);
     // The body alone, as the HTML of a Markdown file is.
     let html = wordcraft_formats::html::export_flow(&flow, "en");
     let body = html.split_once("<body>").map_or(html.as_str(), |(_, b)| b);
     let body = body.rsplit_once("</body>").map_or(body, |(b, _)| b).trim_start();
-    // The lines of a listing stay lines.
-    out.html = crate::epub::with_plain_inlines(body);
+    out.html = with_numbers(body, &out.mark, &numbers);
     out
 }
 
@@ -502,7 +519,8 @@ const DRAWN: &[&str] = &["tikzpicture", "pgfpicture", "picture", "tikzcd", "circ
 
 /// The text with a word for each formula, and what the reader does not write itself: the date, a proof's name, a
 /// picture's description, a drawing's place.
-fn take_formulas(c: &[char], found: &mut Text) -> String {
+fn take_formulas(c: &[char], commands: &HashMap<String, Macro>, found: &mut Text, numbers: &mut Vec<String>) -> String {
+    let mut lists = Lists::default();
     let mut out = String::with_capacity(c.len());
     let mut date = String::new();
     let mut i = 0;
@@ -543,10 +561,25 @@ fn take_formulas(c: &[char], found: &mut Text) -> String {
                             continue;
                         }
                     }
+                    "item" => {
+                        if let Some((number, e)) = lists.item(c, after) {
+                            out.push_str(&format!("\\item {}{}n ", found.mark, numbers.len()));
+                            numbers.push(number);
+                            i = e;
+                            continue;
+                        }
+                    }
+                    "setcounter" | "addtocounter" => {
+                        if let Some(e) = lists.set(c, after, word == "addtocounter") {
+                            i = e;
+                            continue;
+                        }
+                    }
                     "begin" => {
                         if let Some((r, e)) = argument(c, after) {
                             let name = text_of(c, r);
                             let kind = name.trim_end_matches('*');
+                            lists.begin(kind, option(c, e).map(|(r, _)| &c[r]), commands);
                             if MATHS.contains(&kind) && kind != "subequations" {
                                 let (end, next) = end_of(c, e, &name);
                                 let start = if kind.ends_with("alignat") { argument(c, e).map_or(e, |(_, e)| e) } else { e };
@@ -569,6 +602,7 @@ fn take_formulas(c: &[char], found: &mut Text) -> String {
                     }
                     "end" => {
                         if let Some((r, e)) = argument(c, after) {
+                            lists.end(text_of(c, r.clone()).trim_end_matches('*'));
                             if text_of(c, r) == "proof" {
                                 out.push_str("\n\n");
                                 i = e;
@@ -622,6 +656,195 @@ fn take_formulas(c: &[char], found: &mut Text) -> String {
         }
     }
     out
+}
+
+/// The HTML with the number of each item, found by its place's mark, in the item's tag.
+fn with_numbers(html: &str, mark: &str, numbers: &[String]) -> String {
+    let mut out = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(k) = rest.find(mark) {
+        out.push_str(&rest[..k]);
+        let after = &rest[k + mark.len()..];
+        let digits = after.bytes().take_while(u8::is_ascii_digit).count();
+        match after[..digits].parse::<usize>().ok().and_then(|n| numbers.get(n)).filter(|_| after[digits..].starts_with('n')) {
+            Some(number) => {
+                match out.rfind("<li").filter(|&t| out[t..].find('>') == Some(out.len() - t - 1)) {
+                    Some(t) => {
+                        out.truncate(t);
+                        out.push_str(&crate::web_page::item_tag(number));
+                    }
+                    None => out.push_str(&format!("{} ", crate::xmldoc::escaped(number))),
+                }
+                rest = after[digits + 1..].trim_start_matches(' ');
+            }
+            None => {
+                out.push_str(mark);
+                rest = after;
+            }
+        }
+    }
+    out + rest
+}
+
+/// The lists the source lies in, as LaTeX and the packages enumitem and enumerate count their items.
+#[derive(Default)]
+struct Lists {
+    open: Vec<Option<Counter>>,
+    /// The last number of the list that ended last at each depth, for one that goes on.
+    ended: [i64; 5],
+}
+
+struct Counter {
+    last: i64,
+    kind: Kind,
+    form: String,
+}
+
+const COUNTS: &[&str] = &["enumerate", "compactenum", "inparaenum"];
+const NAMES: [&str; 4] = ["i", "ii", "iii", "iv"];
+
+impl Lists {
+    fn depth(&self) -> usize {
+        self.open.iter().flatten().count()
+    }
+
+    fn begin(&mut self, name: &str, options: Option<&[char]>, commands: &HashMap<String, Macro>) {
+        if !COUNTS.contains(&name) {
+            if matches!(name, "itemize" | "description" | "list" | "compactitem") {
+                self.open.push(None);
+            }
+            return;
+        }
+        let depth = self.depth().min(4);
+        let (kind, form) = [(Kind::Decimal, "%."), (Kind::Lower, "(%)"), (Kind::LowerRoman, "%."), (Kind::Upper, "%.")][depth.min(3)];
+        let mut counter = Counter { last: 0, kind, form: form.into() };
+        let set = |label: &[char], counter: &mut Counter| {
+            if let Some((kind, form)) = label_form(label, counter.kind) {
+                (counter.kind, counter.form) = (kind, form);
+            }
+        };
+        if let Some(m) = NAMES.get(depth).and_then(|n| commands.get(&format!("labelenum{n}"))) {
+            set(&m.body, &mut counter);
+        }
+        if let Some(options) = options {
+            let given = settings(options);
+            let named = |s: &[char]| s.iter().position(|&ch| ch == '=');
+            let mut other = true;
+            for s in given {
+                let (key, value) = named(s).map_or((s, &s[..0]), |k| (&s[..k], &s[k + 1..]));
+                let value = value.strip_prefix(&['{'][..]).and_then(|v| v.strip_suffix(&['}'][..])).unwrap_or(value);
+                match key.iter().collect::<String>().trim() {
+                    "label" | "label*" => set(value, &mut counter),
+                    "start" => counter.last = text_of(value, 0..value.len()).trim().parse().map_or(0, |n: i64| n.saturating_sub(1)),
+                    "resume" | "resume*" => counter.last = self.ended[depth],
+                    _ => continue,
+                }
+                other = false;
+            }
+            // The enumerate package's way: one of 1, a, A, i and I stands for the number.
+            if other && !options.contains(&'=') {
+                let mut depth = 0;
+                let at = options.iter().position(|&ch| {
+                    depth += i32::from(ch == '{') - i32::from(ch == '}');
+                    depth == 0 && matches!(ch, '1' | 'a' | 'A' | 'i' | 'I')
+                });
+                if let Some((k, kind)) = at.and_then(|k| Some((k, Kind::of_type(&options[k].to_string())?))) {
+                    // A word is an option of a package ("nosep").
+                    if !options.get(k + 1).is_some_and(char::is_ascii_alphabetic) && (k == 0 || !options[k - 1].is_ascii_alphabetic()) {
+                        (counter.kind, counter.form) = (kind, format!("{}%{}", plain(&options[..k]), plain(&options[k + 1..])));
+                    }
+                }
+            }
+        }
+        self.open.push(Some(counter));
+    }
+
+    fn end(&mut self, name: &str) {
+        if COUNTS.contains(&name) || matches!(name, "itemize" | "description" | "list" | "compactitem") {
+            if let Some(Some(c)) = self.open.pop() {
+                let depth = self.depth().min(4);
+                self.ended[depth] = c.last;
+            }
+        }
+    }
+
+    /// The number of the item of a numbered list, and the place after its command: its own label, or the next number.
+    fn item(&mut self, c: &[char], after: usize) -> Option<(String, usize)> {
+        let list = self.open.last_mut()?.as_mut()?;
+        if let Some((r, e)) = option(c, after) {
+            // One with a formula is text, as in a list without numbers.
+            return if c[r.clone()].contains(&'$') { None } else { Some((plain(&c[r]).trim().to_string(), e)) };
+        }
+        list.last += 1;
+        Some((list.form.replace('%', &list.kind.number(list.last)), after))
+    }
+
+    /// \setcounter{enumi}{3}: the place after it when it is a list's.
+    fn set(&mut self, c: &[char], after: usize, add: bool) -> Option<usize> {
+        let (name, e) = argument(c, after)?;
+        let name = text_of(c, name);
+        let which = NAMES.iter().position(|n| name.strip_prefix("enum") == Some(n))?;
+        let (value, e) = argument(c, e)?;
+        let value: i64 = text_of(c, value).trim().parse().ok()?;
+        if let Some(list) = self.open.iter_mut().flatten().nth(which) {
+            list.last = if add { list.last.saturating_add(value) } else { value };
+        }
+        Some(e)
+    }
+}
+
+/// The settings between commas outside groups.
+fn settings(options: &[char]) -> Vec<&[char]> {
+    let mut depth = 0;
+    options
+        .split(|&ch| {
+            depth += i32::from(ch == '{') - i32::from(ch == '}');
+            ch == ',' && depth == 0
+        })
+        .collect()
+}
+
+/// How a label counts and is written: \alph*, \roman{enumi} or \theenumi stands for the number.
+fn label_form(label: &[char], usual: Kind) -> Option<(Kind, String)> {
+    let mut i = 0;
+    while i < label.len() {
+        if label[i] != '\\' {
+            i += 1;
+            continue;
+        }
+        let (word, after) = command(label, i);
+        let kind = match word.trim_end_matches('*') {
+            "arabic" => Kind::Decimal,
+            "alph" => Kind::Lower,
+            "Alph" => Kind::Upper,
+            "roman" => Kind::LowerRoman,
+            "Roman" => Kind::UpperRoman,
+            w if w.starts_with("theenum") => usual,
+            _ => {
+                i = after;
+                continue;
+            }
+        };
+        let end = if word.ends_with('*') || word.starts_with("the") { after } else { argument(label, after).map_or(after, |(_, e)| e) };
+        // A group round the label (\textbf{…}) closes after the number: its command and braces are not text.
+        let bare = |s: &[char]| -> String {
+            let mut out = Vec::new();
+            let mut k = 0;
+            while k < s.len() {
+                match s[k] {
+                    '\\' if s.get(k + 1).is_some_and(char::is_ascii_alphabetic) => k = command(s, k).1,
+                    '\\' | '{' | '}' | '$' => k += 1,
+                    ch => {
+                        out.push(ch);
+                        k += 1;
+                    }
+                }
+            }
+            out.into_iter().collect()
+        };
+        return Some((kind, format!("{}%{}", bare(&label[..i]), bare(&label[end..]))));
+    }
+    None
 }
 
 /// The dollar sign that ends the formula starting at `i`: one inside a group belongs to text in the formula.
@@ -1489,7 +1712,22 @@ mod tests {
     #[test]
     fn listings_keep_their_lines() {
         let html = read(b"\\begin{document}\nx\n\\begin{verbatim}\nint a;\n  b(<1);\n\\end{verbatim}\n\\end{document}").html;
-        assert!(html.contains("<code>int a;</code><br/><code>&#160;&#160;b(&lt;1);</code>"), "{html}");
+        assert!(html.contains("<pre><code>int a;\n  b(&lt;1);</code></pre>"), "{html}");
+    }
+
+    #[test]
+    fn numbered_items() {
+        let numbers = |body: &str| {
+            let html = read(format!("\\begin{{document}}\n{body}\n\\end{{document}}").as_bytes()).html;
+            html.split("bc:number=\"").skip(1).map(|p| p.split('"').next().unwrap_or("").to_string()).collect::<Vec<_>>()
+        };
+        assert_eq!(
+            numbers("\\begin{enumerate}\\item a\\begin{enumerate}\\item b\\item c\\begin{itemize}\\item d\\end{itemize}\\end{enumerate}\\item[*] e\\item f\\end{enumerate}"),
+            ["1.", "(a)", "(b)", "*", "2."]
+        );
+        assert_eq!(numbers("\\begin{enumerate}[label=(\\roman*), start=3]\\item a\\item b\\end{enumerate}\nx\n\\begin{enumerate}[resume]\\item c\\end{enumerate}"), ["(iii)", "(iv)", "5."]);
+        assert_eq!(numbers("\\begin{enumerate}[A)]\\setcounter{enumi}{2}\\item a\\end{enumerate}\\begin{enumerate}[nosep]\\item b\\end{enumerate}"), ["C)", "1."]);
+        assert_eq!(numbers("\\renewcommand{\\labelenumi}{\\textbf{\\Alph{enumi}.}}\\begin{enumerate}\\item a\\end{enumerate}"), ["A."]);
     }
 
     #[test]

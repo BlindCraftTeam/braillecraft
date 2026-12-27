@@ -14,6 +14,7 @@
 //!   text, unless it is marked decorative; a SmartArt graphic as a list of its text.
 //! - The speaker notes, when asked for, follow the slide's content as a block quote.
 
+use crate::web_page::Kind;
 use std::fmt::Write as _;
 
 use craft_pptx::placeholder::{parents, Owner};
@@ -142,7 +143,7 @@ impl Writer<'_> {
     /// a paragraph's bullet (its own first).
     fn body(&mut self, body: &TextBody, styles: &[&ListStyle]) {
         let mut items: Vec<(u8, String)> = Vec::new();
-        let mut kinds: Vec<&'static str> = Vec::new();
+        let mut kinds: Vec<String> = Vec::new();
         for p in &body.paragraphs {
             let text = runs(p);
             if text.trim().is_empty() {
@@ -165,23 +166,23 @@ impl Writer<'_> {
     }
 
     fn list(&mut self, items: &[(u8, String)]) {
-        let kinds = vec!["ul"; items.len()];
+        let kinds = vec!["ul".to_string(); items.len()];
         self.items(items, &kinds);
     }
 
     /// List items as nested lists: an item one level further in than the one before starts a list inside it.
-    fn items(&mut self, items: &[(u8, String)], kinds: &[&'static str]) {
-        let mut open: Vec<(u8, &'static str)> = Vec::new();
-        for ((level, text), &tag) in items.iter().zip(kinds) {
+    fn items(&mut self, items: &[(u8, String)], kinds: &[String]) {
+        let mut open: Vec<(u8, &str)> = Vec::new();
+        for ((level, text), tag) in items.iter().zip(kinds) {
             while open.last().is_some_and(|&(l, _)| l > *level) {
                 let (_, t) = open.pop().unwrap_or_default();
-                let _ = write!(self.out, "</li></{t}>");
+                let _ = write!(self.out, "</li></{}>", ended(t));
             }
             match open.last().copied() {
                 Some((l, t)) if l == *level && t == tag => self.out.push_str("</li>\n<li>"),
                 Some((l, t)) if l == *level => {
                     open.pop();
-                    let _ = write!(self.out, "</li></{t}>\n<{tag}><li>");
+                    let _ = write!(self.out, "</li></{}>\n<{tag}><li>", ended(t));
                     open.push((*level, tag));
                 }
                 // A list inside the item before starts on its own line.
@@ -193,7 +194,7 @@ impl Writer<'_> {
             self.out.push_str(text);
         }
         while let Some((_, t)) = open.pop() {
-            let _ = write!(self.out, "</li></{t}>");
+            let _ = write!(self.out, "</li></{}>", ended(t));
         }
         if !items.is_empty() {
             self.out.push('\n');
@@ -202,14 +203,47 @@ impl Writer<'_> {
 }
 
 /// Whether a paragraph is a list item, and of which list: its bullet, else the first list style that gives its level
-/// one. A numbered paragraph is in an ordered list, a bulleted or picture-bulleted one in an unordered list.
-fn list_kind(p: &Paragraph, styles: &[&ListStyle]) -> Option<&'static str> {
+/// one. A numbered paragraph is in an ordered list (its attributes say how it counts), a bulleted or picture-bulleted
+/// one in an unordered list.
+fn list_kind(p: &Paragraph, styles: &[&ListStyle]) -> Option<String> {
     let bullet = p.props.bullet.as_ref().or_else(|| styles.iter().find_map(|s| s.level(p.level).and_then(|l| l.para.bullet.as_ref())))?;
     match bullet {
         Bullet::None => None,
-        Bullet::AutoNum { .. } => Some("ol"),
-        Bullet::Char { .. } | Bullet::Picture { .. } => Some("ul"),
+        Bullet::AutoNum { scheme, start_at } => Some(counted(scheme, i64::from(*start_at))),
+        Bullet::Char { .. } | Bullet::Picture { .. } => Some("ul".into()),
     }
+}
+
+/// The element's name of a list's start tag.
+fn ended(tag: &str) -> &str {
+    tag.split(' ').next().unwrap_or(tag)
+}
+
+/// The numbered list of a DrawingML numbering scheme ("alphaLcParenR").
+fn counted(scheme: &str, start: i64) -> String {
+    let kind = if scheme.starts_with("alphaLc") {
+        Kind::Lower
+    } else if scheme.starts_with("alphaUc") {
+        Kind::Upper
+    } else if scheme.starts_with("romanLc") {
+        Kind::LowerRoman
+    } else if scheme.starts_with("romanUc") {
+        Kind::UpperRoman
+    } else {
+        Kind::Decimal
+    };
+    let form = if scheme.ends_with("ParenBoth") {
+        "(%)"
+    } else if scheme.ends_with("ParenR") {
+        "%)"
+    } else if scheme.ends_with("Plain") {
+        "%"
+    } else if scheme.ends_with("Minus") {
+        "% -"
+    } else {
+        "%."
+    };
+    crate::web_page::numbered(kind, form, start)
 }
 
 /// A paragraph's runs as HTML: their text escaped, a line break as br, bold, italic and underline, and a link to a web
@@ -318,8 +352,16 @@ mod tests {
         let deck = Presentation::default();
         let mut w = Writer { out: &mut out, deck: &deck, master: None, layout: None };
         let items: Vec<(u8, String)> = [(0, "a"), (2, "b"), (1, "c"), (0, "d")].into_iter().map(|(l, t)| (l, t.to_string())).collect();
-        w.items(&items, &["ul", "ul", "ol", "ul"]);
-        assert_eq!(out, "<ul><li>a\n<ul><li>b</li></ul>\n<ol><li>c</li></ol></li>\n<li>d</li></ul>\n");
+        w.items(&items, &["ul", "ul", "ol start=\"3\"", "ul"].map(String::from));
+        assert_eq!(out, "<ul><li>a\n<ul><li>b</li></ul>\n<ol start=\"3\"><li>c</li></ol></li>\n<li>d</li></ul>\n");
+    }
+
+    #[test]
+    fn numbering_schemes() {
+        assert_eq!(counted("arabicPeriod", 1), "ol");
+        assert_eq!(counted("alphaLcParenBoth", 3), "ol type=\"a\" bc:form=\"(%)\" start=\"3\"");
+        assert_eq!(counted("romanUcParenR", 1), "ol type=\"I\" bc:form=\"%)\"");
+        assert_eq!(counted("circleNumDbPlain", 2), "ol bc:form=\"%\" start=\"2\"");
     }
 
     #[test]

@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use crate::epub::kept_lines;
+use crate::web_page::{kept_lines, Kind};
 use crate::latex::Text;
 use crate::rst::{linked, paragraph};
 use crate::xmldoc::{escaped, unwrapped};
@@ -147,6 +147,54 @@ fn list_item(line: &str) -> Option<(String, bool, &str)> {
         return None;
     };
     (!text.trim().is_empty()).then(|| (kind.to_string(), true, text.trim_start()))
+}
+
+/// The numbered list that begins with the item `line`, whose marker is of `kind`: its block's style, else the depth of
+/// its marker or its own number, says how it counts.
+fn counted(line: &str, kind: &str, about: &Said) -> String {
+    let value = line.trim_start().split(['.', ')']).next().unwrap_or("");
+    let upper = value.starts_with(|c: char| c.is_ascii_uppercase());
+    let styled = [&about.style].into_iter().chain(&about.places).find_map(|s| {
+        Some(match s.as_str() {
+            "arabic" => Kind::Decimal,
+            "decimal" => Kind::Zero,
+            "loweralpha" => Kind::Lower,
+            "upperalpha" => Kind::Upper,
+            "lowerroman" => Kind::LowerRoman,
+            "upperroman" => Kind::UpperRoman,
+            "lowergreek" => Kind::Greek,
+            _ => return None,
+        })
+    });
+    let own = match kind {
+        "a." => Kind::Lower,
+        "A." => Kind::Upper,
+        "i)" if upper => Kind::UpperRoman,
+        "i)" => Kind::LowerRoman,
+        ".." => Kind::Lower,
+        "..." => Kind::LowerRoman,
+        "...." => Kind::Upper,
+        "....." => Kind::UpperRoman,
+        _ => Kind::Decimal,
+    };
+    let first = match kind {
+        "1." => value.parse().unwrap_or(1),
+        "a." | "A." => value.bytes().next().map_or(1, |b| i64::from(b.to_ascii_lowercase() - b'a') + 1),
+        "i)" => (1..200).find(|n| crate::word::roman(*n).eq_ignore_ascii_case(value)).unwrap_or(1),
+        _ => 1,
+    };
+    let start = about.named.get("start").and_then(|s| s.trim().parse().ok());
+    let kind = styled.unwrap_or(own);
+    let mut tag = crate::web_page::numbered(kind, if value.is_empty() || !line.trim_start()[value.len()..].starts_with(')') { "%." } else { "%)" }, start.unwrap_or(first));
+    match kind {
+        Kind::Greek => tag.push_str(" style=\"list-style: lower-greek\""),
+        Kind::Zero => tag.push_str(" style=\"list-style: decimal-leading-zero\""),
+        _ => {}
+    }
+    if about.option("reversed") {
+        tag.push_str(" reversed=\"reversed\"");
+    }
+    tag
 }
 
 /// A description list's term, its marker and the text after it ("term:: text").
@@ -726,8 +774,8 @@ impl Reader {
             let lead = if terms.is_empty() { String::new() } else { format!("<strong>{}</strong> ", terms.join(", ")) };
             items.push_str(&format!("<li>{lead}{}</li>\n", unwrapped(&inside).trim()));
         }
-        let tag = if counts || about.style == "qanda" { "ol" } else { "ul" };
-        out.push_str(&format!("<{tag}>{items}</{tag}>\n"));
+        let (tag, end) = if counts || about.style == "qanda" { (counted(lines[at], &kind, about), "ol") } else { ("ul".to_string(), "ul") };
+        out.push_str(&format!("<{tag}>{items}</{end}>\n"));
         k
     }
 
@@ -1350,7 +1398,7 @@ mod tests {
     fn lists() {
         assert_eq!(
             html(".Things\n* one\n** in\n* two\ngoes on\n+\nJoined.\n+\n----\ncode <1>\n----\n<1> The code\n\n* three\n\n. a\n.. b\n"),
-            "<p><strong>Things</strong></p>\n<ul><li>one<ul><li>in</li>\n</ul></li>\n<li>two goes on<p>Joined.</p>\n<p><code>code (1)</code></p>\n<ol><li>The code</li>\n</ol></li>\n<li>three<ol><li>a<ol><li>b</li>\n</ol></li>\n</ol></li>\n</ul>\n"
+            "<p><strong>Things</strong></p>\n<ul><li>one<ul><li>in</li>\n</ul></li>\n<li>two goes on<p>Joined.</p>\n<p><code>code (1)</code></p>\n<ol><li>The code</li>\n</ol></li>\n<li>three<ol><li>a<ol type=\"a\"><li>b</li>\n</ol></li>\n</ol></li>\n</ul>\n"
         );
         assert_eq!(
             html("one:: What\ntwo::\n  Next line.\nthree::\nfour:: Both\n* x"),

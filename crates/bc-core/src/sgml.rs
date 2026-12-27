@@ -409,6 +409,14 @@ impl Scanner<'_> {
             }
             b"bc:rpe_a" => self.code(b"rpe:a"),
             b"bc:tab" => self.code(b">"),
+            // BrailleCraft's own (`web_page`): any code, the spaces before it kept.
+            b"bc:code" => {
+                self.flush();
+                self.text_seen = true;
+                if let Some(v) = self.attr(after, b"name", 200) {
+                    self.code(&v);
+                }
+            }
             b"bc:ltab" => self.code(b"fr;p~\"."),
             b"bc:newline" => self.code(b"&lt;"),
             b"bc:DX_CHSPH" => self.out.push(0x1E),
@@ -636,9 +644,9 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_table_cell_gives_the_cell_start_and_end_codes() {
+    fn a_table_is_an_outline_and_an_empty_cell_keeps_its_place() {
         let text = web_page();
-        assert!(text.contains("\x1ces~td\x1fa\x1cee~td\x1f\x1ces~td\x1f\x1cee~td\x1f"), "{text:?}");
+        assert!(text.contains("\x1ces~outline.\x1f\x1chl1\x1fa\x1chl2\x1f\x1cee~outline.\x1f"), "{text:?}");
         assert!(!text.contains("td/"), "{text:?}");
     }
 
@@ -760,7 +768,7 @@ mod tests {
         let (text, steps) = imported("dtbook.xml", &Recipe::Daisy(Options::default(), 0));
         assert!(text.contains("[es~h1.]Chapter one[ee~h1.][es~para.]A [fts~i]short[fte~i] paragraph.[ee~para.]"), "{text}");
         assert!(text.contains("[es~ul0][es~li.]First[ee~li.][es~li.]Second[ee~li.][ee~ul0]"), "{text}");
-        assert!(text.contains("Math:[tcs][fs]1[fs]2[fe][tce]"), "{text}");
+        assert!(text.contains("Math: [ts][fs]1[fl]2[fe][te]"), "{text}");
         assert!(steps.contains(&"dai-codes.rules".to_string()), "{steps:?}");
     }
 
@@ -775,7 +783,7 @@ mod tests {
             "[es~pagenum]i[ee~pagenum]",
             "[es~pagenum]1[ee~pagenum][es~h1.]Chapter 1: Rocks and Minerals[ee~h1.]",
             "[fts~i]minerals[fte~i].[es~noteref] *1[ee~noteref]Some are [fts~b]very[fte~b] hard.",
-            "[es~li.]Igneous[ee~li.][es~li.]Sedimentary[ee~li.][es~li.]Metamorphic[ee~li.]",
+            "[es~li.]1. Igneous[ee~li.][es~li.]2. Sedimentary[ee~li.][es~li.]3. Metamorphic[ee~li.]",
             "[es~note.]*A piece of granite[ee~note.][es~caption.]Figure 1.1 Granite[ee~caption.][es~prodnote]The granite",
             "[es~sidebar][es~hd.]Did You Know?[ee~hd.]",
             "[es~caption.]Table 1.1 Hardness[ee~caption.]",

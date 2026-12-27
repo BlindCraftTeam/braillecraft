@@ -4,12 +4,14 @@
 //!
 //! In the file a paragraph's `para` element, with its style, comes after its text; the last paragraph's is `trail`.
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 use std::io::Read as _;
 
 use crate::docx::Element;
-use crate::idml::{self, Content, Lists, Look, Para, Placed, Rect, Run};
+use crate::web_page::Kind;
+use crate::idml::{self, Content, Counts, Lists, Look, Numbers, Para, Placed, Rect, Run};
 
 const GZIP: &[u8] = &[0x1f, 0x8b];
 
@@ -92,6 +94,23 @@ fn own_look(e: &Element) -> (Look, &'static str) {
         (e.attr("Bullet").is_some() || e.attr("Numeration").is_some()).then_some("")
     };
     look.level = whole(e, "NumerationLevel").map(|l| l.clamp(0, 8) as usize + 1);
+    // "^" would be a sign in the form.
+    let around = |name: &str| at(e, name).replace('^', "^^");
+    look.numbers = Numbers {
+        kind: whole(e, "NumerationFormat").map(|f| match f {
+            2 => Kind::LowerRoman,
+            3 => Kind::UpperRoman,
+            4 => Kind::Lower,
+            5 => Kind::Upper,
+            _ => Kind::Decimal,
+        }),
+        form: (e.attr("NumerationPrefix").is_some() || e.attr("NumerationSuffix").is_some()).then(|| format!("{}^#{}", around("NumerationPrefix"), around("NumerationSuffix"))),
+        start: whole(e, "NumerationStart"),
+        goes_on: None,
+        side_by_side: e.attr("NumerationOther").map(|_| is_set(e, "NumerationOther")),
+        under: e.attr("NumerationHigher").map(|_| is_set(e, "NumerationHigher")),
+        list: e.attr("NumerationName").map(str::to_string),
+    };
     (look, position)
 }
 
@@ -143,6 +162,9 @@ struct Doc<'a> {
     notes: HashMap<&'a str, String>,
     marks: HashMap<&'a str, &'a str>,
     note_frames: HashSet<&'a str>,
+    /// The numberings that begin again in each story, and the last numbers.
+    story_lists: HashSet<String>,
+    counts: RefCell<Counts>,
 }
 
 /// What a page shows: a chain of text frames, a table, or the cells of a table of Scribus 1.4.
@@ -178,6 +200,9 @@ impl<'a> Doc<'a> {
             notes: part("Notes", "Note").into_iter().map(|n| (at(n, "Master"), note_text(at(n, "Text")))).collect(),
             marks: part("Marks", "Mark").into_iter().map(|m| (at(m, "label"), at(m, "str"))).collect(),
             note_frames: ["FOOTNOTEFRAME", "ENDNOTEFRAME"].iter().flat_map(|k| part("NotesFrames", k)).map(|f| at(f, "myID")).filter(|i| !i.is_empty()).collect(),
+            // The ranges: the document, a section, a story, a page and a frame.
+            story_lists: doc.elements("STYLE").filter(|s| whole(s, "NumerationRestart").is_some_and(|r| r >= 2)).map(|s| at(s, "NumerationName").to_string()).collect(),
+            counts: RefCell::default(),
         }
     }
 
@@ -286,7 +311,8 @@ impl<'a> Doc<'a> {
 
     /// The text of the frames of one story.
     fn story(&self, frames: &[&Element], depth: usize, noted: &mut usize, out: &mut String) {
-        let mut lists = Lists::new();
+        let mut lists = Lists { counts: self.counts.take(), ..Default::default() };
+        lists.counts.retain(|name, _| !self.story_lists.contains(name));
         let mut pieces: Vec<Piece> = Vec::new();
         let mut after = String::new();
         // Before Scribus 1.5 the text lies in the frame itself.
@@ -341,6 +367,7 @@ impl<'a> Doc<'a> {
         }
         self.paragraph(pieces, after, "", &Look::default(), &mut lists, out);
         idml::close(&mut lists, 0, out);
+        self.counts.replace(lists.counts);
     }
 
     /// A paragraph written, its style and own look known.
@@ -516,6 +543,20 @@ mod tests {
             html,
             "<h2>The section</h2>\n<p>Plain, <b>bold</b>, <i>slanted</i>, x<sup>2</sup><br/>hyphen &amp; more</p>\n<ul><li>one</li>\n<li>two</li></ul>\n<p>End</p>\n"
         );
+    }
+
+    /// Numbers with their format, prefix and suffix, begun again after other text or in the next story.
+    #[test]
+    fn numbered_paragraphs() {
+        let doc = "<STYLE NAME=\"N\" Numeration=\"1\" NumerationName=\"x\" NumerationFormat=\"4\" NumerationPrefix=\"(\" NumerationSuffix=\")\" NumerationStart=\"2\" NumerationRestart=\"0\"/>\
+            <STYLE NAME=\"O\" Numeration=\"1\" NumerationName=\"y\" NumerationSuffix=\".\" NumerationOther=\"1\" NumerationRestart=\"2\"/>"
+            .to_string()
+            + &page(0)
+            + &frame("1", "-1", [120, 40, 500, 300], "<ITEXT CH=\"a\"/><para PARENT=\"N\"/><ITEXT CH=\"b\"/><para PARENT=\"O\"/><ITEXT CH=\"c\"/><para PARENT=\"O\"/><ITEXT CH=\"t\"/><para/><ITEXT CH=\"d\"/><para PARENT=\"O\"/><ITEXT CH=\"e\"/><trail PARENT=\"N\"/>")
+            + &frame("2", "-1", [120, 440, 500, 300], "<ITEXT CH=\"f\"/><para PARENT=\"N\"/><ITEXT CH=\"g\"/><trail PARENT=\"O\"/>");
+        let html = body(&doc);
+        let numbers: Vec<String> = html.split("bc:number=\"").skip(1).map(|p| p.replace("\">", " ").split('<').next().unwrap_or("").trim().to_string()).collect();
+        assert_eq!(numbers, ["(b) a", "1. b", "2. c", "1. d", "(c) e", "(d) f", "1. g"]);
     }
 
     /// The text of Scribus 1.4 lies in the frame itself, frames are linked by their place, tables are frames.

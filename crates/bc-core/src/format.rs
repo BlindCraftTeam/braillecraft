@@ -4041,6 +4041,12 @@ impl Formatter {
 
     /// Lays out one piece; `word` is the word being collected.
     fn step(&mut self, p: &Piece, word: &mut Vec<(char, Option<usize>)>) {
+        // BrailleCraft's own: a fraction shows its line in print, so that 3/4 does not read as 34.
+        if let Piece::Code(code) = p {
+            if !self.layout.braille && !self.hidden && is_fraction_line(code) {
+                return self.step(&Piece::Char('/', self.last_place), word);
+            }
+        }
         if self.table.is_some() {
             match p {
                 Piece::Char(..) | Piece::Space if self.hidden => {}
@@ -4412,6 +4418,11 @@ const LAYOUT_CODES: [&str; 92] = [
     "sl", "st", "stb", "svant", "svcbh", "svdac", "svgan", "svgrn", "svles", "svlma", "svmts", "svpal", "svpfd", "svpnp",
     "svprg", "svrfp", "svrfs", "svrhp", "svrhs", "svrlb", "svrpt", "svsbl", "taa", "tab", "tas", "tld",
 ];
+
+/// Whether a code is a fraction's line: [fl], [fls] of a slanted one, or [fl1] and on of one with fractions in it.
+fn is_fraction_line(code: &str) -> bool {
+    code == "fls" || code.strip_prefix("fl").is_some_and(|n| n.bytes().all(|b| b.is_ascii_digit()))
+}
 
 /// Whether a code ends the word before it: a formatter code, and [;], the end of a group.
 fn ends_word(code: &str) -> bool {
@@ -5213,6 +5224,13 @@ mod tests {
         let pages = format(&m("one two three\n\nfour"), &Layout::braille(5, 2), None);
         assert_eq!(texts(&pages[0]), ["one", "two"]);
         assert_eq!(line_starts(&pages), [(0, 1), (4, 2), (8, 1), (14, 2), (15, 1)]);
+    }
+
+    #[test]
+    fn a_fraction_shows_its_line_in_print_only() {
+        let text = m("Use [ts][fs]3[fl]4[fe][te] cup, [fs1][fs]a[fl]b[fe][fl1]c[fe1]");
+        assert_eq!(texts(&format(&text, &Layout::print(40, 3), None)[0])[0], "Use 3/4 cup, a/b/c");
+        assert_eq!(texts(&format(&text, &Layout::braille(40, 3), None)[0])[0], "Use 34 cup, abc");
     }
 
     #[test]

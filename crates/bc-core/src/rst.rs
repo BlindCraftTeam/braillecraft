@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use crate::epub::kept_lines;
+use crate::web_page::{kept_lines, Kind};
 use crate::latex::Text;
 use crate::xmldoc::{escaped, unwrapped};
 
@@ -240,6 +240,29 @@ fn enumerator(line: &str) -> Option<(String, Vec<i64>, usize)> {
     (!values.is_empty()).then(|| (format!("{open}{close}"), values, marker))
 }
 
+/// The numbered list that begins with the item `line`: how it counts, how a number is written and the first number.
+fn counted(line: &str, form: &str, values: &[i64]) -> String {
+    let value = line.trim_start_matches('(').split(['.', ')']).next().unwrap_or("");
+    let upper = value.starts_with(|c: char| c.is_ascii_uppercase());
+    let first = values.first().copied().unwrap_or(1);
+    let (kind, first) = if value == "#" {
+        (Kind::Decimal, 1)
+    } else if value.bytes().all(|b| b.is_ascii_digit()) {
+        (Kind::Decimal, first)
+    } else if value.len() == 1 && !value.eq_ignore_ascii_case("i") {
+        (if upper { Kind::Upper } else { Kind::Lower }, first)
+    } else {
+        // An "i" alone is a roman one.
+        (if upper { Kind::UpperRoman } else { Kind::LowerRoman }, values.last().copied().unwrap_or(1))
+    };
+    let form = match form {
+        "true)" => "(%)",
+        "false)" => "%)",
+        _ => "%.",
+    };
+    crate::web_page::numbered(kind, form, first)
+}
+
 fn bullet(line: &str) -> Option<(char, usize)> {
     let c = line.chars().next().filter(|c| matches!(c, '*' | '+' | '-' | '•' | '‣' | '⁃'))?;
     let after = &line[c.len_utf8()..];
@@ -364,13 +387,14 @@ impl Reader {
         if let Some((kind, mut values, _)) = enumerator(line).filter(|(_, _, by)| lines.get(at + 1).is_none_or(|n| n.is_empty() || indent(n) >= *by || enumerator(n).is_some())) {
             let mut items = String::new();
             let mut k = at;
+            let tag = counted(line, &kind, &values);
             while let Some((_, these, by)) = lines.get(k).and_then(|l| enumerator(l)).filter(|(d, these, _)| *d == kind && (k == at || these.iter().any(|v| *v == -1 || values.contains(&(v - 1))))) {
                 values = these;
                 let (inside, end) = item(lines, k, by);
                 items.push_str(&self.item("", &inside, depth));
                 k = skip_blank(lines, end);
             }
-            out.push_str(&format!("<ol>{items}</ol>\n"));
+            out.push_str(&format!("<{tag}>{items}</ol>\n"));
             return k;
         }
         if field(line).is_some() {
@@ -1124,7 +1148,7 @@ mod tests {
     #[test]
     fn lists() {
         assert_eq!(html("- a\n- b\n\n  more\n\n  - c\n- d\n"), "<ul><li>a</li>\n<li>b<p>more</p>\n<ul><li>c</li>\n</ul></li>\n<li>d</li>\n</ul>\n");
-        assert_eq!(html("1. a\n2. b\n\n(i) c\n(ii) d\n"), "<ol><li>a</li>\n<li>b</li>\n</ol>\n<ol><li>c</li>\n<li>d</li>\n</ol>\n");
+        assert_eq!(html("1. a\n2. b\n\n(i) c\n(ii) d\n"), "<ol><li>a</li>\n<li>b</li>\n</ol>\n<ol type=\"i\" bc:form=\"(%)\"><li>c</li>\n<li>d</li>\n</ol>\n");
         // A name at the start of a paragraph is no list.
         assert_eq!(html("A. Einstein was a really\ngreat dude.\n"), "<p>A. Einstein was a really great dude.</p>\n");
         assert_eq!(html("term : kind\n    What *it* is.\n"), "<ul><li><strong>term, kind</strong> What <em>it</em> is.</li>\n</ul>\n");

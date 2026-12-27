@@ -13,8 +13,9 @@
 //!   pageList) becomes the same print page number element, unless a page marker is already there: books that mark
 //!   their print pages only through the page list keep them too;
 //! - a link into the book itself loses its address (it would only print a file name), a link out keeps it;
-//! - an element within a line that has no code of its own (span) gives way to its text;
 //! - scripts and style sheets are dropped.
+//!
+//! What else a web page needs (`web_page`), the import chain does.
 //!
 //! Spine items marked linear="no" (notes, answers and other supplementary documents) follow the linear ones, so the
 //! reading order is kept and nothing is lost: our choice. A book whose content is encrypted (META-INF/encryption.xml
@@ -348,24 +349,29 @@ fn metadata(opf: &Element) -> Metadata {
 pub(crate) fn find_ci(hay: &str, needle: &str, from: usize) -> Option<usize> {
     let h = hay.as_bytes();
     let n = needle.as_bytes();
-    if n.is_empty() || from >= h.len() {
+    if n.is_empty() || from + n.len() > h.len() {
         return None;
     }
-    (from..=h.len().saturating_sub(n.len())).find(|&i| h[i..i + n.len()].eq_ignore_ascii_case(n))
+    (from..=h.len() - n.len()).find(|&i| h[i..i + n.len()].eq_ignore_ascii_case(n))
 }
 
-/// The end of the tag starting at `at` (just past its ">", quotes respected).
+/// The end of the tag starting at `at` (just past its ">", those in an attribute's quoted value passed over).
 pub(crate) fn tag_end(text: &str, at: usize) -> usize {
     let b = text.as_bytes();
     let mut quote = 0u8;
+    // A quote opens a value only after "=" (one elsewhere, title=don't, is a character), and anywhere in a declaration.
+    let declaration = b.get(at + 1) == Some(&b'!');
+    let mut value = declaration;
     let mut i = at + 1;
     while i < b.len() {
         match b[i] {
-            q @ (b'"' | b'\'') if quote == 0 => quote = q,
             q if q == quote => quote = 0,
-            b'>' if quote == 0 => return i + 1,
+            _ if quote != 0 => {}
+            q @ (b'"' | b'\'') if value => quote = q,
+            b'>' => return i + 1,
             _ => {}
         }
+        value = declaration || quote == 0 && (b[i] == b'=' || (value && b[i].is_ascii_whitespace()));
         i += 1;
     }
     b.len()
@@ -536,71 +542,6 @@ pub(crate) fn body_of(doc: &str) -> &str {
     &doc[start..end.max(start)]
 }
 
-/// What stands for the start and end tags of an element within a line that the HTML steps know no code for: they
-/// would take the spaces around it away and run the words together.
-fn plain_inline(name: &str) -> Option<(&'static str, &'static str)> {
-    Some(match name {
-        "span" | "font" | "small" | "big" | "abbr" | "acronym" | "time" | "mark" | "bdi" | "bdo" | "data" | "label" | "ins" | "wbr"
-        | "tt" | "s" | "strike" | "del" | "ruby" | "rb" | "rp" => ("", ""),
-        // As browsers show them.
-        "cite" | "dfn" | "var" => ("<em>", "</em>"),
-        "kbd" | "samp" => ("<code>", "</code>"),
-        "q" => ("\u{201c}", "\u{201d}"),
-        _ => return None,
-    })
-}
-
-/// Text whose line ends count (a pre element's inside), each line on a line of its own with its indent; with
-/// `code`, as computer braille.
-pub(crate) fn kept_lines(text: &str, code: bool) -> String {
-    let text = text.trim_end();
-    let text = text.strip_prefix('\r').unwrap_or(text);
-    let text = text.strip_prefix('\n').unwrap_or(text);
-    let lines: Vec<String> = text
-        .lines()
-        .map(|line| {
-            let words = line.trim_start();
-            let indent: usize = line[..line.len() - words.len()].chars().map(|c| if c == '\t' { 4 } else { 1 }).sum();
-            let line = "&#160;".repeat(if words.is_empty() { 0 } else { indent }) + words;
-            if code && !words.is_empty() { format!("<code>{line}</code>") } else { line }
-        })
-        .collect();
-    if text.is_empty() { String::new() } else { format!("<p>{}</p>\n", lines.join("<br/>")) }
-}
-
-/// A pre element (its tag at `at`, `end` past it) by its lines, and the place after it.
-fn pre(html: &str, at: usize, end: usize) -> (String, usize) {
-    let after = element_end(html, at, &html[at..end], "pre");
-    let inside = &html[end..after.max(end)];
-    let inside = &inside[..inside.rfind("</").unwrap_or(inside.len())];
-    let code = ["<code", "<kbd", "<samp"].iter().any(|t| find_ci(inside, t, 0).is_some());
-    (kept_lines(&strip_tags(inside), code), after)
-}
-
-/// The HTML with those elements replaced, and pre elements by their lines (for the readers that write HTML of their own).
-pub(crate) fn with_plain_inlines(html: &str) -> String {
-    let mut out = String::with_capacity(html.len());
-    let mut rest = html;
-    while let Some(at) = rest.find('<') {
-        let end = tag_end(rest, at);
-        let tag = &rest[at..end];
-        out.push_str(&rest[..at]);
-        if tag_name(tag) == "pre" && !tag.starts_with("</") {
-            let (lines, after) = pre(rest, at, end);
-            out.push_str(&lines);
-            rest = &rest[after..];
-            continue;
-        }
-        match plain_inline(&tag_name(tag)) {
-            Some((start, end)) => out.push_str(if tag.starts_with("</") { end } else { start }),
-            None => out.push_str(tag),
-        }
-        rest = &rest[end..];
-    }
-    out.push_str(rest);
-    out
-}
-
 /// A content document's body as BrailleCraft takes it (see the module comment), with the print pages of the page
 /// list that fall in it.
 pub(crate) fn content(doc: &str, pages: &[&PageTarget]) -> String {
@@ -633,12 +574,6 @@ pub(crate) fn content(doc: &str, pages: &[&PageTarget]) -> String {
         match name.as_str() {
             "script" | "style" if opening => {
                 pos = element_end(body, k, tag, &name);
-                continue;
-            }
-            "pre" if opening => {
-                let (lines, after) = pre(body, k, e);
-                out.push_str(&lines);
-                pos = after;
                 continue;
             }
             "img" | "image" if opening => {
@@ -689,10 +624,7 @@ pub(crate) fn content(doc: &str, pages: &[&PageTarget]) -> String {
             pos = end;
             continue;
         }
-        match plain_inline(&name) {
-            Some((start, end)) => out.push_str(if opening { start } else { end }),
-            None => out.push_str(tag),
-        }
+        out.push_str(tag);
         pos = e;
     }
     out.push_str(&body[pos..]);
@@ -901,12 +833,6 @@ mod tests {
     }
 
     /// BrailleCraft's own EPUB 3 export of a print document reads back.
-    #[test]
-    fn words_beside_elements_within_a_line_stay_apart() {
-        let doc = "<body><p>A <span class=\"x\">b</span> c <small>d</small> <cite>e</cite> f <q>g</q> h<wbr/>i</p></body>";
-        assert_eq!(content(doc, &[]), "<p>A b c d <em>e</em> f \u{201c}g\u{201d} hi</p>");
-    }
-
     #[test]
     fn our_own_epub_export_reads_back() {
         let meta = Metadata { titles: vec!["Round Trip".into()], ..Default::default() };

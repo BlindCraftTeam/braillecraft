@@ -282,9 +282,10 @@ pub fn run(bytes: &[u8], recipe: &Recipe, files: &dyn Files) -> Imported {
 /// the text after it (for a progress window, and for the large-document measurements).
 pub fn run_with(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut dyn FnMut(&str, usize)) -> Imported {
     let mut out = run_steps(bytes, recipe, files, progress);
-    // The kinds BrailleCraft adds keep their line breaks where the template has no style br (the BANA templates, for
-    // one): the new line code the style would give.
-    if let Recipe::Markdown(opt, _)
+    // Line breaks stay where the template has no style br (the BANA templates, for one): the new line code the style
+    // would give.
+    if let Recipe::Html(opt, _)
+    | Recipe::Markdown(opt, _)
     | Recipe::Latex(opt, _)
     | Recipe::Epub(opt, _)
     | Recipe::Mobi(opt, _)
@@ -314,7 +315,16 @@ fn run_steps(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut dy
         Recipe::Html(opt, unknown) => {
             // The value the kind test gives the file: UTF-16, or the code page its charset= names.
             let submethod = crate::sgml::submethod(bytes);
-            html_chain(std::borrow::Cow::Borrowed(bytes), submethod, opt, *unknown, files, &mut out, progress);
+            let (read, whole) = if submethod != 0 {
+                let text = crate::sgml::charset_step(bytes, submethod);
+                progress("character set", text.len());
+                crate::web_page::read(&text, &opt.styles)
+            } else {
+                crate::web_page::read(bytes, &opt.styles)
+            };
+            progress("web page", read.html.len());
+            html_chain(crate::web_page::bytes(&read.html, whole), opt, *unknown, files, &mut out, progress);
+            formulas_step(&read, opt, files, &mut out, progress);
             return out;
         }
         Recipe::Doc(opt, map, unknown) | Recipe::Rtf(opt, map, unknown) => {
@@ -334,10 +344,13 @@ fn run_steps(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut dy
         }
         Recipe::OpenDocument(opt, unknown) | Recipe::Daisy(opt, unknown) => {
             let daisy = matches!(recipe, Recipe::Daisy(..));
+            let mut read = crate::latex::Text::default();
             let tree = if daisy {
                 let submethod = crate::sgml::submethod(bytes);
                 let text = if submethod != 0 { crate::sgml::charset_step(bytes, submethod) } else { bytes.to_vec() };
-                crate::xml_import::daisy(&String::from_utf8_lossy(&text))
+                let text = String::from_utf8_lossy(&text);
+                read = crate::latex::Text::marked(&text);
+                crate::xml_import::daisy(&text, &mut read)
             } else {
                 crate::xml_import::opendocument(bytes)
             };
@@ -359,6 +372,7 @@ fn run_steps(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut dy
             let daisy_scripts = ["word-entities.rules", "dai-elements.rules", "dai-spaces.rules", "dai-lists.rules", "dai-levels.rules", "dai-tables.rules", "word-emphasis.rules", "dai-codes.rules"];
             let scripts: &[&str] = if daisy { &daisy_scripts } else { &XML_SCRIPTS };
             sgml_tail(text, scripts, None, opt, *unknown, files, &mut out, progress);
+            formulas_step(&read, opt, files, &mut out, progress);
             return out;
         }
         Recipe::Excel(opt, unknown) | Recipe::Xls(opt, unknown) | Recipe::Ods(opt, unknown) | Recipe::Csv(opt, unknown, _) => {
@@ -476,25 +490,25 @@ fn run_steps(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut dy
         Recipe::Latex(opt, unknown) => {
             let read = crate::latex::read(bytes);
             progress("latex to html", read.html.len());
-            formulas_chain(&read, true, opt, *unknown, files, &mut out, progress);
+            formulas_chain(read, opt, *unknown, files, &mut out, progress);
             return out;
         }
         Recipe::MathMl(opt, unknown) => {
             match crate::mathml::read(bytes) {
-                Ok(read) => formulas_chain(&read, false, opt, *unknown, files, &mut out, progress),
+                Ok(read) => formulas_chain(read, opt, *unknown, files, &mut out, progress),
                 Err(e) => out.errors.push(e),
             }
             return out;
         }
         Recipe::AsciiMath(opt, unknown) => {
-            formulas_chain(&crate::mathml::read_asciimath(bytes), false, opt, *unknown, files, &mut out, progress);
+            formulas_chain(crate::mathml::read_asciimath(bytes), opt, *unknown, files, &mut out, progress);
             return out;
         }
         Recipe::XmlDoc(opt, unknown) => {
             match crate::xmldoc::read(bytes) {
                 Ok(read) => {
                     progress("tei and docbook reader", read.text.html.len());
-                    formulas_chain(&read.text, false, opt, *unknown, files, &mut out, progress);
+                    formulas_chain(read.text, opt, *unknown, files, &mut out, progress);
                     out.metadata = Some(read.metadata);
                     out.errors.extend(read.warnings);
                 }
@@ -505,7 +519,7 @@ fn run_steps(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut dy
         Recipe::AsciiDoc(opt, unknown) => {
             let read = crate::asciidoc::read(&crate::latex::decoded(bytes));
             progress("asciidoc reader", read.text.html.len());
-            formulas_chain(&read.text, false, opt, *unknown, files, &mut out, progress);
+            formulas_chain(read.text, opt, *unknown, files, &mut out, progress);
             out.metadata = Some(crate::ebraille::Metadata { titles: Some(read.title).filter(|t| !t.is_empty()).into_iter().collect(), creators: read.authors, ..Default::default() });
             out.errors.extend(crate::xmldoc::left_out(read.missing));
             return out;
@@ -513,7 +527,7 @@ fn run_steps(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut dy
         Recipe::Rst(opt, unknown) => {
             let read = crate::rst::read(&crate::latex::decoded(bytes));
             progress("restructuredtext reader", read.text.html.len());
-            formulas_chain(&read.text, false, opt, *unknown, files, &mut out, progress);
+            formulas_chain(read.text, opt, *unknown, files, &mut out, progress);
             out.errors.extend(crate::xmldoc::left_out(read.missing));
             return out;
         }
@@ -522,7 +536,7 @@ fn run_steps(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut dy
             let markdown = markdown.strip_prefix('\u{feff}').unwrap_or(&markdown);
             let read = crate::markdown::read(markdown);
             progress("markdown to html", read.html.len());
-            formulas_chain(&read, false, opt, *unknown, files, &mut out, progress);
+            formulas_chain(read, opt, *unknown, files, &mut out, progress);
             return out;
         }
         Recipe::Ebraille(opt) => {
@@ -576,7 +590,7 @@ fn run_steps(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut dy
             match read {
                 Ok(html) => {
                     progress("page reader", html.len());
-                    html_chain(std::borrow::Cow::Owned(spaced_ends(&html).into_bytes()), 0, opt, *unknown, files, &mut out, progress);
+                    page_chain(html, opt, *unknown, files, &mut out, progress);
                 }
                 Err(e) => out.errors.push(e),
             }
@@ -593,7 +607,7 @@ fn run_steps(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut dy
                     progress("book reader", book.html.len());
                     out.metadata = Some(book.metadata);
                     // The joined content is UTF-8: no character-set step.
-                    html_chain(std::borrow::Cow::Owned(spaced_ends(&book.html).into_bytes()), 0, opt, *unknown, files, &mut out, progress);
+                    page_chain(book.html, opt, *unknown, files, &mut out, progress);
                 }
                 Err(e) => out.errors.push(e),
             }
@@ -737,49 +751,27 @@ fn run_steps(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut dy
     out
 }
 
-/// An element that closes itself written with a space before its slash, as the element rules need: they read a name up
-/// to a space, so that "<br/>" would give a style named "br/". For the HTML BrailleCraft's own readers give.
-fn spaced_ends(html: &str) -> String {
-    let mut out = String::with_capacity(html.len() + html.len() / 64);
-    for (k, part) in html.split("/>").enumerate() {
-        if k > 0 {
-            out.push_str(if out.ends_with([' ', '<']) { "/>" } else { " />" });
-        }
-        out.push_str(part);
-    }
-    out
-}
-
-/// The HTML recipe (spec 28 section 15; spec B22): the character-set step when `submethod` is not 0, the
+/// The HTML recipe (spec 28 section 15; spec B22) over a page made ready (`web_page`), its character set step done: the
 /// control character script on the bytes, the tag scanner, then the entity, element, space, emphasis, code and post
 /// scripts, the character map, the Han script, the character step (no apostrophe override) with the quotes script,
 /// the hyperlinks step, the optional tables script, and spaces normalised three times. Each step's input is let go
 /// once its output is made.
 fn html_chain(
-    input: std::borrow::Cow<[u8]>,
-    submethod: u32,
+    input: Vec<u8>,
     opt: &crate::word::Options,
     unknown: u8,
     files: &dyn Files,
     out: &mut Imported,
     progress: &mut dyn FnMut(&str, usize),
 ) {
-    let input = if submethod != 0 {
-        let t = crate::sgml::charset_step(&input, submethod);
-        progress("character set", t.len());
-        std::borrow::Cow::Owned(t)
-    } else {
-        input
-    };
     const CONTROLS: &str = "word-control-chars.rules";
     let controlled = match files.rule_script(CONTROLS).map_err(|e| e.to_string()).and_then(|mut s| s.run(&input).map_err(|e| e.to_string())) {
         Ok(t) => t,
         Err(e) => {
             out.errors.push(format!("{CONTROLS}: {e}"));
-            input.to_vec()
+            input
         }
     };
-    drop(input);
     progress(CONTROLS, controlled.len());
     let text = crate::sgml::scan(&controlled, opt);
     drop(controlled);
@@ -788,56 +780,26 @@ fn html_chain(
     sgml_tail(text, &scripts, None, opt, unknown, files, out, progress);
 }
 
-/// The table, row and cell styles of the HTML recipe as an outline, a level for each column, as the other recipes
-/// write a table (table-outline.rules).
-fn tables_to_outlines(text: &[u8]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(text.len());
-    // The column in each table open.
-    let mut columns: Vec<usize> = Vec::new();
-    let mut rest = text;
-    while let Some(at) = rest.iter().position(|&b| b == 0x1c) {
-        let Some(len) = rest[at..].iter().position(|&b| b == 0x1f) else { break };
-        out.extend_from_slice(&rest[..at]);
-        let code = &rest[at..=at + len];
-        rest = &rest[at + len + 1..];
-        match &code[1..len] {
-            b"es~table" => {
-                columns.push(0);
-                out.extend_from_slice(b"\x1ces~outline.\x1f");
-            }
-            b"ee~table" if columns.pop().is_some() => out.extend_from_slice(b"\x1cee~outline.\x1f"),
-            b"es~tr" => columns.last_mut().into_iter().for_each(|c| *c = 0),
-            b"es~td" | b"es~th" if !columns.is_empty() => {
-                let column = columns.last_mut().map_or(1, |c| {
-                    *c += 1;
-                    *c
-                });
-                out.extend_from_slice(format!("\x1chl{column}\x1f").as_bytes());
-            }
-            b"ee~tr" | b"ee~td" | b"ee~th" | b"es~thead" | b"ee~thead" | b"es~tbody" | b"ee~tbody" if !columns.is_empty() => {}
-            _ => out.extend_from_slice(code),
-        }
-    }
-    out.extend_from_slice(rest);
-    out
-}
-
-/// A text whose formulas stand apart from it (`latex::Text`): its HTML through the HTML recipe (tables as outlines when
-/// asked for), then its formulas. The HTML is BrailleCraft's own UTF-8: no character-set step.
+/// A text whose formulas stand apart from it (`latex::Text`): its HTML made ready and through the
+/// HTML recipe, then its formulas.
 fn formulas_chain(
-    read: &crate::latex::Text,
-    outlines: bool,
+    mut read: crate::latex::Text,
     opt: &crate::word::Options,
     unknown: u8,
     files: &dyn Files,
     out: &mut Imported,
     progress: &mut dyn FnMut(&str, usize),
 ) {
-    html_chain(std::borrow::Cow::Owned(spaced_ends(&read.html).into_bytes()), 0, opt, unknown, files, out, progress);
-    if outlines {
-        out.text = tables_to_outlines(&out.text);
-    }
-    formulas_step(read, opt, files, out, progress);
+    crate::web_page::prepare(&mut read, &opt.styles);
+    html_chain(std::mem::take(&mut read.html).into_bytes(), opt, unknown, files, out, progress);
+    formulas_step(&read, opt, files, out, progress);
+}
+
+/// The HTML one of BrailleCraft's own readers gives, through the same steps.
+fn page_chain(html: String, opt: &crate::word::Options, unknown: u8, files: &dyn Files, out: &mut Imported, progress: &mut dyn FnMut(&str, usize)) {
+    let mut read = crate::latex::Text::marked(&html);
+    read.html = html;
+    formulas_chain(read, opt, unknown, files, out, progress);
 }
 
 /// The formulas of a text in their places, then the math scripts.
@@ -874,14 +836,13 @@ fn with_formulas(text: &[u8], read: &crate::latex::Text, files: &dyn Files, erro
         }
     }
     let [pre, codes] = &mut scripts[..] else { return text.to_vec() };
-    let find = |text: &[u8], what: &[u8]| text.windows(what.len()).position(|w| w == what);
     let mut out = b"\x1ctcs\x1f".to_vec();
     let mut rest = text;
-    for (n, formula) in read.formulas.iter().enumerate() {
-        let mark = read.placeholder(n);
-        let Some(at) = find(rest, mark.as_bytes()) else { continue };
+    // In the order of the text, whatever order they were found in.
+    while let Some((at, n, len)) = read.next_formula(rest) {
+        let formula = &read.formulas[n];
         out.extend_from_slice(&rest[..at]);
-        rest = &rest[at + mark.len()..];
+        rest = &rest[at + len..];
         if formula.display {
             while out.last() == Some(&b' ') {
                 out.pop();
@@ -1503,11 +1464,6 @@ pub(crate) mod tests {
         assert_eq!(read(&zip("document.brf", b"  ,! cat\n,! cat sat\n"), Recipe::BbxBraille(word(), settings())), brf);
         let unicode = "\u{2800}\u{2800}\u{2820}\u{282e}\u{2800}\u{2809}\u{2801}\u{281e}\n\u{2820}\u{282e}\u{2800}\u{2809}\u{2801}\u{281e}\u{2800}\u{280e}\u{2801}\u{281e}\n";
         assert_eq!(read(unicode.as_bytes(), Recipe::FormattedBraille(settings())), brf);
-    }
-
-    #[test]
-    fn a_closed_element_has_a_space_before_its_slash() {
-        assert_eq!(spaced_ends("a<br/>b<br />c<img alt=\"x\"/></>"), "a<br />b<br />c<img alt=\"x\" /></>");
     }
 
     /// Every sample RTF file (BC_RTF_SAMPLES, such as the RTF files the original program installs) imports with no

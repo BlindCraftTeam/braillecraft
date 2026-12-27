@@ -105,6 +105,8 @@ pub fn read(bytes: &[u8]) -> Result<Score, String> {
             starts: Vec::new(),
             stops: Vec::new(),
             measures: Vec::new(),
+            columns: Vec::new(),
+            again: Vec::new(),
         };
         let mut part = reader.part(list);
         broken += reader.broken;
@@ -205,6 +207,34 @@ struct SlurEnd {
     index: usize,
 }
 
+/// One figure of a figured bass: its braille (empty where print has none), and the line of continuation after or in
+/// place of it.
+#[derive(Clone, Default)]
+struct Figure {
+    cells: String,
+    line: Option<Line>,
+    /// It has a number or a sign and not the line alone.
+    printed: bool,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Line {
+    GoesOn,
+    Stops,
+}
+
+/// Figures over each other, the highest first: where they stand, the time they last where the file says so, and the
+/// staff and voice of the note they are for.
+#[derive(Clone)]
+struct Column {
+    measure: usize,
+    at: i64,
+    len: Option<i64>,
+    key: Option<(usize, u32)>,
+    parentheses: bool,
+    figures: Vec<Figure>,
+}
+
 struct Reader<'a> {
     /// The part is for violins or their like.
     strings: bool,
@@ -215,6 +245,9 @@ struct Reader<'a> {
     starts: Vec<SlurEnd>,
     stops: Vec<SlurEnd>,
     measures: Vec<Measure>,
+    columns: Vec<Column>,
+    /// Measures that are the one before once more, by a sign of the file.
+    again: Vec<usize>,
 }
 
 fn accidental(name: &str) -> Option<Accidental> {
@@ -276,6 +309,10 @@ impl Reader<'_> {
             // The notes between two moves of the file's place belong to one staff.
             let mut stream: Option<(usize, u32)> = None;
             let mut before = 0;
+            // The time of the figures since the last note, and where the measure's own begin.
+            let mut figured = 0;
+            let columns = self.columns.len();
+            let mut latest = None;
             for e in inner.element_children() {
                 let length = |e: &Element| (number(e, "duration").unwrap_or(0) * QUARTER / divisions.max(1)).clamp(0, QUARTER * 256);
                 match e.name.as_str() {
@@ -316,10 +353,12 @@ impl Reader<'_> {
                         }
                     }
                     "backup" => {
+                        figured = 0;
                         at = (at - length(e)).max(0);
                         stream = None;
                     }
                     "forward" => {
+                        figured = 0;
                         at += length(e);
                         longest = longest.max(at);
                     }
@@ -347,6 +386,11 @@ impl Reader<'_> {
                             _ => (staff, voice),
                         };
                         stream = Some(key);
+                        latest = stream;
+                        if !chord && grace.is_none() {
+                            figured = 0;
+                            self.columns[columns..].iter_mut().filter(|c| c.key.is_none()).for_each(|c| c.key = Some(key));
+                        }
                         staves = staves.max(staff + 1);
                         self.note(e, m, before, len, key, chord, hidden);
                     }
@@ -375,17 +419,23 @@ impl Reader<'_> {
                     "print" if e.attr("new-page") == Some("yes") => {
                         info.page = e.attr("page-number").and_then(|n| n.parse().ok());
                     }
-                    "figured-bass" => {
-                        self.left_out.insert(e.name.clone());
+                    "figured-bass" if e.attr("print-object") != Some("no") => {
+                        let len = Some(length(e)).filter(|&l| l > 0);
+                        let figures: Vec<Figure> = e.elements("figure").map(figure).collect();
+                        self.columns.push(Column { measure: m, at: at + figured, len, key: None, parentheses: e.attr("parentheses") == Some("yes"), figures });
+                        figured += len.unwrap_or(0);
                     }
                     _ => {}
                 }
             }
+            // Figures after the last note are for it.
+            self.columns[columns..].iter_mut().filter(|c| c.key.is_none()).for_each(|c| c.key = latest);
             let full = time.as_ref().map_or(longest, Time::len);
             let ends = m == 0 || m + 1 == list.len() || implicit || list.get(m + 1).is_some_and(|n| n.0.attr("implicit") == Some("yes"));
             info.short = longest > 0 && longest < full && ends;
             info.len = if longest > full || info.short { longest } else { full };
             if repeated && m > 0 && !self.voices.values().flatten().any(|e| e.measure == m) {
+                self.again.push(m);
                 for events in self.voices.values_mut() {
                     let again: Vec<Event> = events.iter().filter(|e| e.measure + 1 == m).map(|e| Event { measure: m, words: Vec::new(), ends: Vec::new(), ..e.clone() }).collect();
                     events.extend(again);
@@ -397,6 +447,7 @@ impl Reader<'_> {
         self.join_slurs();
         self.place_directions();
         self.arpeggios();
+        self.place_figures();
         let tab: Vec<usize> = clefs.iter().filter(|(_, c)| c.0 == "TAB").map(|(&s, _)| s).collect();
         for staff in 0..staves {
             if tab.contains(&staff) && tab.len() < staves {
@@ -845,6 +896,68 @@ impl Reader<'_> {
         }
     }
 
+    /// The note that sounds at the column's place: in the voice it is for, else in another of the staff, the lowest first.
+    fn note_of(&self, c: &Column) -> Option<((usize, u32), usize)> {
+        let key = c.key?;
+        let lowest = |k: &(usize, u32)| self.voices[k].iter().filter(|e| e.measure == c.measure).flat_map(|e| &e.heads).map(|h| h.step).min().unwrap_or(i32::MAX);
+        let mut keys: Vec<(usize, u32)> = self.voices_of(key.0);
+        keys.sort_by_key(|k| (*k != key, lowest(k)));
+        let find = |sounds: &dyn Fn(&Event) -> bool| {
+            keys.iter().find_map(|k| self.voices[k].iter().rposition(|e| e.measure == c.measure && e.grace.is_none() && !e.rest.is_some_and(|r| r.added) && sounds(e)).map(|i| (*k, i)))
+        };
+        // Lengths that do not come out whole may put the same place a little earlier or later.
+        find(&|e| e.at <= c.at + NEAR && e.end() > c.at + NEAR).or_else(|| find(&|e| e.at <= c.at + NEAR)).or_else(|| find(&|_| true))
+    }
+
+    /// Writes the figures of a figured bass to their notes (Par. 30.2).
+    fn place_figures(&mut self) {
+        let mut columns = std::mem::take(&mut self.columns);
+        let signs = |c: &Column| c.figures.iter().any(|f| f.printed || f.line.is_some());
+        columns.retain(signs);
+        columns.sort_by_key(|c| (c.key.map(|k| k.0), c.measure, c.at));
+        let mut placed: BTreeMap<((usize, u32), usize), Vec<Column>> = BTreeMap::new();
+        for (i, c) in columns.iter().enumerate() {
+            let Some(place) = self.note_of(c) else {
+                self.left_out.insert("figured-bass".to_string());
+                continue;
+            };
+            placed.entry(place).or_default().push(c.clone());
+            // Lines that go on under the notes up to the next figures that say so, or for the time the file gives.
+            let next = columns.get(i + 1).filter(|n| n.key.map(|k| k.0) == c.key.map(|k| k.0));
+            let said = next.filter(|n| n.figures.iter().any(|f| !f.printed && f.line.is_some())).map(|n| (n.measure, n.at));
+            let until = said.or(c.len.map(|l| (c.measure, c.at + l)));
+            let goes_on = c.figures.iter().any(|f| f.line == Some(Line::GoesOn));
+            let mut under = 0;
+            if let Some((m, at)) = until.filter(|_| goes_on) {
+                let line = |f: &Figure| Figure { cells: if f.line == Some(Line::GoesOn) { "A".into() } else { String::new() }, printed: f.line == Some(Line::GoesOn), line: None };
+                let within = |e: &Event| (e.measure, e.at) > (c.measure, c.at + NEAR) && (e.measure, e.at + NEAR) < (m, at) && e.is_note() && e.grace.is_none();
+                for (k, e) in self.voices[&place.0].iter().enumerate().filter(|(_, e)| within(e)) {
+                    under += 1;
+                    placed.entry((place.0, k)).or_default().push(Column { measure: e.measure, at: e.at, figures: c.figures.iter().map(line).collect(), ..c.clone() });
+                }
+            }
+            // A line that ends under the note it began with.
+            let own = |f: &Figure| f.printed && (f.line == Some(Line::Stops) || f.line.is_some() && said.is_none() && under == 0);
+            if c.figures.iter().any(own) {
+                let line = |f: &Figure| Figure { cells: if own(f) { "A".into() } else { String::new() }, printed: own(f), line: None };
+                placed.entry(place).or_default().push(Column { figures: c.figures.iter().map(line).collect(), ..c.clone() });
+            }
+        }
+        for (place, list) in placed {
+            if let Some(e) = self.event(place) {
+                e.figures = figures_cells(e.at, list);
+            }
+        }
+        for m in std::mem::take(&mut self.again) {
+            for events in self.voices.values_mut() {
+                let before: Vec<(i64, String)> = events.iter().filter(|e| e.measure + 1 == m && !e.figures.is_empty()).map(|e| (e.at, e.figures.clone())).collect();
+                for e in events.iter_mut().filter(|e| e.measure == m && e.grace.is_none()) {
+                    e.figures = before.iter().find(|b| b.0 == e.at).map(|b| b.1.clone()).unwrap_or_default();
+                }
+            }
+        }
+    }
+
     /// An arpeggio in both hands at once goes through both.
     fn arpeggios(&mut self) {
         let has = |e: &Event| e.nuances.contains(&Nuance::ArpeggioUp);
@@ -858,6 +971,75 @@ impl Reader<'_> {
             }
         }
     }
+}
+
+/// Places nearer to each other than this are one.
+const NEAR: i64 = QUARTER / 128;
+
+/// One figure of a figured bass (Par. 30.2.1, Table 26): signs before the number wherever print has them, a stroke
+/// through it as dots 5-6, an accidental alone with dots 1-3 after it.
+fn figure(e: &Element) -> Figure {
+    let mut signs = String::new();
+    let mut crossed = false;
+    let mut dash = false;
+    for name in [text(e, &["prefix"]), text(e, &["suffix"])] {
+        match name.as_str() {
+            "plus" => signs.push('+'),
+            "slash" | "back-slash" | "vertical" | "cross" => crossed = true,
+            name => signs.push_str(accidental(name).map(Accidental::cells).unwrap_or_default()),
+        }
+    }
+    let mut digits = String::new();
+    for c in text(e, &["figure-number"]).chars() {
+        match c {
+            '0'..='9' => digits.push(c),
+            '#' | '\u{266f}' => signs.push('%'),
+            'b' | '\u{266d}' => signs.push('<'),
+            'n' | '\u{266e}' => signs.push('*'),
+            '\u{1d12a}' | 'x' => signs.push_str("%%"),
+            '\u{1d12b}' => signs.push_str("<<"),
+            '+' => signs.push('+'),
+            '/' | '\\' | '|' => crossed = true,
+            '-' | '_' | '\u{2013}' | '\u{2014}' => dash = true,
+            _ => {}
+        }
+    }
+    let line = e.element("extend").map(|x| if x.attr("type") == Some("stop") { Line::Stops } else { Line::GoesOn });
+    let alone = if signs.ends_with(['%', '<', '*']) { "K" } else { "" };
+    let cells = match () {
+        _ if !digits.is_empty() => format!("{signs}{}{digits}", if crossed { ";" } else { "" }),
+        _ if crossed => format!("{signs}/"),
+        _ if !signs.is_empty() => format!("{signs}{alone}"),
+        _ if dash => "A".to_string(),
+        _ => String::new(),
+    };
+    Figure { printed: !cells.is_empty(), cells: if cells.is_empty() && line.is_some() { "A".to_string() } else { cells }, line }
+}
+
+/// The figures under one note that begins at `at`: each column from the lowest figure up after a numeric indicator, and
+/// a dot 3 for a figure that one column lacks and another has (Par. 30.2).
+fn figures_cells(at: i64, mut columns: Vec<Column>) -> String {
+    columns.sort_by_key(|c| c.at);
+    if let [one] = &mut columns[..] {
+        while one.figures.last().is_some_and(|f| f.cells.is_empty()) {
+            one.figures.pop();
+        }
+        let blank = one.figures.iter().take_while(|f| f.cells.is_empty()).count();
+        one.figures.drain(..blank);
+    }
+    let rows = columns.iter().map(|c| c.figures.len()).max().unwrap_or(0);
+    let mut out = String::new();
+    // Print puts the first figures after the note's beginning.
+    if columns.first().is_some_and(|c| c.at > at + NEAR) {
+        out.push_str("#'");
+    }
+    for c in &mut columns {
+        c.figures.resize(rows, Figure::default());
+        let cells: String = c.figures.iter().rev().map(|f| if f.cells.is_empty() { "'" } else { &f.cells }).collect();
+        let marks = if c.parentheses { ",'" } else { "" };
+        out.push_str(&format!("{marks}#{cells}{marks}"));
+    }
+    out
 }
 
 fn ornaments(list: &Element, event: &mut Event, left_out: &mut BTreeSet<String>) {

@@ -182,7 +182,9 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   text) are read by BrailleCraft's own parsers and follow the same steps (a BrailleCraft addition). The HTML
   import steps read the page as bytes and copy its tags as they are written, so real web pages import whether or
   not their tags are closed (paragraphs and list items left open, `<br>` without its slash, attributes without
-  quotes); named character references such as `&eacute;` become their characters, comments are dropped and a
+  quotes). Before those steps the page is made ready (web_page.rs, a BrailleCraft addition): the spaces between words
+  are kept beside every inline tag, numbered lists get their numbers as text (type, start, value and reversed read),
+  a table becomes an outline with a level for each column, and MathML becomes the math codes; named character references such as `&eacute;` become their characters, comments are dropped and a
   `<?bc ...?>` instruction gives the codes written in it with `$` and a backquote. A file is taken as HTML when its
   first 2048 bytes hold more than three end tags or comments, or when it is written in UTF-16; the character set its
   `charset=` names is looked up (tables/import/html-charsets.txt), and a UTF-16 page is read as UTF-16 and a page in another named
@@ -214,7 +216,7 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   addition, on the desktop and the web) brings in each slide's speaker notes after it, as a block quote. MusicXML scores
   (.musicxml, .mxl, .xml; a BrailleCraft addition, music.rs) become braille music by the Music Braille Code 2015, with no
   import dialog: single lines, keyboard music bar over bar or section by section, songs with words, verses and chord
-  symbols, and instrumental or choral scores by parts or all together, for the page of a new braille document; Global,
+  symbols, figured bass, and instrumental or choral scores by parts or all together, for the page of a new braille document; Global,
   Music Importer has the choices, and signs with no braille here are named in a message. InDesign documents (.idml, and .indd and
   .indt turned into IDML by indd-utils; a BrailleCraft addition) go through the HTML import too: each page's frames in
   reading order (rows, then columns), a threaded story whole where it begins, headings and block quotes from the

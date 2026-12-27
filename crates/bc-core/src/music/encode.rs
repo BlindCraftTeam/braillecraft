@@ -150,6 +150,8 @@ pub struct Atom {
     pub anew: Option<(String, String)>,
     /// It ends in a word sign, which takes a dot 3 before a cell with dot 1, 2 or 3.
     pub word_end: bool,
+    /// It ends in the figures of a figured bass, which a separator keeps from signs that look like more of them.
+    pub figures: bool,
     /// Where it begins in the measure.
     pub at: i64,
     /// How good a line break after it is: 0 none, 1 within a beat, 2 at a beat, 3 at a strong beat, 4 after an in-accord
@@ -162,6 +164,12 @@ impl Atom {
         let mark = if self.marked || first { self.octave } else { "" };
         format!("{}{mark}{}", self.before, self.after)
     }
+}
+
+/// Whether cells that follow figures would read as one more of them and so take dots 3-6 before them (Par. 30.2.5):
+/// ornaments, nuances, small notes, tuplets and the bracket of a slur.
+pub fn like_figures(text: &str) -> bool {
+    text.trim_start_matches(['@', '^', '_', '"', '.', ';', ',']).starts_with(|c: char| c.is_ascii_digit())
 }
 
 /// One measure of a staff.
@@ -208,6 +216,9 @@ pub fn place(atoms: &[Atom], first: bool, anew: bool) -> (String, Vec<usize>) {
         };
         if word_end && text.starts_with(low_dots) && !text.starts_with('>') && !out.ends_with('\'') {
             out.push('\'');
+        }
+        if i > 0 && atoms[i - 1].figures && a.long.is_empty() && a.rest_after != 4 && like_figures(&text) {
+            out.push('-');
         }
         places.push(out.chars().count() + sign);
         out.push_str(&text);
@@ -661,6 +672,34 @@ fn fill(events: Vec<Event>, measure: usize, from: i64, to: i64, beat: i64) -> Ve
     out
 }
 
+/// A figured bass with the notes above its own in a voice of their own (Par. 30.2.4), in the measures that have figures.
+fn without_chords(staff: &Staff) -> Staff {
+    let mut out = staff.clone();
+    let mut free = staff.voices.keys().max().map_or(1, |k| k.saturating_add(1));
+    for (key, events) in &staff.voices {
+        let figured: BTreeSet<usize> = events.iter().filter(|e| !e.figures.is_empty()).map(|e| e.measure).collect();
+        let chord = |e: &Event| e.heads.len() > 1 && e.grace.is_none();
+        let split: BTreeSet<usize> = events.iter().filter(|e| chord(e) && figured.contains(&e.measure)).map(|e| e.measure).collect();
+        if split.is_empty() {
+            continue;
+        }
+        let mut upper = Vec::new();
+        for e in out.voices.get_mut(key).into_iter().flatten().filter(|e| split.contains(&e.measure) && e.grace.is_none()) {
+            let plain = Event { measure: e.measure, at: e.at, len: e.len, value: e.value, tuplet: e.tuplet, ..Event::default() };
+            if chord(e) {
+                let mut nuances = e.nuances.clone();
+                nuances.retain(|n| *n > Nuance::ArpeggioDown);
+                upper.push(Event { heads: e.heads.split_off(1), nuances, tremolo: e.tremolo, fermata: e.fermata, ..plain });
+            } else if e.tuplet.is_some() {
+                upper.push(Event { rest: Some(Rest { measure: false, added: true }), ..plain });
+            }
+        }
+        out.voices.insert(free, upper);
+        free = free.saturating_add(1);
+    }
+    out
+}
+
 /// Whether the second voice has the rhythm of the first, so that the two are chords, and the chords.
 fn as_chords(a: &[Event], b: &[Event]) -> Option<Vec<Event>> {
     if a.len() != b.len() || a.iter().chain(b).any(|e| e.grace.is_some()) {
@@ -707,8 +746,11 @@ struct Built {
     octave: &'static str,
     step: Option<i32>,
     body: String,
-    /// What a repeat of the note does not repeat: tie, breath, pedal, ends of lines.
+    /// What a repeat of the note does not repeat: tie, figures, breath, pedal, ends of lines.
     tail: String,
+    /// Whether it has figures, and whether it ends in them.
+    figured: bool,
+    ends_in_figures: bool,
     /// The accidentals of the whole chord as they sound.
     sounds: Vec<(i32, Option<i32>)>,
     ends_in_word: bool,
@@ -758,6 +800,8 @@ impl Writer<'_> {
             tail: String::new(),
             sounds: e.heads.iter().map(|h| (h.step, h.alter)).collect(),
             ends_in_word: !e.ends.is_empty(),
+            figured: !e.figures.is_empty(),
+            ends_in_figures: !e.figures.is_empty() && e.breath.is_none() && !e.pedal_up && e.ends.is_empty(),
         };
         let string = e.string.map(|n| format!("%{}", ["A", "B", "L", "1", "K", "2", ","][usize::from(n.clamp(1, 7)) - 1])).unwrap_or_default();
         if !self.style.plucked {
@@ -851,6 +895,7 @@ impl Writer<'_> {
             }
             b.tail += &s.tie;
         }
+        b.tail += &e.figures;
         b.tail += e.breath.unwrap_or_default();
         if e.pedal_up {
             b.tail += "*C";
@@ -868,6 +913,7 @@ impl Built {
     fn repeats(&self, other: &Built, first: bool, last: bool) -> bool {
         self.long.is_empty()
             && other.long.is_empty()
+            && !(self.figured || other.figured)
             && (self.words.is_empty() || first)
             && (other.words.is_empty() || first)
             && self.pre == other.pre
@@ -1010,6 +1056,13 @@ fn value_signs(events: &[&Event], groups: &[Option<usize>], measure: &Measure, b
 /// One staff as braille, measure by measure. `starts` are measures before which doubled signs end and begin anew (the
 /// first of a braille page); `elsewhere` the slurs of the other staves.
 pub fn staff(staff: &Staff, measures: &[Measure], style: &Style, starts: &BTreeSet<usize>, elsewhere: &BTreeSet<u32>) -> Vec<Cells> {
+    let apart;
+    let staff = if staff.figured() {
+        apart = without_chords(staff);
+        &apart
+    } else {
+        staff
+    };
     let printed = staff.voices.values().flatten().flat_map(|e| &e.heads).any(|h| h.accidental.is_some());
     // The voices in the order braille takes them: the highest first where chords are read downwards.
     let mut order: Vec<(u32, i64)> = staff
@@ -1047,7 +1100,8 @@ pub fn staff(staff: &Staff, measures: &[Measure], style: &Style, starts: &BTreeS
         let step = beat.unwrap_or(QUARTER);
         // Voices that move together are chords.
         let mut i = 0;
-        while i + 1 < sides.len() {
+        let figured = sides.iter().flatten().any(|e| !e.figures.is_empty());
+        while i + 1 < sides.len() && !figured {
             match as_chords(&sides[i], &sides[i + 1]) {
                 Some(chords) => {
                     sides[i] = chords;
@@ -1174,7 +1228,7 @@ pub fn staff(staff: &Staff, measures: &[Measure], style: &Style, starts: &BTreeS
         let offset = if info.short && m == 0 { (full - info.len).max(0) } else { 0 };
         let groups = grouping(&events, &marks, beats[m], offset);
         let values = value_signs(&events, &groups, info, beats[m], pieces.len() == 1);
-        let mut cells = Cells { silent: events.iter().all(|e| e.rest.is_some_and(|r| r.measure)), ..Cells::default() };
+        let mut cells = Cells { silent: events.iter().all(|e| e.rest.is_some_and(|r| r.measure) && e.figures.is_empty()), ..Cells::default() };
         if again[m] {
             let first = events[0];
             let tail = events.last().zip(marks.last()).map(|(e, s)| format!("{}{}", s.tie, e.breath.unwrap_or_default())).unwrap_or_default();
@@ -1295,6 +1349,7 @@ pub fn staff(staff: &Staff, measures: &[Measure], style: &Style, starts: &BTreeS
                     marked,
                     after: format!("{}{}", b.body, b.tail),
                     word_end: b.ends_in_word,
+                    figures: b.ends_in_figures,
                     at: e.at,
                     rest_after: if kept { 0 } else { rest_after(e.end(), info.len, beat) },
                 });

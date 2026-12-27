@@ -32,25 +32,144 @@ pub fn with_mathjax(body: &[u8]) -> Vec<u8> {
 /// The HTML file bytes from the body and the four scripts in `SCRIPTS` order.
 pub fn html(body: &[u8], scripts: &mut [RuleScript; 4]) -> Result<Vec<u8>, String> {
     let step = |name: &str, s: &mut RuleScript, text: &[u8]| s.run(text).map_err(|e| format!("{name}: {e}"));
-    let text = step(SCRIPTS[0], &mut scripts[0], body)?;
+    let text = step(SCRIPTS[0], &mut scripts[0], &lists_and_tables(body, false))?;
     let text = step(SCRIPTS[1], &mut scripts[1], &text)?;
     let text = html_step(&text);
     let text = step(SCRIPTS[2], &mut scripts[2], &text)?;
     let text = step(SCRIPTS[3], &mut scripts[3], &text)?;
-    Ok(fixlinks(&text))
+    Ok(starts(&fixlinks(&text)))
 }
 
 /// The HTML the Save As Word recipe writes (spec B29, exp-docx): `html` with the line wrapping script (txttxw, the
 /// coded export's coded-wrap.rules) run between the italics script and the html step.
 pub fn docx_html(body: &[u8], scripts: &mut [RuleScript; 4], wrap: &mut RuleScript) -> Result<Vec<u8>, String> {
     let step = |name: &str, s: &mut RuleScript, text: &[u8]| s.run(text).map_err(|e| format!("{name}: {e}"));
-    let text = step(SCRIPTS[0], &mut scripts[0], body)?;
+    let text = step(SCRIPTS[0], &mut scripts[0], &lists_and_tables(body, true))?;
     let text = step(SCRIPTS[1], &mut scripts[1], &text)?;
     let text = step("coded-wrap.rules", wrap, &text)?;
     let text = html_step(&text);
     let text = step(SCRIPTS[2], &mut scripts[2], &text)?;
     let text = step(SCRIPTS[3], &mut scripts[3], &text)?;
-    Ok(fixlinks(&text))
+    Ok(starts(&fixlinks(&text)))
+}
+
+/// What stands before the first item of a numbered list that does not begin with 1, up to its number and a "z".
+const START: &str = "zqstartz";
+
+/// The body with the lists and tables the imports write (`web_page`) under the names HTML has for them: a list whose
+/// items all begin with their numbers ("1. ", "2. " …) as a numbered list, and an outline in a table as its rows.
+///
+/// The Word recipe's writers have no first number for a list: with `from_one`, one that begins elsewhere stays as it is.
+fn lists_and_tables(body: &[u8], from_one: bool) -> Vec<u8> {
+    let mut codes = Vec::new();
+    let mut at = 0;
+    while let Some(k) = body[at..].iter().position(|&b| b == 0x1c).map(|k| at + k) {
+        let Some(e) = body[k..].iter().position(|&b| b == 0x1f).map(|e| k + e) else { break };
+        codes.push((k, e + 1, &body[k + 1..e]));
+        at = e + 1;
+    }
+    // What stands in place of each stretch of the body, in order.
+    let mut changes: Vec<(usize, usize, Vec<u8>)> = Vec::new();
+    let number = |at: usize| -> Option<(u64, usize)> {
+        let digits = body[at..].iter().take_while(|b| b.is_ascii_digit()).count();
+        let n = std::str::from_utf8(&body[at..at + digits]).ok()?.parse().ok()?;
+        body[at + digits..].starts_with(b". ").then_some((n, at + digits + 2))
+    };
+    // The open lists: where the start code is, and where each item's text begins.
+    let mut lists: Vec<(usize, Vec<usize>)> = Vec::new();
+    for (k, &(from, to, name)) in codes.iter().enumerate() {
+        match name {
+            b"es~list." => lists.push((k, Vec::new())),
+            b"ee~list." => {
+                let Some((start, items)) = lists.pop() else { continue };
+                let numbers: Vec<(u64, usize)> = items.iter().map_while(|&i| number(i)).collect();
+                let counts = !items.is_empty() && numbers.len() == items.len() && numbers.windows(2).all(|n| n[0].0.checked_add(1) == Some(n[1].0)) && (!from_one || numbers[0].0 == 1);
+                if !counts {
+                    continue;
+                }
+                changes.push((codes[start].0, codes[start].1, b"\x1ces~ol\x1f".to_vec()));
+                for (i, (&item, &(n, text))) in items.iter().zip(&numbers).enumerate() {
+                    changes.push((item, text, if i == 0 && n != 1 { format!("{START}{n}z").into_bytes() } else { Vec::new() }));
+                }
+                changes.push((from, to, b"\x1cee~ol\x1f".to_vec()));
+            }
+            b"hl1" => {
+                if let Some((_, items)) = lists.last_mut() {
+                    items.push(to);
+                }
+            }
+            b"es~outline." if k > 0 && codes[k - 1].2 == b"es~table" => {
+                let Some(end) = codes[k..].iter().position(|c| c.2 == b"ee~outline.").map(|e| k + e) else { continue };
+                changes.push((from, to, Vec::new()));
+                let mut last = 0;
+                let mut cell = "td";
+                for &(from, to, name) in &codes[k + 1..end] {
+                    if name == b"es~thead" || name == b"ee~thead" {
+                        if name == b"ee~thead" && last > 0 {
+                            changes.push((from, to, b"\x1cee~th\x1f\x1cee~tr\x1f".to_vec()));
+                            last = 0;
+                        } else {
+                            changes.push((from, to, Vec::new()));
+                        }
+                        cell = if name == b"es~thead" { "th" } else { "td" };
+                        continue;
+                    }
+                    let Some(level) = name.strip_prefix(b"hl").and_then(|n| std::str::from_utf8(n).ok()).and_then(|n| n.parse::<usize>().ok()) else { continue };
+                    let mut row = Vec::new();
+                    if last > 0 {
+                        row.extend(format!("\x1cee~{cell}\x1f").bytes());
+                    }
+                    if level <= last {
+                        row.extend_from_slice(b"\x1cee~tr\x1f");
+                    }
+                    if level <= last || last == 0 {
+                        row.extend_from_slice(b"\x1ces~tr\x1f");
+                        last = 0;
+                    }
+                    // The columns a cell of the row above reaches into.
+                    for _ in last + 1..level.min(last + 1000) {
+                        row.extend(format!("\x1ces~{cell}\x1f\x1cee~{cell}\x1f").bytes());
+                    }
+                    row.extend(format!("\x1ces~{cell}\x1f").bytes());
+                    changes.push((from, to, row));
+                    last = level;
+                }
+                changes.push((codes[end].0, codes[end].1, if last > 0 { b"\x1cee~td\x1f\x1cee~tr\x1f".to_vec() } else { Vec::new() }));
+            }
+            _ => {}
+        }
+    }
+    changes.sort_by_key(|c| c.0);
+    let mut out = Vec::with_capacity(body.len());
+    let mut at = 0;
+    for (from, to, new) in changes {
+        // A list in a table's cell changes other codes than the table does.
+        if from >= at {
+            out.extend_from_slice(&body[at..from]);
+            out.extend_from_slice(&new);
+            at = to;
+        }
+    }
+    out.extend_from_slice(&body[at..]);
+    out
+}
+
+/// The first numbers of the numbered lists put into their tags.
+fn starts(html: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(k) = find(rest, START.as_bytes()) {
+        out.extend_from_slice(&rest[..k]);
+        rest = &rest[k + START.len()..];
+        let digits = rest.iter().take_while(|b| b.is_ascii_digit()).count();
+        if let Some(t) = out.windows(4).rposition(|w| w == b"<ol>") {
+            let start = [b" start=\"", &rest[..digits], b"\""].concat();
+            out.splice(t + 3..t + 3, start);
+        }
+        rest = rest[digits..].strip_prefix(b"z").unwrap_or(&rest[digits..]);
+    }
+    out.extend_from_slice(rest);
+    out
 }
 
 /// The table for one escape byte: (first byte, page, offset).
@@ -415,6 +534,24 @@ mod tests {
     fn scripts() -> [RuleScript; 4] {
         let folder = format!("{}/../../tables/rule-scripts", env!("CARGO_MANIFEST_DIR"));
         SCRIPTS.map(|n| RuleScript::open(std::path::Path::new(&format!("{folder}/{n}"))).unwrap())
+    }
+
+    #[test]
+    fn numbered_lists_and_tables_have_their_html_names() {
+        let codes = |t: &str| t.replace('[', "\u{1c}").replace(']', "\u{1f}").into_bytes();
+        let shown = |b: Vec<u8>| String::from_utf8(b).unwrap().replace('\u{1c}', "[").replace('\u{1f}', "]");
+        let list = "[es~list.][hl1]3. a[es~list.][hl1]1. x[ee~list.][l][hl1]4. b[ee~list.]";
+        assert_eq!(shown(lists_and_tables(&codes(list), false)), "[es~ol][hl1]zqstartz3za[es~ol][hl1]x[ee~ol][l][hl1]b[ee~ol]");
+        assert_eq!(shown(lists_and_tables(&codes(list), true)), "[es~list.][hl1]3. a[es~ol][hl1]x[ee~ol][l][hl1]4. b[ee~list.]");
+        // Numbers that do not follow each other, or are not on every item.
+        for same in ["[es~list.][hl1]1. a[hl1]3. b[ee~list.]", "[es~list.][hl1]1. a[hl1]b[ee~list.]", "[es~outline.][hl1]a[hl2]b[ee~outline.]", "[es~list.][ee~list.]"] {
+            assert_eq!(shown(lists_and_tables(&codes(same), false)), same);
+        }
+        assert_eq!(
+            shown(lists_and_tables(&codes("[es~table][es~outline.][es~thead][hl1]a[hl2]b[ee~thead][hl1]c[hl3]d[ee~outline.][ee~table]"), false)),
+            "[es~table][es~tr][es~th]a[ee~th][es~th]b[ee~th][ee~tr][es~tr][es~td]c[ee~td][es~td][ee~td][es~td]d[ee~td][ee~tr][ee~table]"
+        );
+        assert_eq!(starts(b"<ol>\n<li>zqstartz3za</ol>"), b"<ol start=\"3\">\n<li>a</ol>");
     }
 
     #[test]

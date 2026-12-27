@@ -7,6 +7,8 @@
 //! read. Also here: the Excel number formatter the tag scanner applies to a cell's number.
 
 use crate::docx::{self, Element, Node};
+use crate::latex::Text;
+use crate::web_page::Kind;
 
 const MATHML: &str = "http://www.w3.org/1998/Math/MathML";
 const DTBOOK: &str = "http://www.daisy.org/z3986/2005/dtbook/";
@@ -863,117 +865,65 @@ fn render(text: &str, v: f64, format: &str) -> String {
     out
 }
 
-// ------------------------------------------------------------------ the DAISY mathml step and daisy.xsl
+// ------------------------------------------------------------------ daisy.xsl
 
-/// The MathML step of the DAISY recipe (custom: mathml, spec B24): inside each MathML math element, fractions,
-/// roots, scripts and limits get the program's marker elements (bcml:...) and the elements that held them are
-/// taken out (msqrt stays); a fraction or root marker nested two or more deep carries the depth's digit.
-fn mathml_step(e: &mut Element, ns: &mut Ns) {
-    let pushed = ns.push(e);
-    if ns.of(&e.name) == (MATHML, "math") {
-        let kids = std::mem::take(&mut e.children);
-        e.children = math_children(kids, ns, &mut (0, 0));
-    } else {
+/// Puts a placeholder where each MathML element stands, its formula apart in `text`.
+pub(crate) fn take_maths(e: &mut Element, text: &mut Text) {
+    for c in &mut e.children {
+        if let Node::Element(k) = c {
+            if local(&k.name) == "math" {
+                *c = Node::Text(crate::mathml::latex(k).map(|source| text.put(&source, false)).unwrap_or_else(|_| k.text()));
+            } else {
+                take_maths(k, text);
+            }
+        }
+    }
+}
+
+/// Puts the numbers of the numbered lists (type "ol"), which a DTBook reader shows, into their items' text.
+fn number_lists(e: &mut Element) {
+    if local(&e.name) == "list" && e.attr("type") == Some("ol") {
+        let kind = e.attr("enum").and_then(Kind::of_type).unwrap_or(Kind::Decimal);
+        let mut next: i64 = e.attr("start").and_then(|s| s.trim().parse().ok()).unwrap_or(1);
         for c in &mut e.children {
-            if let Node::Element(k) = c {
-                mathml_step(k, ns);
-            }
-        }
-    }
-    ns.pop(pushed);
-}
-
-fn marker(name: &str, depth: usize) -> Node {
-    if depth >= 2 {
-        empty(&format!("bcml:{name}{}", (b'/' + depth as u8) as char))
-    } else {
-        empty(&format!("bcml:{name}"))
-    }
-}
-
-/// The children of a MathML element as the step leaves them; `depth` is (fractions, roots).
-fn math_children(kids: Vec<Node>, ns: &mut Ns, depth: &mut (usize, usize)) -> Vec<Node> {
-    let mut out = Vec::new();
-    for n in kids {
-        let Node::Element(mut e) = n else {
-            out.push(n);
-            continue;
-        };
-        let pushed = ns.push(&e);
-        let (uri, l) = ns.of(&e.name);
-        if uri != MATHML {
-            ns.pop(pushed);
-            out.push(Node::Element(e));
-            continue;
-        }
-        let l = l.to_string();
-        let kids = std::mem::take(&mut e.children);
-        // The element children by position (the text between them is only spacing).
-        let parts: Vec<Node> = kids.iter().filter(|c| matches!(c, Node::Element(_))).cloned().collect();
-        let one = |n: &Node, depth: &mut (usize, usize), ns: &mut Ns| math_children(vec![n.clone()], ns, depth);
-        match l.as_str() {
-            "mfrac" if parts.len() >= 2 => {
-                depth.0 += 1;
-                let d = depth.0;
-                out.push(marker("fs", d));
-                out.extend(one(&parts[0], depth, ns));
-                out.push(marker("fs", d));
-                out.extend(one(&parts[1], depth, ns));
-                out.push(marker("fe", d));
-                depth.0 -= 1;
-            }
-            "msqrt" => {
-                depth.1 += 1;
-                let d = depth.1;
-                out.push(marker("sqrts", d));
-                e.children = math_children(kids, ns, depth);
-                out.push(Node::Element(e));
-                out.push(marker("sqrte", d));
-                depth.1 -= 1;
-            }
-            "mroot" if parts.len() >= 2 => {
-                depth.1 += 1;
-                let d = depth.1;
-                out.push(marker("ixrts", d));
-                out.extend(one(&parts[1], depth, ns));
-                out.extend(one(&parts[0], depth, ns));
-                out.push(marker("ixrte", d));
-                depth.1 -= 1;
-            }
-            "msub" | "msup" | "munder" | "mover" if parts.len() >= 2 => {
-                let (open, close) = match l.as_str() {
-                    "msub" => ("bs", "be"),
-                    "msup" => ("ps", "pe"),
-                    "munder" => ("us", "ue"),
-                    _ => ("os", "oe"),
-                };
-                // The opening marker comes before the base, except for a superscript.
-                if l != "msup" {
-                    out.push(marker(open, 0));
+            if let Node::Element(item) = c {
+                if local(&item.name) == "li" {
+                    let number = kind.number(next);
+                    next = next.saturating_add(1);
+                    // Some files have them in the text as well.
+                    let text = item.text();
+                    let typed = text.trim_start().trim_start_matches('(').strip_prefix(number.as_str()).is_some_and(|r| r.starts_with(['.', ')']));
+                    if !typed {
+                        begin(item, &format!("{number}. "));
+                    }
                 }
-                out.extend(one(&parts[0], depth, ns));
-                if l == "msup" {
-                    out.push(marker(open, 0));
-                }
-                out.extend(one(&parts[1], depth, ns));
-                out.push(marker(close, 0));
-            }
-            _ => {
-                e.children = math_children(kids, ns, depth);
-                out.push(Node::Element(e));
             }
         }
-        ns.pop(pushed);
     }
-    out
+    for c in &mut e.children {
+        if let Node::Element(k) = c {
+            number_lists(k);
+        }
+    }
 }
 
-/// The DAISY stylesheet (the MathML step, then daisy.xsl with mathml.xsl, spec B24) over a DTBook text: the tree the
-/// tag processor reads, under an unnamed root. The stylesheet's no-namespace templates match only elements in no
+/// Puts `words` before the first text of the element.
+fn begin(e: &mut Element, words: &str) {
+    let first = e.children.iter_mut().find(|c| !matches!(c, Node::Text(t) if t.trim().is_empty()) && !matches!(c, Node::Pi(_)));
+    match first {
+        Some(Node::Text(t)) => *t = format!("{words}{}", t.trim_start()),
+        Some(Node::Element(k)) if matches!(local(&k.name), "p" | "lic" | "sent" | "w" | "span" | "line") => begin(k, words),
+        _ => e.children.insert(0, Node::Text(words.to_string())),
+    }
+}
+
+/// The DAISY stylesheet (daisy.xsl, spec B24) over a DTBook text: the tree the tag processor reads, under an unnamed
+/// root, its formulas apart in `text`, as the program's own MathML step lost a fraction's line. The stylesheet's no-namespace templates match only elements in no
 /// namespace, as the stylesheet is written: a DTBook 2005 file (in its namespace) keeps its elements as they are.
-pub fn daisy(text: &str) -> Result<Element, String> {
-    let mut doc = docx::read_xml(text)?;
-    mathml_step(&mut doc, &mut Ns::default());
+pub fn daisy(source: &str, text: &mut Text) -> Result<Element, String> {
+    let mut doc = docx::read_xml(source)?;
+    take_maths(&mut doc, text);
+    number_lists(&mut doc);
     let mut root = Element::default();
     let mut d = Daisy { ns: Ns::default(), in_note: 0 };
     d.walk(&doc, &[], None, &mut root.children);
@@ -1022,15 +972,6 @@ impl Daisy {
         let prev = |k: usize| before.len().checked_sub(k).map(|i| before[i]);
         let all = |_: &Self, _: &Element| true;
         match (uri.as_str(), l.as_str()) {
-            (MATHML, _) => {
-                let mut kids = Vec::new();
-                mathml(&l, e, &mut kids, &mut |n, o| match n {
-                    Node::Text(t) => o.push(Node::Text(t.clone())),
-                    Node::Element(k) => self.walk(k, &[], Some(e), o),
-                    Node::Pi(_) => {}
-                });
-                out.extend(kids);
-            }
             ("", "body") => {
                 let mut body = el("body");
                 self.children(e, &all, &mut body.children);
@@ -1255,16 +1196,19 @@ mod tests {
     }
 
     #[test]
-    fn daisy_mathml_step_marks_fractions_and_scripts() {
-        let doc = r#"<dtbook><math xmlns="http://www.w3.org/1998/Math/MathML"><mfrac><mi>a</mi><msup><mi>b</mi><mn>2</mn></msup></mfrac></math></dtbook>"#;
-        let tree = daisy(doc).unwrap();
+    fn daisy_formulas_go_apart_and_numbered_lists_have_their_numbers() {
+        let doc = r#"<dtbook><p>Use <math xmlns="http://www.w3.org/1998/Math/MathML"><mfrac><mi>a</mi><mn>2</mn></mfrac></math> cup</p><list type="ol" enum="a" start="3"><li>x</li><li><p>y</p></li><li>e. z</li></list></dtbook>"#;
+        let mut text = Text::marked(doc);
+        let tree = daisy(doc, &mut text).unwrap();
         let mut s = String::new();
         for c in &tree.children {
             if let Node::Element(e) = c {
                 crate::word::serialize(e, &mut s);
             }
         }
-        assert_eq!(s, "<dtbook><bc:tcs/><bcml:fs/>a<bcml:fs/>b<bcml:ps/>2<bcml:pe/><bcml:fe/><bc:tce/></dtbook>");
+        assert!(s.contains(&format!("Use {} cup", text.placeholder(0))), "{s}");
+        assert_eq!(text.formulas[0].rows, [r"\(\frac{a}{2}\)"]);
+        assert!(s.contains(">c. x<") && s.contains(">d. y<") && s.contains(">e. z<"), "{s}");
     }
 
     #[test]

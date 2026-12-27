@@ -73,25 +73,12 @@ fn load(bytes: &[u8]) -> Result<(Element, Vec<Part>), String> {
 pub fn print(bytes: &[u8]) -> Result<Text, String> {
     let (mut root, _) = load(bytes)?;
     let mut text = Text::marked(&root.text());
-    take_maths(&mut root, &mut text);
+    crate::xml_import::take_maths(&mut root, &mut text);
     let mut w = Writer { braille: false, ..Writer::default() };
     w.children(&root, false);
     w.end_lists(0);
     text.html = format!("<dtbook><book><bodymatter>\n{}</bodymatter></book></dtbook>", w.out);
     Ok(text)
-}
-
-/// Puts a placeholder where each MathML element stands.
-fn take_maths(e: &mut Element, text: &mut Text) {
-    for c in &mut e.children {
-        if let Node::Element(k) = c {
-            if local(&k.name) == "math" {
-                *c = Node::Text(crate::mathml::latex(k).map(|source| text.put(&source, false)).unwrap_or_else(|_| k.text()));
-            } else {
-                take_maths(k, text);
-            }
-        }
-    }
 }
 
 /// The braille the file holds.

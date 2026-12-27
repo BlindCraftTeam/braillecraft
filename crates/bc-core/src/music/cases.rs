@@ -491,8 +491,96 @@ fn scores_as_other_programs_write_them() {
     let pages = |score: &Score| super::layout::pages(score, &Default::default()).concat().join("\n");
     assert!(pages(&read(&part("Flute", &body))).ends_with("#A \"\\ \\<K") , "{}", pages(&read(&part("Flute", &body))));
     // A circle over a note is an open string for a violin; of what has no braille here, the user is told.
-    let circle = format!("<measure number=\"1\">{time}<figured-bass/>{}<voice>1</voice>{quarter}<notations><technical><open/></technical></notations></note></measure>", note("G", 4, ""));
+    let circle = format!("<measure number=\"1\">{time}{}<voice>1</voice>{quarter}<notations><technical><open/></technical></notations></note></measure>", note("G", 4, ""));
     assert!(pages(&read(&part("Violin", &circle))).contains("\"\\K"));
-    assert!(read(&part("Violin", &circle)).notices[0].ends_with(": figured-bass."));
-    assert!(read(&part("Horn", &circle)).notices[0].ends_with(": figured-bass, open."));
+    assert_eq!(read(&part("Violin", &circle)).notices, Vec::<String>::new());
+    assert!(read(&part("Horn", &circle)).notices[0].ends_with(": open."));
+}
+
+/// Figured bass in the horizontal mode (Par. 30.2, Table 26).
+#[test]
+fn a_figured_bass_has_its_figures_after_the_notes() {
+    // A figure as in "#6", "/7" (crossed), "" (none here), "6-" (a line begins), "~" (goes on), "." (ends).
+    let figure = |f: &str| {
+        let sign = |c| match c {
+            '#' => "sharp",
+            'b' => "flat",
+            'n' => "natural",
+            '+' => "plus",
+            '/' => "slash",
+            _ => "",
+        };
+        let prefix: String = f.chars().map(sign).filter(|s| !s.is_empty()).map(|s| format!("<prefix>{s}</prefix>")).collect();
+        let digits: String = f.chars().filter(char::is_ascii_digit).collect();
+        let line = [('-', "start"), ('~', "continue"), ('.', "stop")].iter().find(|l| f.ends_with(l.0)).map(|l| format!("<extend type=\"{}\"/>", l.1)).unwrap_or_default();
+        format!("<figure>{prefix}<figure-number>{digits}</figure-number>{line}</figure>")
+    };
+    // Columns "6,4", each with its length after ";" where it has one, before the note "G3q" and its other elements.
+    let bass = |columns: &[&str], note: &str, more: &str| {
+        let mut out = String::new();
+        for c in columns {
+            let (figures, len) = c.split_once(';').unwrap_or((c, ""));
+            out += &format!("<figured-bass>{}{}</figured-bass>", figures.split(',').map(figure).collect::<String>(), if len.is_empty() { String::new() } else { format!("<duration>{len}</duration>") });
+        }
+        let (len, kind) = match &note[2..] {
+            "h" => (4, "half"),
+            "q" => (2, "quarter"),
+            _ => (1, "eighth"),
+        };
+        let pitch = if note.starts_with('R') { "<rest/>".to_string() } else { format!("<pitch><step>{}</step><octave>{}</octave></pitch>", &note[..1], &note[1..2]) };
+        format!("{out}<note>{}{pitch}<duration>{len}</duration><voice>1</voice><type>{kind}</type>{}</note>", if more == "chord" { "<chord/>" } else { "" }, if more == "chord" { "" } else { more })
+    };
+    let score = |measures: &[String], staves: &str, upper: &str| {
+        let body: String = measures.iter().enumerate().map(|(i, m)| {
+            let start = if i == 0 { format!("<attributes><divisions>2</divisions><time><beats>2</beats><beat-type>4</beat-type></time>{staves}<clef><sign>F</sign><line>4</line></clef></attributes>") } else { String::new() };
+            format!("<measure number=\"{}\">{start}{upper}{m}</measure>", i + 1)
+        }).collect();
+        format!("<score-partwise><part-list><score-part id=\"A\"><part-name>Cello</part-name></score-part></part-list><part id=\"A\">{body}</part></score-partwise>")
+    };
+    let braille = |xml: &str, how: &str| {
+        let options = super::layout::Options::kept(40, 25, how, "", "");
+        let (pages, notices) = super::transcribe(xml.as_bytes(), &options).unwrap();
+        assert_eq!(notices, Vec::<String>::new());
+        in_ascii(&pages).lines().filter(|l| l.contains(";>") || l.starts_with("  ") && l.len() < 38 && !l.starts_with("     ")).map(|l| l.trim().to_string()).collect::<Vec<_>>().join(" / ")
+    };
+    let line = |measures: &[String]| braille(&score(measures, "", ""), "");
+    let notes = |list: &[(&[&str], &str)]| list.iter().map(|(c, n)| bass(c, n, "")).collect::<String>();
+    // The lowest figure first; no octave mark for the note after them; signs before the number, a stroke as dots 5-6.
+    assert_eq!(line(&[notes(&[(&["6,4,3"], "G2q"), (&["#6"], "A2q")]), notes(&[(&["/7,b5"], "B2q"), (&["10"], "C3q")])]), "#A ;>^\\#346[#%6 W#<5;7?#10<K");
+    // An accidental alone is set off by dots 1-3, but not before a blank; a plus and a stroke stand alone.
+    assert_eq!(line(&[notes(&[(&["#"], "G2q"), (&["n"], "A2q")]), notes(&[(&["+"], "G2e"), (&["/"], "A2e"), (&["b"], "G2q")])]), "#A ;>^\\#%K[#* H#+I#/\\#<K<K");
+    // Figures that change under one note: dot 3 for those a column lacks, and before figures that begin after the note.
+    assert_eq!(line(&[notes(&[(&["7,5,3;2", "6;2"], "G2h")]), notes(&[(&[";2", "6;2"], "A2h")])]), "#A ;>^R#357#''6 S#'#6<K");
+    let late = format!("{}<backup><duration>2</duration></backup><figured-bass>{}</figured-bass><forward><duration>2</duration></forward>", bass(&[], "G2h", ""), figure("6"));
+    assert_eq!(line(&[late]), "#A ;>^R#'#6<K");
+    // Lines of continuation: said by the file note by note, over notes it passes, and under one note.
+    assert_eq!(line(&[notes(&[(&["6-,4-"], "G2q"), (&["~,~"], "A2e"), (&[".,."], "B2e")])]), "#A ;>^\\#46I#AAJ#AA<K");
+    assert_eq!(line(&[notes(&[(&["6-"], "G2q"), (&[], "A2e"), (&["."], "B2e")])]), "#A ;>^\\#6I#AJ#A<K");
+    assert_eq!(line(&[notes(&[(&["6-;4"], "G2q"), (&[], "A2q")])]), "#A ;>^\\#6[#A<K");
+    assert_eq!(line(&[notes(&[(&["6."], "G2q"), (&["5"], "A2q")])]), "#A ;>^\\#6#A[#5<K");
+    // After the slur; a separator before a sign that looks like a figure; under a rest; dot 3 after the sign.
+    let slur = |kind: &str| format!("<notations><slur type=\"{kind}\" number=\"1\"/></notations>");
+    let dot = "<notations><articulations><staccato/></articulations></notations>";
+    assert_eq!(line(&[bass(&["6"], "G2q", &slur("start")) + &bass(&["6"], "A2q", &slur("stop")), bass(&["5"], "R0q", "") + &bass(&[], "G2q", dot)]), "#A ;>^\\C#6[#6 V#5-8\\<K");
+    assert_eq!(line(&[bass(&["6"], "R0q", "") + &bass(&[], "G2q", "")]), "#A ;>'V#6^\\<K");
+    let resting = |c: &[&str]| bass(c, "R0h", "").replace("<rest/>", "<rest measure=\"yes\"/>");
+    assert_eq!(line(&[resting(&["6"]), resting(&["5"]), bass(&[], "G2h", "")]), "#A ;>'M#6 M#5 ^R<K");
+    // Notes above the bass are a voice of their own and not intervals, one of which is the number sign.
+    let chord = bass(&["6"], "G2q", "") + &bass(&[], "C3q", "chord") + &bass(&[], "A2q", "");
+    assert_eq!(line(std::slice::from_ref(&chord)), "#A ;>^\\#6\"1_?.K^[<K");
+    // In keyboard music its sign stands for the left hand's; in a score it follows the instrument.
+    let right = "<note><pitch><step>G</step><octave>4</octave></pitch><duration>4</duration><voice>5</voice><type>half</type><staff>1</staff></note><backup><duration>4</duration></backup>";
+    let left = notes(&[(&["6"], "G2q"), (&["5"], "A2q")]).replace("</type>", "</type><staff>2</staff>");
+    assert!(braille(&score(&[left], "<staves>2</staves><clef number=\"1\"><sign>G</sign><line>2</line></clef>", right), "").contains(";>^\\#6[#5<K"));
+    let one = score(&[notes(&[(&["6"], "G2q"), (&["b"], "A2q")]), notes(&[(&["5"], "G2h")])], "", "");
+    let two = one.replace("</score-part>", "</score-part><score-part id=\"B\"><part-name>Flute</part-name></score-part>").replace("</part></score", "</part><part id=\"B\"><measure number=\"1\"/></part></score");
+    let full = braille(&two, "full");
+    assert!(full.contains(">VC';> ^\\#6[#< ") && full.contains("R#5<K"), "{full}");
+    // No line is too long at any size.
+    let many: Vec<String> = (0..12).map(|_| notes(&[(&["7-,5,#3", "6,4"], "G2q"), (&["~", "#"], "A3e"), (&["."], "B1e")])).collect();
+    for (cells, how) in [(20, "parts"), (28, "parts"), (40, "parts"), (20, "full"), (32, "full")] {
+        let xml = score(&many, "", "").replace("</part></score", "</part><part id=\"B\"><measure number=\"1\"/></part></score").replace("</score-part>", "</score-part><score-part id=\"B\"><part-name>Flute</part-name></score-part>");
+        let (pages, _) = super::transcribe(xml.as_bytes(), &super::layout::Options::kept(cells, 25, how, "", "")).unwrap();
+        assert!(pages.iter().flatten().all(|l| l.chars().count() <= cells), "{cells} {how}\n{}", in_ascii(&pages));
+    }
 }

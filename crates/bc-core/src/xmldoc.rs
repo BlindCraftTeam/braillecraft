@@ -6,6 +6,7 @@
 
 use std::collections::HashMap;
 
+use crate::web_page::Kind;
 use crate::docx::{Element, Node};
 use crate::ebraille::Metadata;
 use crate::epub;
@@ -69,7 +70,7 @@ pub fn read(bytes: &[u8]) -> Result<Read, String> {
     let (source, undefined) = with_names(&source);
     let root = crate::docx::read_xml(&source).map_err(|e| crate::tr!("The document could not be read: {e}.", e))?;
     let tei = is_tei_root(local(&root.name));
-    let mut w = Writer { text: Text::marked(&source), out: String::new(), run: String::new(), titles: titles(&root), tei, missing };
+    let mut w = Writer { text: Text::marked(&source), out: String::new(), run: String::new(), titles: titles(&root), tei, missing, numbered: 0, counted: 0 };
     let mut warnings = Vec::new();
     let metadata = if tei { tei_metadata(&root) } else { docbook_metadata(&root) };
     w.element(&root, 0);
@@ -263,6 +264,9 @@ const LINE: &str = "<lb/>";
 
 const NEW_PAGE: &str = "<bc:hardpage/>";
 
+/// A list's item: its terms, and what is said of them.
+type Item<'a> = (Vec<&'a Element>, Option<&'a Element>);
+
 struct Writer {
     text: Text,
     /// The blocks written.
@@ -272,6 +276,9 @@ struct Writer {
     titles: HashMap<String, String>,
     tei: bool,
     missing: Vec<String>,
+    /// How many numbered lists the text lies in, and the last number of the one written last.
+    numbered: usize,
+    counted: i64,
 }
 
 impl Writer {
@@ -336,7 +343,7 @@ impl Writer {
     fn block(&mut self, name: &str, inside: &str) {
         self.end();
         if !inside.trim().is_empty() {
-            self.out.push_str(&format!("<{name}>{}</{name}>\n", inside.trim()));
+            self.out.push_str(&format!("<{name}>{}</{}>\n", inside.trim(), name.split(' ').next().unwrap_or(name)));
         }
     }
 
@@ -392,16 +399,48 @@ impl Writer {
     }
 
     /// A list of items: each a term, if it has one, and what is said of it.
-    fn list(&mut self, tag: &str, items: Vec<(Vec<&Element>, Option<&Element>)>) {
+    fn list(&mut self, tag: &str, items: Vec<Item>) {
         self.end();
         let mut inside = String::new();
         for (terms, e) in items {
             let terms: Vec<String> = terms.into_iter().map(|t| self.inline(t).trim().to_string()).filter(|t| !t.is_empty()).collect();
             let term = if terms.is_empty() { String::new() } else { format!("<strong>{}</strong> ", terms.join(", ")) };
             let text = e.map(|e| self.apart(|w| w.flow(e, 0))).unwrap_or_default();
-            inside.push_str(&format!("<li>{term}{}</li>\n", unwrapped(&text).trim_end()));
+            // The number the document gives the item.
+            let own = e.map(|e| attr(e, if self.tei { "n" } else { "override" }).trim()).filter(|n| !n.is_empty() && self.numbered > 0 && tag.starts_with("ol"));
+            let begin = own.map_or_else(
+                || "<li>".to_string(),
+                |n| match n.parse::<i64>() {
+                    // DocBook's list counts on from it.
+                    Ok(n) if !self.tei => format!("<li value=\"{n}\">"),
+                    _ => crate::web_page::item_tag(&if n.ends_with(|c: char| c.is_alphanumeric()) { format!("{n}.") } else { n.to_string() }),
+                },
+            );
+            inside.push_str(&format!("{begin}{term}{}</li>\n", unwrapped(&text).trim_end()));
         }
         self.block(tag, &inside);
+    }
+
+    /// A numbered list: how it counts is said by the document, else by its depth, as DocBook's own style sheets do.
+    fn numbered(&mut self, tag: &str, items: Vec<Item>) {
+        self.numbered += 1;
+        self.list(tag, items);
+        self.numbered -= 1;
+    }
+
+    /// The start tag of a DocBook numbered list.
+    fn counted(&mut self, e: &Element, items: usize) -> String {
+        let kind = match attr(e, "numeration") {
+            "arabic" => Kind::Decimal,
+            "loweralpha" => Kind::Lower,
+            "upperalpha" => Kind::Upper,
+            "lowerroman" => Kind::LowerRoman,
+            "upperroman" => Kind::UpperRoman,
+            _ => [Kind::Decimal, Kind::Lower, Kind::LowerRoman, Kind::Upper, Kind::UpperRoman][self.numbered % 5],
+        };
+        let start = if attr(e, "continuation") == "continues" { self.counted + 1 } else { attr(e, "startingnumber").trim().parse().unwrap_or(1) };
+        self.counted = start + items as i64 - 1;
+        crate::web_page::numbered(kind, "%.", start)
     }
 
     /// `text` before the first paragraph of the blocks.
@@ -532,8 +571,13 @@ impl Writer {
                 for c in e.element_children().filter(|c| !matches!(local(&c.name), "listitem" | "step" | "callout")) {
                     self.element(c, 0);
                 }
-                let tag = if matches!(name, "itemizedlist" | "calloutlist") { "ul" } else { "ol" };
-                self.list(tag, e.element_children().filter(|c| matches!(local(&c.name), "listitem" | "step" | "callout")).map(|c| (Vec::new(), Some(c))).collect());
+                let items: Vec<Item> = e.element_children().filter(|c| matches!(local(&c.name), "listitem" | "step" | "callout")).map(|c| (Vec::new(), Some(c))).collect();
+                if matches!(name, "itemizedlist" | "calloutlist") {
+                    self.list("ul", items);
+                } else {
+                    let tag = self.counted(e, items.len());
+                    self.numbered(&tag, items);
+                }
             }
             "simplelist" if attr(e, "type") == "inline" => {
                 let members: Vec<String> = children(e, "member").map(|m| self.inline(m)).collect();
@@ -557,12 +601,12 @@ impl Writer {
             }
             "programlisting" | "screen" | "synopsis" | "classsynopsisinfo" | "funcsynopsisinfo" => {
                 self.end();
-                self.out.push_str(&epub::kept_lines(&escaped(&e.text()), true));
+                self.out.push_str(&crate::web_page::kept_lines(&escaped(&e.text()), true));
             }
             "literallayout" | "address" => {
                 let text = self.inline(e);
                 self.end();
-                self.out.push_str(&epub::kept_lines(&text, false));
+                self.out.push_str(&crate::web_page::kept_lines(&text, false));
             }
             "cmdsynopsis" | "funcsynopsis" => self.blocks(e, 0),
             "arg" | "group" => {
@@ -721,7 +765,12 @@ impl Writer {
                 if !terms.is_empty() {
                     items.push((terms, None));
                 }
-                self.list(if ["ordered", "numbered"].iter().any(|o| attr(e, "type") == *o || rend.contains(o)) { "ol" } else { "ul" }, items);
+                // Labels are the numbers, or the terms, of the items they stand before.
+                if ["ordered", "numbered"].iter().any(|o| attr(e, "type") == *o || rend.contains(o)) && items.iter().all(|(terms, _)| terms.is_empty()) {
+                    self.numbered("ol", items);
+                } else {
+                    self.list("ul", items);
+                }
             }
             "table" => {
                 children(e, "head").for_each(|t| self.title(t, 0));
@@ -798,7 +847,7 @@ impl Writer {
             "code" => self.wrapped("code", e),
             "eg" => {
                 self.end();
-                self.out.push_str(&epub::kept_lines(&escaped(&e.text()), true));
+                self.out.push_str(&crate::web_page::kept_lines(&escaped(&e.text()), true));
             }
             _ => self.flow(e, level),
         }
@@ -897,6 +946,21 @@ mod tests {
 
     fn tei(inside: &str) -> String {
         html(&format!("<TEI xmlns=\"http://www.tei-c.org/ns/1.0\"><text><body>{inside}</body></text></TEI>"))
+    }
+
+    /// Numbered lists count as the document says, else by their depth.
+    #[test]
+    fn numbered_lists() {
+        let item = |t: &str| format!("<listitem><para>{t}</para></listitem>");
+        let doc = format!(
+            "<article><orderedlist>{}<listitem override=\"7\"><orderedlist numeration=\"upperroman\">{}</orderedlist><orderedlist>{}</orderedlist></listitem></orderedlist>\
+             <orderedlist startingnumber=\"4\">{}</orderedlist><orderedlist continuation=\"continues\">{}</orderedlist></article>",
+            item("a"), item("b"), item("c"), item("d"), item("e")
+        );
+        let got = html(&doc);
+        let tags: Vec<&str> = got.split('<').filter(|t| t.starts_with("ol") || t.starts_with("li ")).map(|t| t.split('>').next().unwrap_or("")).collect();
+        assert_eq!(tags, ["ol", "li value=\"7\"", "ol type=\"I\"", "ol type=\"a\"", "ol start=\"4\"", "ol start=\"5\""]);
+        assert_eq!(tei("<list type=\"ordered\"><item n=\"3\">a</item><item>b</item></list>"), "<ol><li bc:number=\"3.\">a</li>\n<li>b</li></ol>\n");
     }
 
     #[test]

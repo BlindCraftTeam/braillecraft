@@ -39,8 +39,7 @@ pub fn read(markdown: &str) -> crate::latex::Text {
     });
     let mut out = String::with_capacity(markdown.len() * 2);
     html::push_html(&mut out, parser);
-    // Struck-out text and HTML written in the file keep the spaces around them.
-    text.html = crate::epub::with_plain_inlines(&out);
+    text.html = out;
     text
 }
 
@@ -268,7 +267,8 @@ impl Writer {
                     } else {
                         self.line_end();
                     }
-                    self.lists.push((name == "ol", 1));
+                    let start = crate::epub::tag_attr(&format!("<{body}>"), "start").and_then(|s| s.trim().parse().ok());
+                    self.lists.push((name == "ol", start.unwrap_or(1)));
                 }
             }
             "li" => {
@@ -522,10 +522,10 @@ mod tests {
             let html = crate::html_export::html(&got.text, &mut scripts).unwrap();
             from_html(&html)
         };
-        let md = "# Title\n\nSome *text* and **strong** words, plus a [link](http://example.org/).\n\n- first\n- second\n\n## Second\n\nAnother paragraph.\n";
+        let md = "# Title\n\nSome *text* and **strong** words, plus a [link](http://example.org/).\n\n- first\n- second\n\n## Second\n\nAnother paragraph.\n\n3. three\n4. four\n\n| a | b |\n|---|---|\n| 1 |  |\n| 2 | two |\n";
         let once = export(md);
-        eprintln!("ROUND TRIP: {once:?}");
         assert!(once.contains("# Title") && once.contains("## Second") && once.contains("- first"), "{once}");
+        assert!(once.contains("3. three\n4. four\n") && once.contains("| a | b |\n|---|---|\n| 1 |  |\n| 2 | two |"), "{once}");
         let twice = export(&once);
         assert_eq!(once, twice);
     }

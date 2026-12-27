@@ -756,7 +756,7 @@ mod tests {
         let book = database(b"BOOKMOBI", &[h.clone(), record.clone()]);
         assert!(is_mobi(&book));
         let read = super::read(&book).unwrap();
-        assert_eq!(read.html, "<html><body><h1>Title</h1><bc:hardpage/><h3>One <b>two</b><br>three</h3><p align=\"center\">A b</p><p width=\"1em\"><a>Café</a> small A cat </p></body></html>");
+        assert_eq!(read.html, "<html><body><h1>Title</h1><bc:hardpage/><h3>One <b>two</b><br>three</h3><p align=\"center\"><font size=\"5\">A</font> b</p><p width=\"1em\"><a>Café</a> <font size=\"2\">small</font> A cat </p></body></html>");
         assert_eq!((read.metadata.titles, read.metadata.creators), (vec!["Café".to_string()], vec!["Ann & Bob".to_string(), "Carol".into()]));
         assert_eq!((read.metadata.languages, read.metadata.description), (vec!["en".to_string()], "About it".to_string()));
         let got = import_chain::run(&book, &Recipe::Mobi(crate::word::Options::default(), 0), &Shipped);
@@ -803,7 +803,7 @@ mod tests {
         let (first, inside) = (format!("{first:010}"), format!("{inside:010}"));
         let [c, d] = index_records(&[(&first, 0, [0, one.len() as u8]), (&inside, 0, [0, two.len() as u8])]);
         let mut kf8 = vec![h, format!("{main}{svg}").into_bytes(), a, b, c, d, flows];
-        let want = "<html><body><div><p>One <b>in</b> A drawing </p></div><bc:hardpage/><h1>Next</h1><a>back</a></body></html>";
+        let want = "<html><body><div><p>One <span><b>in</b> A drawing </span></p></div><bc:hardpage/><h1>Next</h1><a>back</a></body></html>";
         assert_eq!(super::read(&database(b"BOOKMOBI", &kf8)).unwrap().html, want);
         // The same as the second half of a joint file.
         let mut joint = vec![header(1, 6, &[(121, &be(3))]), b"<html><body>Old</body></html>".to_vec(), b"BOUNDARY".to_vec()];

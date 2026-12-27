@@ -210,6 +210,8 @@ pub struct Event {
     /// Ends of hairpins and of lines after words.
     pub ends: Vec<&'static str>,
     pub lyrics: Vec<Lyric>,
+    /// The figures of a figured bass under it, as braille cells. A last K sets an accidental off from what follows.
+    pub figures: String,
 }
 
 impl Event {
@@ -343,6 +345,13 @@ pub struct Staff {
     pub voices: BTreeMap<u32, Vec<Event>>,
     /// Its first clef is a low one: chords are read upwards.
     pub low: bool,
+}
+
+impl Staff {
+    /// Whether it is a figured bass.
+    pub fn figured(&self) -> bool {
+        self.voices.values().flatten().any(|e| !e.figures.is_empty())
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
