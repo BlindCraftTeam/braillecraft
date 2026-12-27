@@ -81,8 +81,8 @@ pub enum Kind {
     LowerRoman,
     UpperRoman,
     Greek,
-    /// As many asterisks as the number says (Scribus).
-    Asterisks,
+    /// One of the forms only Scribus has, by its number there.
+    Scribus(u8),
     None,
 }
 
@@ -134,7 +134,7 @@ impl Kind {
             Kind::Lower if n > 0 => letters(&('a'..='z').collect::<Vec<_>>()),
             Kind::Upper if n > 0 => letters(&('A'..='Z').collect::<Vec<_>>()),
             Kind::Greek if n > 0 => letters(&"αβγδεζηθικλμνξοπρστυφχψω".chars().collect::<Vec<_>>()),
-            Kind::Asterisks if (1..1000).contains(&n) => "*".repeat(n as usize),
+            Kind::Scribus(form) if (1..100_000).contains(&n) => crate::scribus::list_number(form, n as usize),
             Kind::LowerRoman if (1..4000).contains(&n) => crate::word::roman(n).to_lowercase(),
             Kind::UpperRoman if (1..4000).contains(&n) => crate::word::roman(n).to_uppercase(),
             _ => n.to_string(),

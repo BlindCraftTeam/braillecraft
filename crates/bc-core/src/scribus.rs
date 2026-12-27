@@ -39,7 +39,9 @@ pub fn is_scribus(bytes: &[u8]) -> bool {
 pub fn read(bytes: &[u8]) -> Result<String, String> {
     let bytes = unpacked(bytes, 1 << 30)?;
     let root = crate::docx::read_xml(&String::from_utf8_lossy(&bytes)).map_err(|e| crate::tr!("The Scribus document could not be read: {e}.", e))?;
-    let doc = Doc::load(root.element("DOCUMENT").unwrap_or(&root));
+    let mut version = at(&root, "Version").split('.').map(|v| v.trim().parse::<u32>().unwrap_or(0));
+    let before_1_7 = (version.next().unwrap_or(0), version.next().unwrap_or(0)) < (1, 7);
+    let doc = Doc::load(root.element("DOCUMENT").unwrap_or(&root), before_1_7);
     let mut out = String::from("<html><body>\n");
     doc.write(&mut out);
     if crate::epub::strip_tags(&out).trim().is_empty() {
@@ -68,7 +70,7 @@ fn is_set(e: &Element, name: &str) -> bool {
 // ------------------------------------------------------------------ styles
 
 /// The look a style, a paragraph or a stretch of text sets itself, and where its text stands ("sup", "sub").
-fn own_look(e: &Element) -> (Look, &'static str) {
+fn own_look(e: &Element, before_1_7: bool) -> (Look, &'static str) {
     let mut look = Look::default();
     if let Some(font) = e.attr("FONT").or(e.attr("CFONT")) {
         look.face(font);
@@ -98,14 +100,15 @@ fn own_look(e: &Element) -> (Look, &'static str) {
     let around = |name: &str| at(e, name).replace('^', "^^");
     look.numbers = Numbers {
         kind: whole(e, "NumerationFormat").map(|f| match f {
+            0 => Kind::Decimal,
             2 => Kind::LowerRoman,
             3 => Kind::UpperRoman,
-            4 => Kind::Lower,
-            5 => Kind::Upper,
-            8 => Kind::Asterisks,
-            13 => Kind::Greek,
-            99 => Kind::None,
-            _ => Kind::Decimal,
+            // The versions before 1.7 have fewer forms, and one of them, 9, writes nothing there.
+            1 if before_1_7 => Kind::Scribus(PERSIAN),
+            10 if before_1_7 => Kind::Scribus(HEBREW),
+            1 | 4..=8 => Kind::Scribus(f as u8),
+            9..=25 if !before_1_7 => Kind::Scribus(f as u8),
+            _ => Kind::None,
         }),
         form: (e.attr("NumerationPrefix").is_some() || e.attr("NumerationSuffix").is_some()).then(|| format!("{}^#{}", around("NumerationPrefix"), around("NumerationSuffix"))),
         start: whole(e, "NumerationStart"),
@@ -118,8 +121,123 @@ fn own_look(e: &Element) -> (Look, &'static str) {
     (look, position)
 }
 
+const HEBREW: u8 = 16;
+/// The digits Scribus 1.5 and 1.6 write for its Arabic numbers (no number of a form of its own).
+const PERSIAN: u8 = 100;
+
+/// A number of a list in the forms of Scribus 1.7 (NumFormat in its numeration.h), as `getStringFromSequence` writes it.
+pub(crate) fn list_number(form: u8, n: usize) -> String {
+    let digits = |zero: u32| n.to_string().bytes().filter_map(|d| char::from_u32(zero + u32::from(d - b'0'))).collect();
+    match form {
+        1 => digits(0x660),
+        PERSIAN => digits(0x6F0),
+        4 => lettered("abcdefghijklmnopqrstuvwxyz", n),
+        5 => lettered("ABCDEFGHIJKLMNOPQRSTUVWXYZ", n),
+        6 => lettered("أبتثجحخدذرزسشصضطظعغفقكلمنهوي", n),
+        7 => lettered("أبجدهوزحطيكلمنسعفصقرشتثخذضظغ", n),
+        8 => "*".repeat(n.min(1000)),
+        9 => digits(0x9E6),
+        10 => digits(0x1040),
+        11 => chinese(n),
+        12 => digits(0x966),
+        13 => greek(n),
+        14 => digits(0xAE6),
+        15 => digits(0xA66),
+        HEBREW => hebrew(n),
+        17 => digits(0xCE6),
+        18 => digits(0x17E0),
+        19 => digits(0xED0),
+        20 => digits(0xD66),
+        21 => digits(0xB66),
+        22 => digits(0xBE6),
+        23 => digits(0xC66),
+        24 => digits(0xE50),
+        25 => digits(0xF20),
+        _ => String::new(),
+    }
+}
+
+/// Letters by the count Scribus keeps: it takes every alphabet to have 28 letters before the second letter comes, so
+/// after z come a and b again, then aa.
+fn lettered(alphabet: &str, n: usize) -> String {
+    let alphabet: Vec<char> = alphabet.chars().collect();
+    let (mut at, mut limit, mut count) = (n.saturating_sub(1), 28, 1);
+    while at >= limit {
+        at -= limit;
+        limit *= alphabet.len();
+        count += 1;
+    }
+    let mut out = Vec::new();
+    for _ in 0..count {
+        out.push(alphabet[at % alphabet.len()]);
+        at /= alphabet.len();
+    }
+    out.iter().rev().collect()
+}
+
+fn hebrew(n: usize) -> String {
+    let letter = |i: usize| "אבגדהוזחטיכלמנסעפצקרשת".chars().nth(i).unwrap_or_default();
+    let mut out = if n > 999 { hebrew(n / 1000) + "\u{5F3}" } else { String::new() };
+    let (mut hundreds, tens, ones) = (n % 1000 / 100, n % 100 / 10, n % 10);
+    while hundreds > 4 {
+        out.push(letter(21));
+        hundreds -= 4;
+    }
+    if hundreds > 0 {
+        out.push(letter(hundreds + 17));
+    }
+    match n % 100 {
+        15 => out.push_str("טו"),
+        16 => out.push_str("טז"),
+        _ => {
+            if tens > 0 {
+                out.push(letter(tens + 8));
+            }
+            if ones > 0 {
+                out.push(letter(ones - 1));
+            }
+        }
+    }
+    out
+}
+
+fn greek(n: usize) -> String {
+    let below = |n: usize| {
+        let mut out = String::new();
+        for (row, digit) in [("ρστυφχψωϡ", n / 100 % 10), ("ικλμνξοπϟ", n / 10 % 10), ("αβγδεϛζηθ", n % 10)] {
+            out.extend(digit.checked_sub(1).and_then(|d| row.chars().nth(d)));
+        }
+        out
+    };
+    let thousands = if n > 999 { format!("\u{375}{}", below(n / 1000)) } else { String::new() };
+    format!("{thousands}{}\u{374}", below(n % 1000))
+}
+
+/// Up to 999, as there.
+fn chinese(n: usize) -> String {
+    let digit = |d: usize| "零一二三四五六七八九".chars().nth(d).unwrap_or_default();
+    let (hundreds, tens, ones) = (n / 100, n / 10 % 10, n % 10);
+    let mut out = String::new();
+    if n > 999 {
+        return out;
+    }
+    if hundreds > 0 {
+        out.extend([digit(hundreds), '百']);
+    }
+    match tens {
+        0 if hundreds > 0 && ones > 0 => out.push('零'),
+        0 => {}
+        1 if hundreds == 0 => out.push('十'),
+        _ => out.extend([digit(tens), '十']),
+    }
+    if ones > 0 {
+        out.push(digit(ones));
+    }
+    out
+}
+
 /// Each style's look by its name, the styles it is based on taken in.
-fn looks(doc: &Element, kind: &str, name: &str, parent: &str) -> HashMap<String, Look> {
+fn looks(doc: &Element, kind: &str, name: &str, parent: &str, before_1_7: bool) -> HashMap<String, Look> {
     let by_name: HashMap<&str, &Element> = doc.elements(kind).map(|s| (at(s, name), s)).collect();
     let mut out = HashMap::new();
     for first in by_name.keys() {
@@ -127,7 +245,7 @@ fn looks(doc: &Element, kind: &str, name: &str, parent: &str) -> HashMap<String,
         let mut seen = HashSet::new();
         let mut next = by_name.get(first);
         while let Some(style) = next.filter(|s| seen.insert(at(s, name))) {
-            let mut own = own_look(style).0;
+            let mut own = own_look(style, before_1_7).0;
             if kind == "STYLE" {
                 own.tag = idml::tag_of_name(at(style, name));
             }
@@ -171,6 +289,8 @@ struct Doc<'a> {
     counts: RefCell<Counts>,
     /// The numberings before their first item: a level not used yet stands before a deeper one all the same.
     unused: Counts,
+    /// Whether an older Scribus wrote the file: its forms of numbers are others.
+    before_1_7: bool,
 }
 
 /// What a page shows: a chain of text frames, a table, or the cells of a table of Scribus 1.4.
@@ -181,7 +301,7 @@ enum Item<'a> {
 }
 
 impl<'a> Doc<'a> {
-    fn load(doc: &'a Element) -> Doc<'a> {
+    fn load(doc: &'a Element, before_1_7: bool) -> Doc<'a> {
         let pages = doc
             .elements("PAGE")
             // A master page has a name.
@@ -196,7 +316,7 @@ impl<'a> Doc<'a> {
             })
             .collect();
         let part = |name: &str, entry: &'a str| doc.elements(name).flat_map(move |p| p.elements(entry)).collect::<Vec<_>>();
-        let paragraphs = looks(doc, "STYLE", "NAME", "PARENT");
+        let paragraphs = looks(doc, "STYLE", "NAME", "PARENT", before_1_7);
         let mut unused = Counts::new();
         for look in doc.elements("STYLE").filter_map(|s| paragraphs.get(at(s, "NAME"))).filter(|l| l.list == Some("ol")) {
             let n = &look.numbers;
@@ -210,12 +330,13 @@ impl<'a> Doc<'a> {
             }
         }
         Doc {
+            before_1_7,
             unused,
             pages,
             objects: doc.elements("PAGEOBJECT").collect(),
             inline: doc.elements("FRAMEOBJECT").map(|o| (at(o, "InID"), o)).collect(),
             paragraphs,
-            characters: looks(doc, "CHARSTYLE", "CNAME", "CPARENT"),
+            characters: looks(doc, "CHARSTYLE", "CNAME", "CPARENT", before_1_7),
             unprinted_layers: doc.elements("LAYERS").filter(|l| at(l, "DRUCKEN") == "0" || at(l, "SICHTBAR") == "0").map(|l| at(l, "NUMMER")).collect(),
             notes: part("Notes", "Note").into_iter().map(|n| (at(n, "Master"), note_text(at(n, "Text")))).collect(),
             marks: part("Marks", "Mark").into_iter().map(|m| (at(m, "label"), at(m, "str"))).collect(),
@@ -340,7 +461,7 @@ impl<'a> Doc<'a> {
         let mut after = String::new();
         // Before Scribus 1.5 the text lies in the frame itself.
         for e in frames.iter().flat_map(|f| f.element("StoryText").unwrap_or(f).element_children()) {
-            let (own, position) = own_look(e);
+            let (own, position) = own_look(e, self.before_1_7);
             let look = own.clone().over(self.characters.get(at(e, "CPARENT")).unwrap_or(&Look::default()));
             let mut add = |text: &str| pieces.push(Piece { text: text.to_string(), look: look.clone(), position });
             match e.name.as_str() {
@@ -477,6 +598,8 @@ fn page_label(doc: &Element, n: i64) -> String {
     match at(s, "Type") {
         "Type_i_ii_iii" if (1..4000).contains(&value) => crate::word::roman(value).to_lowercase(),
         "Type_I_II_III" if (1..4000).contains(&value) => crate::word::roman(value).to_uppercase(),
+        "Type_a_b_c" if value > 0 => lettered("abcdefghijklmnopqrstuvwxyz", value as usize),
+        "Type_A_B_C" if value > 0 => lettered("ABCDEFGHIJKLMNOPQRSTUVWXYZ", value as usize),
         "Type_None" => String::new(),
         _ => value.to_string(),
     }
@@ -614,12 +737,27 @@ mod tests {
     #[test]
     fn local_lists_and_other_numbers() {
         let style = |name: &str, format: u8, level: u8, start: u8, suffix: &str| format!("<STYLE NAME=\"{name}\" Numeration=\"1\" NumerationName=\"&lt;local block&gt;\" NumerationFormat=\"{format}\" NumerationLevel=\"{level}\" NumerationStart=\"{start}\" NumerationSuffix=\"{suffix}\"/>");
-        let styles = [style("a", 0, 0, 1, "."), style("b", 0, 1, 1, ")"), style("g", 13, 0, 1, "."), style("s", 8, 0, 1, ""), style("n", 99, 0, 1, "-")].concat();
+        let styles = [style("a", 0, 0, 1, "."), style("b", 0, 1, 1, ")"), style("g", 10, 0, 1, "."), style("s", 8, 0, 1, ""), style("n", 99, 0, 1, "-")].concat();
         let order = ["a", "a", "b", "b", "a", "g", "g", "", "a", "s", "s", "n"];
         let text: String = order.iter().map(|s| format!("<ITEXT CH=\"x\"/><para PARENT=\"{s}\"/>")).collect();
         let html = body(&(styles + &page(0) + &frame("1", "-1", [120, 40, 500, 300], &text)));
         let numbers: Vec<&str> = html.split("bc:number=\"").skip(1).filter_map(|p| p.split('"').next()).collect();
-        assert_eq!(numbers, ["1.", "2.", "2.1)", "2.2)", "3.", "α.", "β.", "1.", "*", "**", "-"]);
+        assert_eq!(numbers, ["1.", "2.", "2.1)", "2.2)", "3.", "א.", "ב.", "1.", "*", "**", "-"]);
+    }
+
+    /// As Scribus 1.6.5 prints them (its PDF read back), and the forms of 1.7 by its `getStringFromSequence`.
+    #[test]
+    fn numbers_in_other_letters() {
+        let of = |form: u8, numbers: &[usize]| numbers.iter().map(|&n| list_number(form, n)).collect::<Vec<_>>().join(" ");
+        assert_eq!(of(4, &[1, 26, 27, 28, 29, 30]), "a z a b aa ab");
+        assert_eq!(of(6, &[1, 28, 29, 30]), "أ ي أأ أب");
+        assert_eq!(of(7, &[1, 3, 28, 29]), "أ ج غ أأ");
+        assert_eq!(of(PERSIAN, &[1, 23]), "۱ ۲۳");
+        assert_eq!(of(HEBREW, &[1, 10, 11, 15, 16, 17, 20, 33]), "א י יא טו טז יז כ לג");
+        assert_eq!(of(HEBREW, &[500, 1002]), "תק א׳ב".replace('׳', "\u{5F3}"));
+        assert_eq!(of(13, &[1, 6, 12, 241]), "αʹ ϛʹ ιβʹ σμαʹ".replace('ʹ', "\u{374}"));
+        assert_eq!(of(11, &[1, 10, 12, 20, 105, 110, 321]), "一 十 十二 二十 一百零五 一百一十 三百二十一");
+        assert_eq!(of(12, &[10]), "१०");
     }
 
     /// The text of Scribus 1.4 lies in the frame itself, frames are linked by their place, tables are frames.
