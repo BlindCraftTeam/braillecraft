@@ -1825,7 +1825,7 @@ impl Document {
     /// layout written only when it names a form), as the desktop program saves them.
     pub fn save_with(&self, text: &str, embosser: &str, layout: &str, cells: u32, lines: u32) -> Result<Vec<u8>, JsError> {
         let (print_lines, print_chars) = (u32::from(self.0.print_page.0), u32::from(self.0.print_page.1));
-        self.save_version(text, embosser, layout, cells, lines, 1, cells, lines, 0, print_lines, print_chars)
+        self.save_version(text, embosser, layout, cells, lines, 1, cells, lines, 0, print_lines, print_chars, print_lines != 0 && print_chars != 0)
     }
 
     /// As `save_with`, in file format `version`: 1, or 0 for the older format, which names the print-to-braille
@@ -1847,6 +1847,7 @@ impl Document {
         caret: u32,
         print_lines: u32,
         print_chars: u32,
+        own_print_page: bool,
     ) -> Result<Vec<u8>, JsError> {
         let tables = if version == 0 {
             let initial = self.initial_codes();
@@ -1861,7 +1862,13 @@ impl Document {
         // A braille document's cells and lines are its embosser page, and its Printer Setup page is given apart; a
         // print document's are its Printer Setup page (settings +129 and +131), and its embosser page is given apart.
         let braille = self.0.kind == DocumentKind::Braille;
-        doc.print_page = if braille { (short(print_lines), short(print_chars)) } else { (short(lines), short(cells)) };
+        // None (0, 0) for a document never given one (`own_print_page`): it follows Global, Printer Setup where it is
+        // opened, as the reference's does.
+        doc.print_page = match (own_print_page, braille) {
+            (false, _) => (0, 0),
+            (true, true) => (short(print_lines), short(print_chars)),
+            (true, false) => (short(lines), short(cells)),
+        };
         let (emb_lines, emb_cells) = if braille { (short(lines), short(cells)) } else { (short(emb_lines), short(emb_cells)) };
         if !layout.is_empty() {
             let l: Layout = serde_json::from_str(layout).map_err(error)?;
@@ -2874,8 +2881,8 @@ pub fn prompt_texts() -> String {
 
 /// The embossing progress window's status for message `msgid` and page `page`.
 #[wasm_bindgen]
-pub fn progress_text(msgid: u32, page: usize) -> String {
-    bc_core::emboss::progress_text(msgid, page, None)
+pub fn progress_text(msgid: u32, page: usize, label: Option<String>) -> String {
+    bc_core::emboss::progress_text(msgid, page, label.as_deref())
 }
 
 /// Whether an opened file's saved view and caret are used: only for a file reopened from the recent documents list
@@ -3337,7 +3344,9 @@ pub fn editor_style_level(step: i32, anchor: u32, caret: u32, cells: u32, lines:
         let (a, c) = (to_running(anchor), to_running(caret));
         let running = e.shown.to_running();
         let place = |r: usize, text: &str| Shown::from_running(&text.chars().take(r).collect::<String>()).text.chars().count();
-        if bc_core::table_cmd::table_at(&running, c).is_some() {
+        // In a table from its first cell on (the reference's FUN_00d9f5c0): before the table's start code the caret
+        // is in the text.
+        if bc_core::table_cmd::table_at(&running, c).is_some_and(|t| c >= t.1) {
             return match sl::cell_move(&running, c, step > 0) {
                 Some(r) => serde_json::json!({ "caret": utf16_pos(&t, place(r, &running)), "beep": false }).to_string(),
                 None => serde_json::json!({ "beep": true }).to_string(),
@@ -3355,7 +3364,7 @@ pub fn editor_style_level(step: i32, anchor: u32, caret: u32, cells: u32, lines:
             .and_then(|l| l.sources.first())
             .map_or(at, |s| s.min(at));
         let line_r = e.shown.slice(0, line_start).to_running().chars().count();
-        let (page_style, max) = (sl::page_style(&running, start_r), sl::max_level(&running, line_r));
+        let (page_style, max) = (sl::page_style(&running, start_r), sl::max_level_with(&running, line_r, layout_styles().as_deref()));
         let out = sl::change(&running, a, c, anchor != caret, step, start_r, page_style, max);
         if out.changed {
             e.shown = Shown::from_running(&out.running);
@@ -3574,7 +3583,8 @@ impl Embossers {
     }
 
     /// The same job as `job`, in the pieces it is sent in a page at a time (the progress window shows each page and
-    /// Cancel stops the job between pages): JSON {"pages": the page number of each page piece, "pieces": the start
+    /// Cancel stops the job between pages): JSON {"pages": the page number of each page piece, "labels": each one's
+    /// own number as the page shows it, "pieces": the start
     /// codes, each page, the end codes, as byte arrays}. A Typewriter job is one piece with no page.
     #[allow(clippy::too_many_arguments)]
     pub fn job_pieces(
@@ -3592,6 +3602,7 @@ impl Embossers {
         month: u32,
         ink: &str,
     ) -> Result<String, JsError> {
+        let chosen = pages.clone();
         let (options, sides, which) =
             self.job_input(setup, layout, text, braille, (cells, lines, copies), pages, encoding, pass_sides, ink)?;
         // The Interpoint 55 job is built whole and sent in one piece (spec B30).
@@ -3604,10 +3615,14 @@ impl Embossers {
         }
         let p = bc_core::emboss::job_pieces(&options, &sides, copies, which);
         let numbers: Vec<usize> = p.sides.iter().map(|s| s.0).collect();
+        // Each page piece's page by its own number (p2, III), for the progress window; none for a blank side.
+        let laid = laid_out(text, cells, lines, braille);
+        let own = |k: usize| if chosen.is_empty() { laid.get(k) } else { chosen.get(k).and_then(|&i| usize::try_from(i).ok()).and_then(|i| laid.get(i)) };
+        let labels: Vec<Option<String>> = numbers.iter().map(|n| n.checked_sub(1).and_then(own).map(|page| page.number.label())).collect();
         let mut pieces = vec![p.start];
         pieces.extend(p.sides.into_iter().map(|s| s.1));
         pieces.push(p.end);
-        Ok(serde_json::json!({ "pages": numbers, "pieces": pieces }).to_string())
+        Ok(serde_json::json!({ "pages": numbers, "labels": labels, "pieces": pieces }).to_string())
     }
 
     /// An Interpoint 55 setup's job (spec B30): the driver's own rendering, as P55 XML text to a file named .x55,
@@ -3944,6 +3959,9 @@ fn read_printer_setup(setup: &str, paper: &str, landscape: bool, margins: &[Stri
     match read {
         Some(m) if m.len() == 4 => {
             s.margins = [m[0], m[1], m[2], m[3]];
+            if !s.margins_fit() {
+                return Err(PrinterSetup::MARGINS_MESSAGE);
+            }
             s.metric = margins[0].to_lowercase().contains("mm");
             s.margins_stored = true;
             Ok(s.to_text())
@@ -4117,7 +4135,8 @@ mod tests {
         assert_eq!(p["message"], bc_core::doctext::NO_SPACES);
         let p: serde_json::Value = serde_json::from_str(&prompt_answer("char", "U+0041")).unwrap();
         assert_eq!(p["put"], "A");
-        assert_eq!(progress_text(28002, 3), "Embossing Page 3");
+        assert_eq!(progress_text(28002, 3, None), "Embossing Page 3");
+        assert_eq!(progress_text(28002, 3, Some("p3".into())), "Embossing Page p3");
         assert!(!restores_view(false, 1202));
     }
 
@@ -4184,7 +4203,7 @@ mod tests {
     fn web_older_format_save_uses_the_initial_codes() {
         let file = print_document_for_test();
         let older = |d: &Document| {
-            let bytes = d.save_version("Tekst", "", "", 65, 54, 0, 40, 25, 0, 0, 0).ok().unwrap();
+            let bytes = d.save_version("Tekst", "", "", 65, 54, 0, 40, 25, 0, 0, 0, true).ok().unwrap();
             read_document(&bytes).ok().unwrap()
         };
         assert_eq!(older(&file).0.tables[0], "NLAAUP");
@@ -4197,7 +4216,10 @@ mod tests {
     fn web_braille_document_saves_its_own_print_page() {
         let mut file = print_document_for_test();
         file.0.kind = DocumentKind::Braille;
-        let bytes = file.save_version("abc", "", "", 40, 25, 1, 40, 25, 0, 30, 60).ok().unwrap();
+        let bytes = file.save_version("abc", "", "", 40, 25, 1, 40, 25, 0, 30, 60, true).ok().unwrap();
+        // A document never given a page of its own is saved with none, and follows the Global page where it is opened.
+        let none = read_document(&file.save_version("abc", "", "", 40, 25, 1, 40, 25, 0, 30, 60, false).ok().unwrap()).ok().unwrap();
+        assert_eq!(none.print_page(50, 70), vec![50, 70]);
         let saved = read_document(&bytes).ok().unwrap();
         assert_eq!(saved.print_page(54, 65), vec![30, 60]);
         // A file with no print page takes the Global, Printer Setup page size.
@@ -4249,7 +4271,7 @@ mod tests {
         let template = String::from_utf8(shipped("templates/english-ueb-basic.template")).unwrap_or_default();
         let doc = new_document(false, "The cat.", &template);
         for version in [1, 0] {
-            let bytes = doc.save_version("The dog.", "Everest", "", 40, 25, version, 40, 25, 0, 0, 0).ok().unwrap();
+            let bytes = doc.save_version("The dog.", "Everest", "", 40, 25, version, 40, 25, 0, 0, 0, true).ok().unwrap();
             let back = read_document(&bytes).ok().unwrap();
             assert_eq!((back.text(), back.embosser(), back.braille()), ("The dog.".to_string(), "Everest".to_string(), false));
         }
@@ -4493,6 +4515,8 @@ mod tests {
         let s = PrinterSetup::from_text(&a4).unwrap();
         assert_eq!((s.paper, s.landscape, s.margins, s.metric), ((2100, 2970), true, [1000, 1000, 1000, 500], true));
         assert!(read_printer_setup("", "A4 (210 x 297 mm)", false, &m(["x", "1", "1", "1"])).is_err());
+        // Margins that leave no paper between them are refused.
+        assert_eq!(read_printer_setup("", "A4 (210 x 297 mm)", false, &m(["5", "1", "5", "1"])), Err(PrinterSetup::MARGINS_MESSAGE));
         assert_eq!(printer_page_css(&a4), "@page { size: 297mm 210mm; margin: 0; }");
         assert_eq!(printer_page_box(&a4).iter().map(|x| x.round() as i32).collect::<Vec<_>>(), [1123, 794, 96, 96, 96, 48]);
         let paged = PrinterSetup::from_text(&printer_setup_page(&a4, 40, 200)).unwrap();

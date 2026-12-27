@@ -390,6 +390,14 @@ void DocEditor::AccessibleInit()
     gtk_widget_get_accessible(w);
 }
 
+// Tells the input method where the caret is (client coordinates), so its candidate window opens beside it.
+void DocEditor::ImCaretAt(int x, int y)
+{
+    if (!m_imContext) return;
+    GdkRectangle r = { x, y, 1, wxMax(m_rowHeight, 1) };
+    gtk_im_context_set_cursor_location(m_imContext, &r);
+}
+
 void DocEditor::AccessibleDone()
 {
     if (GtkWidget* w = static_cast<GtkWidget*>(m_accessible)) g_object_set_data(G_OBJECT(w), kEditorKey, nullptr);

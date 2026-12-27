@@ -42,6 +42,22 @@ fn lifecycle_and_tool_list() {
     assert_eq!(serde_json::from_str::<Value>(&s.handle_line("{not json").unwrap()).unwrap()["error"]["code"], -32700);
 }
 
+/// Typed text holds "*" for a character no document can hold, so the document still translates; given text with such
+/// a character is refused with the character named.
+#[test]
+fn a_character_no_document_holds_is_a_star() {
+    let mut s = server();
+    let (err, text) = tool(&mut s, "type_text", json!({"text": "a \u{229b} \u{1f600} b"}));
+    assert!(!err, "{text}");
+    let (_, text) = tool(&mut s, "get_text", json!({}));
+    let v: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(v["text"], "a * * b", "{text}");
+    let (err, text) = tool(&mut s, "translate", json!({}));
+    assert!(!err, "{text}");
+    let (err, text) = tool(&mut s, "translate", json!({"text": "a \u{229b} b"}));
+    assert!(err && text.contains("U+229B") && text.contains("cannot be translated"), "{text}");
+}
+
 #[test]
 fn commands_text_translation_and_pages() {
     let mut s = server();

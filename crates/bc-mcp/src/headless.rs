@@ -150,6 +150,8 @@ pub struct Doc {
     /// A braille document's own Printer Setup page (lines, characters; settings +129 and +131), kept and saved
     /// (spec A16.2); a print document's is its `lines` and `cells`.
     pub print_page: (u32, u32),
+    /// The file gave the document a Printer Setup page of its own; a document without one is saved with none.
+    pub print_page_own: bool,
     pub caret: usize,
     pub anchor: usize,
     pub dirty: bool,
@@ -185,7 +187,7 @@ pub struct Headless {
 impl Headless {
     /// A session with a new print document from the default template.
     pub fn open(dirs: DataDirs) -> Result<Headless, String> {
-        let tables = Rc::new(TableSet::open(&dirs.tables).map_err(|e| format!("tables: {e:?}"))?);
+        let tables = Rc::new(TableSet::open(&dirs.tables).map_err(|e| format!("tables: {e}"))?);
         let list = TableList::read(dirs.tables.join("languages.tsv"))?;
         let templates = Templates::open(&dirs.templates)?;
         let mut s = Headless { dirs, tables, list, templates, doc: Doc::empty(false), undo: Vec::new(), redo: Vec::new(), roots: Roots::default() };
@@ -290,7 +292,7 @@ impl Headless {
 
     /// The translator of a rules table and its scan table.
     fn translator(&self, pair: &[String]) -> Result<Rc<Translator>, String> {
-        self.tables.translator_with_scan(&pair[0], &pair[1]).map_err(|e| format!("table {}: {e:?}", pair[0]))
+        self.tables.translator_with_scan(&pair[0], &pair[1]).map_err(|e| format!("table {}: {e}", pair[0]))
     }
 
     /// Print text with codes to braille with the document's (or a language's) forward tables: the document's
@@ -306,7 +308,7 @@ impl Headless {
     /// `text` through the rules table and scan table `pair` with `doc`'s initial codes and styles, and the place in the
     /// result of the caret at place `caret`.
     fn translated(&self, pair: &[String], text: &Shown, caret: Option<usize>, doc: &Doc, to_braille: bool) -> Result<(Shown, usize), String> {
-        self.translator(pair)?.translate_document(text, caret, &doc.styles, Some(&self.languages(to_braille))).map_err(|e| format!("Translation failed: {e:?}"))
+        self.translator(pair)?.translate_document(text, caret, &doc.styles, Some(&self.languages(to_braille))).map_err(|e| format!("Translation failed: {e}"))
     }
 
     /// Reads a file into a document of the kind its name and content say (or `kind`). `params` may also name a
@@ -368,7 +370,7 @@ impl Headless {
         };
         match kind {
             FileKind::Document => {
-                let d = dxfile::read(&bytes).map_err(|e| format!("{}: {e:?}", path.display()))?;
+                let d = dxfile::read(&bytes).map_err(|e| format!("{}: {e}", path.display()))?;
                 let braille = d.kind == DocumentKind::Braille;
                 Ok((braille, Shown::from_running(&d.text), Some(d)))
             }
@@ -456,6 +458,7 @@ impl Headless {
             // The document's own Printer Setup page, the Global, Printer Setup page size when the file holds none
             // (spec A16.4 unknown 6); a print document is laid out on it, a braille document keeps it.
             let (l, c) = dxfile::print_page_or(f.print_page, GLOBAL_PRINT_PAGE);
+            doc.print_page_own = f.print_page.0 != 0 && f.print_page.1 != 0;
             if braille {
                 doc.print_page = (l, c);
             } else {
@@ -559,7 +562,7 @@ impl Headless {
             caret: d.shown.running_place(d.caret).min(u32::MAX as usize) as u32,
             print_page: {
                 let (l, c) = if d.braille { d.print_page } else { (d.lines, d.cells) };
-                (l.min(u32::from(u16::MAX)) as u16, c.min(u32::from(u16::MAX)) as u16)
+                if d.print_page_own { (l.min(u32::from(u16::MAX)) as u16, c.min(u32::from(u16::MAX)) as u16) } else { (0, 0) }
             },
         }
     }
@@ -994,7 +997,9 @@ impl Headless {
                     self.doc.caret = at;
                     self.doc.anchor = at;
                 }
-                let put = if self.doc.braille { Shown::marked(&ascii_braille(text)) } else { Shown::marked(text) };
+                // A character no document can hold is "*", as when it is typed or pasted.
+                let held = bc_core::internal::held_text;
+                let put = if self.doc.braille { Shown::marked(&held(&ascii_braille(text))) } else { Shown::marked(&held(text)) };
                 self.insert_shown(&put);
                 self.inspect()
             }
@@ -1155,6 +1160,7 @@ impl Doc {
             cells: if braille { 40 } else { 80 },
             lines: if braille { 25 } else { 50 },
             print_page: GLOBAL_PRINT_PAGE,
+            print_page_own: false,
             caret: 0,
             anchor: 0,
             dirty: false,

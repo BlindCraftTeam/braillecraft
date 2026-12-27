@@ -46,6 +46,9 @@ public:
     // Row `row`'s text as drawn (codes without their markers), asked of the program when the window does not hold it.
     const wxString& RowText(int row) { return Entry(row).text; }
     wxRect CaretRectOnScreen();
+#ifdef __WXGTK__
+    void ImCaretAt(int x, int y);
+#endif
 
     // The text screen readers get (each text row and a line feed; page break rows not in it), by parts, and the
     // maps between its offsets and rows and columns. The whole is never held: a part is put together from the rows
@@ -178,6 +181,13 @@ private:
 
     // macOS: the caret is drawn by the window itself, blinking while it has focus (the system caret wxWidgets gives
     // there is drawn outside painting, which macOS does not show).
+    // A drag held above or below the window goes on selecting, a row every 50 ms, while the button is down (the
+    // reference's timer, FUN_00e347a0 and FUN_00e34700).
+    wxTimer m_drag;
+    int m_dragMods = 0;
+    int DragRow(int clientY, int row);
+    void OnDragTick();
+
     wxTimer m_blink;
     bool m_blinkOn = true;
     bool m_hasFocus = false;

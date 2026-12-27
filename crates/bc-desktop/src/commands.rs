@@ -665,15 +665,22 @@ fn insert_shown(s: &Shown) {
     }
 }
 
-/// Puts `s` in at the caret, which stays before it; a selection is only given up, its text stays (Insert File).
+/// Puts `s` in at the caret, which stays before it; a selection's text stays (Insert File). A selection that ends
+/// at the caret stays selected, as the reference leaves it (nothing in its Insert File gives the selection up,
+/// FUN_00861c00 and FUN_00861fe0); one that begins at the caret is given up (what the reference does with it is
+/// not known; BrailleCraft's choice).
 fn insert_at_caret(s: &Shown) {
-    app::with(|a| {
-        if let Some(i) = a.active {
-            let caret = a.docs[i].caret();
+    let kept = app::with(|a| {
+        a.active.and_then(|i| {
+            let (caret, (from, to)) = (a.docs[i].caret(), a.docs[i].selection());
             a.docs[i].select_doc(caret, caret);
-        }
+            (from < to && caret == to).then_some((from, to))
+        })
     });
     insert_before_caret(s);
+    if let Some((from, to)) = kept {
+        select_range(from as i64, to as i64);
+    }
 }
 
 /// Puts `s` in place of the selection, the caret before it.
@@ -1530,6 +1537,7 @@ fn take_setups(d: &mut app::Doc, doc: &bc_core::dxfile::DxDocument, global_page:
     // when the file holds none (spec A16.4 unknown 6). A print document is laid out on it; a braille document
     // keeps it for Document, Printer Setup and its file (spec A16.2).
     let (l, c) = bc_core::dxfile::print_page_or(doc.print_page, global_page);
+    d.print_page_own = doc.print_page.0 != 0 && doc.print_page.1 != 0;
     if d.kind == DocKind::Braille {
         d.print_page = (l, c);
     } else {
@@ -1683,7 +1691,7 @@ pub fn open_path_asking(path: &Path, ask: bool) -> Option<u64> {
     }
     let choice = if ask { import_dialog(detected)? } else { ImportChoice::of(detected) };
     let key = match choice.kind {
-        FileKind::Pdf | FileKind::Picture => open_pdf(&path)?,
+        FileKind::Pdf | FileKind::Picture => open_pdf(&path, choice.template.as_deref())?,
         kind => {
             let (shown, forced, metadata) = read_import(&bytes, &choice)?;
             bc_core::memory::note("import");
@@ -2675,9 +2683,10 @@ pub(crate) fn document_bytes(key: u64, version: u16) -> Option<Vec<u8>> {
             caret: d.ed.doc.running_place(d.caret()).min(u32::MAX as usize) as u32,
             // The document's Printer Setup page (settings +129 and +131): a print document's page, a braille
             // document's kept one (spec A16.2).
+            // None (0, 0) for a document never given one: it follows Global, Printer Setup where it is opened.
             print_page: {
                 let (l, c) = if d.kind == DocKind::Print { (d.lines, d.cells) } else { d.print_page };
-                (l.min(u32::from(u16::MAX)) as u16, c.min(u32::from(u16::MAX)) as u16)
+                if d.print_page_own { (l.min(u32::from(u16::MAX)) as u16, c.min(u32::from(u16::MAX)) as u16) } else { (0, 0) }
             },
         })
     })?;
@@ -3034,8 +3043,9 @@ fn open_finished(path: &Path, kind: FileKind) -> Option<u64> {
 }
 
 /// Opens a PDF, or a picture read as a scanned page (plan line D14), as a print document (bc_core::pdf_import, spec 29), with the styles
-/// of the default template, whose names decide between the long and short heading and paragraph style names.
-fn open_pdf(path: &Path) -> Option<u64> {
+/// of the template chosen in the import dialog (the default one when none was), whose names decide between the long
+/// and short heading and paragraph style names.
+fn open_pdf(path: &Path, template: Option<&str>) -> Option<u64> {
     let bytes = match std::fs::read(path) {
         Ok(b) => b,
         Err(e) => {
@@ -3043,7 +3053,7 @@ fn open_pdf(path: &Path) -> Option<u64> {
             return None;
         }
     };
-    let template = translation::default_template();
+    let template = template.map_or_else(translation::default_template, str::to_string);
     let styles: Vec<String> = translation::template_style_list(&template).into_iter().map(|s| s.name).collect();
     let running = match crate::ocr::import_pdf(&bytes, &styles, &template) {
         Ok(t) => t,
@@ -3571,6 +3581,8 @@ pub fn emboss_with(skip: Option<u32>) {
             })
             .collect()
     });
+    // Each side's page by its own number, for the progress window.
+    let labels: Vec<Option<String>> = chosen.iter().map(|p| p.and_then(|p| pages.get(p)).map(|page| page.number.label())).collect();
     // A SuppressFeedPrompts setting that is not 0 skips the prompts between passes (spec 25 17.5).
     let suppressed = crate::settings_store::get(crate::settings_store::ROOT, "SuppressFeedPrompts").is_some_and(|v| v.trim() != "0" && !v.trim().is_empty());
     // The output is opened first, before any pass (audit print-emboss E14): Write to
@@ -3633,7 +3645,7 @@ pub fn emboss_with(skip: Option<u32>) {
             let progress = EmbossProgress::open(&name);
             progress.status(28000, 0);
             let sent = emb::elekul_job(&setup, form, &options, &sides, copies, &target)
-                .and_then(|job| match send_by_page(&progress, &target, None, &name, false, job) {
+                .and_then(|job| match send_by_page(&progress, &target, None, &name, false, job, &labels) {
                     // Cancelled while the embosser was waited for: nothing said.
                     Ok(()) | Err(bc_core::emboss_out::Failure::Cancelled) => Ok(()),
                     Err(e) => Err(e.message()),
@@ -3659,6 +3671,12 @@ pub fn emboss_with(skip: Option<u32>) {
         let dots = dots.into_iter().map(|p| p.into_iter().map(|(x, y)| (twips(x), twips(y))).collect()).collect::<Vec<_>>();
         // INFERENCE: 1.5 mm dots; the driver turns what is drawn into its own dots.
         let job = crate::print::InkJob { title: name.clone(), pages: ink_pages, face: String::new(), height: 240, dots, dot: twips(150) };
+        // The driver's own Single Side / Interpoint setting follows the job; where it cannot be set, that is said and
+        // the job goes on.
+        #[cfg(windows)]
+        for text in crate::tiger_driver::set_interpoint(printer, options.interpoint) {
+            message(&text);
+        }
         if !matches!(crate::print::run_ink(printer, job, copies), crate::print::Outcome::Printed | crate::print::Outcome::Cancelled) {
             message(&bc_core::emboss_out::Failure::Printer(bc_core::tr!("the printer \"{printer}\" could not be printed to", printer)).message());
             message("Printing failed.");
@@ -3710,7 +3728,7 @@ pub fn emboss_with(skip: Option<u32>) {
                 }
             }
         } else {
-            send_by_page(&progress, &target, ftdi.as_deref(), &name, prompt, bc_core::emboss::job_pieces(&options, &sides, copies, which))
+            send_by_page(&progress, &target, ftdi.as_deref(), &name, prompt, bc_core::emboss::job_pieces(&options, &sides, copies, which), &labels)
         };
         // Cancelled while the job waited on a network embosser: the job ends there, with nothing said.
         if sent == Err(bc_core::emboss_out::Failure::Cancelled) {
@@ -3773,7 +3791,12 @@ impl EmbossProgress {
     /// Label 12 set to message `msgid`'s text for page `page` (bc_core::emboss::progress_text); the events waiting
     /// are then handled, so the window shows it and Cancel can be pressed.
     fn status(&self, msgid: u32, page: usize) {
-        self.d.set_text(12, &bc_core::emboss::progress_text(msgid, page, None));
+        self.status_of(msgid, page, None);
+    }
+
+    /// `status`, the page named by its own number `label` (a letter and number, or a roman numeral).
+    fn status_of(&self, msgid: u32, page: usize, label: Option<&str>) {
+        self.d.set_text(12, &bc_core::emboss::progress_text(msgid, page, label));
         unsafe { wxdragon_sys::wxd_App_HandlePendingEvents() };
     }
 
@@ -3804,6 +3827,7 @@ fn send_by_page(
     title: &str,
     prompt: bool,
     job: bc_core::emboss::JobPieces,
+    labels: &[Option<String>],
 ) -> Result<(), bc_core::emboss_out::Failure> {
     use bc_core::emboss_out::Output;
     enum Sink {
@@ -3829,7 +3853,9 @@ fn send_by_page(
             progress.cancel();
             break;
         }
-        progress.status(28002, *page);
+        // The page by its own number (p2, III), as the reference's window names it; a blank side has none.
+        let label = page.checked_sub(1).and_then(|k| labels.get(k)).and_then(|l| l.as_deref());
+        progress.status_of(28002, *page, label);
         write(bytes)?;
     }
     write(&job.end)?;
@@ -4011,6 +4037,7 @@ pub struct TranslateInput {
     layout: crate::embosser::Layout,
     emb_page: (u32, u32),
     print_page: (u32, u32),
+    print_page_own: bool,
     hyphen: app::Hyphen,
     settings: Vec<u8>,
     ebraille: bc_core::ebraille::Metadata,
@@ -4035,6 +4062,7 @@ pub fn translate_input(key: u64) -> Option<TranslateInput> {
             layout: d.layout.clone(),
             emb_page: if d.kind == DocKind::Braille { (d.cells, d.lines) } else { d.emb_page },
             print_page: if d.kind == DocKind::Braille { d.print_page } else { (d.lines, d.cells) },
+            print_page_own: d.print_page_own,
             hyphen: d.hyphen,
             settings: d.file_settings.clone(),
             ebraille: d.ebraille.clone(),
@@ -4059,7 +4087,7 @@ fn translating<T: Send>(title: &str, len: usize, make: impl FnOnce() -> Result<T
 
 /// File, Translate from a document's inputs: the new document's key, or the message saying why none was made.
 pub fn translate_from(input: TranslateInput) -> Result<u64, String> {
-    let TranslateInput { text, kind, tables, caret, template, styles, music, numbers, name, untitled, embosser, layout, emb_page, print_page, hyphen, settings, ebraille } = input;
+    let TranslateInput { text, kind, tables, caret, template, styles, music, numbers, name, untitled, embosser, layout, emb_page, print_page, print_page_own, hyphen, settings, ebraille } = input;
     let style_table = translation::style_table(&styles);
     if text.text.is_empty() {
         return Err(bc_core::mark!("The file that you are trying to translate is empty.").into());
@@ -4096,6 +4124,7 @@ pub fn translate_from(input: TranslateInput) -> Result<u64, String> {
             a.docs[i].layout = layout;
             a.docs[i].emb_page = emb_page;
             a.docs[i].print_page = print_page;
+            a.docs[i].print_page_own = print_page_own;
             a.docs[i].hyphen = hyphen;
             (a.docs[i].cells, a.docs[i].lines) = if to_braille { emb_page } else { (print_page.1, print_page.0) };
             a.docs[i].dirty = true;
@@ -4744,7 +4773,9 @@ fn style_level(step: i32) {
     let running = shown.to_running();
     let (a_r, c_r, start_r) = (to_running(anchor), to_running(caret), to_running(page_start));
     let line_r = to_running(line_start);
-    if bc_core::table_cmd::table_at(&running, c_r).is_some() {
+    // In a table from its first cell on (the reference's FUN_00d9f5c0): before the table's start code the caret is
+    // in the text.
+    if bc_core::table_cmd::table_at(&running, c_r).is_some_and(|t| c_r >= t.1) {
         match sl::cell_move(&running, c_r, step > 0) {
             Some(r) => {
                 let p = shown_place(&running, r);
@@ -4754,7 +4785,8 @@ fn style_level(step: i32) {
         }
         return;
     }
-    let (page_style, max) = (sl::page_style(&running, start_r), sl::max_level(&running, line_r));
+    let styles = app::with(|a| a.doc().map(|d| translation::style_table(&d.styles))).unwrap_or_default();
+    let (page_style, max) = (sl::page_style(&running, start_r), sl::max_level_with(&running, line_r, Some(&styles)));
     let out = sl::change(&running, a_r, c_r, anchor != caret, step, start_r, page_style, max);
     if out.beep {
         crate::bell::ring();
@@ -5662,6 +5694,11 @@ fn printer_setup(global: bool) {
                     message("Each margin must be a number of 0 or more, in inches (for example 1\") or in millimetres (for example 25 mm).");
                     continue;
                 };
+                let fits = PrinterSetup { margins: [margins[0], margins[1], margins[2], margins[3]], ..setup.clone() }.margins_fit();
+                if !fits {
+                    message(PrinterSetup::MARGINS_MESSAGE);
+                    continue;
+                }
                 setup.margins = [margins[0], margins[1], margins[2], margins[3]];
                 setup.metric = metric;
                 setup.margins_stored = true;
@@ -5707,6 +5744,7 @@ fn printer_setup(global: bool) {
             } else {
                 doc.print_page = (new_lines, new_chars);
             }
+            doc.print_page_own = true;
             doc.printer = Some(setup);
         }
         a.apply_view();
@@ -5963,8 +6001,9 @@ fn modify_style() {
                 a.put_text(i, &new);
             }
         });
-        // The list is filled again in its order, the renamed style chosen where it now stands.
-        fill_style_list(&outer, 8, 10, None, Some((&new, false)));
+        // The rename is the dialog's result: Modify Style closes with nothing else changed, as the reference's
+        // does (FUN_007f2f30, the Rename button).
+        dialog.end_modal(wxdragon::id::ID_CANCEL);
     });
     let ok = d.show() == 1;
     let (name, begin, end) = (d.selected_text(8), d.text(12), d.text(14));

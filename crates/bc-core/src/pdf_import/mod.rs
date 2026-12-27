@@ -736,7 +736,9 @@ mod tests {
     #[test]
     fn a_font_with_a_named_character_map_is_read() {
         let font = |map: &str| format!("<< /Type /Font /Subtype /Type0 /BaseFont /X /Encoding /{map} /DescendantFonts [<< /Subtype /CIDFontType2 >>] >>");
-        for (map, codes) in [("UniJIS-UCS2-H", "65E5672C"), ("UniJIS-UTF16-H", "65E5672C"), ("90ms-RKSJ-H", "93FA967B"), ("GBK-EUC-H", "C8D5B1BE"), ("EUC-H", "C6FCCBDC"), ("ETen-B5-V", "A4E9A5BB")] {
+        for (map, codes) in [("UniJIS-UCS2-H", "65E5672C"), ("UniJIS-UTF16-H", "65E5672C"), ("90ms-RKSJ-H", "93FA967B"), ("GBK-EUC-H", "C8D5B1BE"), ("EUC-H", "C6FCCBDC"), ("ETen-B5-V", "A4E9A5BB"),
+            // Maps of 7-bit codes, and the UTF-8 and UTF-32 ones.
+            ("GB-H", "4855313E"), ("H", "467C4B5C"), ("KSC-V", "6C6D5C62"), ("UniJIS-UTF8-H", "E697A5E69CAC"), ("UniGB-UTF32-V", "000065E50000672C")] {
             let bytes = with_font(&format!("BT /F1 12 Tf 72 700 Td <{codes}> Tj ET"), &font(map));
             let got = import_with(&bytes, &PdfOptions::default(), &[], None, &mut |_, _| true).unwrap();
             assert!(got.text.contains("日本"), "{map}: {:?}", got.text);
@@ -747,6 +749,27 @@ mod tests {
         let got = import_with(&bytes, &PdfOptions::default(), &[], None, &mut |_, _| true).unwrap();
         assert_eq!(got.ocr.unknown, vec![1]);
         assert!(got.ocr.notice().unwrap().contains("on page 1."));
+    }
+
+    /// A Type 3 font's widths are in its own glyph space: with a matrix of 0.01, a width of 50 at size 10 is 5, so
+    /// a letter placed 5.2 on follows at once, and one placed 7.5 after that is a word of its own.
+    #[test]
+    fn a_type_3_font_s_widths_go_by_its_matrix() {
+        let font = "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 100 100] /FontMatrix [0.01 0 0 0.01 0 0] /CharProcs << >> \
+                    /Encoding << /Type /Encoding /Differences [65 /A /B /C] >> /FirstChar 65 /LastChar 67 /Widths [50 50 50] >>";
+        let bytes = with_font("BT /F1 10 Tf 72 700 Td (A) Tj 5.2 0 Td (B) Tj 7.5 0 Td (C) Tj ET", font);
+        let got = import(&bytes, &PdfOptions::default(), &[]).unwrap();
+        assert!(got.contains("AB C"), "{got:?}");
+    }
+
+    /// A width the font does not list is its descriptor's MissingWidth.
+    #[test]
+    fn a_missing_width_is_the_font_descriptor_s() {
+        let font = "<< /Type /Font /Subtype /TrueType /BaseFont /X /Encoding /WinAnsiEncoding /FirstChar 65 /LastChar 65 /Widths [500] \
+                    /FontDescriptor << /Type /FontDescriptor /FontName /X /Flags 32 /MissingWidth 500 /Descent 200 >> >>";
+        let bytes = with_font("BT /F1 10 Tf 72 700 Td (B) Tj 5.2 0 Td (A) Tj 7.5 0 Td (A) Tj ET", font);
+        let got = import(&bytes, &PdfOptions::default(), &[]).unwrap();
+        assert!(got.contains("BA A"), "{got:?}");
     }
 
     #[test]

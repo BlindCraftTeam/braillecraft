@@ -79,7 +79,7 @@ DocEditor::DocEditor(wxWindow* parent, void* data, wxd_DocEditor_KeyFn key, wxd_
     Bind(wxEVT_LEFT_UP, &DocEditor::OnMouse, this);
     Bind(wxEVT_LEFT_DCLICK, &DocEditor::OnMouse, this);
     Bind(wxEVT_MOTION, &DocEditor::OnMouse, this);
-    Bind(wxEVT_MOUSE_CAPTURE_LOST, [this](wxMouseCaptureLostEvent&) {});
+    Bind(wxEVT_MOUSE_CAPTURE_LOST, [this](wxMouseCaptureLostEvent&) { m_drag.Stop(); });
     Bind(wxEVT_SET_FOCUS, &DocEditor::OnFocus, this);
     Bind(wxEVT_KILL_FOCUS, &DocEditor::OnFocus, this);
     Bind(wxEVT_SIZE, [this](wxSizeEvent& e) { UpdateVirtualSize(); e.Skip(); });
@@ -107,6 +107,8 @@ DocEditor::DocEditor(wxWindow* parent, void* data, wxd_DocEditor_KeyFn key, wxd_
     });
     m_locator.SetOwner(this, 1);
     m_blink.SetOwner(this, 2);
+    m_drag.SetOwner(this, 3);
+    Bind(wxEVT_TIMER, [this](wxTimerEvent&) { OnDragTick(); }, 3);
     Bind(wxEVT_TIMER, [this](wxTimerEvent&) {
         m_blinkOn = !m_blinkOn;
         RefreshRect(CaretRect());
@@ -479,6 +481,9 @@ void DocEditor::PlaceCaret()
     int x = 0, y = 0;
     CalcScrolledPosition(ColumnX(m_caretRow, m_caretCol), m_caretRow * m_rowHeight + m_rowHeight / 20, &x, &y);
     caret->Move(x, y);
+#ifdef __WXGTK__
+    ImCaretAt(x, y);
+#endif
 }
 
 int DocEditor::GetTopRow() const
@@ -715,25 +720,56 @@ void DocEditor::OnChar(wxKeyEvent& e)
     if (m_char) m_char(m_data, c, mods);
 }
 
+// The row a drag selects to: the row under the pointer, or with the pointer above or below the window the row just
+// above the first one shown or just below the last, however far out the pointer is.
+int DocEditor::DragRow(int clientY, int row)
+{
+    int vx = 0, vy = 0;
+    GetViewStart(&vx, &vy);
+    const int height = GetClientSize().y;
+    if (clientY < 0) return wxMax(vy - 1, 0);
+    if (clientY >= height) return vy + wxMax(height / wxMax(m_rowHeight, 1), 1);
+    return row;
+}
+
+void DocEditor::OnDragTick()
+{
+    if (!HasCapture() || !wxGetMouseState().LeftIsDown()) {
+        m_drag.Stop();
+        return;
+    }
+    const wxPoint p = ScreenToClient(wxGetMousePosition());
+    if (p.y >= 0 && p.y < GetClientSize().y) return;
+    int x = 0, y = 0;
+    CalcUnscrolledPosition(p.x, p.y, &x, &y);
+    const int row = DragRow(p.y, 0);
+    const int col = ClickColumn(wxMin(row, m_rowCount - 1), x);
+    if (m_mouse) m_mouse(m_data, 1, row, col, m_dragMods);
+}
+
 void DocEditor::OnMouse(wxMouseEvent& e)
 {
     int x = 0, y = 0;
     CalcUnscrolledPosition(e.GetX(), e.GetY(), &x, &y);
-    const int row = wxMax(y / m_rowHeight, 0);
-    const int col = ClickColumn(wxMin(row, m_rowCount - 1), x);
+    int row = wxMax(y / m_rowHeight, 0);
     int kind = -1;
     if (e.GetEventType() == wxEVT_LEFT_DOWN) {
         SetFocus();
         if (!HasCapture()) CaptureMouse();
+        m_dragMods = e.GetModifiers();
+        m_drag.Start(50);
         kind = 0;
     } else if (e.GetEventType() == wxEVT_LEFT_DCLICK) {
         kind = 3;
     } else if (e.GetEventType() == wxEVT_LEFT_UP) {
         if (HasCapture()) ReleaseMouse();
+        m_drag.Stop();
         kind = 2;
     } else if (e.GetEventType() == wxEVT_MOTION && e.LeftIsDown() && HasCapture()) {
+        row = DragRow(e.GetY(), row);
         kind = 1;
     }
+    const int col = ClickColumn(wxMin(row, m_rowCount - 1), x);
     if (kind >= 0 && m_mouse) m_mouse(m_data, kind, row, col, e.GetModifiers());
     e.Skip(kind == 0);
 }

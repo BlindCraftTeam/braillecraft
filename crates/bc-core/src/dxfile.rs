@@ -17,7 +17,7 @@
 //!   0x1C code 0x1F.
 //! - Settings +64 to +87 are the Table of Contents settings (spec 05-B (d)). Settings +88, +98, +133, +143 and +153
 //!   are 10-byte descriptors of optional sections after the styles (u16 kind, u32 file offset, u32 length; all zero
-//!   for a section that is absent): +88 kind 1 is the name of the document's embosser setup, NUL terminated; the
+//!   for a section that is absent): +88 kind 300 is the name of the document's embosser setup, NUL terminated; the
 //!   others (the extra block and its second copy, embedded objects) are kept as they are read and written back; +133 is
 //!   the document's music (bc_core::music).
 //! - The version 2 section (descriptor +153, kind 0) is a zip archive: the embedded objects, then the folder entry
@@ -218,9 +218,11 @@ fn layout_bytes(l: &DxLayout) -> [u8; LAYOUT_LEN] {
 
 /// The places of the optional section descriptors in the settings block (spec 05-B).
 const SECTION_SLOTS: [usize; 5] = [88, 98, 133, 143, 153];
-/// The descriptor of the embosser setup name, and its kind.
+/// The descriptor of the embosser setup name, and its kind: 300, which the reference writes (FUN_008a1fc0) and asks for
+/// when it reads (FUN_008800a0). BrailleCraft up to 0.3.6 wrote kind 1, so that is read too.
 const EMBOSSER_SLOT: usize = 88;
-const EMBOSSER_KIND: u16 = 1;
+const EMBOSSER_KIND: u16 = 300;
+const EMBOSSER_KIND_OLD: u16 = 1;
 
 /// The settings block of a new document. Fields BrailleCraft sets itself (page numbering, body length, translated
 /// line, six-key entry, tables) are filled in when the document is written. The others:
@@ -349,7 +351,7 @@ pub fn read(d: &[u8]) -> Result<DxDocument, DxError> {
         let music = slot == crate::music::SLOT && kind == crate::music::KIND;
         let bytes = if music { crate::music::whole_section(d, offset, len) } else { d.get(offset..offset + len) };
         let Some(bytes) = bytes else { continue };
-        if slot == EMBOSSER_SLOT && kind == EMBOSSER_KIND {
+        if slot == EMBOSSER_SLOT && (kind == EMBOSSER_KIND || kind == EMBOSSER_KIND_OLD) {
             embosser = bytes.iter().take_while(|&&b| b != 0).map(|&b| cp437(b)).collect();
         } else {
             sections.push((slot, kind, bytes.to_vec()));
@@ -587,7 +589,12 @@ pub fn write(doc: &DxDocument) -> Vec<u8> {
         name.push(0);
         sections.push((EMBOSSER_SLOT, EMBOSSER_KIND, name));
     }
-    sections.sort_by_key(|s| s.0);
+    // In the reference's order (FUN_008a2150 and its caller): the name, the printer block's short copy (+98) and its
+    // full copy (+143), the music (+133), the version 2 section (+153).
+    sections.sort_by_key(|s| match s.0 {
+        143 => 2 * 98 + 1,
+        slot => 2 * slot,
+    });
     for slot in SECTION_SLOTS {
         out[HEADER + slot..HEADER + slot + 10].fill(0);
     }
@@ -939,11 +946,17 @@ mod tests {
         let bytes = write(&doc);
         // The name section comes first after the styles, NUL terminated, with its descriptor at settings +88.
         let at = HEADER + 88;
-        assert_eq!(u16_at(&bytes, at), 1);
+        assert_eq!(u16_at(&bytes, at), 300);
         let (offset, len) = (u32_at(&bytes, at + 2) as usize, u32_at(&bytes, at + 6) as usize);
         assert_eq!(&bytes[offset..offset + len], b"Index Everest-D V5\0");
         let back = read(&bytes).unwrap();
         assert_eq!(back.embosser, "Index Everest-D V5");
+        // A file of BrailleCraft up to 0.3.6 has kind 1 there: its name is read, and written with 300.
+        let mut old = bytes.clone();
+        old[at..at + 2].copy_from_slice(&1u16.to_be_bytes());
+        let from_old = read(&old).unwrap();
+        assert_eq!(from_old.embosser, "Index Everest-D V5");
+        assert_eq!(write(&from_old), bytes);
         assert_eq!(back.sections, vec![(98, 3, b"extra".to_vec())]);
         assert_eq!(write(&back), bytes);
         // Without a name the descriptor is zero.

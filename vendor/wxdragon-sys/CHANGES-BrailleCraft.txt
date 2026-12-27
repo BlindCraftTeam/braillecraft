@@ -50,6 +50,10 @@ listed in cpp/CMakeLists.txt and the header included from cpp/include/wxdragon.h
   CreateUsingMSWClass), with the control id 0, so screen reader scripts can tell the editing area from every other
   window by its class.
 - On Windows the editing window has no window text (wxWidgets gives it "panel").
+- While the left button is held with the pointer above or below the window, a timer (DocEditor::OnDragTick, 50 ms)
+  selects one row further at each tick, as the pointer sends no moves there.
+- The caret's rectangle is given to the input method: on Linux gtk_im_context_set_cursor_location
+  (DocEditor::ImCaretAt), on macOS firstRectForCharacterRange:actualRange: of the editor's view.
 - A click's column (DocEditor::ClickColumn): the caret goes before the first character whose left edge is right of
   the click less half a character width (spec 27 section 9, unknown 4); ColumnAt stays for the accessible text's
   point-to-place.

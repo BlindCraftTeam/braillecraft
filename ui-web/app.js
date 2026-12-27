@@ -583,6 +583,7 @@ function embosserDefaults() {
   doc.embPage = [cells, lines];
   // A braille document's own Printer Setup page (spec A16.2): the Global, Printer Setup page size to start with.
   doc.printPage = globalPrintPage();
+  doc.printPageOwn = false;
   doc.doubleSize = 0;
 }
 
@@ -3099,6 +3100,7 @@ async function printerSetup(global) {
     } else {
       doc.printPage = [newLines, newChars];
     }
+    doc.printPageOwn = true;
     doc.printer = setup;
   }
   applyView();
@@ -3195,7 +3197,7 @@ async function sendSerialTo(port, setup, job, progress) {
           progress.status(28004, 0);
           break;
         }
-        progress.status(28002, job.pages[k - 1] ?? k);
+        progress.status(28002, job.pages[k - 1] ?? k, job.labels?.[k - 1]);
         await write(pieces[k]);
       }
       if (last > 0) await write(pieces[last]);
@@ -3339,7 +3341,7 @@ function embossProgress(name) {
   const cancel = () => {
     if (cancelled) return;
     cancelled = true;
-    d.setText(12, core.progress_text(28004, 0));
+    d.setText(12, core.progress_text(28004, 0, undefined));
   };
   d.get(2)?.addEventListener("click", cancel, { capture: true });
   dialog.addEventListener("keydown", (e) => {
@@ -3363,9 +3365,10 @@ function embossProgress(name) {
     get cancelled() {
       return cancelled;
     },
-    status(msgid, page) {
+    // `label` is the page's own number (p2, III) when the job knows it.
+    status(msgid, page, label) {
       if (msgid === 28004) cancel();
-      else d.setText(12, core.progress_text(msgid, page));
+      else d.setText(12, core.progress_text(msgid, page, label ?? undefined));
     },
     close() {
       done = true;
@@ -3712,7 +3715,7 @@ async function sendUsb(setup, target, job, progress) {
         progress.status(28004, 0);
         break;
       }
-      progress.status(28002, job.pages[k - 1] ?? k);
+      progress.status(28002, job.pages[k - 1] ?? k, job.labels?.[k - 1]);
       await write(pieces[k]);
     }
     if (last > 0) await write(pieces[last]);
@@ -3984,6 +3987,8 @@ function takeSetups(d) {
   // The Printer Setup page, the Global, Printer Setup page size when the file holds none (spec A16.4 unknown 6). A
   // print document is laid out on it; a braille document keeps it (spec A16.2).
   const [lines, chars] = d.print_page(...globalPrintPage());
+  // A page of the file's own; a file with none follows Global, Printer Setup, and is saved with none.
+  doc.printPageOwn = d.print_page(0, 0).every((n) => n > 0);
   if (braille) doc.printPage = [lines, chars];
   else [doc.lines, doc.cells] = [lines, chars];
   return undefinedSetup;
@@ -4052,18 +4057,19 @@ async function importDialog(detected) {
     encoding: importEncoding,
     template: templates.find((t) => t.name === chooser?.current) ?? null,
   };
-  if (marks.includes("c") && d.selected(16)) {
-    choice.codePage = d.selected(16);
-    store.set("CodePage", choice.codePage);
-  } else if (marks.includes("e")) {
-    const i = d.chosenIn(16, encodingLabels);
-    if (i !== null) {
-      choice.encoding = encs[i].id;
-      store.set("ImportBrailleEncoding", choice.encoding);
-    }
-  }
+  // What the list held is read before the notice opens; it is kept only once the notice is passed, as the desktop
+  // program keeps it.
+  const page = marks.includes("c") ? d.selected(16) : null;
+  const encodingIndex = marks.includes("e") ? d.chosenIn(16, encodingLabels) : null;
   // Formatted braille read with interpretation may be laid out again: the notice, until it is turned off.
   if (kind === "FormattedBraille" && !braideSettings().preserve && !(await reformatNotice())) return null;
+  if (page) {
+    choice.codePage = page;
+    store.set("CodePage", choice.codePage);
+  } else if (encodingIndex !== null) {
+    choice.encoding = encs[encodingIndex].id;
+    store.set("ImportBrailleEncoding", choice.encoding);
+  }
   return choice;
 }
 
@@ -5075,6 +5081,7 @@ async function documentBytes(version) {
     editor.selectionStart,
     printLines,
     printChars,
+    !!doc.printPageOwn,
   );
   return bytes;
 }
@@ -6710,6 +6717,9 @@ function insertFile() {
     }
     const own = await documentFile();
     beginStep();
+    // A selection that ends at the caret stays selected, as the reference leaves it; one that begins at the caret is
+    // given up (BrailleCraft's choice, as the desktop program).
+    const keptFrom = editor.selectionDirection !== "backward" && editor.selectionStart < editor.selectionEnd ? editor.selectionStart : null;
     const at = toCaret();
     // The styles this document lacks come in with the text, in one undo step.
     const has = JSON.parse(own.styles_json);
@@ -6727,7 +6737,7 @@ function insertFile() {
       insertText(braille ? fromNA(read.plain) : read.plain);
     }
     // The caret stays before what was put in.
-    editor.setSelectionRange(at, at);
+    editor.setSelectionRange(keptFrom ?? at, at);
     endStep();
   });
   input.click();
@@ -7404,10 +7414,8 @@ async function modifyStyle() {
         }
         doc.dirty = true;
         showStatus();
-        // The list is filled again in its order, the renamed style chosen where it now stands.
-        fillStyleList(d, file, 8, 10, null, name, false);
-        load(d);
-        d.get(8)?.focus();
+        // The rename is the dialog's result: Modify Style closes with nothing else changed, as the reference's does.
+        d.get(8)?.closest("dialog")?.close("cancel");
       });
     },
     // Codes that cannot be a style's are refused as Add Style refuses them.

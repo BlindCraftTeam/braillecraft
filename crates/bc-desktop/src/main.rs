@@ -45,6 +45,8 @@ mod settings_store;
 mod speech;
 mod spelling;
 mod tabs;
+#[cfg(windows)]
+mod tiger_driver;
 mod translation;
 mod ui_language;
 mod update_check;

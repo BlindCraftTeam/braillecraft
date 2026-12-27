@@ -113,17 +113,20 @@ impl Grammar {
         let mut productions = HashMap::new();
         let mut active: Vec<String> = Vec::new();
         let mut current = 0usize;
-        let name_of = |s: &str| -> (String, u16, u16) {
+        // A context's name and its two numbers, when the line gives them.
+        let name_of = |s: &str| -> (String, Option<(u16, u16)>) {
             let name: String = s.chars().take_while(|&c| c != '>' && c != ',').collect();
             let rest = &s[name.len()..];
             if rest.starts_with(',') {
                 let after: Vec<&str> = rest.splitn(3, '.').collect();
                 let n = |t: Option<&&str>| t.map_or(0, |t| uid3(t.as_bytes()).0);
-                (name, n(after.get(1)), n(after.get(2)))
+                (name, Some((n(after.get(1)), n(after.get(2)))))
             } else {
-                (name, 0, 0)
+                (name, None)
             }
         };
+        // A START_CONTEXT line without numbers has those of the line before it (the reference's loader keeps them).
+        let mut numbers = (0, 0);
         for raw in text.lines() {
             let line = raw.trim_end_matches(|c: char| (c as u32) < 0x21);
             if line.is_empty() || (line.starts_with(';') && !line.starts_with(";<u")) {
@@ -137,7 +140,9 @@ impl Grammar {
                 continue;
             }
             if let Some(i) = line.find("<START_CONTEXT_") {
-                let (name, b, c) = name_of(&line[i + 15..]);
+                let (name, given) = name_of(&line[i + 15..]);
+                numbers = given.unwrap_or(numbers);
+                let (b, c) = numbers;
                 if !active.contains(&name) {
                     active.push(name.clone());
                     g.numbers.push((name, b, c));
@@ -146,7 +151,7 @@ impl Grammar {
                 continue;
             }
             if let Some(i) = line.find("<END_CONTEXT_") {
-                let (name, _, _) = name_of(&line[i + 13..]);
+                let (name, _) = name_of(&line[i + 13..]);
                 active.retain(|n| *n != name);
                 current = g.table_for(&active);
                 continue;
@@ -1225,8 +1230,10 @@ impl<'a> Parser<'a> {
     /// A template read from `start`: the nodes its elements made and how much it read.
     fn template(&mut self, tpl: Rc<str>, start: usize) -> Result<(Option<usize>, usize), ParseError> {
         let productions = self.g.productions.clone();
-        let ctx = self.ctx();
-        let inherit = |f: &str| if f == "INHERIT" { ctx.clone() } else { f.to_string() };
+        let mut ctx = self.ctx();
+        fn inherit(f: &str, ctx: &str) -> String {
+            if f == "INHERIT" { ctx.to_string() } else { f.to_string() }
+        }
         let mut lex = Lexer::new(tpl);
         let mut list = (None, None);
         let mut pos = start;
@@ -1257,7 +1264,7 @@ impl<'a> Parser<'a> {
                     } else {
                         let brace = self.nodes[t].uid == b"6.1.0";
                         let marks = brace.then_some(("{", "}"));
-                        let (n, used) = self.parameter(&e.f1, &inherit(&e.f2), marks, if brace { 0 } else { 1 }, false, pos)?;
+                        let (n, used) = self.parameter(&e.f1, &inherit(&e.f2, &ctx), marks, if brace { 0 } else { 1 }, false, pos)?;
                         pos += used;
                         made = Some(n);
                     }
@@ -1266,7 +1273,7 @@ impl<'a> Parser<'a> {
                     let Some(t) = self.token(&ctx, pos) else { return Err((9999, pos)) };
                     if self.nodes[t].uid == b"3.17.94" {
                         pos = self.nodes[t].start;
-                        let (n, used) = self.parameter(&e.f1, &inherit(&e.f2), Some(("[", "]")), 0, false, pos)?;
+                        let (n, used) = self.parameter(&e.f1, &inherit(&e.f2, &ctx), Some(("[", "]")), 0, false, pos)?;
                         pos += used;
                         made = Some(n);
                     }
@@ -1274,6 +1281,9 @@ impl<'a> Parser<'a> {
                 5 => {
                     let n = self.new_node(pos, pos, e.f1.as_bytes());
                     let (items, used) = self.list(&e, pos)?;
+                    // The context is read again: the list's items may have changed it (FUN_00e1bcb0, after its call
+                    // of FUN_00e1da30).
+                    ctx = self.ctx();
                     self.nodes[n].parts = items;
                     if let Some(x) = items {
                         self.nodes[x].parent = Some(n);
@@ -1284,13 +1294,13 @@ impl<'a> Parser<'a> {
                 }
                 6 => {
                     let (close, keep_end) = if e.s6.is_empty() { (e.s7.as_str(), true) } else { (e.s6.as_str(), false) };
-                    let (n, used) = self.parameter(&e.f1, &inherit(&e.f2), Some((e.s5.as_str(), close)), 0, keep_end, pos)?;
+                    let (n, used) = self.parameter(&e.f1, &inherit(&e.f2, &ctx), Some((e.s5.as_str(), close)), 0, keep_end, pos)?;
                     pos += used;
                     made = Some(n);
                 }
                 7 => {
                     let n = self.new_node(pos, pos, e.f1.as_bytes());
-                    let c = if e.f2.is_empty() { ctx.clone() } else { inherit(&e.f2) };
+                    let c = if e.f2.is_empty() { ctx.clone() } else { inherit(&e.f2, &ctx) };
                     let ends = self.uid_list(&alternatives(&e.s7), &c);
                     let mut k = 0;
                     loop {
@@ -1322,7 +1332,7 @@ impl<'a> Parser<'a> {
                     made = Some(n);
                 }
                 8 => {
-                    let c = inherit(&e.f2);
+                    let c = inherit(&e.f2, &ctx);
                     let mut tok = None;
                     while let Some(t) = self.token(&c, pos) {
                         if self.nodes[t].uid == SPACE {
@@ -1379,7 +1389,7 @@ impl<'a> Parser<'a> {
                 }
                 12 => {
                     let n = self.new_node(pos, pos, e.f1.as_bytes());
-                    let c = inherit(&e.f2);
+                    let c = inherit(&e.f2, &ctx);
                     let close = self.uid_list(&alternatives(&e.s7), &c);
                     let open = self.uid_list(&alternatives(&e.s8), &c);
                     let mut depth = 0;

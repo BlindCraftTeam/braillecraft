@@ -99,6 +99,14 @@ struct Snapshot {
     rid: i64,
 }
 
+/// The characters the reference's character table marks with 0x20 (DAT_01697bd0, 12 bytes a character, read from the
+/// program): the pound sign, the line-drawing characters and the signs after them in the internal character set. With
+/// an unknown-character mode of 2 or more, one of these that no rule matched is written as an unknown character, not
+/// as its class's own cell (FUN_00d88d60).
+fn is_drawn_sign(c: i64) -> bool {
+    matches!(c, 156 | 176..=245 | 250..=255)
+}
+
 fn ring_index(pos: usize, d: i64) -> usize {
     ((pos as i64 + d) & 63) as usize
 }
@@ -110,7 +118,8 @@ impl<'a> Engine<'a> {
         Engine {
             default_char: t.tail[0],
             raw17: t.tail[1],
-            unknown_mode: t.tail[7],
+            // The reference's loader reads mode 0 as 1 (end of FUN_00d8c3c0), so the default character's rules are tried.
+            unknown_mode: if t.tail[7] == 0 { 1 } else { t.tail[7] },
             t,
             style,
             chitab,
@@ -962,7 +971,7 @@ impl<'a> Engine<'a> {
                     j += 1;
                 }
                 trans = item(&self.t.results, self.m_rid - 1).map_or(0, |r| r.1);
-            } else if self.unknown_mode < 2 || rs >= 0 {
+            } else if self.unknown_mode < 2 || (rs >= 0 && !is_drawn_sign(self.cur(0))) {
                 self.adv();
                 let class = item(&self.t.classes, k - 1).cloned();
                 let o = class.as_ref().map_or(0, |a| a.default_out);

@@ -657,7 +657,11 @@ impl<'a> PdfSimpleFont<'a> {
             }
         }
 
-        let missing_width = get::<Option<f64>>(doc, font, b"MissingWidth").unwrap_or(0.);
+        // BrailleCraft: MissingWidth is an entry of the font descriptor (PDF 1.7 table 122).
+        let missing_width = match maybe_get_obj(doc, font, b"FontDescriptor") {
+            Some(&Object::Dictionary(ref d)) => maybe_get::<f64>(doc, d, b"MissingWidth"),
+            _ => None,
+        }.or_else(|| maybe_get::<f64>(doc, font, b"MissingWidth")).unwrap_or(0.);
         PdfSimpleFont {doc, font, widths: width_map, encoding: encoding_table, missing_width, unicode_map}
     }
 
@@ -756,8 +760,14 @@ impl<'a> PdfType3Font<'a> {
 
         let mut i = 0;
 
+        // BrailleCraft: a Type 3 font's widths are in its glyph space, which FontMatrix maps to text space (PDF 1.7
+        // section 9.6.5); kept here in thousandths, as the other fonts' widths are.
+        let scale = maybe_get::<Vec<f64>>(doc, font, b"FontMatrix")
+            .and_then(|m| m.first().copied())
+            .filter(|a| a.is_finite() && *a != 0.)
+            .map_or(1., |a| a.abs() * 1000.);
         for w in widths {
-            width_map.insert((first_char + i) as CharCode, w);
+            width_map.insert((first_char + i) as CharCode, w * scale);
             i += 1;
         }
         PdfType3Font {doc, font, widths: width_map, encoding: encoding_table, unicode_map}
@@ -805,17 +815,24 @@ impl<'a> dyn PdfFont + 'a {
 }
 
 
-// BrailleCraft: Descent from a font descriptor, in thousandths of the text size (PDF 1.7 section 9.8), or 0.
+// BrailleCraft: Descent from a font descriptor, in thousandths of the text size (PDF 1.7 section 9.8): below the
+// base line, so a file that gives it as a positive number has it turned. A standard font with no descriptor has the
+// descent of its metrics file (Courier -157, Helvetica -207, Times -217); any other font without one 0.
 fn descriptor_descent(doc: &Document, font: &Dictionary) -> f64 {
     let descriptor = match maybe_get_obj(doc, font, b"FontDescriptor") {
         Some(&Object::Dictionary(ref d)) => d,
-        _ => return 0.0,
+        _ => {
+            let name = maybe_get_name(doc, font, b"BaseFont").map(pdf_to_utf8).unwrap_or_default();
+            let standard = [("Courier", -157.), ("Helvetica", -207.), ("Arial", -207.), ("Times", -217.)];
+            return standard.iter().find(|(n, _)| name.starts_with(n)).map_or(0.0, |(_, d)| d / 1000.);
+        }
     };
-    match maybe_get_obj(doc, descriptor, b"Descent") {
+    let descent = match maybe_get_obj(doc, descriptor, b"Descent") {
         Some(&Object::Integer(i)) => i as f64 / 1000.,
         Some(&Object::Real(f)) => real_f64(f) / 1000.,
         _ => 0.0,
-    }
+    };
+    -descent.abs()
 }
 
 impl<'a> PdfFont for PdfSimpleFont<'a> {
@@ -933,7 +950,7 @@ struct PdfCIDFont<'a> {
     #[allow(dead_code)]
     encoding: ByteMapping,
     /// BrailleCraft: the character set of a predefined character map: a code is a character of it.
-    charset: Option<&'static encoding_rs::Encoding>,
+    charset: Option<NamedSet>,
     to_unicode: Option<HashMap<u32, String>>,
     widths: HashMap<CharCode, f64>, // should probably just use i32 here
     default_width: Option<f64>, // only used for CID fonts and we should probably brake out the different font types
@@ -1013,17 +1030,38 @@ fn two_byte_codes() -> ByteMapping {
     ByteMapping { codespace: vec![CodeRange{width: 2, start: 0, end: 0xffff }], cid: vec![CidRange { lo: 0, hi: 0xffff, cid: 0 }] }
 }
 
+/// BrailleCraft: what a predefined character map's codes are: characters of a character set as they are, 7-bit codes
+/// of one, or UTF-32.
+#[derive(Clone, Copy, Debug)]
+enum NamedSet {
+    Set(&'static encoding_rs::Encoding),
+    SevenBit(&'static encoding_rs::Encoding),
+    Utf32,
+}
+
 /// BrailleCraft: the codes of a character map known by its name (PDF 1.7 section 9.7.5.2), and the character set they are
 /// in, which gives their text. The font's own numbers for the characters, which the widths go by, are not known: every
 /// character has the default width, the full width of these scripts. Identity and unknown names have no character set.
-fn predefined_map(name: &str) -> (ByteMapping, Option<&'static encoding_rs::Encoding>) {
+fn predefined_map(name: &str) -> (ByteMapping, Option<NamedSet>) {
     let ranges = |r: &[(u32, u32, u32)]| ByteMapping { codespace: r.iter().map(|&(width, start, end)| CodeRange { width, start, end }).collect(), cid: Vec::new() };
-    let double = |set| (ranges(&[(1, 0, 0x80), (2, 0x8100, 0xfeff)]), Some(set));
+    let double = |set| (ranges(&[(1, 0, 0x80), (2, 0x8100, 0xfeff)]), Some(NamedSet::Set(set)));
+    // A two-byte map of 7-bit codes (rows and cells from 0x21): the character set's 8-bit form has 0x80 more in each.
+    let seven = |set| (ranges(&[(2, 0x2121, 0x7e7e)]), Some(NamedSet::SevenBit(set)));
     let has = |s: &str| name.contains(s);
     if has("UCS2") || has("UTF16") {
-        (ranges(&[(2, 0, 0xd7ff), (2, 0xe000, 0xffff), (4, 0xd800_dc00, 0xdbff_dfff)]), Some(UTF_16BE))
+        (ranges(&[(2, 0, 0xd7ff), (2, 0xe000, 0xffff), (4, 0xd800_dc00, 0xdbff_dfff)]), Some(NamedSet::Set(UTF_16BE)))
+    } else if has("UTF32") {
+        (ranges(&[(4, 0, 0x10_ffff)]), Some(NamedSet::Utf32))
+    } else if has("UTF8") {
+        (ranges(&[(1, 0, 0x7f), (2, 0xc080, 0xdfbf), (3, 0xe0_8080, 0xef_bfbf), (4, 0xf080_8080, 0xf7bf_bfbf)]), Some(NamedSet::Set(encoding_rs::UTF_8)))
     } else if has("RKSJ") {
-        (ranges(&[(1, 0, 0x80), (1, 0xa0, 0xdf), (2, 0x8100, 0x9fff), (2, 0xe000, 0xfcff)]), Some(encoding_rs::SHIFT_JIS))
+        (ranges(&[(1, 0, 0x80), (1, 0xa0, 0xdf), (2, 0x8100, 0x9fff), (2, 0xe000, 0xfcff)]), Some(NamedSet::Set(encoding_rs::SHIFT_JIS)))
+    } else if matches!(name, "GB-H" | "GB-V") {
+        seven(encoding_rs::GBK)
+    } else if matches!(name, "KSC-H" | "KSC-V") {
+        seven(encoding_rs::EUC_KR)
+    } else if matches!(name, "H" | "V") {
+        seven(encoding_rs::EUC_JP)
     } else if name.starts_with("GB") {
         double(encoding_rs::GBK)
     } else if has("B5") || has("HKscs") {
@@ -1031,7 +1069,7 @@ fn predefined_map(name: &str) -> (ByteMapping, Option<&'static encoding_rs::Enco
     } else if name.starts_with("KSC") && !has("Johab") {
         double(encoding_rs::EUC_KR)
     } else if name == "EUC-H" || name == "EUC-V" {
-        (ranges(&[(1, 0, 0x80), (2, 0x8ea0, 0x8edf), (2, 0xa1a1, 0xfefe)]), Some(encoding_rs::EUC_JP))
+        (ranges(&[(1, 0, 0x80), (2, 0x8ea0, 0x8edf), (2, 0xa1a1, 0xfefe)]), Some(NamedSet::Set(encoding_rs::EUC_JP)))
     } else {
         (two_byte_codes(), None)
     }
@@ -1094,8 +1132,11 @@ impl<'a> PdfFont for PdfCIDFont<'a> {
         let s = self.to_unicode.as_ref().and_then(|x| x.get(&char));
         if let Some(s) = s {
             s.clone()
-        } else if let Some(set) = self.charset {
+        } else if let Some(NamedSet::Utf32) = self.charset {
+            char::from_u32(char).map(String::from).unwrap_or_default()
+        } else if let Some(NamedSet::Set(set) | NamedSet::SevenBit(set)) = self.charset {
             // BrailleCraft: the code's bytes in the map's character set.
+            let char = if matches!(self.charset, Some(NamedSet::SevenBit(_))) { char | 0x8080 } else { char };
             let bytes = char.to_be_bytes();
             let length = if set == UTF_16BE { 2 } else { 1 };
             let skip = bytes.iter().take_while(|&&b| b == 0).count().min(4 - length) / length * length;

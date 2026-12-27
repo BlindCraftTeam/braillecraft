@@ -9,6 +9,36 @@
 <main>
 <h1>What's New in BrailleCraft</h1>
 
+<h2>Version 0.3.7</h2>
+<ul>
+<li><strong>Document files</strong>: the name of a document's embosser setup is written the way the file format
+names it, and the name in files of earlier versions is still read. A document that was never given a printer page of
+its own follows Global, Printer Setup wherever it is opened.</li>
+<li><strong>Translation</strong>: a line-drawing or block sign that a table has no braille for is written by the
+table's setting for unknown characters. The Chuvash table for braille to print has its own name.</li>
+<li><strong>Formatting</strong>: <kbd>[inm]</kbd> sets the margin and keeps the space, the place and the skipped lines
+before it. A print page number written at the end of its page keeps the room the running head's sides give it.</li>
+<li><strong>Editing</strong>: holding the mouse above or below the window while selecting goes on selecting, line by
+line. Insert File keeps a selection that ends at the caret. Delete at the end of the text ends a run of typing for
+Undo. Rename in Modify Style goes back to the document. Level + and Level - count the levels that styles set, and work
+in a table before its first cell. An input method opens its window at the caret on Linux and on the Mac.</li>
+<li><strong>Embossing</strong>: the progress window names each page by its own number, such as p1 or III. The
+Interpoint 55 tool gets the even sides of an interpoint job at their place, and a setup with custom codes is embossed
+without the tool. On Windows a Tiger's driver is set to single side or interpoint by the job.</li>
+<li><strong>Printer Setup</strong>: margins that leave no paper between them are refused.</li>
+<li><strong>PDF files</strong>: text in the character maps GB-H, GB-V, KSC-H, KSC-V, H and V and in the UTF-8 and
+UTF-32 maps is read, the widths of Type 3 fonts follow the font's own scale, and a PDF opens with the template chosen
+in the import dialog.</li>
+<li><strong>Word 97-2003 files</strong>: a language set by a style is used, a language changes at a letter, a cell with
+several paragraphs has its line codes, and an e-mail address after <kbd>mailto:</kbd> has all of its path.</li>
+<li><strong>Back-translation</strong>: on the desktop the signs <kbd>{</kbd>, <kbd>|</kbd>, <kbd>}</kbd>,
+<kbd>~</kbd> and <kbd>`</kbd> of North American braille go to the translator as they are.</li>
+<li><strong>Screen readers</strong>: with NVDA the word just finished is read once the space is in the text. With Orca
+a line with a sign repeated many times is read as its cells. The JAWS scripts are compiled each time they are
+installed, and a script they replace is kept as name_bak.jss.</li>
+<li><strong>Automation server</strong>: a character that no document can hold is typed as an asterisk.</li>
+</ul>
+
 <h2>Version 0.3.6</h2>
 <ul>
 <li><strong>Nemeth</strong>: a letter in script type has the script sign right before it, as the script letters of

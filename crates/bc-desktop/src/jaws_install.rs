@@ -10,12 +10,11 @@
 //!   a file missing there or older than the shipped one means that installation is out of date.
 //! - When one is out of date and the question has not been turned off, asks whether to install (the question has
 //!   a "Do not ask this again" check box, remembered for this set of script files).
-//! - On yes: in each folder, keeps a copy of every file it replaces (name_bak), copies the shipped files, and runs
-//!   scompile.exe on each .jss whose .jsb is missing or older than the .jss or the headers and messages it uses,
-//!   in that folder, with no window, waiting for it to finish.
+//! - On yes: in each folder, keeps a copy of every file it replaces (name_bak.jss), copies the shipped files, and
+//!   runs scompile.exe on each .jss, in that folder, with no window, waiting for it to finish.
 //! - Then, when every folder was installed into and a screen reader is running (SPI_GETSCREENREADER), asks whether
 //!   to restart BrailleCraft, since JAWS takes up new scripts when the program starts again.
-//! Every step is written to install.log in the shipped "jaws" folder, or nowhere when that cannot be written.
+//! Every step is written to install.log in the shipped "jaws" folder when that file is there, else nowhere.
 #![cfg(windows)]
 
 use std::ffi::OsString;
@@ -133,11 +132,15 @@ pub fn answer_key(files: &[PathBuf]) -> String {
     format!("jaws-{newest:08x}")
 }
 
+/// A key name read as "number.number", as the C library reads "%d.%d": the digits each number starts with, whatever
+/// follows the second. None when it is not two numbers with a dot between.
 fn parse_version(s: &str) -> Option<(u32, u32)> {
-    let mut parts = s.splitn(2, '.');
-    let major = parts.next()?.trim().parse().ok()?;
-    let minor = parts.next().map_or(Some(0), |m| m.trim().parse().ok())?;
-    Some((major, minor))
+    let digits = |t: &str| t.len() - t.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+    let s = s.trim_start();
+    let a = digits(s);
+    let rest = s[a..].strip_prefix('.')?;
+    let b = digits(rest);
+    Some((s[..a].parse().ok()?, rest[..b].parse().ok()?))
 }
 
 /// Every "settings\en?" folder of every JAWS installation from version 4.0 on.
@@ -149,9 +152,10 @@ fn targets(log: &mut Log) -> Vec<Target> {
     };
     for (n, version) in versions.iter().enumerate() {
         log.line(&format!("Subkey {n}: \"{version}\""));
-        match parse_version(version) {
-            Some(v) if v >= MIN_VERSION => {}
-            _ => continue,
+        // Only a key named as a version older than the first one with scripts is passed over; any other name is
+        // gone on with, as the reference does (FUN_00e6f9d0).
+        if parse_version(version).is_some_and(|v| v < MIN_VERSION) {
+            continue;
         }
         let Some(program) = reg::string_value(reg::HKEY_LOCAL_MACHINE, &format!("{JAWS_KEY}\\{version}"), "Target") else {
             log.line(&format!("Cannot read Target from subkey \"{version}\""));
@@ -231,6 +235,18 @@ fn newest_input(t: &Target, files: &[PathBuf]) -> Option<std::time::SystemTime> 
         .max()
 }
 
+/// The name a replaced file is kept under: "_bak" after its stem, the extension kept (name_bak.jss), as the
+/// reference names it (FUN_00e71340).
+fn backup_name(name: &Path) -> OsString {
+    let mut bak = OsString::from(name.file_stem().unwrap_or_default());
+    bak.push("_bak");
+    if let Some(x) = name.extension() {
+        bak.push(".");
+        bak.push(x);
+    }
+    bak
+}
+
 /// Backs up, copies and compiles in one folder; false on the first failure.
 fn install(t: &Target, files: &[PathBuf], log: &mut Log) -> bool {
     log.line(&format!("Installing scripts to \"{}\"", t.folder.display()));
@@ -238,9 +254,7 @@ fn install(t: &Target, files: &[PathBuf], log: &mut Log) -> bool {
         let name = f.file_name().unwrap_or_default();
         let dest = t.folder.join(name);
         if dest.exists() {
-            let mut bak = OsString::from(name);
-            bak.push("_bak");
-            if let Err(e) = std::fs::copy(&dest, t.folder.join(bak)) {
+            if let Err(e) = std::fs::copy(&dest, t.folder.join(backup_name(Path::new(name)))) {
                 log.line(&format!("Backup of \"{}\" failed.  {e}", dest.display()));
                 return false;
             }
@@ -250,20 +264,10 @@ fn install(t: &Target, files: &[PathBuf], log: &mut Log) -> bool {
             return false;
         }
     }
-    log.line(&format!("Installing scripts to \"{}\": looking at compiler dependencies", t.folder.display()));
+    // Every script is compiled after the copy, whatever the dates say, as the reference's install does (FUN_00e70200
+    // with its install flag): a compiled script newer than the new source would else stay.
     for f in files.iter().filter(|f| f.extension().is_some_and(|x| x == "jss")) {
         let jss = t.folder.join(f.file_name().unwrap_or_default());
-        let jsb = jss.with_extension("jsb");
-        match (modified(&jsb), newest_input(t, files)) {
-            (None, _) => log.line(&format!("Target {} does not exist: scompile will be run to create it", jsb.display())),
-            (Some(b), Some(i)) if b < i => {
-                log.line(&format!("Target {} is out-of-date: scompile will be run to update it", jsb.display()))
-            }
-            _ => {
-                log.line(&format!("Target {} is up-to-date", jsb.display()));
-                continue;
-            }
-        }
         if !compile(&t.compiler, &jss, log) {
             return false;
         }
@@ -295,12 +299,13 @@ fn compile(compiler: &Path, jss: &Path, log: &mut Log) -> bool {
     }
 }
 
-/// install.log in the shipped folder.
+/// install.log in the shipped folder, written only when that file is there already, as the reference does
+/// (FUN_00e70ea0): making an empty install.log there turns the log on.
 struct Log(Option<std::fs::File>);
 
 impl Log {
     fn open(source: &Path) -> Log {
-        Log(std::fs::OpenOptions::new().create(true).append(true).open(source.join("install.log")).ok())
+        Log(std::fs::OpenOptions::new().append(true).open(source.join("install.log")).ok())
     }
 
     fn line(&mut self, text: &str) {

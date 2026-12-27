@@ -130,6 +130,9 @@ pub struct Doc {
     /// Document, Printer Setup shows and keeps it and the document file keeps it; the braille layout does not use it
     /// (spec A16.2). A print document's is its `lines` and `cells`.
     pub print_page: (u32, u32),
+    /// The document was given a Printer Setup page of its own (by its file or by Document, Printer Setup). One that
+    /// was not follows Global, Printer Setup, and its file keeps none (0, 0), as the reference's does.
+    pub print_page_own: bool,
     /// Page numbering, in the order the document file keeps it: braille page numbers on even pages and on odd pages,
     /// print page numbers on even pages and on odd pages (0 none, 1 upper left, 2 upper right, 3 lower left, 4 lower
     /// right), then the first page whose number is shown.
@@ -1030,6 +1033,10 @@ impl App {
         change(&mut d.ed);
         let log = std::mem::take(&mut d.ed.log);
         if log.is_empty() {
+            // A key that is not typing ends the typing before it, also when it changed nothing (Delete at the end).
+            if kind == Kind::Other {
+                d.history.close();
+            }
             self.show_area(i, None);
             return;
         }

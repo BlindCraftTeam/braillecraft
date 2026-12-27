@@ -1033,7 +1033,7 @@ const LINE_FILLS: [(&str, char, [bool; 3]); 3] = [
 
 /// A roman numeral, lower case (the braille and print tables both show it in small letters
 /// here, as the digits are); "?" outside 1 to 3999 (spec 19 section 8.1).
-fn roman_numeral(n: usize) -> String {
+pub(crate) fn roman_numeral(n: usize) -> String {
     if !(1..=3999).contains(&n) {
         return "?".into();
     }
@@ -1996,10 +1996,19 @@ impl Formatter {
         let at = self.page.len();
         let mut rooms = (0, 0);
         let numbers = [(self.corner(), Some(self.number_text())), (self.print_corner(), self.page_print.clone())];
-        for (c, text) in numbers {
+        for (k, (c, text)) in numbers.into_iter().enumerate() {
             let Some(text) = text else { continue };
             if (c.top() && at == 0) || (c.bottom() && at + 1 == self.usable()) {
-                let room = text.chars().count() + 3;
+                // A print page number written when the page closes ([svant] 2 or 3) is not known yet: the reference
+                // keeps half the running head's side room for it, three cells less, at least one cell and at most
+                // half the line (FUN_00dda350).
+                let ahead = k == 1 && self.anticipatory & 2 != 0;
+                let length = if ahead {
+                    ((self.head_side.left + self.head_side.right) / 2).saturating_sub(3).clamp(1, (self.layout.cells / 2).max(1))
+                } else {
+                    text.chars().count()
+                };
+                let room = length + 3;
                 if c.right() {
                     rooms.1 = rooms.1.max(room);
                 } else {
@@ -3620,14 +3629,17 @@ impl Formatter {
             }
             // [indP:F:J] a new line at left margin P; J centres the lines from there (C), moves them to the right (R) or
             // lays them at the left (L). [inmP:F:J] the same from the next line on, without ending this one.
+            // The reference's [inm] (its case 0x73) only sets the margin and J: lines skipped before it are ended at
+            // the next word with the new margin, and the space due, the place given by [p], [fr] or a tab and a
+            // heading being read all stay.
             "ind" | "inm" => {
                 if name == "ind" {
                     self.begin();
-                }
-                self.flush();
-                self.clear();
-                if self.close_capture() {
-                    return;
+                    self.flush();
+                    self.clear();
+                    if self.close_capture() {
+                        return;
+                    }
                 }
                 self.left = self.margin(first, code.number(1));
                 self.next_mode = match code.letter(2) {
@@ -4939,6 +4951,20 @@ mod tests {
         shown(text, &Layout::braille(cells, lines)).swap_remove(0)
     }
 
+    /// [inm] sets the margin for the lines opened after it and nothing else (the reference's case 0x73): the space
+    /// before it, lines skipped before it, a paragraph's indent and a heading being read all stay.
+    #[test]
+    fn inm_only_sets_the_margin() {
+        let page = |text: &str| first_page(text, 10, 25);
+        assert_eq!(page("x[<][inm5]abc def ghi jkl")[..3], ["x", "abc def", "    ghi"]);
+        assert_eq!(page("x [inm5]abc def ghi")[..2], ["x abc def", "    ghi"]);
+        assert_eq!(page("x[sk2][inm5]abc def ghi")[..6], ["x", "", "", "    abc", "    def", "    ghi"]);
+        assert_eq!(page("x[p][inm5]abc def ghi jkl")[..3], ["x", "  abc def", "    ghi"]);
+        assert_eq!(page("x [fr][inm5]abc")[0], "x      abc");
+        let head = first_page("[hds]One[inm3] two[hde]x", 20, 25);
+        assert!(head.iter().any(|l| l.trim() == "One two") && head.iter().any(|l| l.trim() == "x"), "{head:?}");
+    }
+
     #[test]
     fn tables_keep_the_page_s_end_lines_free_and_turn_only_when_that_helps() {
         // Rows on the lines but the first and the last of each further page.
@@ -5604,6 +5630,26 @@ mod tests {
         // At the top of a page whose print number goes at the top: only in the corner.
         let pages = format(&m("[lea]7 x"), &layout, None);
         assert_eq!(texts(&pages[0])[0], format!("x{}7", " ".repeat(18)));
+    }
+
+    /// A print page number written when the page closes ([svant2]) keeps half the running head's side room, three
+    /// cells less and three more, whatever its length (the reference's FUN_00dda350).
+    #[test]
+    fn a_print_page_number_written_at_the_page_s_end_keeps_the_head_s_side_room() {
+        let mut layout = Layout::braille(30, 3);
+        layout.print_numbers_odd = Corner::UpperRight;
+        layout.print_numbers_even = Corner::UpperRight;
+        let words = "x ".repeat(80);
+        let first_line_words = |codes: &str| {
+            let pages = format(&m(&format!("{codes}[lea]5 {words}")), &layout, None);
+            texts(&pages[1])[0].matches('x').count()
+        };
+        // The number's own length and three more: "a5" keeps 5 cells, 25 are left.
+        assert_eq!(first_line_words(""), 13);
+        // Side room 8 and 8: 8 cells kept, 22 left.
+        assert_eq!(first_line_words("[svant2]"), 11);
+        // Side room 20 and 20: 17, at most half the line (15), and three more.
+        assert_eq!(first_line_words("[svant2][svrhs20:20]"), 6);
     }
 
     #[test]

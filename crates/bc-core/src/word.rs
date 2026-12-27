@@ -317,7 +317,13 @@ fn auto_tag(plain: &[u8], mode: u8, out: &mut Vec<u8>) {
         let run = |from: usize, more: &[u8]| from + plain[from..].iter().position(|&b| !is_name(b) && !more.contains(&b)).unwrap_or(plain.len() - from);
         let mut end = run(name, if web { b":" } else if prefix.is_some() { b"@" } else { b"" });
         let dotted = plain[name..end].contains(&b'.') && (prefix.is_some() || start < i);
-        if web && matches!(plain.get(end), Some(b'/' | b'?' | b'#')) {
+        // An e-mail address with a "/" after its name is none (the reference tags nothing there); after "mailto:"
+        // what follows the "/" belongs to the address, as on the web (FUN_00e3ed50).
+        if prefix.is_none() && dotted && plain.get(end) == Some(&b'/') {
+            i = end;
+            continue;
+        }
+        if (web && matches!(plain.get(end), Some(b'/' | b'?' | b'#'))) || (prefix.is_some() && plain.get(end) == Some(&b'/')) {
             end = run(end, b"/%?&=#~+:@");
         }
         while end > name && matches!(plain[end - 1], b'.' | b':' | b'?') {
@@ -2459,6 +2465,9 @@ mod tests {
             ("Go to https://www.a.org/b?c=d&e=1#f. Then", "Go to {https://www.a.org/b?c=d&e=1#f}. Then"),
             ("mail <me.you@a.org>, please", "mail {<me.you@a.org>}, please"),
             ("mailto:me@a.org now", "{mailto:me@a.org} now"),
+            // What follows a "/" belongs to a mailto address; a bare e-mail address with a "/" after it is none.
+            ("mailto:me@a.org/x?y now", "{mailto:me@a.org/x?y} now"),
+            ("see me@a.org/x now", "see me@a.org/x now"),
             ("a@b, http://localhost and mailto", "a@b, http://localhost and mailto"),
             ("\x10http://a.org/\x10http://a.org\x10 on", "{http://a.org} on"),
             ("\x10http://a.org/\x10the site\x10 on", "the site ({http://a.org/}) on"),

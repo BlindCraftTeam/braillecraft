@@ -11,6 +11,7 @@ src/lib.rs:
   its result and its end, so the result's text stays in its paragraphs and an inner field's instruction is not text.
 - A note whose mark was typed by the user is found by its place.
 - A link with an address and a place in it keeps the address, and a quoted text with spaces in its instruction is one.
+- A language number whose language part is 0 (no language) is no language.
 - The tests, which need files of WordCraft's repository, are left out.
 
 Cargo.toml: the workspace's versions written out; no lint settings and no test dependencies.

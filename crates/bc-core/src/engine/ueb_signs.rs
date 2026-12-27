@@ -1,7 +1,8 @@
 //! UEB for the print signs the UEB tables have no rule for. The tables were made with rules for the signs of their
 //! time; any other sign came out as "ch" and a letter or two, from the bytes of its code. The list (ueb_signs.txt) gives
 //! those signs their braille, and a UEB table gets a rule for each one that it lacks as it is read. The Nemeth tables
-//! have rules for most of them, and get the few they lack the same way.
+//! have rules for most of them, and get twelve the same way (script and German letters, two relations); any other sign
+//! a Nemeth table lacks keeps that table's own form, the sign's code number in a shape.
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashSet};

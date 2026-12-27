@@ -21,6 +21,18 @@ pub struct PageNumber {
     pub roman: bool,
 }
 
+impl PageNumber {
+    /// The number as the embossing progress window names the page (the reference's FUN_00820370): the prefix letter
+    /// and the number, or an upper-case roman numeral.
+    pub fn label(&self) -> String {
+        if self.roman {
+            crate::format::roman_numeral(self.number as usize).to_uppercase()
+        } else {
+            format!("{}{}", self.letter.filter(|c| *c != ' ').map(String::from).unwrap_or_default(), self.number)
+        }
+    }
+}
+
 /// An end of a range left open ("-5", "5-").
 const OPEN: i64 = i64::MAX;
 
@@ -238,6 +250,13 @@ pub fn parse_range(text: &str, page_count: usize, numbers: Option<&[PageNumber]>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_page_number_s_label() {
+        assert_eq!(PageNumber { number: 4, letter: None, roman: false }.label(), "4");
+        assert_eq!(PageNumber { number: 2, letter: Some('p'), roman: false }.label(), "p2");
+        assert_eq!(PageNumber { number: 3, letter: None, roman: true }.label(), "III");
+    }
 
     #[test]
     fn page_ranges_read_as_specified() {

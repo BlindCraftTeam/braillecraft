@@ -107,6 +107,11 @@ pub fn held(c: char) -> char {
     }
 }
 
+/// Text put in a document by its characters, each as the document holds it (`held`).
+pub fn held_text(text: &str) -> String {
+    text.chars().map(held).collect()
+}
+
 fn push_code(out: &mut Vec<u8>, code: i64) {
     if code >= 0x100 {
         out.push((code >> 8) as u8);

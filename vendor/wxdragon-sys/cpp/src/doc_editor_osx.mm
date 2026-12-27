@@ -163,6 +163,19 @@ static NSRect ScreenRect(DocEditor* e, const wxRect& r)
     return ScreenRect(e, e->RowRect(r1, c1, wxMax(c2, c1 + 1)));
 }
 
+// Where an input method puts its candidate window: by the caret. (wxWidgets answers an empty rectangle, which puts
+// the window in the screen's corner.)
+- (NSRect)firstRectForCharacterRange:(NSRange)range actualRange:(NSRangePointer)actual
+{
+    DocEditor* e = EditorOf(self);
+    if (!e) return NSZeroRect;
+    if (actual) *actual = range;
+    const NSRange sel = [(id)self accessibilitySelectedTextRange];
+    int r = 0, c = 0;
+    e->PlaceOf((int)(sel.location + sel.length), &r, &c);
+    return ScreenRect(e, e->RowRect(r, c, c + 1));
+}
+
 - (NSRange)accessibilityRangeForPosition:(NSPoint)point
 {
     DocEditor* e = EditorOf(self);
@@ -239,6 +252,7 @@ static Class SubclassOf(Class base)
         @selector(accessibilityFrameForRange:),
         @selector(accessibilityRangeForPosition:),
         @selector(isAccessibilityFocused),
+        @selector(firstRectForCharacterRange:actualRange:),
     };
     for (SEL s : selectors) {
         Method m = class_getInstanceMethod([BCDocEditorAccess class], s);

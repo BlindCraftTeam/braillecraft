@@ -54,6 +54,19 @@ impl PrinterSetup {
     /// The settings section Global, Printer Setup is kept in.
     pub const SECTION: &'static str = "Printer";
 
+    /// What Printer Setup says when the margins leave no page (BrailleCraft's own check; the reference leaves it to
+    /// the system's Page Setup dialog).
+    pub const MARGINS_MESSAGE: &'static str = crate::mark!("The margins overlap or they are off the paper. Enter a different margin size.");
+
+    /// The margins leave some of the paper between them, across and down, with the paper turned as chosen.
+    pub fn margins_fit(&self) -> bool {
+        // The paper in thousandths of an inch (254 tenths of a millimetre to the inch).
+        let inch = |tenths: i32| i64::from(tenths) * 1000 / 254;
+        let (w, h) = if self.landscape { (self.paper.1, self.paper.0) } else { self.paper };
+        let [left, top, right, bottom] = self.margins.map(i64::from);
+        left + right < inch(w) && top + bottom < inch(h)
+    }
+
     /// The setup as one settings value: paper, orientation, margins, unit (empty when the margins were never
     /// stored), page size, then the printer's name.
     pub fn to_text(&self) -> String {
@@ -194,6 +207,18 @@ pub fn parse_margin(text: &str, metric: bool) -> Option<i32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn margins_wider_than_the_paper_do_not_fit() {
+        let letter = |margins, landscape| PrinterSetup { paper: (2159, 2794), margins, landscape, ..PrinterSetup::default() };
+        assert!(letter([1000, 1000, 1000, 1000], false).margins_fit());
+        // 8.5 inches across: 4.25 and 4.25 leave nothing.
+        assert!(!letter([4250, 1000, 4250, 1000], false).margins_fit());
+        assert!(!letter([1000, 6000, 1000, 5000], false).margins_fit());
+        // Turned, the paper is 11 inches across and 8.5 down.
+        assert!(letter([4250, 1000, 4250, 1000], true).margins_fit());
+        assert!(!letter([1000, 4250, 1000, 4250], true).margins_fit());
+    }
 
     #[test]
     fn setup_text_round_trip() {

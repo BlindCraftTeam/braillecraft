@@ -25,6 +25,11 @@ import. Changes, in src/lib.rs unless said otherwise, each marked with a "Braill
   empty, an operator with too few operands is left out, and text in a font that is not there is left out.
 - Fonts are kept by their dictionary, as a form XObject can give a name of its page to another font.
 - Color spaces and color functions are not read (BrailleCraft takes the text only).
+- A font's MissingWidth is read from its FontDescriptor; a Type 3 font's widths are scaled by its FontMatrix; a
+  descriptor's Descent is taken as below the line whatever its sign, and Courier, Helvetica, Arial and Times without a
+  descriptor have their own.
+- The named character maps GB-H, GB-V, KSC-H, KSC-V, H and V (two bytes of seven bits, read through the EUC form of
+  their sets) and the UTF8 and UTF32 maps are read.
 
 Known, unchanged: a form XObject's content starts from an identity matrix (its /Matrix and the page's current matrix
 are not applied), and page /Rotate is not applied; BrailleCraft applies the page rotation itself.

@@ -789,6 +789,14 @@ mod tests {
         assert_eq!(semitic.translate(&crate::internal::decode(&[0xbd, 0x20, 0xe2])).unwrap(), "\u{1c}lng~am\u{1f}***dbd??* ");
     }
 
+    /// The Albanian table's unknown-character mode is 0, which the reference's loader reads as 1: a character the
+    /// table does not know is taken as the table's default character, with that character's rules.
+    #[test]
+    fn unknown_character_mode_0_tries_the_default_characters_rules() {
+        let albanian = shipped("albanian-basic-forward.bmt");
+        assert_eq!(albanian.translate("a \u{a2} b").unwrap(), "a 9 b");
+    }
+
     #[test]
     fn missing_tables_and_characters_are_reported() {
         let dir = std::env::temp_dir().join("bc-engine-no-tables");

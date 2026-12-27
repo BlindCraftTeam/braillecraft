@@ -114,6 +114,7 @@ pub fn new_document(kind: DocKind, name: Option<String>, shown: &Shown) -> u64 {
         lines,
         emb_page: (default_cells, default_lines),
         print_page,
+        print_page_own: false,
         page_numbers,
         pages: None,
         ed,

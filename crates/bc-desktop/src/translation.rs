@@ -469,6 +469,11 @@ pub fn forward_at(pair: &[String], text: &Shown, caret: Option<usize>, enc: &Enc
 
 /// `back`, and where the caret at place `caret` of `text` stands in the print.
 pub fn back_at(pair: &[String], text: &Shown, caret: Option<usize>, enc: &Encoding, styles: &StyleTable) -> Result<(Shown, usize), String> {
+    // North American text goes to the engine as it is, as the reference's does and the web's: a character that is
+    // only another way to write a cell (a brace, a tilde) is not a cell there.
+    if enc.id == encodings::DEFAULT {
+        return translate(pair, text, caret, styles, false);
+    }
     translate(pair, &convert_braille(text, enc, encodings::find(encodings::DEFAULT)), caret, styles, false)
 }
 

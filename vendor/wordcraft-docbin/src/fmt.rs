@@ -96,8 +96,12 @@ pub(crate) fn ico(i: u8) -> Option<Rgb> {
     ICO.get(i as usize).copied()
 }
 
-/// BrailleCraft: the two-letter code of a language number's main language; none (0) is Word's own language, English.
+/// BrailleCraft: the two-letter code of a language number's main language. A number with no main language (0) names
+/// none: the text keeps the language it had (the reference's reader, at its call of FUN_00e02850).
 fn language(lid: u16) -> Option<&'static str> {
+    if lid & 0x3FF == 0 {
+        return None;
+    }
     const CODES: [&str; 55] = [
         "en", "ar", "bg", "ca", "zh", "cs", "da", "de", "el", "en", "es", "fi", "fr", "he", "hu", "is", "it", "ja", "ko", "nl", "no", "pl", "pt",
         "", "ro", "ru", "", "sk", "sq", "sv", "th", "tr", "ur", "", "uk", "", "sl", "et", "lv", "lt", "", "fa", "", "", "", "eu", "", "mk", "", "",

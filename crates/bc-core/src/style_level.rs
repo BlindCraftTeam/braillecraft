@@ -65,15 +65,35 @@ fn shifted(m: usize, s: usize, e: usize, new_len: usize) -> usize {
 /// limit is the one in force when the line was laid out), read as an unsigned byte; -1 or not given reads as 255
 /// (no limit), so 0 lets no level through and 256 wraps to 0.
 pub fn max_level(running: &str, line_start: usize) -> u32 {
+    max_level_with(running, line_start, None)
+}
+
+/// `max_level`, with the document's styles: a [hi] among the codes of a style begun or ended before the line counts
+/// as one written in the text there, as the layout reads it (the reference asks the layout for the limit in force,
+/// FUN_00837a70).
+pub fn max_level_with(running: &str, line_start: usize, styles: Option<&crate::engine::StyleTable>) -> u32 {
     let caret = line_start;
     let r: Vec<char> = running.chars().collect();
+    let codes: std::collections::HashMap<String, (String, String)> = styles
+        .map(|t| t.entries().map(|(name, begin, end)| (name.to_ascii_lowercase(), (begin, end))).collect())
+        .unwrap_or_default();
     let mut m: i64 = -1;
+    let hi = |name: &str, m: &mut i64| {
+        if name.starts_with("hi") && name.len() == 2 || name.starts_with("hi") && !name.as_bytes()[2].is_ascii_alphabetic() {
+            let params: Vec<&str> = name[2..].split(':').collect();
+            *m = params.get(6).map_or(-1, |v| v.trim().parse::<i64>().unwrap_or(-1));
+        }
+    };
     let mut p = 0;
     while p < caret.min(r.len()) {
         if let Some((name, after)) = code_at(&r, p) {
-            if name.starts_with("hi") && name.len() == 2 || name.starts_with("hi") && !name.as_bytes()[2].is_ascii_alphabetic() {
-                let params: Vec<&str> = name[2..].split(':').collect();
-                m = params.get(6).map_or(-1, |v| v.trim().parse::<i64>().unwrap_or(-1));
+            hi(&name, &mut m);
+            let style = name.strip_prefix("es~").map(|n| (n, true)).or_else(|| name.strip_prefix("ee~").map(|n| (n, false)));
+            if let Some((begin, end)) = style.and_then(|(n, _)| codes.get(&n.to_ascii_lowercase())) {
+                let text = if style.is_some_and(|s| s.1) { begin } else { end };
+                for code in text.split('[').skip(1).filter_map(|c| c.split(']').next()) {
+                    hi(&code.to_ascii_lowercase(), &mut m);
+                }
             }
             p = after;
         } else {
@@ -190,7 +210,10 @@ pub fn change(running: &str, anchor: usize, caret: usize, has_selection: bool, s
         c_mark = shifted(c_mark, s, e, new.len());
         a_mark = shifted(a_mark, s, e, new.len());
         e_mark = e_mark.map(|m| shifted(m, s, e, new.len()));
-        pass_from = shifted(s_mark, s, e, new.len()).max(s + new.len());
+        // A code put in right at the selection's start is read again by the pass, with the codes after it as one
+        // run, as the reference's pass does (it starts at the selection's start): no second code is left beside it.
+        // A code changed there is not read again (the reference would step it twice; BrailleCraft's choice).
+        pass_from = if found.is_none() && s == s_mark { s } else { shifted(s_mark, s, e, new.len()).max(s + new.len()) };
         changed = true;
     } else {
         beep = true;
@@ -355,6 +378,11 @@ mod tests {
         assert_eq!((o.beep, o.changed), (true, false));
         assert_eq!(max_level("\x1chi\x1f", 4), 255);
         assert_eq!(max_level("\x1chi1:1:0:0:0:0:256\x1f", 20), 0);
+        // A [hi] among a style's codes counts where the style begins or ends.
+        let styles = crate::engine::StyleTable::from_text([("1-3.", "[hi1:3:0:0:0:0:1]", "[hi]")]);
+        assert_eq!(max_level_with("\x1ces~1-3.\x1fa", 10, Some(&styles)), 1);
+        assert_eq!(max_level_with("\x1ces~1-3.\x1fa\x1cee~1-3.\x1fb", 20, Some(&styles)), 255);
+        assert_eq!(max_level_with("\x1ces~1-3.\x1fa", 10, None), 255);
     }
 
     #[test]
@@ -385,9 +413,10 @@ mod tests {
     fn a_selection_renumbers_every_code_run() {
         let t = "\x1ces~h.\x1f\x1chl1\x1fa\x1chl2\x1f\x1c<\x1fb\x1chl3\x1fc";
         let o = change(t, 7, t.chars().count(), true, 1, 0, None, 3);
-        // The level at the selection start (1, no code before it) gives a new [hl2] at the caret's edit; then each
-        // run inside moves up; the last leaves the range and becomes [<] with a beep.
-        assert_eq!(o.running, "\x1ces~h.\x1f\x1chl2\x1f\x1chl2\x1fa\x1chl3\x1fb\x1c<\x1fc");
+        // The level at the selection start (1, no code before it) gives a new [hl2] at the caret's edit, which the
+        // pass reads again with the [hl1] after it as one run: one [hl2]. Then each run inside moves up; the last
+        // leaves the range and becomes [<] with a beep. (The reference's result, FUN_00837590.)
+        assert_eq!(o.running, "\x1ces~h.\x1f\x1chl2\x1fa\x1chl3\x1fb\x1c<\x1fc");
         assert!(o.beep && o.changed);
         assert_eq!((o.anchor, o.caret), (7, o.running.chars().count()));
     }

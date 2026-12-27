@@ -676,12 +676,17 @@ class EditingWindow(NVDAObject):
 				speech.speakMessage(cellName(ch))
 		if echo in (3, 4) and ch in " \t" and self._lastTyped not in " \t\r\n":
 			# Once the program has translated the line with the finished word in it.
-			wx.CallLater(150, self._speakCompletedWord)
+			wx.CallLater(150, self._speakCompletedWord, ch, time.monotonic() + 2)
 		self._lastTyped = ch
 
 	_lastTyped = " "
 
-	def _speakCompletedWord(self):
+	def _speakCompletedWord(self, ch, until):
+		# The program puts the space in the text and renews the translated line in one step, so the line is the new
+		# one as soon as the space stands before the caret. A slow computer is waited for, two seconds at most.
+		if ch == " " and self._beforeCaret()[-1:] != " " and time.monotonic() < until and api.getFocusObject() is self:
+			wx.CallLater(30, self._speakCompletedWord, ch, until)
+			return
 		self.appModule.speakCompletedBrailleWord(self._docs())
 
 	# In six-key entry the keys f d s j k l reach NVDA as letters, while the program types one cell for the keys held

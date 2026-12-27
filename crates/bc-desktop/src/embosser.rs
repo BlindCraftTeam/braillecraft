@@ -305,7 +305,9 @@ pub fn elekul_job(
         Target::File(p) => Some(p.to_string_lossy().into_owned()),
         _ => None,
     };
-    let tool = p55::tool_location(s).map(std::path::PathBuf::from).filter(|p| p.is_file());
+    // A setup with custom start or end codes is not sent through the tool: the reference runs it only when the setup
+    // has no custom codes (dxemb FUN_100357c0), and the tool would emboss the codes as text.
+    let tool = p55::tool_location(s).map(std::path::PathBuf::from).filter(|p| p.is_file() && !s.custom_codes);
     Ok(match tool {
         Some(exe) if !output.as_deref().is_some_and(p55::writes_xml) => {
             let order = p55::page_order(sides.len(), false, s.reverse_order, options.interpoint);
@@ -314,7 +316,15 @@ pub fn elekul_job(
             // writer FUN_100353c0 follows the same rules); the copies go to the tool.
             // With a banner page the copies go in the text, as the tool would make the banner with each.
             let (written, copies) = if options.banner.is_some() { (copies, 1) } else { (1, copies) };
-            let text = bc_core::emboss::job(options, &ordered, written);
+            // The tool's text has the reference's own padding (FUN_100353c0): the binding margin less the embosser's
+            // left margin, and on the even sides of an interpoint job what the form leaves at the right, form cells -
+            // cells - binding + left margin. The tool breaks a line longer than the form.
+            let padded = bc_core::emboss::Options {
+                automated: false,
+                device_right: form.maximum.0 + options.device_left,
+                ..options.clone()
+            };
+            let text = bc_core::emboss::job(&padded, &ordered, written);
             bc_core::emboss::JobPieces::whole(run_tool(&exe, &text, copies, p55::vertical_shift(s.vshift, month0), &form.id)?)
         }
         _ => p55::job(s, form, options, sides, copies, output.as_deref(), month0),

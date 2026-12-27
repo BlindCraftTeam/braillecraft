@@ -276,6 +276,7 @@ impl Writer<'_> {
                 self.flush();
                 let outer = self.in_table;
                 self.in_table = true;
+                let start = self.out.len();
                 self.out.push_str(&code("htbs"));
                 let mut first = true;
                 for row in &t.rows {
@@ -283,10 +284,11 @@ impl Writer<'_> {
                         if k > 0 {
                             self.out.push_str(&code(">"));
                         }
-                        for b in &cell.blocks {
+                        for (j, b) in cell.blocks.iter().enumerate() {
                             if let Block::Para(p) = &**b {
                                 // A paragraph after a row end or a paragraph mark in a cell; the first one of a later
                                 // cell follows its tab code instead.
+                                let opens = if first { start } else { self.out.len() };
                                 if !first && !self.out.ends_with(&code(">")) {
                                     self.out.push_str(&code("<"));
                                 }
@@ -295,6 +297,11 @@ impl Writer<'_> {
                                 self.out.push_str(&label);
                                 let text = self.runs(p, None);
                                 self.out.push_str(&text);
+                                // A paragraph with text that ends at a paragraph mark, not at its cell's end, has a
+                                // line code before the code that opened it (FUN_00dfec80 with its in-table flag).
+                                if j + 1 < cell.blocks.len() && !(label.is_empty() && text.is_empty()) {
+                                    self.out.insert_str(opens, &code("l"));
+                                }
                             } else {
                                 self.block(b);
                             }
@@ -544,7 +551,10 @@ impl Writer<'_> {
                 }
                 // INFERENCE (STILL UNKNOWN B20-3, the language name table): the model's language tag, its first
                 // part, as the docx chain writes it.
-                let lang = cp.lang.as_deref().map(|l| l.split('-').next().unwrap_or("").to_string()).unwrap_or_default();
+                // The language is the run's own or its styles'; a run with none keeps the one before, and a switch
+                // waits for a character above '@' (FUN_00e02850, and the loop that calls it).
+                let lang = if (ch as u32) > 0x40 { self.doc.styles.resolve_char(style_id, cp).lang } else { None };
+                let lang = lang.as_deref().map(|l| l.split('-').next().unwrap_or("").to_string()).unwrap_or_default();
                 if !opt.ignore_lang && !lang.is_empty() && lang != self.lang {
                     out.push_str(&code(&format!("lng~{lang}")));
                     self.lang = lang;
@@ -1358,6 +1368,12 @@ mod tests {
     }
 
     #[test]
+    fn doc_import_writes_a_line_code_before_a_table_paragraph_that_ends_at_a_paragraph_mark() {
+        let got = String::from_utf8(import(&sample("word-97-table.doc"), MAP, &Options::default()).unwrap()).unwrap().replace(O, "[").replace(C, "]");
+        assert_eq!(got, "[es~para.]Before[ee~para.][l][htbs]One[<]Two[>]Three[l][<]A[<]B[>]C[htbe][es~para.]After[ee~para.]");
+    }
+
+    #[test]
     fn doc_import_writes_styles_emphasis_and_notes() {
         use wordcraft_doc::para::Run;
         let mut doc = wordcraft_docbin::read(&sample("word-97.doc")).unwrap();
@@ -1402,6 +1418,8 @@ mod tests {
             para("\u{FFFC}x\u{FFFC}y", vec![InlineObject::FieldEnd, mark], CharProps::default()),
             para("\u{C}Chapter one", vec![], CharProps { caps: Some(true), ..CharProps::default() }),
             para("H2O", vec![], CharProps { lang: Some("fr".into()), ..CharProps::default() }),
+            // Digits and signs do not switch the language; the first letter does.
+            para("12 (a)", vec![], CharProps { lang: Some("de".into()), ..CharProps::default() }),
         ];
         doc.last_section = SectionProps::default();
         let opt = Options { hard_pages: true, ignore_lang: false, ..Options::default() };
@@ -1409,7 +1427,7 @@ mod tests {
         assert_eq!(
             got,
             "[es~para.]1. One[fr;p~\".]3[ee~para.][es~para.]2. Two[fr;p~\".]5[ee~para.][es~para.]x*y[ee~para.][es~note.]* A note[ee~note.][pg]\
-             [es~para.]CHAPTER ONE[ee~para.][es~para.][lng~fr]H2O[ee~para.]"
+             [es~para.]CHAPTER ONE[ee~para.][es~para.][lng~fr]H2O[ee~para.][es~para.]12 ([lng~de]a)[ee~para.]"
         );
     }
 

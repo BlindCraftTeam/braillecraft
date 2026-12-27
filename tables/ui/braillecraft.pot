@@ -5353,6 +5353,10 @@ msgid "B5 (182 x 257 mm)"
 msgstr ""
 
 #: crates/bc-core/src/printer_setup.rs
+msgid "The margins overlap or they are off the paper. Enter a different margin size."
+msgstr ""
+
+#: crates/bc-core/src/printer_setup.rs
 msgid "Custom ({} x {} mm)"
 msgstr ""
 
@@ -6920,6 +6924,22 @@ msgstr ""
 #: crates/bc-desktop/src/spelling.rs
 #: ui-web/app.js
 msgid "to end of document"
+msgstr ""
+
+#: crates/bc-desktop/src/tiger_driver.rs
+msgid "Failure details:\n"
+msgstr ""
+
+#: crates/bc-desktop/src/tiger_driver.rs
+msgid "Cannot set Tiger Interpoint setting.  You need to set Single Side/Interpoint in the Tiger setup yourself."
+msgstr ""
+
+#: crates/bc-desktop/src/tiger_driver.rs
+msgid "Cannot set Tiger Interpoint setting. Unless you can set up your account to Administer the Tiger printer driver, you will need to set Single Side/Interpoint some other way."
+msgstr ""
+
+#: crates/bc-desktop/src/tiger_driver.rs
+msgid "The printer driver you've selected does not appear to be a Tiger driver.  An attempt will be made to use it anyway."
 msgstr ""
 
 #: crates/bc-desktop/src/translation.rs

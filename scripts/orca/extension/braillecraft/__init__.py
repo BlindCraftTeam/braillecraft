@@ -873,8 +873,9 @@ class BrailleCraft(Extension):
             return SpeechOutputResult.consume_output()  # said already, on a slow computer
         self._word_said = self._word_said or bool(text.strip())
         if docs.is_braille:
-            # Orca counts repeated characters before this hook: "4 ⠀ characters".
-            text = re.sub("(\\d+) ([\u2800-\u28ff]) characters", lambda m: m.group(2) * int(m.group(1)), text)
+            # Orca counts a character repeated four times or more before this hook: "4 ⠀ characters", and for
+            # braille shown in letters "12 \" characters" (a table's guide dots).
+            text = re.sub("(\\d+) ([^a-zA-Z0-9\\s]) characters", lambda m: m.group(2) * int(m.group(1)) if int(m.group(1)) >= 4 else m.group(0), text)
         status = Status(docs.status_text)
         if status.in_table and self._table_key():
             return SpeechOutputResult.consume_output()  # on_region_changed says the entry
