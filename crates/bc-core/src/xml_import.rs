@@ -92,11 +92,12 @@ fn mathml(local: &str, e: &Element, out: &mut Vec<Node>, apply: &mut dyn FnMut(&
     let code = |name: &str, out: &mut Vec<Node>| out.push(empty(&format!("bc:{name}")));
     match local {
         "math" => {
-            code("tcs", out);
+            // Written as a code of the text's own, which leaves the space before it.
+            out.push(empty("bcml:tcs"));
             for c in &e.children {
                 apply(c, out);
             }
-            code("tce", out);
+            out.push(empty("bcml:tce"));
         }
         "msup" => {
             nth(0, out);
@@ -191,6 +192,27 @@ struct Od<'a> {
     /// The list item whose child is being walked.
     item: Option<Item>,
     depth: usize,
+    numbering: Numbering,
+    /// The numbers of the headings.
+    outline: Numbering,
+    /// Walking a heading that is an item of a list.
+    in_list: bool,
+    /// The notes of the paragraph being read, which stand after it.
+    notes: Vec<Node>,
+}
+
+/// What stands between two parts of a list, until the list is made.
+const APART: &str = "#apart";
+
+/// The numbers of the lists of a text, as the program that wrote it counts them.
+#[derive(Default)]
+struct Numbering {
+    /// The number of the last item at each level of the list open.
+    counts: Vec<i64>,
+    /// The style of the list at each level open.
+    styles: Vec<Option<Element>>,
+    /// The counts lists ended with, by their xml:id and by the name of their style ("#" before it).
+    ended: std::collections::HashMap<String, Vec<i64>>,
 }
 
 /// The OpenDocument stylesheet (od.xsl with mathml.xsl, spec B21.2) over content.xml of the package: the tree the
@@ -198,11 +220,10 @@ struct Od<'a> {
 pub fn opendocument(bytes: &[u8]) -> Result<Element, String> {
     let parts = docx::parts(bytes)?;
     let content = docx::xml_part(&parts, "content.xml")?.ok_or("content.xml was not found in the OpenDocument file.")?;
-    let list_styles = docx::xml_part(&parts, "styles.xml")?
-        .and_then(|s| s.at(&["office:styles"]).cloned())
-        .map(|s| s.elements("text:list-style").cloned().collect())
-        .unwrap_or_default();
-    let mut od = Od { parts: &parts, list_styles, automatic: None, ns: Ns::default(), frames: Vec::new(), lists: 0, item: None, depth: 0 };
+    let styles = docx::xml_part(&parts, "styles.xml")?.and_then(|s| s.at(&["office:styles"]).cloned()).unwrap_or_default();
+    let list_styles = styles.elements("text:list-style").cloned().collect();
+    let outline = Numbering { styles: styles.element("text:outline-style").map(|s| Some(s.clone())).into_iter().collect(), ..Numbering::default() };
+    let mut od = Od { parts: &parts, list_styles, automatic: None, ns: Ns::default(), frames: Vec::new(), lists: 0, item: None, depth: 0, numbering: Numbering::default(), outline, in_list: false, notes: Vec::new() };
     let mut root = Element::default();
     od.document(&content, &mut root.children);
     Ok(root)
@@ -225,7 +246,8 @@ impl Od<'_> {
         }
     }
 
-    /// The children in order; a table cell's level counts the cells before it (number-columns-repeated taken in).
+    /// The children in order; a table cell's level counts the cells before it (number-columns-repeated taken in). All its
+    /// paragraphs are its text (the original's stylesheet wrote the first one only).
     fn children(&mut self, e: &Element, out: &mut Vec<Node>) {
         let saved = self.item.take();
         let mut cells = 0usize;
@@ -234,7 +256,19 @@ impl Od<'_> {
                 if self.ns.of(&cell.name) == (TABLE, "table-cell") {
                     let pushed = self.ns.push(cell);
                     out.push(empty(&format!("bc:hl{}", cells + 1)));
-                    out.push(Node::Text(cell.element("text:p").map(|p| p.text()).unwrap_or_default()));
+                    let mut paragraphs = Vec::new();
+                    outermost(cell, &|e| matches!(self.ns.of(&e.name), (TEXT, "p" | "h")), &mut paragraphs);
+                    let mut begun = false;
+                    for p in paragraphs {
+                        let mut text = el("p");
+                        self.style_or_children(p, &mut text);
+                        if says(&text) {
+                            if std::mem::replace(&mut begun, true) {
+                                out.push(Node::Text(" ".into()));
+                            }
+                            out.append(&mut text.children);
+                        }
+                    }
                     self.ns.pop(pushed);
                     cells += cell.attr("table:number-columns-repeated").and_then(|n| n.parse().ok()).unwrap_or(1);
                     continue;
@@ -243,6 +277,171 @@ impl Od<'_> {
             self.node(c, out);
         }
         self.item = saved;
+    }
+
+    /// A list as the other imports write one: a level for each list in a list, an item's number (or the sign before it)
+    /// and a space before its text. A heading or a table in it stands outside, between two parts of the list.
+    /// BrailleCraft's own: the original wrote a number for some files only, and with no space.
+    fn whole_list(&mut self, e: &Element, out: &mut Vec<Node>) {
+        let mut inside = Vec::new();
+        self.items(e, &mut inside);
+        let mut list = el("list");
+        let end = |list: &mut Element, out: &mut Vec<Node>| {
+            if !list.children.is_empty() {
+                out.push(Node::Element(std::mem::replace(list, el("list"))));
+            }
+        };
+        for n in inside {
+            match n {
+                Node::Element(apart) if apart.name == APART => {
+                    end(&mut list, out);
+                    out.extend(apart.children);
+                }
+                n => list.children.push(n),
+            }
+        }
+        end(&mut list, out);
+    }
+
+    fn items(&mut self, e: &Element, out: &mut Vec<Node>) {
+        let level = self.numbering.styles.len() + 1;
+        let name = e.attr("text:style-name");
+        let style = match name {
+            Some(n) => self.list_style(n),
+            None => self.numbering.styles.last().cloned().flatten(),
+        };
+        if level == 1 {
+            let goes_on = e.attr("text:continue-numbering") == Some("true");
+            let key = e.attr("text:continue-list").map(str::to_string).or_else(|| Some(format!("#{}", name?)).filter(|_| goes_on));
+            self.numbering.counts = key.and_then(|k| self.numbering.ended.get(&k).cloned()).unwrap_or_default();
+        } else if e.attr("text:continue-numbering") != Some("true") {
+            self.numbering.counts.truncate(level - 1);
+        }
+        self.numbering.styles.push(style);
+        for item in e.element_children() {
+            let kind = local(&item.name);
+            if !matches!(kind, "list-item" | "list-header") {
+                continue;
+            }
+            let pushed = self.ns.push(item);
+            let (mut begun, mut inner) = (false, false);
+            for c in item.element_children() {
+                match local(&c.name) {
+                    "list" => {
+                        self.items(c, out);
+                        inner = true;
+                    }
+                    "p" => {
+                        let own = c.attr("text:style-name").and_then(|n| self.paragraph_list(n));
+                        let label = if begun || kind == "list-header" { String::new() } else { self.label(level, item.attr("text:start-value"), own.as_ref()) };
+                        let mut p = el("p");
+                        self.style_or_children(c, &mut p);
+                        if !says(&p) && label.is_empty() {
+                            continue;
+                        }
+                        // After a list in the item, its own level again.
+                        out.push(if begun && !std::mem::take(&mut inner) { empty("bc:l") } else { empty(&format!("bc:hl{level}")) });
+                        if !label.is_empty() {
+                            out.push(Node::Text(label + " "));
+                        }
+                        out.append(&mut p.children);
+                        begun = true;
+                        if !self.notes.is_empty() {
+                            out.push(with(APART, std::mem::take(&mut self.notes)));
+                            inner = true;
+                        }
+                    }
+                    kind_of => {
+                        let mut apart = el(APART);
+                        let own = c.attr("text:style-name").and_then(|n| self.paragraph_list(n));
+                        let label = if begun || kind == "list-header" || kind_of != "h" { String::new() } else { self.label(level, item.attr("text:start-value"), own.as_ref()) };
+                        self.in_list = true;
+                        self.walk(c, &mut apart.children);
+                        self.in_list = false;
+                        if let (Some(Node::Element(h)), false) = (apart.children.first_mut(), label.is_empty()) {
+                            h.children.insert(0, Node::Text(label + " "));
+                        }
+                        if !apart.children.is_empty() {
+                            out.push(Node::Element(apart));
+                            (begun, inner) = (true, true);
+                        }
+                    }
+                }
+            }
+            self.ns.pop(pushed);
+        }
+        self.numbering.styles.pop();
+        if level == 1 {
+            let counts = std::mem::take(&mut self.numbering.counts);
+            for key in [e.attr("xml:id").map(str::to_string), name.map(|n| format!("#{n}"))].into_iter().flatten() {
+                self.numbering.ended.insert(key, counts.clone());
+            }
+        }
+    }
+
+    /// The list style a paragraph's automatic style names.
+    fn paragraph_list(&self, name: &str) -> Option<Element> {
+        let style = self.automatic.as_ref()?.elements("style:style").find(|s| s.attr("style:name") == Some(name))?;
+        self.list_style(style.attr("style:list-style-name").filter(|n| !n.is_empty())?)
+    }
+
+    /// The number of a heading outside a list, by the document's numbering of its chapters.
+    fn heading_number(&mut self, e: &Element) -> String {
+        let level = e.attr("text:outline-level").and_then(|l| l.parse::<usize>().ok()).unwrap_or(1).clamp(1, 10);
+        if self.outline.styles.is_empty() || e.attr("text:is-list-header") == Some("true") {
+            return String::new();
+        }
+        // A style of its own with no list has no number.
+        let style = e.attr("text:style-name").and_then(|n| self.automatic.as_ref()?.elements("style:style").find(|s| s.attr("style:name") == Some(n)));
+        if style.is_some_and(|s| s.attr("style:list-style-name") == Some("")) {
+            return String::new();
+        }
+        std::mem::swap(&mut self.outline, &mut self.numbering);
+        let start = e.attr("text:start-value").or((e.attr("text:restart-numbering") == Some("true")).then_some("1"));
+        let label = self.label(level, start, None);
+        std::mem::swap(&mut self.outline, &mut self.numbering);
+        label
+    }
+
+    /// The number or sign of the item just begun at `level`, by the paragraph's list style or the list's.
+    fn label(&mut self, level: usize, start: Option<&str>, own: Option<&Element>) -> String {
+        let style = own.or_else(|| self.numbering.styles.last().and_then(Option::as_ref));
+        let at = |level: usize| {
+            let level = level.to_string();
+            style.and_then(|s| s.element_children().find(|d| d.attr("text:level") == Some(level.as_str())))
+        };
+        let first = |level: usize| at(level).and_then(|d| d.attr("text:start-value")).and_then(|v| v.trim().parse().ok()).unwrap_or(1i64);
+        let counts = &mut self.numbering.counts;
+        counts.truncate(level);
+        while counts.len() + 1 < level {
+            counts.push(first(counts.len() + 1));
+        }
+        let next = start.and_then(|v| v.trim().parse().ok()).unwrap_or_else(|| counts.get(level - 1).map_or_else(|| first(level), |n| n.saturating_add(1)));
+        counts.truncate(level - 1);
+        counts.push(next);
+        let Some(own) = at(level) else { return String::new() };
+        if !matches!(local(&own.name), "list-level-style-number" | "outline-level-style") {
+            // A sign of a symbol font has no meaning outside it.
+            return match own.attr("text:bullet-char") {
+                Some(c) if c.chars().any(|c| ('\u{e000}'..'\u{f900}').contains(&c)) => "\u{2022}".into(),
+                Some(c) => c.trim().into(),
+                None => String::new(),
+            };
+        }
+        let written = |level: usize| {
+            let kind = match at(level)?.attr("style:num-format").unwrap_or("") {
+                "" => return None,
+                f => Kind::of_type(f).unwrap_or(Kind::Decimal),
+            };
+            Some(kind.number(*counts.get(level - 1)?))
+        };
+        if written(level).is_none() {
+            return String::new();
+        }
+        let shown = own.attr("text:display-levels").and_then(|d| d.parse::<usize>().ok()).unwrap_or(1).clamp(1, level);
+        let numbers: Vec<String> = (level + 1 - shown..=level).filter_map(written).collect();
+        let side = |n: &str| own.attr(n).unwrap_or("");
+        format!("{}{}{}", side("style:num-prefix"), numbers.join("."), side("style:num-suffix")).trim().to_string()
     }
 
     /// A list's children: each list item knows whether one came before it.
@@ -269,6 +468,11 @@ impl Od<'_> {
         self.lists -= 1;
     }
 
+    /// The notes of what was just written.
+    fn notes_after(&mut self, out: &mut Vec<Node>) {
+        out.append(&mut self.notes);
+    }
+
     fn walk(&mut self, e: &Element, out: &mut Vec<Node>) {
         let pushed = self.ns.push(e);
         let (uri, local) = self.ns.of(&e.name);
@@ -286,16 +490,17 @@ impl Od<'_> {
             }
             (TEXT, "p") => {
                 let mut p = el("p");
-                if e.text().trim().is_empty() {
-                    out.push(empty("br"));
-                } else if self.frames.iter().any(|c| c == "title" || c == "subtitle") {
+                if self.frames.iter().any(|c| c == "title" || c == "subtitle") {
                     p.attrs.push(("class".into(), "title".into()));
                     self.children(e, &mut p.children);
-                    out.push(Node::Element(p));
                 } else {
                     self.style_or_children(e, &mut p);
+                }
+                // One with nothing in it only keeps others apart. (The original wrote a code for it that no style has.)
+                if says(&p) {
                     out.push(Node::Element(p));
                 }
+                self.notes_after(out);
             }
             (TEXT, "span") => {
                 let mut span = el("span");
@@ -305,20 +510,56 @@ impl Od<'_> {
             (TEXT, "h") => {
                 if !e.text().trim().is_empty() {
                     let mut h = el(&format!("h{}", e.attr("text:outline-level").unwrap_or("")));
+                    let number = if self.in_list { String::new() } else { self.heading_number(e) };
+                    if !number.is_empty() {
+                        h.children.push(Node::Text(number + " "));
+                    }
                     self.style_or_children(e, &mut h);
                     out.push(Node::Element(h));
+                    self.notes_after(out);
                 }
+            }
+            // A note: its number raised in the text, and the note after the paragraph, as in a Word document.
+            (TEXT, "note") => {
+                let part = |name: &str| e.element_children().find(|c| self::local(&c.name) == name);
+                let number = part("note-citation").map(|c| c.text().trim().to_string()).unwrap_or_default();
+                out.extend([empty("bcml:ps"), Node::Text(number.clone()), empty("bcml:pe")]);
+                let outer = std::mem::take(&mut self.notes);
+                let mut body = Vec::new();
+                if let Some(b) = part("note-body") {
+                    self.children(b, &mut body);
+                }
+                if let Some(Node::Element(p)) = body.first_mut().filter(|_| !number.is_empty()) {
+                    p.children.insert(0, Node::Text(number + " "));
+                }
+                self.notes = outer;
+                self.notes.push(with("bc:note", body));
             }
             // text:c (the count of spaces) is not read: the recipe's scripts leave one space of several, as for Word.
             (TEXT, "s") => out.push(Node::Text(" ".into())),
             // (The original's stylesheet writes nothing for a tab.)
             (TEXT, "tab") => out.push(empty("bc:tab")),
-            (TEXT, "line-break") => out.push(empty("br")),
+            (TEXT, "line-break") => out.push(empty("bc:l")),
+            // The number written out for programs that do not count; what a change took out, and who changed what when.
+            (TEXT, "number" | "tracked-changes") => {}
+            // A comment's writer and time stand on no page, nor does the comment, as in a Word document; the signs in
+            // the formats of dates are not text either.
+            (OFFICE, "annotation" | "automatic-styles" | "scripts" | "font-face-decls") => {}
+            // How an index is made, before the index itself.
+            (TEXT, l) if l.ends_with("-source") => {}
+            (TEXT, "list") if self.frames.is_empty() && self.lists == 0 => {
+                let outside = std::mem::take(&mut self.numbering.styles);
+                let counts = std::mem::take(&mut self.numbering.counts);
+                self.whole_list(e, out);
+                self.numbering.styles = outside;
+                self.numbering.counts = counts;
+            }
             (TEXT, "list") => self.list(e, out),
             (TABLE, "table") => {
                 let mut o = el("outline.");
                 self.children(e, &mut o.children);
                 out.push(Node::Element(o));
+                self.notes_after(out);
             }
             (DRAW, "object") => {
                 // document(href + "/content.xml"): an object in the package (the href's spaces written %20 are
@@ -340,7 +581,15 @@ impl Od<'_> {
                 if let Some(c) = class {
                     self.frames.push(c.to_string());
                 }
-                self.children(e, out);
+                let mut within = Vec::new();
+                for c in &e.children {
+                    // The words for a formula's picture: the formula itself is there.
+                    let words = matches!(c, Node::Element(c) if matches!(self::local(&c.name), "title" | "desc"));
+                    if !(words && within.iter().any(|n| matches!(n, Node::Element(m) if m.name == "bcml:tcs"))) {
+                        self.node(c, &mut within);
+                    }
+                }
+                out.append(&mut within);
                 if class.is_some() {
                     self.frames.pop();
                 }
@@ -478,6 +727,27 @@ pub fn excel(bytes: &[u8]) -> Result<Element, String> {
 fn cell_text(string: &Element) -> String {
     let texts = |e: &Element| e.element_children().filter(|t| local(&t.name) == "t").map(|t| t.text()).collect::<String>();
     string.element_children().filter(|r| local(&r.name) == "r").fold(texts(string), |all, run| all + &texts(run))
+}
+
+/// The elements `keep` names in `e`, but none inside another of them, nor in a note or a comment.
+fn outermost<'a>(e: &'a Element, keep: &dyn Fn(&Element) -> bool, out: &mut Vec<&'a Element>) {
+    for c in e.element_children() {
+        if keep(c) {
+            out.push(c);
+        } else if !matches!(local(&c.name), "note" | "annotation") {
+            outermost(c, keep, out);
+        }
+    }
+}
+
+/// Whether an element of the tree has something to say: text, or an element other than a style's or a tab.
+fn says(e: &Element) -> bool {
+    e.children.iter().any(|c| match c {
+        Node::Text(t) => !t.trim().is_empty(),
+        Node::Element(e) if matches!(e.name.as_str(), "span" | "b" | "i" | "u") => says(e),
+        Node::Element(e) => !matches!(e.name.as_str(), "bc:tab" | "bc:l"),
+        Node::Pi(_) => true,
+    })
 }
 
 fn local(name: &str) -> &str {

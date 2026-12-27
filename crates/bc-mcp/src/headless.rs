@@ -650,13 +650,13 @@ impl Headless {
                 bc_core::html_export::html(&dxfile::body_bytes(&running), &mut scripts)?
             }
             "mathjax" => {
-                let middle = self.text_export();
+                let middle = bc_core::html_export::mark_lists(&self.text_export());
                 let body = self.script("mathjax.rules")?.run(&middle).map_err(|e| e.to_string())?;
-                bc_core::html_export::with_mathjax(&body)
+                bc_core::html_export::with_mathjax(&bc_core::html_export::with_lists(&body, false))
             }
             "tex" | "latex" => {
-                let middle = self.text_export();
-                self.script("latex.rules")?.run(&middle).map_err(|e| e.to_string())?
+                let middle = bc_core::html_export::mark_lists(&self.text_export());
+                bc_core::html_export::with_lists(&self.script("latex.rules")?.run(&middle).map_err(|e| e.to_string())?, true)
             }
             "md" | "markdown" => {
                 if braille {

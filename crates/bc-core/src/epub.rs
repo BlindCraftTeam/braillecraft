@@ -143,6 +143,8 @@ pub(crate) struct Package {
     pub documents: Vec<String>,
     pub paths: Vec<String>,
     pub pages: Vec<PageTarget>,
+    /// The style sheets: their paths and texts.
+    sheets: Vec<(String, String)>,
 }
 
 /// A print page of the book's page list: the content document's path, the id of the place in it (empty for the
@@ -268,16 +270,26 @@ pub(crate) fn package(bytes: &[u8]) -> Result<Package, String> {
 
     let opf_text = find_part(&parts, &opf_path).map(text_of).unwrap_or_default();
     let (paths, documents) = linear.iter().chain(&supplementary).filter_map(|path| find_part(&parts, path).map(|b| (path.clone(), text_of(b)))).unzip();
-    Ok(Package { opf, opf_text, documents, paths, pages })
+    let sheets = manifest.iter().filter(|(_, _, media)| media == "text/css").filter_map(|(_, path, _)| Some((path.clone(), text_of(find_part(&parts, path)?)))).collect();
+    Ok(Package { opf, opf_text, documents, paths, pages, sheets })
 }
 
 /// Reads the book: its content in reading order as one HTML page, and its metadata.
 pub fn read(bytes: &[u8]) -> Result<Book, String> {
     let package = package(bytes)?;
-    let html = paged(package.documents.iter().zip(&package.paths).map(|(doc, path)| {
+    let mut html = paged(package.documents.iter().zip(&package.paths).map(|(doc, path)| {
         let pages: Vec<&PageTarget> = package.pages.iter().filter(|p| p.path.eq_ignore_ascii_case(path)).collect();
-        content(doc, &pages)
+        let folder = path.rsplit_once('/').map_or(String::new(), |(d, _)| format!("{d}/"));
+        let sheet = |href: &str| {
+            let path = resolve(&folder, href);
+            package.sheets.iter().find(|(p, _)| p.eq_ignore_ascii_case(&path)).map(|(_, css)| css.clone())
+        };
+        content(&crate::list_css::applied(doc, &sheet), &pages)
     }));
+    // A book BrailleCraft wrote has its styles as classes.
+    if package.documents.iter().any(|d| d.contains(crate::web_page::OWN)) {
+        html = html.replacen("<html>", &format!("<html {}>", crate::web_page::OWN), 1);
+    }
     Ok(Book { html, metadata: metadata(&package.opf) })
 }
 

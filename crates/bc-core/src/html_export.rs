@@ -32,7 +32,7 @@ pub fn with_mathjax(body: &[u8]) -> Vec<u8> {
 /// The HTML file bytes from the body and the four scripts in `SCRIPTS` order.
 pub fn html(body: &[u8], scripts: &mut [RuleScript; 4]) -> Result<Vec<u8>, String> {
     let step = |name: &str, s: &mut RuleScript, text: &[u8]| s.run(text).map_err(|e| format!("{name}: {e}"));
-    let text = step(SCRIPTS[0], &mut scripts[0], &lists_and_tables(body, false))?;
+    let text = step(SCRIPTS[0], &mut scripts[0], &lists_and_tables(body))?;
     let text = step(SCRIPTS[1], &mut scripts[1], &text)?;
     let text = html_step(&text);
     let text = step(SCRIPTS[2], &mut scripts[2], &text)?;
@@ -44,7 +44,7 @@ pub fn html(body: &[u8], scripts: &mut [RuleScript; 4]) -> Result<Vec<u8>, Strin
 /// coded export's coded-wrap.rules) run between the italics script and the html step.
 pub fn docx_html(body: &[u8], scripts: &mut [RuleScript; 4], wrap: &mut RuleScript) -> Result<Vec<u8>, String> {
     let step = |name: &str, s: &mut RuleScript, text: &[u8]| s.run(text).map_err(|e| format!("{name}: {e}"));
-    let text = step(SCRIPTS[0], &mut scripts[0], &lists_and_tables(body, true))?;
+    let text = step(SCRIPTS[0], &mut scripts[0], &lists_and_tables(body))?;
     let text = step(SCRIPTS[1], &mut scripts[1], &text)?;
     let text = step("coded-wrap.rules", wrap, &text)?;
     let text = html_step(&text);
@@ -53,14 +53,12 @@ pub fn docx_html(body: &[u8], scripts: &mut [RuleScript; 4], wrap: &mut RuleScri
     Ok(starts(&fixlinks(&text)))
 }
 
-/// What stands before the first item of a numbered list that does not begin with 1, up to its number and a "z".
+/// What stands before the first item of a numbered list that does not count 1, 2, 3 …: up to the letter HTML has for how
+/// it counts, its first number and a "z".
 const START: &str = "zqstartz";
 
-/// The body with the lists and tables the imports write (`web_page`) under the names HTML has for them: a list whose
-/// items all begin with their numbers ("1. ", "2. " …) as a numbered list, and an outline in a table as its rows.
-///
-/// The Word recipe's writers have no first number for a list: with `from_one`, one that begins elsewhere stays as it is.
-fn lists_and_tables(body: &[u8], from_one: bool) -> Vec<u8> {
+/// The codes of a body: where each starts, the place after it, and its name.
+fn codes(body: &[u8]) -> Vec<(usize, usize, &[u8])> {
     let mut codes = Vec::new();
     let mut at = 0;
     while let Some(k) = body[at..].iter().position(|&b| b == 0x1c).map(|k| at + k) {
@@ -68,34 +66,121 @@ fn lists_and_tables(body: &[u8], from_one: bool) -> Vec<u8> {
         codes.push((k, e + 1, &body[k + 1..e]));
         at = e + 1;
     }
+    codes
+}
+
+/// The level of an hl code.
+fn level_of(name: &[u8]) -> Option<usize> {
+    std::str::from_utf8(name.strip_prefix(b"hl")?).ok()?.parse().ok()
+}
+
+/// The body with the levels of its lists as lists in each other, each of level 1. An item goes on after a list in it with
+/// a code of its own level and no number, sign or level of its own (`web_page`).
+fn lists_in_lists(body: &[u8]) -> Vec<u8> {
+    let codes = codes(body);
+    let mut out = Vec::with_capacity(body.len());
+    let mut at = 0;
+    // The levels open in each list open.
+    let mut lists: Vec<Vec<usize>> = Vec::new();
+    for &(from, to, name) in &codes {
+        let new: Option<Vec<u8>> = match name {
+            b"es~list." => {
+                lists.push(Vec::new());
+                None
+            }
+            b"ee~list." => lists.pop().map(|open| [b"\x1cee~list.\x1f".repeat(open.len().saturating_sub(1)), b"\x1cee~list.\x1f".to_vec()].concat()),
+            _ => match (level_of(name), lists.last_mut()) {
+                (Some(level), Some(open)) => {
+                    let mut new = Vec::new();
+                    while open.len() > 1 && open.last().is_some_and(|&l| l > level) {
+                        open.pop();
+                        new.extend_from_slice(b"\x1cee~list.\x1f");
+                    }
+                    match open.last() {
+                        None => open.push(level),
+                        Some(&l) if l < level => {
+                            open.push(level);
+                            new.extend_from_slice(b"\x1ces~list.\x1f");
+                        }
+                        _ => {}
+                    }
+                    new.extend_from_slice(b"\x1chl1\x1f");
+                    Some(new)
+                }
+                _ => None,
+            },
+        };
+        out.extend_from_slice(&body[at..from]);
+        match new {
+            Some(new) => {
+                // The line end at the end of an item is the item's own.
+                let kept = out.trim_ascii_end();
+                if let Some(kept) = kept.strip_suffix(b"\x1cl\x1f") {
+                    out.truncate(kept.len());
+                }
+                out.extend_from_slice(&new);
+            }
+            None => out.extend_from_slice(&body[from..to]),
+        }
+        at = to;
+    }
+    out.extend_from_slice(&body[at..]);
+    out
+}
+
+/// The body with the lists and tables the imports write (`web_page`) under the names HTML has for them: a list whose
+/// items all begin with their numbers ("1. ", "2. " …) as a numbered list, and an outline in a table as its rows.
+fn lists_and_tables(body: &[u8]) -> Vec<u8> {
+    let body = &lists_in_lists(body)[..];
+    let codes = codes(body);
     // What stands in place of each stretch of the body, in order.
     let mut changes: Vec<(usize, usize, Vec<u8>)> = Vec::new();
-    let number = |at: usize| -> Option<(u64, usize)> {
-        let digits = body[at..].iter().take_while(|b| b.is_ascii_digit()).count();
-        let n = std::str::from_utf8(&body[at..at + digits]).ok()?.parse().ok()?;
-        body[at + digits..].starts_with(b". ").then_some((n, at + digits + 2))
+    // An item's number or letter with its point, and where its text begins.
+    let number = |at: usize| -> Option<(&str, usize)> {
+        let label = body[at..].iter().take(15).take_while(|b| b.is_ascii_alphanumeric()).count();
+        let text = std::str::from_utf8(&body[at..at + label]).ok().filter(|l| !l.is_empty())?;
+        body[at + label..].starts_with(b". ").then_some((text, at + label + 2))
     };
-    // The open lists: where the start code is, and where each item's text begins.
-    let mut lists: Vec<(usize, Vec<usize>)> = Vec::new();
+    // The sign an OpenDocument file's lists have before their items; a list of the format has its own.
+    let bullets: Vec<Vec<u8>> = ["\u{2022}", "\u{25e6}", "\u{25cb}", "\u{25cf}", "\u{25aa}", "\u{25a0}", "\u{2013}", "o"]
+        .iter()
+        .filter_map(|b| crate::internal::encode(b).ok())
+        .map(|b| [b, b" ".to_vec()].concat())
+        .collect();
+    // The open lists: where the start code is, where each item's text begins, and the codes after a list in an item.
+    let mut lists: Vec<(usize, Vec<usize>, Vec<usize>)> = Vec::new();
     for (k, &(from, to, name)) in codes.iter().enumerate() {
         match name {
-            b"es~list." => lists.push((k, Vec::new())),
+            b"es~list." => lists.push((k, Vec::new(), Vec::new())),
             b"ee~list." => {
-                let Some((start, items)) = lists.pop() else { continue };
-                let numbers: Vec<(u64, usize)> = items.iter().map_while(|&i| number(i)).collect();
-                let counts = !items.is_empty() && numbers.len() == items.len() && numbers.windows(2).all(|n| n[0].0.checked_add(1) == Some(n[1].0)) && (!from_one || numbers[0].0 == 1);
-                if !counts {
-                    continue;
+                let Some((start, mut items, after)) = lists.pop() else { continue };
+                // What goes on after a list in an item: text with no number where the first item has one.
+                if items.first().is_some_and(|&i| number(i).is_some()) {
+                    for &c in &after {
+                        if number(codes[c].1).is_none() {
+                            items.retain(|&i| i != codes[c].1);
+                            changes.push((codes[c].0, codes[c].1, b"\x1cl\x1f".to_vec()));
+                        }
+                    }
                 }
+                if let Some(bullet) = bullets.iter().find(|b| !items.is_empty() && items.iter().all(|&i| body[i..].starts_with(b))) {
+                    changes.extend(items.iter().map(|&i| (i, i + bullet.len(), Vec::new())));
+                }
+                let numbers: Vec<(&str, usize)> = items.iter().map_while(|&i| number(i)).collect();
+                let labels: Vec<&str> = numbers.iter().map(|n| n.0).collect();
+                let Some((kind, first)) = counted(&labels).filter(|_| numbers.len() == items.len()) else { continue };
                 changes.push((codes[start].0, codes[start].1, b"\x1ces~ol\x1f".to_vec()));
-                for (i, (&item, &(n, text))) in items.iter().zip(&numbers).enumerate() {
-                    changes.push((item, text, if i == 0 && n != 1 { format!("{START}{n}z").into_bytes() } else { Vec::new() }));
+                for (i, (&item, &(_, text))) in items.iter().zip(&numbers).enumerate() {
+                    changes.push((item, text, if i == 0 && (kind, first) != ('1', 1) { format!("{START}{kind}{first}z").into_bytes() } else { Vec::new() }));
                 }
                 changes.push((from, to, b"\x1cee~ol\x1f".to_vec()));
             }
             b"hl1" => {
-                if let Some((_, items)) = lists.last_mut() {
+                if let Some((_, items, after)) = lists.last_mut() {
                     items.push(to);
+                    if k > 0 && codes[k - 1].2 == b"ee~list." {
+                        after.push(k);
+                    }
                 }
             }
             b"es~outline." if k > 0 && codes[k - 1].2 == b"es~table" => {
@@ -154,19 +239,251 @@ fn lists_and_tables(body: &[u8], from_one: bool) -> Vec<u8> {
     out
 }
 
+/// The body for the LaTeX and MathJax recipes, which know no lists or tables: words in the place of their codes, which
+/// `with_lists` turns into the format's own. BrailleCraft's own: the original writes the codes' names as comments.
+pub fn mark_lists(body: &[u8]) -> Vec<u8> {
+    let body = &lists_and_tables(body)[..];
+    let codes = codes(body);
+    let mark = |kind: char, n: usize| format!("zq{kind}{n}qz").into_bytes();
+    let mut out = Vec::with_capacity(body.len());
+    let mut at = 0;
+    // The lists open, and whether the table open is one of rows, with the cells of its row.
+    let mut lists = 0usize;
+    let mut table: Option<usize> = None;
+    for (k, &(from, to, name)) in codes.iter().enumerate() {
+        let mut end = to;
+        let new = match name {
+            b"es~list." => {
+                lists += 1;
+                mark('U', 0)
+            }
+            b"es~ol" => {
+                lists += 1;
+                let (kind, first, _) = codes[k..].iter().find(|c| c.2 == b"hl1").and_then(|c| start_at(&body[c.1..])).unwrap_or(('1', 1, 0));
+                mark(
+                    match kind {
+                        'a' => 'a',
+                        'A' => 'A',
+                        'i' => 'i',
+                        'I' => 'J',
+                        _ => 'O',
+                    },
+                    first,
+                )
+            }
+            b"ee~list." | b"ee~ol" if lists > 0 => {
+                lists -= 1;
+                mark(if name == b"ee~ol" { 'P' } else { 'V' }, 0)
+            }
+            b"hl1" if lists > 0 => {
+                if let Some((_, _, len)) = start_at(&body[to..]) {
+                    end = to + len;
+                }
+                mark('I', 0)
+            }
+            b"es~table" if codes[k + 1..].iter().find(|c| c.2 != b"es~thead").is_some_and(|c| c.2 == b"es~tr") => {
+                let (mut most, mut cells) = (1, 0);
+                for c in codes[k + 1..].iter().take_while(|c| c.2 != b"ee~table") {
+                    match c.2 {
+                        b"es~tr" => cells = 0,
+                        b"es~td" | b"es~th" => cells += 1,
+                        _ => {}
+                    }
+                    most = most.max(cells);
+                }
+                table = Some(0);
+                mark('T', most)
+            }
+            b"ee~table" if table.take().is_some() => mark('X', 0),
+            b"es~tr" if table.is_some() => {
+                table = Some(0);
+                mark('R', 0)
+            }
+            b"es~td" | b"es~th" if table.is_some() => {
+                let n = table.unwrap_or(0);
+                table = Some(n + 1);
+                mark(if name == b"es~th" { 'H' } else { 'C' }, n)
+            }
+            b"ee~td" | b"ee~th" if table.is_some() => Vec::new(),
+            b"ee~tr" if table.is_some() => mark('E', usize::from(k > 0 && codes[k - 1].2 == b"ee~th")),
+            _ => body[from..to].to_vec(),
+        };
+        out.extend_from_slice(&body[at..from]);
+        out.extend_from_slice(&new);
+        at = end.min(body.len());
+    }
+    out.extend_from_slice(&body[at..]);
+    out
+}
+
+/// The file the LaTeX or MathJax script wrote with the lists and tables of `mark_lists` as the format writes them.
+pub fn with_lists(text: &[u8], latex: bool) -> Vec<u8> {
+    // The line ends the script writes round a code, which mean nothing at the edge of an item or a cell.
+    let breaks: [&[u8]; 8] = if latex { [b"\\par ", b"\\par", b" ", b"\r", b"\n", b" ", b" ", b" "] } else { [b"<br />", b"<br/>", b"<br>", b"<p>", b"</p>", b" ", b"\r", b"\n"] };
+    let mut out = Vec::with_capacity(text.len());
+    let mut lists: Vec<bool> = Vec::new();
+    // How LaTeX's lists count at each level, as the file says so far; a second level's letters stand in brackets first.
+    const USUAL: [u8; 4] = [b'O', 0, b'i', b'A'];
+    let mut forms = USUAL;
+    let mut rest = text;
+    let mut edge = false;
+    loop {
+        if edge {
+            while let Some(b) = breaks.iter().find(|b| rest.starts_with(b)) {
+                rest = &rest[b.len()..];
+            }
+        }
+        let Some((k, kind, n, len)) = mark_in(rest) else { break };
+        out.extend_from_slice(&rest[..k]);
+        rest = &rest[k + len..];
+        while let Some(b) = breaks.iter().find(|b| out.ends_with(b)) {
+            out.truncate(out.len() - b.len());
+        }
+        edge = true;
+        let deep = lists.len();
+        let new = match (kind, latex) {
+            (b'U', _) => {
+                lists.push(false);
+                match latex {
+                    // LaTeX has four levels of a list.
+                    true if deep >= 4 => String::new(),
+                    true => "\r\n\\begin{itemize}".into(),
+                    false => "\r\n<ul>".into(),
+                }
+            }
+            (b'O' | b'a' | b'A' | b'i' | b'J', _) => {
+                let numbered = lists.iter().filter(|&&o| o).count().min(3);
+                lists.push(true);
+                let letter = if kind == b'J' { 'I' } else { char::from(kind) };
+                if !latex {
+                    let kind = if kind == b'O' { String::new() } else { format!(" type=\"{letter}\"") };
+                    format!("\r\n<ol{kind}{}>", if n == 1 { String::new() } else { format!(" start=\"{n}\"") })
+                } else if deep >= 4 {
+                    String::new()
+                } else {
+                    let counter = ["enumi", "enumii", "enumiii", "enumiv"][numbered];
+                    let mut new = String::new();
+                    if kind != forms[numbered] {
+                        forms[numbered] = kind;
+                        let form = match kind {
+                            b'a' => "alph",
+                            b'A' => "Alph",
+                            b'i' => "roman",
+                            b'J' => "Roman",
+                            _ => "arabic",
+                        };
+                        new = format!("\r\n\\renewcommand{{\\label{counter}}}{{\\{form}{{{counter}}}.}}");
+                    }
+                    new.push_str("\r\n\\begin{enumerate}");
+                    if n != 1 {
+                        new.push_str(&format!("\r\n\\setcounter{{{counter}}}{{{}}}", n as i64 - 1));
+                    }
+                    new
+                }
+            }
+            (b'V' | b'P', _) => {
+                lists.pop();
+                // What a list set for the lists in it ends with it.
+                let level = lists.iter().filter(|&&o| o).count() + 1;
+                if kind == b'P' && level < 4 {
+                    forms[level..].copy_from_slice(&USUAL[level..]);
+                }
+                match (kind, latex) {
+                    (_, true) if deep > 4 => String::new(),
+                    (b'V', true) => format!("\r\n\\end{{itemize}}\r\n{}", if deep == 1 { "\r\n" } else { "" }),
+                    (_, true) => format!("\r\n\\end{{enumerate}}\r\n{}", if deep == 1 { "\r\n" } else { "" }),
+                    (b'V', false) => "</ul>\r\n".into(),
+                    (_, false) => "</ol>\r\n".into(),
+                }
+            }
+            (b'I', true) if deep > 4 => "\\par ".into(),
+            (b'I', true) => "\r\n\\item ".into(),
+            (b'I', false) => "\r\n<li>".into(),
+            (b'T', true) => {
+                let wide = (90 / n.max(1)).max(1);
+                format!("\r\n\r\n\\noindent\\begin{{tabular}}{{{}}}\r\n", format!("p{{0.{wide:02}\\textwidth}}").repeat(n))
+            }
+            (b'T', false) => "\r\n<table>".into(),
+            (b'X', true) => "\r\n\\end{tabular}\r\n\r\n".into(),
+            (b'X', false) => "\r\n</table>\r\n".into(),
+            (b'R', true) => String::new(),
+            (b'R', false) => "\r\n<tr>".into(),
+            (b'C' | b'H', true) => if n == 0 { "\r\n".into() } else { " & ".into() },
+            (b'C', false) => "<td>".into(),
+            (b'H', false) => "<th>".into(),
+            (b'E', true) => if n == 1 { " \\\\ \\hline".into() } else { " \\\\".into() },
+            _ => String::new(),
+        };
+        out.extend_from_slice(new.as_bytes());
+    }
+    out.extend_from_slice(rest);
+    out
+}
+
+/// The first of the words `mark_lists` writes: where it is, its letter, its number and its length.
+fn mark_in(text: &[u8]) -> Option<(usize, u8, usize, usize)> {
+    let mut at = 0;
+    while let Some(k) = find(&text[at..], b"zq").map(|k| at + k) {
+        let kind = text.get(k + 2).copied().unwrap_or(0);
+        let digits = text[(k + 3).min(text.len())..].iter().take_while(|b| b.is_ascii_digit()).count();
+        if b"UOaAiJVPITXRCHE".contains(&kind) && digits > 0 && text[k + 3 + digits..].starts_with(b"qz") {
+            let n = std::str::from_utf8(&text[k + 3..k + 3 + digits]).ok()?.parse().unwrap_or(usize::MAX >> 1);
+            return Some((k, kind, n, digits + 5));
+        }
+        at = k + 2;
+    }
+    None
+}
+
+/// How items with these numbers are counted, by the letter HTML's type attribute has for it, and the first one's number.
+fn counted(labels: &[&str]) -> Option<(char, i64)> {
+    use crate::web_page::Kind;
+    let first = labels.first()?;
+    let counts = |kind: Kind, n: i64| labels.iter().zip(n..).all(|(l, n)| *l == kind.number(n));
+    if let Ok(n) = first.parse::<i64>() {
+        return counts(Kind::Decimal, n).then_some(('1', n));
+    }
+    // One "c." alone is a letter, "i." a Roman number.
+    for (kind, letter) in [(Kind::LowerRoman, 'i'), (Kind::UpperRoman, 'I')] {
+        if let Some(n) = (1..400).find(|&n| kind.number(n) == *first).filter(|&n| (n == 1 || labels.len() > 1) && counts(kind, n)) {
+            return Some((letter, n));
+        }
+    }
+    [(Kind::Lower, 'a'), (Kind::Upper, 'A')].into_iter().find_map(|(kind, letter)| (1..703).find(|&n| kind.number(n) == *first).filter(|&n| counts(kind, n)).map(|n| (letter, n)))
+}
+
+/// The mark `lists_and_tables` puts before an item: how its list counts, its first number and the mark's length.
+fn start_at(text: &[u8]) -> Option<(char, usize, usize)> {
+    let rest = text.strip_prefix(START.as_bytes())?;
+    let kind = char::from(*rest.first()?);
+    let digits = rest[1..].iter().take_while(|b| b.is_ascii_digit()).count();
+    let n = std::str::from_utf8(&rest[1..1 + digits]).ok()?.parse().ok()?;
+    (rest.get(1 + digits) == Some(&b'z')).then_some((kind, n, START.len() + digits + 2))
+}
+
 /// The first numbers of the numbered lists put into their tags.
 fn starts(html: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(html.len());
     let mut rest = html;
     while let Some(k) = find(rest, START.as_bytes()) {
         out.extend_from_slice(&rest[..k]);
-        rest = &rest[k + START.len()..];
-        let digits = rest.iter().take_while(|b| b.is_ascii_digit()).count();
+        rest = &rest[k..];
+        let Some((kind, n, len)) = start_at(rest) else {
+            out.extend_from_slice(&rest[..START.len()]);
+            rest = &rest[START.len()..];
+            continue;
+        };
+        rest = &rest[len..];
         if let Some(t) = out.windows(4).rposition(|w| w == b"<ol>") {
-            let start = [b" start=\"", &rest[..digits], b"\""].concat();
-            out.splice(t + 3..t + 3, start);
+            let mut attributes = String::new();
+            if kind != '1' {
+                attributes.push_str(&format!(" type=\"{kind}\""));
+            }
+            if n != 1 {
+                attributes.push_str(&format!(" start=\"{n}\""));
+            }
+            out.splice(t + 3..t + 3, attributes.into_bytes());
         }
-        rest = rest[digits..].strip_prefix(b"z").unwrap_or(&rest[digits..]);
     }
     out.extend_from_slice(rest);
     out
@@ -541,17 +858,37 @@ mod tests {
         let codes = |t: &str| t.replace('[', "\u{1c}").replace(']', "\u{1f}").into_bytes();
         let shown = |b: Vec<u8>| String::from_utf8(b).unwrap().replace('\u{1c}', "[").replace('\u{1f}', "]");
         let list = "[es~list.][hl1]3. a[es~list.][hl1]1. x[ee~list.][l][hl1]4. b[ee~list.]";
-        assert_eq!(shown(lists_and_tables(&codes(list), false)), "[es~ol][hl1]zqstartz3za[es~ol][hl1]x[ee~ol][l][hl1]b[ee~ol]");
-        assert_eq!(shown(lists_and_tables(&codes(list), true)), "[es~list.][hl1]3. a[es~ol][hl1]x[ee~ol][l][hl1]4. b[ee~list.]");
+        assert_eq!(shown(lists_and_tables(&codes(list))), "[es~ol][hl1]zqstartz13za[es~ol][hl1]x[ee~ol][hl1]b[ee~ol]");
+        assert_eq!(shown(lists_and_tables(&codes("[es~list.][hl1]b. x[hl1]c. y[ee~list.]"))), "[es~ol][hl1]zqstartza2zx[hl1]y[ee~ol]");
+        assert_eq!(shown(lists_and_tables(&codes("[es~list.][hl1]i. x[hl1]ii. y[ee~list.]"))), "[es~ol][hl1]zqstartzi1zx[hl1]y[ee~ol]");
         // Numbers that do not follow each other, or are not on every item.
         for same in ["[es~list.][hl1]1. a[hl1]3. b[ee~list.]", "[es~list.][hl1]1. a[hl1]b[ee~list.]", "[es~outline.][hl1]a[hl2]b[ee~outline.]", "[es~list.][ee~list.]"] {
-            assert_eq!(shown(lists_and_tables(&codes(same), false)), same);
+            assert_eq!(shown(lists_and_tables(&codes(same))), same);
         }
         assert_eq!(
-            shown(lists_and_tables(&codes("[es~table][es~outline.][es~thead][hl1]a[hl2]b[ee~thead][hl1]c[hl3]d[ee~outline.][ee~table]"), false)),
+            shown(lists_and_tables(&codes("[es~table][es~outline.][es~thead][hl1]a[hl2]b[ee~thead][hl1]c[hl3]d[ee~outline.][ee~table]"))),
             "[es~table][es~tr][es~th]a[ee~th][es~th]b[ee~th][ee~tr][es~tr][es~td]c[ee~td][es~td][ee~td][es~td]d[ee~td][ee~tr][ee~table]"
         );
-        assert_eq!(starts(b"<ol>\n<li>zqstartz3za</ol>"), b"<ol start=\"3\">\n<li>a</ol>");
+        assert_eq!(starts(b"<ol>\n<li>zqstartz13za</ol>"), b"<ol start=\"3\">\n<li>a</ol>");
+    }
+
+    /// LaTeX and MathJax files have their lists and tables as such.
+    #[test]
+    fn latex_and_mathjax_have_lists_and_tables() {
+        let text = "[es~list.][hl1]3. Mix[hl2]water[hl3]a. fine[hl3]b. coarse[hl1]4. Bake[ee~list.][es~table][es~outline.][hl1]x[hl2]y[ee~outline.][ee~table]".replace('[', "\u{1c}").replace(']', "\u{1f}");
+        let run = |script: &str, latex: bool| {
+            let mut script = RuleScript::open(std::path::Path::new(&format!("{}/../../tables/rule-scripts/{script}", env!("CARGO_MANIFEST_DIR")))).unwrap();
+            String::from_utf8(with_lists(&script.run(&mark_lists(text.as_bytes())).unwrap(), latex)).unwrap()
+        };
+        let tex = run("latex.rules", true);
+        for part in ["\\begin{enumerate}", "\\setcounter{enumi}{2}", "\\item Mix", "\\begin{itemize}", "\\item water", "\\alph{enum", "\\item fine", "\\item Bake", "x & y"] {
+            assert!(tex.contains(part), "{part}: {tex}");
+        }
+        assert_eq!((tex.matches("\\begin{").count(), tex.contains("3. Mix")), (tex.matches("\\end{").count(), false), "{tex}");
+        let page = run("mathjax.rules", false);
+        for part in ["<ol start=\"3\">", "<li>Mix", "<ul>", "<li>water", "<ol type=\"a\">", "<li>coarse", "<li>Bake", "<td>x<td>y"] {
+            assert!(page.contains(part), "{part}: {page}");
+        }
     }
 
     #[test]

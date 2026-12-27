@@ -11,7 +11,7 @@ use std::io::Read as _;
 
 use crate::docx::Element;
 use crate::web_page::Kind;
-use crate::idml::{self, Content, Counts, Lists, Look, Numbers, Para, Placed, Rect, Run};
+use crate::idml::{LOCAL, self, Content, Counts, Lists, Look, Numbers, Para, Placed, Rect, Run};
 
 const GZIP: &[u8] = &[0x1f, 0x8b];
 
@@ -102,6 +102,9 @@ fn own_look(e: &Element) -> (Look, &'static str) {
             3 => Kind::UpperRoman,
             4 => Kind::Lower,
             5 => Kind::Upper,
+            8 => Kind::Asterisks,
+            13 => Kind::Greek,
+            99 => Kind::None,
             _ => Kind::Decimal,
         }),
         form: (e.attr("NumerationPrefix").is_some() || e.attr("NumerationSuffix").is_some()).then(|| format!("{}^#{}", around("NumerationPrefix"), around("NumerationSuffix"))),
@@ -109,6 +112,7 @@ fn own_look(e: &Element) -> (Look, &'static str) {
         goes_on: None,
         side_by_side: e.attr("NumerationOther").map(|_| is_set(e, "NumerationOther")),
         under: e.attr("NumerationHigher").map(|_| is_set(e, "NumerationHigher")),
+        after_above: Some(true),
         list: e.attr("NumerationName").map(str::to_string),
     };
     (look, position)
@@ -165,6 +169,8 @@ struct Doc<'a> {
     /// The numberings that begin again in each story, and the last numbers.
     story_lists: HashSet<String>,
     counts: RefCell<Counts>,
+    /// The numberings before their first item: a level not used yet stands before a deeper one all the same.
+    unused: Counts,
 }
 
 /// What a page shows: a chain of text frames, a table, or the cells of a table of Scribus 1.4.
@@ -190,11 +196,25 @@ impl<'a> Doc<'a> {
             })
             .collect();
         let part = |name: &str, entry: &'a str| doc.elements(name).flat_map(move |p| p.elements(entry)).collect::<Vec<_>>();
+        let paragraphs = looks(doc, "STYLE", "NAME", "PARENT");
+        let mut unused = Counts::new();
+        for look in doc.elements("STYLE").filter_map(|s| paragraphs.get(at(s, "NAME"))).filter(|l| l.list == Some("ol")) {
+            let n = &look.numbers;
+            let count = unused.entry(n.list.clone().unwrap_or_default()).or_default();
+            let level = look.level.unwrap_or(1).clamp(1, 9) - 1;
+            for k in 0..=level {
+                if k == level || count.levels[k].is_none() {
+                    count.levels[k] = Some((n.start.unwrap_or(1).saturating_sub(1), n.kind.unwrap_or(Kind::Decimal)));
+                    count.forms[k] = n.form.clone().unwrap_or_else(|| "^#".into());
+                }
+            }
+        }
         Doc {
+            unused,
             pages,
             objects: doc.elements("PAGEOBJECT").collect(),
             inline: doc.elements("FRAMEOBJECT").map(|o| (at(o, "InID"), o)).collect(),
-            paragraphs: looks(doc, "STYLE", "NAME", "PARENT"),
+            paragraphs,
             characters: looks(doc, "CHARSTYLE", "CNAME", "CPARENT"),
             unprinted_layers: doc.elements("LAYERS").filter(|l| at(l, "DRUCKEN") == "0" || at(l, "SICHTBAR") == "0").map(|l| at(l, "NUMMER")).collect(),
             notes: part("Notes", "Note").into_iter().map(|n| (at(n, "Master"), note_text(at(n, "Text")))).collect(),
@@ -312,7 +332,10 @@ impl<'a> Doc<'a> {
     /// The text of the frames of one story.
     fn story(&self, frames: &[&Element], depth: usize, noted: &mut usize, out: &mut String) {
         let mut lists = Lists { counts: self.counts.take(), ..Default::default() };
-        lists.counts.retain(|name, _| !self.story_lists.contains(name));
+        lists.counts.retain(|name, _| !self.story_lists.contains(name) && name != LOCAL);
+        for (name, count) in self.unused.iter().filter(|(name, _)| *name != LOCAL) {
+            lists.counts.entry(name.clone()).or_insert_with(|| count.clone());
+        }
         let mut pieces: Vec<Piece> = Vec::new();
         let mut after = String::new();
         // Before Scribus 1.5 the text lies in the frame itself.
@@ -557,6 +580,46 @@ mod tests {
         let html = body(&doc);
         let numbers: Vec<String> = html.split("bc:number=\"").skip(1).map(|p| p.replace("\">", " ").split('<').next().unwrap_or("").trim().to_string()).collect();
         assert_eq!(numbers, ["(b) a", "1. b", "2. c", "1. d", "(c) e", "(d) f", "1. g"]);
+    }
+
+    /// The numbers Scribus 1.6.5 prints for the same styles and paragraphs.
+    #[test]
+    fn numbers_of_more_levels() {
+        let style = |name: &str, list: &str, look: [u8; 4], other: u8, higher: u8, prefix: &str, suffix: &str| {
+            let [format, level, start, restart] = look;
+            format!("<STYLE NAME=\"{name}\" Numeration=\"1\" NumerationName=\"{list}\" NumerationFormat=\"{format}\" NumerationLevel=\"{level}\" NumerationStart=\"{start}\" NumerationRestart=\"{restart}\" NumerationOther=\"{other}\" NumerationHigher=\"{higher}\" NumerationPrefix=\"{prefix}\" NumerationSuffix=\"{suffix}\"/>")
+        };
+        let styles = [
+            style("A0", "A", [0, 0, 3, 0], 0, 1, "", "."),
+            style("A1", "A", [2, 1, 1, 0], 0, 1, "(", ")"),
+            style("A2", "A", [3, 2, 1, 0], 0, 1, "-", "-"),
+            style("B0", "B", [0, 0, 1, 0], 0, 0, "", "."),
+            style("B1", "B", [4, 1, 1, 0], 0, 0, "", ")"),
+            style("C0", "C", [0, 0, 1, 0], 0, 1, "[", "]"),
+            style("C1", "C", [0, 1, 1, 1], 1, 1, "", ""),
+        ]
+        .concat();
+        let order = ["A0", "A1", "A1", "A2", "A2", "A0", "A1", "A2", "B0", "B1", "B1", "B0", "B1", "C0", "C1", "C1", "C0", "C1", "", "A0", "A1"];
+        let text: String = order.iter().map(|s| format!("<ITEXT CH=\"x\"/><para PARENT=\"{s}\"/>")).collect();
+        let html = body(&(styles + &page(0) + &frame("1", "-1", [120, 40, 500, 300], &text)));
+        let numbers: Vec<&str> = html.split("bc:number=\"").skip(1).filter_map(|p| p.split('"').next()).collect();
+        assert_eq!(
+            numbers,
+            ["3.", "3.(i)", "3.(ii)", "3.(ii)-I-", "3.(ii)-II-", "4.", "4.(i)", "4.(i)-I-", "1.", "1.a)", "1.b)", "2.", "2.c)", "[1]", "[1]1", "[1]2", "[2]", "[2]3", "5.", "5.(i)"]
+        );
+    }
+
+    /// Lists of no name count by themselves, as `ScribusDoc::updateLocalNums` does; numbers in Greek letters,
+    /// asterisks and none.
+    #[test]
+    fn local_lists_and_other_numbers() {
+        let style = |name: &str, format: u8, level: u8, start: u8, suffix: &str| format!("<STYLE NAME=\"{name}\" Numeration=\"1\" NumerationName=\"&lt;local block&gt;\" NumerationFormat=\"{format}\" NumerationLevel=\"{level}\" NumerationStart=\"{start}\" NumerationSuffix=\"{suffix}\"/>");
+        let styles = [style("a", 0, 0, 1, "."), style("b", 0, 1, 1, ")"), style("g", 13, 0, 1, "."), style("s", 8, 0, 1, ""), style("n", 99, 0, 1, "-")].concat();
+        let order = ["a", "a", "b", "b", "a", "g", "g", "", "a", "s", "s", "n"];
+        let text: String = order.iter().map(|s| format!("<ITEXT CH=\"x\"/><para PARENT=\"{s}\"/>")).collect();
+        let html = body(&(styles + &page(0) + &frame("1", "-1", [120, 40, 500, 300], &text)));
+        let numbers: Vec<&str> = html.split("bc:number=\"").skip(1).filter_map(|p| p.split('"').next()).collect();
+        assert_eq!(numbers, ["1.", "2.", "2.1)", "2.2)", "3.", "α.", "β.", "1.", "*", "**", "-"]);
     }
 
     /// The text of Scribus 1.4 lies in the frame itself, frames are linked by their place, tables are frames.

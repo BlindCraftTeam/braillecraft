@@ -2,6 +2,7 @@
 //! turned into HTML and then goes through the HTML import chain, so a Markdown document imports exactly as the
 //! same content would import from HTML.
 
+use crate::web_page::Kind;
 use pulldown_cmark::{html, Event, LinkType, Options, Parser, Tag, TagEnd};
 
 /// The HTML of a Markdown text, its formulas apart from it: CommonMark with tables, footnotes, strikethrough and task lists, and the dialects of
@@ -146,8 +147,14 @@ pub fn from_html(html: &[u8]) -> String {
 #[derive(Default)]
 struct Writer {
     out: String,
-    /// Open list kinds, innermost last: true for an ordered list, with its next item number.
-    lists: Vec<(bool, usize)>,
+    /// Open list kinds, innermost last: true for a numbered list, with its next item number.
+    lists: Vec<(bool, usize, Option<Kind>)>,
+    /// How far the text of each open list's items is indented from its own markers, at the least 4.
+    widths: Vec<usize>,
+    /// An item was just begun: nothing stands after its marker yet.
+    item: bool,
+    /// The text to come is a paragraph of its own in the open item.
+    apart: bool,
     /// Inside pre: text kept as it is.
     pre: bool,
     /// Inside a table: the current row's cells and whether a header row was written.
@@ -179,14 +186,29 @@ impl Writer {
     }
 
     fn line_end(&mut self) {
+        while !self.item && self.out.ends_with(' ') {
+            self.out.pop();
+        }
         if !self.out.is_empty() && !self.out.ends_with('\n') {
             self.out.push('\n');
+        }
+    }
+
+    /// Before text or a sign that begins it: in an item, a paragraph after its first stands apart, indented.
+    fn begin(&mut self) {
+        self.item = false;
+        if std::mem::take(&mut self.apart) {
+            self.blank_line();
+            self.out.push_str(&" ".repeat(self.widths.iter().sum()));
         }
     }
 
     fn text(&mut self, raw: &str) {
         if raw.is_empty() {
             return;
+        }
+        if self.table.is_none() && !raw.trim().is_empty() {
+            self.begin();
         }
         let decoded = decode_references(raw);
         if let Some(t) = &mut self.table {
@@ -221,6 +243,9 @@ impl Writer {
         let closing = tag.starts_with('/');
         let body = tag.trim_start_matches('/').trim_end_matches('/').trim();
         let name = body.split_whitespace().next().unwrap_or("").to_ascii_lowercase();
+        if self.table.is_none() && !closing && matches!(name.as_str(), "it" | "i" | "em" | "b" | "strong" | "code" | "tt" | "a") {
+            self.begin();
+        }
         match name.as_str() {
             "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
                 if closing {
@@ -237,8 +262,9 @@ impl Writer {
                 // item's line and do not open a blank line, so the list stays tight.
                 if self.lists.is_empty() {
                     self.blank_line();
-                } else {
+                } else if !self.item {
                     self.line_end();
+                    self.apart = true;
                 }
             }
             "blockquote" => {
@@ -258,7 +284,10 @@ impl Writer {
             "ul" | "ol" => {
                 if closing {
                     self.lists.pop();
-                    if self.lists.is_empty() {
+                    self.widths.pop();
+                    self.item = false;
+                    self.apart = !self.lists.is_empty();
+                    if !self.apart {
                         self.blank_line();
                     }
                 } else {
@@ -267,24 +296,39 @@ impl Writer {
                     } else {
                         self.line_end();
                     }
-                    let start = crate::epub::tag_attr(&format!("<{body}>"), "start").and_then(|s| s.trim().parse().ok());
-                    self.lists.push((name == "ol", start.unwrap_or(1)));
+                    let of = |name: &str| crate::epub::tag_attr(&format!("<{body}>"), name);
+                    let start = of("start").and_then(|s| s.trim().parse().ok()).unwrap_or(1);
+                    // Markdown has no letters and Roman numbers for its items: they are written as text.
+                    let kind = of("type").and_then(|t| Kind::of_type(&t)).filter(|k| *k != Kind::Decimal);
+                    self.lists.push((name == "ol", start, kind));
+                    self.widths.push(4);
+                    (self.item, self.apart) = (false, false);
                 }
             }
             "li" => {
-                if closing {
-                    self.line_end();
-                } else {
-                    self.line_end();
-                    let depth = self.lists.len().saturating_sub(1);
-                    self.out.push_str(&"    ".repeat(depth));
-                    match self.lists.last_mut() {
-                        Some((true, n)) => {
-                            self.out.push_str(&format!("{n}. "));
+                if self.item {
+                    // One that holds nothing.
+                    self.out.push('\n');
+                }
+                self.line_end();
+                (self.item, self.apart) = (!closing, false);
+                if !closing {
+                    let outer = self.widths.len().saturating_sub(1);
+                    self.out.push_str(&" ".repeat(self.widths[..outer].iter().sum()));
+                    let marker = match self.lists.last_mut() {
+                        Some((true, n, kind)) => {
                             *n += 1;
+                            match kind {
+                                Some(kind) => format!("- {}. ", kind.number(*n as i64 - 1)),
+                                None => format!("{}. ", *n - 1),
+                            }
                         }
-                        _ => self.out.push_str("- "),
+                        _ => "- ".to_string(),
+                    };
+                    if let Some(w) = self.widths.last_mut() {
+                        *w = if marker.starts_with('-') { 4 } else { marker.len().max(4) };
                     }
+                    self.out.push_str(&marker);
                 }
             }
             "pre" => {

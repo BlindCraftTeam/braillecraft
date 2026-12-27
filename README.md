@@ -183,10 +183,11 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   import steps read the page as bytes and copy its tags as they are written, so real web pages import whether or
   not their tags are closed (paragraphs and list items left open, `<br>` without its slash, attributes without
   quotes). Before those steps the page is made ready (web_page.rs, a BrailleCraft addition): the spaces between words
-  are kept beside every inline tag, numbered lists get their numbers as text (type, start, value and reversed read),
+  are kept beside every inline tag, numbered lists get their numbers as text (type, start, value, reversed and the list-style of the page's or book's style
+  sheet read), a list in a list is a level of it, text in a block with no style (a div) is a paragraph,
   a table becomes an outline with a level for each column, and MathML becomes the math codes; named character references such as `&eacute;` become their characters, comments are dropped and a
   `<?bc ...?>` instruction gives the codes written in it with `$` and a backquote. A file is taken as HTML when its
-  first 2048 bytes hold more than three end tags or comments, or when it is written in UTF-16; the character set its
+  first 2048 bytes hold more than three end tags or comments, when it begins with an HTML doctype or an html element, or when it is written in UTF-16; the character set its
   `charset=` names is looked up (tables/import/html-charsets.txt), and a UTF-16 page is read as UTF-16 and a page in another named
   character set (windows-1251, KOI8-R, ISO-8859-5, Shift-JIS, EUC-JP, Big5 and the rest of that list) is read in
   that character set. HTML files are imported this way by File, Open and Edit, Insert File on the
@@ -199,7 +200,8 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   a Word comment starting `bc:code` as the code it holds), then through the Word import's steps from the
   character map on. OpenDocument files (.odt and the other OpenDocument zips) are imported through their own steps:
   headings, paragraphs and spans by their styles (tables/import/opendocument-styles.xml), bold, italic and underline,
-  numbered and bulleted lists with their levels, tables as outlines (each cell's first paragraph), and formulas
+  numbered and bulleted lists with their levels and the numbers LibreOffice shows, numbered headings, line breaks, tables
+  as outlines, footnotes and endnotes after their paragraph, and formulas
   embedded as objects as the math codes. Excel 2007 workbooks (.xlsx) are imported sheet by sheet with a page break
   between sheets: each row and cell as a table (an outline), shared strings, and numbers in their workbook number
   format (digits, thousands separators, dates and times; a built-in format gives the short date of the system's

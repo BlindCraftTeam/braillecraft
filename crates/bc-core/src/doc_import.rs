@@ -10,6 +10,7 @@
 //! are read from the file's ObjectPool (the `ole` module below). Each rule that had to be guessed is marked
 //! INFERENCE.
 
+use crate::rtf_lists::Items;
 use std::collections::HashMap;
 
 use wordcraft_doc::para::{InlineObject, NoteKind, Paragraph, LINE_BREAK, NB_HYPHEN, OBJ, PAGE_BREAK};
@@ -121,6 +122,8 @@ struct Para {
     direct: Option<Align>,
     /// The tentative para. of an unnamed paragraph (cleared when the next one is unnamed too).
     tentative: bool,
+    /// An item of a list, whose level is written.
+    item: bool,
     empty: bool,
     space_before: bool,
 }
@@ -139,6 +142,8 @@ struct Writer<'a> {
     numbers: ole::Numbers,
     section: usize,
     counters: wordcraft_doc::numbering::Counters,
+    /// The items of an RTF file's lists.
+    items: Items,
     page: i64,
     font: String,
     lang: String,
@@ -160,19 +165,20 @@ pub fn import(bytes: &[u8], map_text: &str, opt: &Options) -> Result<Vec<u8>, St
     }
     let doc = wordcraft_docbin::read(bytes).map_err(|e| crate::tr!("Cannot read this Word file: {e}", e))?;
     let map = if map_text.is_empty() { HashMap::new() } else { read_map(map_text)? };
-    Ok(write(&doc, map, opt, ole::Objects::read(bytes), ole::Numbers::read(bytes)).into_bytes())
+    Ok(write(&doc, map, opt, ole::Objects::read(bytes), ole::Numbers::read(bytes), Items::default()).into_bytes())
 }
 
 /// The internal text of an RTF file (plan line D7, BrailleCraft's own addition: the original refuses RTF): the file
 /// read by WordCraft's RTF reader into the document model a .doc file is read into, then written as a .doc file's
 /// model is. The RTF reader leaves out headers, footers, notes and embedded objects.
 pub fn import_rtf(bytes: &[u8], map_text: &str, opt: &Options) -> Result<Vec<u8>, String> {
-    let doc = wordcraft_formats::rtf::import(bytes).map_err(|e| crate::tr!("Cannot read this RTF file: {e}", e))?;
+    let (bytes, items) = crate::rtf_lists::mark(bytes);
+    let doc = wordcraft_formats::rtf::import(&bytes).map_err(|e| crate::tr!("Cannot read this RTF file: {e}", e))?;
     let map = if map_text.is_empty() { HashMap::new() } else { read_map(map_text)? };
-    Ok(write(&doc, map, opt, ole::Objects::default(), rtf_numbers(&doc)).into_bytes())
+    Ok(write(&doc, map, opt, ole::Objects::default(), rtf_numbers(&doc), items).into_bytes())
 }
 
-fn write(doc: &Document, map: HashMap<String, Entry>, opt: &Options, ole: ole::Objects, numbers: ole::Numbers) -> String {
+fn write(doc: &Document, map: HashMap<String, Entry>, opt: &Options, ole: ole::Objects, numbers: ole::Numbers, items: Items) -> String {
     let mut w = Writer {
         doc,
         map,
@@ -185,6 +191,7 @@ fn write(doc: &Document, map: HashMap<String, Entry>, opt: &Options, ole: ole::O
         numbers,
         section: 0,
         counters: Default::default(),
+        items,
         page: 1,
         font: String::new(),
         // A Word 97-2003 document starts in English.
@@ -225,7 +232,7 @@ fn write(doc: &Document, map: HashMap<String, Entry>, opt: &Options, ole: ole::O
         w.out.push_str(&code("tce"));
         w.out.insert_str(0, &code("tcs"));
     }
-    w.out
+    w.items.without(w.out)
 }
 
 /// The formats of an RTF file's page numbers (its reader leaves the notes out).
@@ -284,7 +291,7 @@ impl Writer<'_> {
                                     self.out.push_str(&code("<"));
                                 }
                                 first = false;
-                                let label = self.label(p);
+                                let label = self.label(p).0;
                                 self.out.push_str(&label);
                                 let text = self.runs(p, None);
                                 self.out.push_str(&text);
@@ -300,22 +307,34 @@ impl Writer<'_> {
         }
     }
 
-    /// A list paragraph's number and a space, counted on; empty for any other.
-    fn label(&mut self, p: &Paragraph) -> String {
-        let numbering = self.doc.styles.resolve_para(&p.props).numbering.filter(|n| n.num != 0);
-        let label = numbering.and_then(|n| self.counters.next_label(&self.doc.numbering, n.num, n.level));
-        label.map_or_else(String::new, |(l, _)| format!("{l} "))
+    /// A list paragraph's number and a space, counted on, empty for any other; and its level from 1.
+    fn label(&mut self, p: &Paragraph) -> (String, Option<u8>) {
+        let spaced = |l: String| if l.is_empty() { l } else { l + " " };
+        if let Some(item) = self.items.of(&p.text) {
+            return (spaced(item.label.clone()), Some(item.level + 1));
+        }
+        let Some(n) = self.doc.styles.resolve_para(&p.props).numbering.filter(|n| n.num != 0) else { return (String::new(), None) };
+        let label = self.counters.next_label(&self.doc.numbering, n.num, n.level);
+        (label.map_or_else(String::new, |(l, _)| spaced(l)), Some(n.level + 1))
     }
 
     /// A paragraph of the main text (spec B20.2 step 7): its text, then joined to the waiting paragraph or written
     /// after it.
     fn paragraph(&mut self, p: &Paragraph) {
         let resolved = self.doc.styles.resolve_para(&p.props);
-        let word_name = self.style_name(p.props.style.as_deref());
-        let entry = self.entry(&word_name).cloned();
+        let mut word_name = self.style_name(p.props.style.as_deref());
+        if p.props.style.is_none() && self.items.of(&p.text).is_some() {
+            word_name = "List Paragraph".into();
+        }
+        let mut entry = self.entry(&word_name).cloned();
+        // An item in a style for plain text (LibreOffice and Google Docs write them so) is one of a list all the same.
+        let plain = entry.as_ref().is_none_or(|e| matches!(e.mapped.to_ascii_lowercase().as_str(), "" | "none" | "para."));
+        if plain && resolved.numbering.is_some_and(|n| n.num != 0) {
+            entry = self.entry("List Paragraph").cloned().or(entry);
+        }
         let mut deferred = String::new();
         let mut text = self.runs(p, Some(&mut deferred));
-        let label = self.label(p);
+        let (label, level) = self.label(p);
         text.insert_str(0, &label);
         let empty = text.is_empty();
         if empty && self.opt.skipped_lines {
@@ -346,9 +365,15 @@ impl Writer<'_> {
             deferred,
             direct,
             tentative: false,
+            item: false,
             empty,
             space_before: resolved.space_before > 0.0,
         };
+        // An item stands at the level of its list, unless the map says which.
+        if let Some(level) = level.filter(|_| para.entry.level == 0 && para.name == "list.") {
+            para.entry.level = i64::from(level);
+            para.item = true;
+        }
         if para.name.is_empty() || para.name.eq_ignore_ascii_case("none") {
             para.name.clear();
             // INFERENCE (spec B20.2 step 7): an unnamed paragraph after a dropped or named one, or the first, takes
@@ -404,7 +429,7 @@ impl Writer<'_> {
         let Some(p) = self.pending.take() else { return };
         if !p.name.is_empty() && p.direct.is_none() {
             self.out.push_str(&code(&format!("es~{}", p.name)));
-            if p.entry.level > 1 {
+            if p.entry.level > 1 || p.item {
                 self.out.push_str(&code(&format!("hl{}", p.entry.level)));
             }
             self.out.push_str(&p.text);
@@ -1354,7 +1379,7 @@ mod tests {
         doc.parts.insert(900, wordcraft_doc::Part { kind: wordcraft_doc::PartKind::Footnote, blocks: vec![std::sync::Arc::new(Block::Para(note))], body: Default::default() });
         doc.body = vec![std::sync::Arc::new(Block::Para(h)), std::sync::Arc::new(Block::Para(p))];
         doc.last_section = SectionProps::default();
-        let got = write(&doc, read_map(MAP).unwrap(), &Options::default(), ole::Objects::default(), ole::Numbers::default()).replace(O, "[").replace(C, "]");
+        let got = write(&doc, read_map(MAP).unwrap(), &Options::default(), ole::Objects::default(), ole::Numbers::default(), Items::default()).replace(O, "[").replace(C, "]");
         assert_eq!(got, "[es~h1.]Title[ee~h1.][es~para.]a [fts~b]bold[fte~b]1 word[ee~para.][es~note.]1 The note[ee~note.]");
     }
 
@@ -1380,7 +1405,7 @@ mod tests {
         ];
         doc.last_section = SectionProps::default();
         let opt = Options { hard_pages: true, ignore_lang: false, ..Options::default() };
-        let got = write(&doc, read_map(MAP).unwrap(), &opt, ole::Objects::default(), ole::Numbers::default()).replace(O, "[").replace(C, "]");
+        let got = write(&doc, read_map(MAP).unwrap(), &opt, ole::Objects::default(), ole::Numbers::default(), Items::default()).replace(O, "[").replace(C, "]");
         assert_eq!(
             got,
             "[es~para.]1. One[fr;p~\".]3[ee~para.][es~para.]2. Two[fr;p~\".]5[ee~para.][es~para.]x*y[ee~para.][es~note.]* A note[ee~note.][pg]\
@@ -1403,7 +1428,7 @@ mod tests {
         doc.body = vec![std::sync::Arc::new(Block::Para(p))];
         doc.last_section = SectionProps::default();
         // The first equation field has an object that cannot be read here, the second none: the message for both.
-        let got = write(&doc, read_map(MAP).unwrap(), &Options::default(), ole::Objects::queued(&[7]), ole::Numbers::default()).replace(O, "[").replace(C, "]");
+        let got = write(&doc, read_map(MAP).unwrap(), &Options::default(), ole::Objects::queued(&[7]), ole::Numbers::default(), Items::default()).replace(O, "[").replace(C, "]");
         assert_eq!(got, "[tcs][es~para.]See [es~note.]A map[ee~note.] and [MathType-Related Error: Math object missing or invalid][MathType-Related Error: Math object missing or invalid][ee~para.][tce]");
     }
 
@@ -1496,7 +1521,7 @@ mod tests {
         doc.last_section = SectionProps::default();
         let numbers = ole::Numbers { pages: vec![ole::numbers(&word, &table).pages[1]], ..Default::default() };
         let opt = Options { print_pages: PrintPages::Internal, ..Options::default() };
-        let got = write(&doc, read_map(MAP).unwrap(), &opt, ole::Objects::default(), numbers).replace(O, "[").replace(C, "]");
+        let got = write(&doc, read_map(MAP).unwrap(), &opt, ole::Objects::default(), numbers, Items::default()).replace(O, "[").replace(C, "]");
         assert!(got.contains("[lea]II "), "{got}");
     }
 }

@@ -10,11 +10,15 @@
 //!   out is its cells, one after another.
 //! - A formula in MathML is taken out of the text and goes the way of a LaTeX file's (`latex::Text`).
 //! - The lines of a pre element stay lines.
+//! - Text that stands in a block with no style of its own (a div) is a paragraph.
 
 use std::borrow::Cow;
 
 use crate::epub::{element_end, find_ci, strip_tags, tag_attr, tag_end, tag_name};
 use crate::latex::Text;
+
+/// What the pages of an EPUB that BrailleCraft wrote have in their html element.
+pub(crate) const OWN: &str = "xmlns:bc=\"https://blindcraft.dev/braillecraft\"";
 
 /// How deep tables may lie in each other before their tags are looked past.
 const DEPTH: usize = 40;
@@ -22,10 +26,11 @@ const DEPTH: usize = 40;
 /// Makes the text's HTML ready. `styles` are the styles of the template (none given: any may be there).
 pub fn prepare(text: &mut Text, styles: &[String]) {
     let html = std::mem::take(&mut text.html);
-    let mut page = Page { text, styles, depth: 0, lists: Vec::new(), links: Vec::new(), number: None, cell: false, out: String::with_capacity(html.len() + html.len() / 8) };
+    let html = crate::list_css::applied(&html, &|_| None);
+    let mut page = Page { text, styles, depth: 0, lists: Vec::new(), links: Vec::new(), number: None, cell: false, after_list: false, paragraph: false, own: html.contains(OWN), named: Vec::new(), levels: None, out: String::with_capacity(html.len() + html.len() / 8) };
     page.content(&html);
     let out = page.out;
-    text.html = out;
+    text.html = own_lines(&whole_links(&out));
 }
 
 /// The bytes of a web page as a text whose HTML is ready, and what turns its HTML into the page's bytes again. A page
@@ -76,6 +81,8 @@ pub enum Kind {
     LowerRoman,
     UpperRoman,
     Greek,
+    /// As many asterisks as the number says (Scribus).
+    Asterisks,
     None,
 }
 
@@ -127,6 +134,7 @@ impl Kind {
             Kind::Lower if n > 0 => letters(&('a'..='z').collect::<Vec<_>>()),
             Kind::Upper if n > 0 => letters(&('A'..='Z').collect::<Vec<_>>()),
             Kind::Greek if n > 0 => letters(&"αβγδεζηθικλμνξοπρστυφχψω".chars().collect::<Vec<_>>()),
+            Kind::Asterisks if (1..1000).contains(&n) => "*".repeat(n as usize),
             Kind::LowerRoman if (1..4000).contains(&n) => crate::word::roman(n).to_lowercase(),
             Kind::UpperRoman if (1..4000).contains(&n) => crate::word::roman(n).to_uppercase(),
             _ => n.to_string(),
@@ -270,6 +278,16 @@ struct Page<'a> {
     number: Option<String>,
     /// Inside a cell of an outline: no blocks.
     cell: bool,
+    /// A list in an item has just ended: what comes in the item next begins a line at the item's level.
+    after_list: bool,
+    /// Inside a paragraph.
+    paragraph: bool,
+    /// A page of an EPUB that BrailleCraft wrote: the class of a div is its style.
+    own: bool,
+    /// The end tag of each div open there.
+    named: Vec<String>,
+    /// The style of the list open there, when it is another than a list's.
+    levels: Option<String>,
 }
 
 impl Page<'_> {
@@ -285,6 +303,9 @@ impl Page<'_> {
 
     /// The item's number, before what the item holds.
     fn begin(&mut self) {
+        if std::mem::take(&mut self.after_list) {
+            self.out.push_str(&code(&format!("hl{}", self.lists.len())));
+        }
         if let Some(n) = self.number.take() {
             self.out.push_str(&n);
             self.out.push(' ');
@@ -292,7 +313,7 @@ impl Page<'_> {
     }
 
     fn words(&mut self, text: &str) {
-        if self.number.is_none() {
+        if self.number.is_none() && !self.after_list {
             self.out.push_str(text);
         } else if let Some(at) = text.find(|c: char| !c.is_whitespace()) {
             self.begin();
@@ -302,7 +323,7 @@ impl Page<'_> {
 
     /// Between two blocks that have no codes of their own.
     fn apart(&mut self) {
-        self.out.push_str("<div></div>");
+        self.out.push_str(APART);
     }
 
     /// A formula of the page, given by its LaTeX source.
@@ -467,20 +488,61 @@ impl Page<'_> {
                 _ => {}
             },
             "ol" | "ul" | "dir" | "menu" => {
+                // A list in another's item is a level of it.
+                let inner = !self.cell && self.lists.len() > usize::from(!opens);
                 if opens && !empty {
                     self.begin();
+                    self.end_paragraph();
                     self.list(html, at, end, name);
+                    if inner {
+                        return end;
+                    }
+                    // A list, an outline or another style of levels, in a page of BrailleCraft's own.
+                    let class = tag_attr(tag, "class").filter(|c| self.own && c != "list").unwrap_or_default();
+                    self.levels = if class == "outline" { Some("outline.") } else { self.style(&class).filter(|s| s.ends_with('.')) }.map(str::to_string);
+                    if let Some(style) = &self.levels {
+                        self.out.push_str(&code(&format!("es~{style}")));
+                        return end;
+                    }
                     let shown = if name == "ol" && !self.styles.iter().any(|s| s == "ol") { "ul" } else { name };
                     self.block(if matches!(shown, "dir" | "menu") { "ul" } else { shown }, true);
                 } else if !opens && self.lists.pop().is_some() {
-                    self.begin();
+                    self.end_paragraph();
+                    if inner {
+                        self.number = None;
+                        self.after_list = true;
+                        return end;
+                    }
+                    self.after_list = false;
+                    if self.number.is_some() {
+                        self.begin();
+                    }
+                    if let Some(style) = self.levels.take() {
+                        self.out.push_str(&code(&format!("ee~{style}")));
+                        return end;
+                    }
                     self.block(if name == "ol" && self.styles.iter().any(|s| s == "ol") { "ol" } else { "ul" }, false);
                 }
             }
+            // The item round a deeper level, in a page of BrailleCraft's own.
+            "li" if self.own && opens && html[end..].starts_with("<ol") => {}
             "li" => {
+                self.end_paragraph();
                 // An item before it that held nothing.
-                self.begin();
-                self.block("li", opens);
+                if self.number.is_some() {
+                    self.begin();
+                }
+                let level = self.lists.len();
+                if self.levels.is_some() {
+                    if opens {
+                        self.out.push_str(&code(&format!("hl{level}")));
+                    }
+                } else if self.cell || !opens && !self.after_list || level < 2 && opens {
+                    self.block("li", opens);
+                } else if opens {
+                    self.out.push_str(&code(&format!("hl{level}")));
+                }
+                self.after_list = false;
                 if opens {
                     self.item(tag);
                 }
@@ -506,6 +568,25 @@ impl Page<'_> {
                     self.apart();
                 }
             }
+            "div" if self.own && !self.cell && !empty => {
+                if !opens {
+                    let end_tag = self.named.pop().unwrap_or_else(|| APART.into());
+                    self.out.push_str(&end_tag);
+                    return end;
+                }
+                let class = tag_attr(tag, "class").unwrap_or_default();
+                let (start, stop) = match class.as_str() {
+                    "para" => ("<p>".to_string(), "</p>".to_string()),
+                    "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => (format!("<{class}>"), format!("</{class}>")),
+                    class => match self.style(class).filter(|s| s.ends_with('.')) {
+                        Some(style) => (code(&format!("es~{style}")), code(&format!("ee~{style}"))),
+                        None => (APART.to_string(), APART.to_string()),
+                    },
+                };
+                self.begin();
+                self.out.push_str(&start);
+                self.named.push(stop);
+            }
             "mjx-container" if opens => {
                 let to = whole();
                 if let Some(m) = find_ci(&html[at..to], "<math", 0).map(|m| at + m) {
@@ -514,7 +595,20 @@ impl Page<'_> {
                     return to;
                 }
             }
+            // The end of a paragraph that has none.
+            "p" if !opens && !self.paragraph => {}
             "p" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
+                if name == "p" {
+                    self.paragraph = opens && !empty;
+                    // One that holds nothing, before an item or the end of a list.
+                    if opens && !self.lists.is_empty() {
+                        let next = html[end..].trim_start();
+                        if ["<li", "</ul", "</ol", "<ul", "<ol"].iter().any(|t| next.get(..t.len()).is_some_and(|n| n.eq_ignore_ascii_case(t))) {
+                            self.paragraph = false;
+                            return end;
+                        }
+                    }
+                }
                 self.block(name, opens);
                 if empty {
                     self.block(name, false);
@@ -548,7 +642,12 @@ impl Page<'_> {
                     self.block("p", opens);
                 }
             }
-            _ if holds_blocks(name) => self.apart(),
+            _ if holds_blocks(name) => {
+                if opens {
+                    self.end_paragraph();
+                }
+                self.apart();
+            }
             _ if is_icadd(name) => {
                 if self.cell {
                     self.apart();
@@ -580,6 +679,13 @@ impl Page<'_> {
             },
         }
         end
+    }
+
+    /// A paragraph left open ends where a list or an item begins or ends.
+    fn end_paragraph(&mut self) {
+        if std::mem::take(&mut self.paragraph) {
+            self.block("p", false);
+        }
     }
 
     /// A block's tag; in a cell, only where a line ends.
@@ -634,7 +740,8 @@ impl Page<'_> {
         let kind = tag_attr(tag, "style").and_then(|s| Kind::of_style(&s)).or_else(|| tag_attr(tag, "type").and_then(|t| Kind::of_type(&t))).unwrap_or(Kind::Decimal);
         let start = tag_attr(tag, "start").and_then(|s| s.trim().parse().ok());
         let backwards = tag_attr(tag, "reversed").is_some() || tag.split(|c: char| c.is_whitespace() || c == '>' || c == '/').any(|w| w.eq_ignore_ascii_case("reversed"));
-        let counts = name == "ol";
+        // A list of bullets that a style sheet numbers.
+        let counts = name == "ol" && !self.own || tag_attr(tag, "style").and_then(|s| Kind::of_style(&s)).is_some_and(|k| k != Kind::None);
         let next = start.unwrap_or_else(|| if backwards && counts { own_items(&html[end..element_end(html, at, tag, name).max(end)]) } else { 1 });
         let form = tag_attr(tag, "form").filter(|f| f.contains('%')).unwrap_or_else(|| "%.".into());
         self.lists.push(List { counts, next, step: if backwards { -1 } else { 1 }, kind, form });
@@ -660,8 +767,8 @@ impl Page<'_> {
         let only_layout = tag_attr(tag, "role").is_some_and(|r| matches!(r.trim(), "presentation" | "none"))
             || cells().count() == 1
             || cells().any(|c| holds(c.html, &|n| matches!(n, "table" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6")));
-        let lists = std::mem::take(&mut self.lists);
         self.begin();
+        let lists = std::mem::take(&mut self.lists);
         for text in caption.iter().chain(&stray) {
             self.lone(text);
         }
@@ -738,8 +845,150 @@ impl Page<'_> {
         self.begin();
         let inside = std::mem::replace(&mut self.out, outside.0);
         self.cell = outside.1;
-        inside.split("<div></div>").map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(&code("l"))
+        inside.split(APART).map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(&code("l"))
     }
+}
+
+/// What stands between two blocks that have no codes of their own.
+const APART: &str = "<div></div>";
+
+/// Puts the start of each link right before its first word and its end right after the last, where the chain looks for
+/// them: it wrote the address before the text of a link that begins with a space or another element. A link that says
+/// nothing (one round a picture) gives way to what it holds.
+fn whole_links(html: &str) -> String {
+    let mut out = String::with_capacity(html.len());
+    let mut at = 0;
+    while let Some(k) = html[at..].find("<a href=").map(|k| at + k) {
+        let inside = tag_end(html, k);
+        let Some(close) = html[inside..].find("</a>").map(|c| inside + c) else { break };
+        out.push_str(&html[at..k]);
+        // The first character that is neither a space nor in a tag, and the end of the last.
+        let (mut first, mut last, mut p) = (None, inside, inside);
+        while p < close {
+            if html[p..].starts_with('<') {
+                p = tag_end(html, p).min(close);
+                continue;
+            }
+            let c = html[p..].chars().next().unwrap_or(' ');
+            p += c.len_utf8();
+            if !c.is_whitespace() {
+                first.get_or_insert(p - c.len_utf8());
+                last = p;
+            }
+        }
+        match first {
+            Some(first) => {
+                out.push_str(&html[inside..first]);
+                out.push_str(&html[k..inside]);
+                out.push_str(&html[first..last]);
+                out.push_str("</a>");
+                out.push_str(&html[last..close]);
+            }
+            None => out.push_str(&html[inside..close]),
+        }
+        at = close + "</a>".len();
+    }
+    out.push_str(&html[at..]);
+    out
+}
+
+/// Makes the text of a block that has no style a paragraph, as a browser gives it a line of its own; within an item or
+/// another block it begins a line.
+fn own_lines(html: &str) -> String {
+    let mut out = String::with_capacity(html.len() + html.len() / 16);
+    // The blocks open; the text since the last one began or ended, whether a block without a style began or ended it,
+    // and whether it says anything.
+    let (mut open, mut from, mut bounded, mut said) = (Vec::<String>::new(), 0, false, false);
+    // In a block: whether it has text already, and whether a line ends before what comes.
+    let (mut before, mut breaks) = (false, false);
+    let mut at = 0;
+    let flush = |out: &mut String, text: &str, line: bool| {
+        if !line {
+            out.push_str(text);
+            return;
+        }
+        let words = text.trim();
+        let start = text.len() - text.trim_start().len();
+        out.push_str(&text[..start]);
+        out.push_str(&format!("<p>{words}</p>"));
+        out.push_str(&text[start + words.len()..]);
+    };
+    let says = |text: &str| !text.replace("&nbsp;", " ").replace("&#160;", " ").trim().is_empty();
+    while let Some(k) = html[at..].find('<').map(|k| at + k) {
+        let mut end = tag_end(html, k);
+        let words = says(&html[at..k]);
+        if open.is_empty() {
+            said |= words;
+        } else if words {
+            if std::mem::take(&mut breaks) && before {
+                out.push_str(&html[from..at]);
+                out.push_str("<br />");
+                from = at;
+            }
+            before = true;
+        }
+        let tag = &html[k..end];
+        if html[k..].starts_with(APART) {
+            end = k + APART.len();
+            if open.is_empty() {
+                flush(&mut out, &html[from..k], said);
+                (bounded, said) = (true, false);
+            } else {
+                out.push_str(&html[from..k]);
+                breaks = true;
+            }
+            from = end;
+            at = end;
+            continue;
+        }
+        let name = tag_name(tag);
+        let opens = !tag.starts_with("</");
+        if opens && name.starts_with("bc:pagenum") {
+            end = element_end(html, k, tag, &name).max(end);
+        }
+        // The block that begins or ends here, by its name.
+        let block = if name == "bc:code" {
+            let code = tag_attr(tag, "name").unwrap_or_default();
+            if code.starts_with("hl") {
+                (before, breaks) = (false, false);
+            }
+            let style = code.split_once('~').filter(|(what, s)| matches!(*what, "es" | "ee") && (s.ends_with('.') || *s == "table"));
+            style.map(|(what, s)| (what == "es", s.to_string()))
+        } else {
+            Some((opens, name.clone())).filter(|_| (is_block(&name) || name == "title") && !matches!(name.as_str(), "div" | "hr"))
+        };
+        if block.is_some() || matches!(name.as_str(), "hr" | "img" | "html" | "head" | "body") {
+            if open.is_empty() {
+                flush(&mut out, &html[from..k], said && bounded);
+                from = k;
+            }
+            (bounded, said, before, breaks) = (false, false, false, false);
+            match block {
+                Some((true, name)) => {
+                    // A paragraph or an item left open ends where the next begins.
+                    if matches!(name.as_str(), "p" | "li") && open.last().is_some_and(|o| *o == name) {
+                        open.pop();
+                    }
+                    open.push(name);
+                }
+                Some((false, name)) => {
+                    if let Some(k) = open.iter().rposition(|o| *o == name) {
+                        open.truncate(k);
+                    }
+                }
+                None => {}
+            }
+            // What follows the last block to end begins a new part.
+            if open.is_empty() {
+                out.push_str(&html[from..end]);
+                from = end;
+            }
+        }
+        at = end;
+    }
+    said |= says(&html[at..]);
+    flush(&mut out, &html[from..], open.is_empty() && said && bounded);
+    out
 }
 
 /// An element that closes itself, written with a space before its slash: the element rules read a name up to a space, so
@@ -864,9 +1113,22 @@ mod tests {
         // A style of the template keeps its spaces; a name it does not have gives way to its text.
         assert_eq!(with_styles("a <Poem-line>b</Poem-line> c <x-y>d</x-y> e", &["poem-line"]), "a {es~poem-line}b{ee~poem-line} c d e");
         assert_eq!(ready("a < b<!-- > no --> c"), "a &lt; b c");
-        assert_eq!(ready("<section>One</section><section>Two</section>"), "/One//Two/");
+        assert_eq!(ready("<section>One</section><section>Two</section>"), "<p>One</p><p>Two</p>");
         assert_eq!(ready("<style>a>b{}</style><script>if (a<b) '</p>'</script>x"), "x");
-        assert_eq!(ready("<figure><img src='a' alt='A cat'><figcaption>Our cat</figcaption></figure>"), "/<img alt=\"A cat\" /><p>Our cat</p>/");
+        assert_eq!(ready("<figure><img src='a' alt='A cat'><figcaption>Our cat</figcaption></figure>"), "<img alt=\"A cat\" /><p>Our cat</p>");
+    }
+
+    #[test]
+    fn blocks_without_a_style_have_lines_of_their_own() {
+        assert_eq!(ready("<div>One <b>two</b><div>three</div> four</div><p>x</p>five<div>six</div>"), "<p>One <b>two</b></p><p>three</p> <p>four</p><p>x</p><p>five</p><p>six</p>");
+        // Nothing to say, a paragraph left open, items left open before it.
+        assert_eq!(ready("<div> &nbsp;</div><p>a<div>b</div></p><ul><li>c<li>d</ul><div>e</div>"), " &nbsp;<p>a</p><p>b</p><ul><li>c<li>d</ul><p>e</p>");
+        // In an item each begins a line.
+        assert_eq!(ready("<ul><li><div>a</div><div>b</div></li><li>c</li></ul>"), "<ul><li>a<br />b</li><li>c</li></ul>");
+        // A page BrailleCraft wrote says the style of each block.
+        let own = |body: &str| with_styles(&format!("<html {OWN}><body>{body}</body></html>"), &["outline."]).split("<body>").nth(1).unwrap().replace("</body></html>", "");
+        assert_eq!(own("<div class=\"h2\">A</div><div class=\"para\">b</div><div class=\"other\">c</div>"), "<h2>A</h2><p>b</p><p>c</p>");
+        assert_eq!(own("<ol class=\"outline\"><li>a</li><li><ol><li>b</li></ol></li><li>c</li></ol>"), "{es~outline.}{hl1}a{hl2}b{hl1}c{ee~outline.}");
     }
 
     #[test]
@@ -883,10 +1145,10 @@ mod tests {
         // Items left open, a start, a value, letters, roman numbers, backwards, and none.
         assert_eq!(ready("<ol start=4><li>a<li value=9>b<li>c</ol>"), "<ul><li>4. a<li>9. b<li>10. c</ul>");
         assert_eq!(ready("<ol type=a start=26><li>x<li>y</ol><ol type=I start=4><li>x</ol>"), "<ul><li>z. x<li>aa. y</ul><ul><li>IV. x</ul>");
-        assert_eq!(ready("<ol reversed><li>x<ul><li>in</ul><li>y</ol>"), "<ul><li>2. x<ul><li>in</ul><li>1. y</ul>");
+        assert_eq!(ready("<ol reversed><li>x<ul><li>in</ul><li>y</ol>"), "<ul><li>2. x{hl2}in<li>1. y</ul>");
         assert_eq!(ready("<ol style='list-style-type: none'><li>x</ol><ol style='list-style: lower-roman inside'><li>x</ol>"), "<ul><li>x</ul><ul><li>i. x</ul>");
         // Lists in each other, an empty item, an item that begins with an element, another form of number.
-        assert_eq!(ready("<ol><li><ol><li>a</ol><li></li><li><em>b</em></ol>"), "<ul><li>1. <ul><li>1. a</ul><li>2. </li><li>3. <em>b</em></ul>");
+        assert_eq!(ready("<ol><li><ol><li>a</ol><li></li><li><em>b</em></ol>"), "<ul><li>1. {hl2}1. a<li>2. </li><li>3. <em>b</em></ul>");
         assert_eq!(ready("<ol type=\"i\" bc:form=\"(%)\"><li>a</li><li bc:number=\"x)\">b</li></ol>"), "<ul><li>(i) a</li><li>x) b</li></ul>");
         // The number of a print page in an item is not its text.
         assert_eq!(ready("<ol><li><bc:pageNumStart>7</bc:pageNumStart>a</ol>"), "<ul><li><bc:pageNumStart>7</bc:pageNumStart>1. a</ul>");
@@ -902,8 +1164,8 @@ mod tests {
         assert_eq!(ready("<table><tr><td colspan=2>a<td>b<tr><td rowspan=2>c<td>d<td><tr><td>e</table>"), "{es~table}{es~outline.}{hl1}a{hl3}b{hl1}c{hl2}d{hl3}{hl2}e{ee~outline.}{ee~table}");
         assert_eq!(ready("<table><tr><td><p>a</p><p>b</p><td><ol><li>c<li>d</ol></table>"), "{es~table}{es~outline.}{hl1}a{l}b{hl2}1. c{l}2. d{ee~outline.}{ee~table}");
         // One that lays the page out.
-        assert_eq!(ready("<table><tr><td><h1>A</h1><p>b</p><td>c</table>"), "<h1>A</h1><p>b</p>/<p>c</p>");
-        assert_eq!(ready("<table><tr><td>a<td><table><tr><td>b<td>c</table></table>"), "<p>a</p>{es~table}{es~outline.}{hl1}b{hl2}c{ee~outline.}{ee~table}/");
+        assert_eq!(ready("<table><tr><td><h1>A</h1><p>b</p><td>c</table>"), "<h1>A</h1><p>b</p><p>c</p>");
+        assert_eq!(ready("<table><tr><td>a<td><table><tr><td>b<td>c</table></table>"), "<p>a</p>{es~table}{es~outline.}{hl1}b{hl2}c{ee~outline.}{ee~table}");
     }
 
     #[test]
@@ -923,6 +1185,8 @@ mod tests {
     fn links_keep_their_address() {
         assert_eq!(ready("<a href='x.htm'>a</a> <a name=b></a><a href=\"#c\">d</a>"), "<a href=\"x.htm\">a</a> d");
         assert_eq!(ready("<a href=x><h2>a</h2></a>"), "<h2>a</h2>");
+        assert_eq!(ready("a <a href=x>\n <b>one</b> two </a>b"), "a \n <b><a href=\"x\">one</b> two</a> b");
+        assert_eq!(ready("<a href=x><img alt=y></a> <a href=x> </a>z"), "<img alt=\"y\" />  z");
     }
 
     #[test]

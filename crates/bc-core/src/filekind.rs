@@ -389,8 +389,9 @@ pub fn detect(name: &str, bytes: &[u8]) -> FileKind {
     if dtbook.windows(7).any(|w| w == b"<dtbook") && crate::sgml::tag_marks(dtbook) > 3 {
         return FileKind::Daisy;
     }
-    // HTML or SGML: text with more than 3 "</" or "<!--" in its first 2048 bytes.
-    if crate::sgml::is_markup(bytes) {
+    // HTML or SGML: text with more than 3 "</" or "<!--" in its first 2048 bytes. BrailleCraft's own addition: a web
+    // page by its beginning or its name, however long its head goes on.
+    if crate::sgml::is_markup(bytes) || is_web_page(&ext, bytes) {
         return FileKind::Sgml;
     }
     // TeX (spec B28 2): "\document" or "\begin" in the first 2048 bytes before a NUL, for a file whose sample
@@ -406,6 +407,22 @@ pub fn detect(name: &str, bytes: &[u8]) -> FileKind {
     }
     let Some(s) = text_stats(head) else { return FileKind::Unsupported };
     kind_of_text(&s)
+}
+
+/// Whether the file says it is a web page: a doctype or an html element before anything but white space, comments and an
+/// XML declaration; or an extension of one, with a tag in it.
+fn is_web_page(ext: &str, bytes: &[u8]) -> bool {
+    // UTF-16 reads as its characters without the zeros.
+    let head: Vec<u8> = bytes.iter().take(8192).copied().filter(|&b| b != 0).collect();
+    let head = String::from_utf8_lossy(&head).to_ascii_lowercase();
+    let mut rest = head.trim_start_matches(|c: char| c.is_whitespace() || matches!(c, '\u{feff}' | '\u{fffd}'));
+    while let Some((start, end)) = [("<!--", "-->"), ("<?xml", "?>")].into_iter().find(|(s, _)| rest.starts_with(s)) {
+        let Some(k) = rest[start.len()..].find(end) else { return false };
+        rest = rest[start.len() + k + end.len()..].trim_start();
+    }
+    let named = matches!(ext, "htm" | "html" | "xhtml" | "xht" | "shtml");
+    let tag = || rest.split('<').skip(1).any(|t| t.starts_with(|c: char| c.is_ascii_lowercase() || c == '!'));
+    rest.starts_with("<!doctype html") || rest.strip_prefix("<html").is_some_and(|r| r.starts_with(|c: char| c == '>' || c.is_whitespace())) || named && tag()
 }
 
 /// A BrailleBlaster file's kind: its braille where the document has it beside its text, else its print text.
@@ -697,6 +714,22 @@ include!("../data/byteclasses.rs");
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Pages whose first closing tags come late: long heads of links, styles and scripts.
+    #[test]
+    fn web_pages_by_their_beginning() {
+        let head = "<meta charset=\"utf-8\">\n".repeat(200);
+        for start in ["<!DOCTYPE html>\n<html>", "\u{feff}\n<!-- made by hand --><HTML lang=en>", "<?xml version=\"1.0\"?><!DOCTYPE HTML PUBLIC \"x\"><html>"] {
+            assert_eq!(detect("page", format!("{start}<head>{head}</head><body><p>a").as_bytes()), FileKind::Sgml, "{start}");
+        }
+        assert_eq!(detect("a.html", b"<p>One<p>Two"), FileKind::Sgml);
+        assert_eq!(detect("a.xhtml", format!("<p>{}", "a ".repeat(3000)).as_bytes()), FileKind::Sgml);
+        let wide: Vec<u8> = "\u{feff}<!doctype html><title>x".encode_utf16().flat_map(u16::to_le_bytes).collect();
+        assert_eq!(detect("a", &wide), FileKind::Sgml);
+        // Text that only speaks of one, or has a name of one and no tag.
+        assert_ne!(detect("a.txt", b"The <html> element begins a page.\n"), FileKind::Sgml);
+        assert_ne!(detect("a.html", b"Only words, 1 < 2.\n"), FileKind::Sgml);
+    }
 
     #[test]
     fn kinds_by_extension_then_content() {

@@ -2558,13 +2558,18 @@ pub fn sgml(text: &str, tags: &[u8], italics: &[u8], wrap: &[u8]) -> Result<Vec<
 /// body as the document file stores it goes on unchanged; then the LaTeX rule script (`script`, latex.rules).
 #[wasm_bindgen]
 pub fn latex(text: &str, table: &str, script: &[u8], doc: &Document, list: &LanguageList) -> Result<Vec<u8>, JsError> {
+    Ok(bc_core::html_export::with_lists(&marked_export(text, table, script, doc, list)?, true))
+}
+
+/// What the LaTeX or MathJax rule script writes, with the marks of `mark_lists`.
+fn marked_export(text: &str, table: &str, script: &[u8], doc: &Document, list: &LanguageList) -> Result<Vec<u8>, JsError> {
     let running = shown_of(text).to_running();
     let languages = Languages::from_list(&list.0, LanguageSource::Loaded(list.1.clone()));
     let styles = style_table(&doc.0);
     let tr = Translator::from_source(table).ok();
     let translated = tr.and_then(|t| t.text_export(&running, Some(&styles), Some(&languages)).ok());
     let middle = translated.unwrap_or_else(|| dxfile::body_bytes(&running));
-    bc_core::rule_script::RuleScript::from_bytes(script, None).map_err(error)?.run(&middle).map_err(error)
+    bc_core::rule_script::RuleScript::from_bytes(script, None).map_err(error)?.run(&bc_core::html_export::mark_lists(&middle)).map_err(error)
 }
 
 /// Save As HTML with MathJax (.htm) for a print document (spec 21): as `latex` with the MathJax rule script
@@ -2577,8 +2582,8 @@ pub fn mathjax(
     doc: &Document,
     list: &LanguageList,
 ) -> Result<Vec<u8>, JsError> {
-    let body = latex(text, table, script, doc, list)?;
-    Ok(bc_core::html_export::with_mathjax(&body))
+    let body = marked_export(text, table, script, doc, list)?;
+    Ok(bc_core::html_export::with_mathjax(&bc_core::html_export::with_lists(&body, false)))
 }
 
 /// Save As HTML (.htm) for a print document (spec 21): the body as the document file stores it through the HTML
@@ -4206,7 +4211,8 @@ mod tests {
         let styles = style_table(&file.0);
         let tr = set.translator_with_scan("txxtxa", "binary").unwrap();
         let middle: Vec<u8> = tr.text_export(&running, Some(&styles), None).unwrap();
-        let desktop = RuleScript::open(&folder.join("rule-scripts/latex.rules")).unwrap().run(&middle).unwrap();
+        let desktop = RuleScript::open(&folder.join("rule-scripts/latex.rules")).unwrap().run(&bc_core::html_export::mark_lists(&middle)).unwrap();
+        let desktop = bc_core::html_export::with_lists(&desktop, true);
         assert_eq!(web, desktop);
         assert!(String::from_utf8_lossy(&web).contains("cat"), "{}", String::from_utf8_lossy(&web));
     }

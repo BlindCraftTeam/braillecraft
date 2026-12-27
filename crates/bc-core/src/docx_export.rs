@@ -7,9 +7,11 @@
 //! passed through: their text is kept (the recipe writes no head, and a document's own text that reads as a tag,
 //! such as "<script>", is not taken as one that hides text).
 
+use crate::web_page::Kind;
+
 /// The paragraphs and tables of an HTML text as WordprocessingML, the addresses of its links (rIdLink1 is the first)
-/// and the number of its numbered lists.
-fn body(html: &[u8]) -> (String, Vec<String>, u32) {
+/// and its numbered lists.
+fn body(html: &[u8]) -> (String, Vec<String>, Vec<List>) {
     let mut w = Writer::default();
     w.run(&String::from_utf8_lossy(html));
     w.flush();
@@ -37,9 +39,24 @@ fn after_tables(body: &str) -> String {
 
 /// The w:document of an HTML text without its section, and the addresses of its links, for the ODT and RTF exports
 /// (flow_export).
-pub(crate) fn document(html: &[u8]) -> (String, Vec<String>) {
-    let (out, links, _) = body(html);
-    (format!("<w:document><w:body>{out}</w:body></w:document>"), links)
+pub(crate) fn document(html: &[u8]) -> (String, Vec<String>, Vec<List>) {
+    let (out, links, lists) = body(html);
+    (format!("<w:document><w:body>{out}</w:body></w:document>"), links, lists)
+}
+
+/// A numbered list: its level from 0, how it counts and its first number.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct List {
+    pub level: usize,
+    pub kind: Kind,
+    pub start: i64,
+}
+
+impl List {
+    /// How a level of it counts: the list's own, numbers, letters and small Roman numbers by turns for the others.
+    pub fn at(&self, level: usize) -> (Kind, i64) {
+        if level == self.level { (self.kind, self.start) } else { ([Kind::Decimal, Kind::Lower, Kind::LowerRoman][level % 3], 1) }
+    }
 }
 
 /// The .docx file of an HTML text (ASCII with numeric character references, as the recipe writes it).
@@ -73,7 +90,7 @@ pub fn docx(html: &[u8]) -> Vec<u8> {
         ("word/document.xml", document.as_bytes()),
         ("word/_rels/document.xml.rels", rels.as_bytes()),
         ("word/styles.xml", styles().as_bytes()),
-        ("word/numbering.xml", numbering(numbered).as_bytes()),
+        ("word/numbering.xml", numbering(&numbered).as_bytes()),
     ])
 }
 
@@ -98,8 +115,8 @@ const PACKAGE_RELS: &str = concat!(
 );
 
 /// Nine levels of bullets (abstract list 0) and of numbers (1), indented 720 twips a level; list 1 is the bullets and
-/// lists 2 on are the document's numbered lists, each counting from one.
-fn numbering(numbered: u32) -> String {
+/// lists 2 on are the document's numbered lists, each with its own first number and way of counting.
+fn numbering(numbered: &[List]) -> String {
     let mut s = String::from(concat!(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#,
         "\r\n",
@@ -109,7 +126,6 @@ fn numbering(numbered: u32) -> String {
         s.push_str(&format!(r#"<w:abstractNum w:abstractNumId="{id}"><w:multiLevelType w:val="hybridMultilevel"/>"#));
         for level in 0..9 {
             let (format, text) = match (id, level % 3) {
-                (0, 1) => ("bullet", "o".to_string()),
                 (0, _) => ("bullet", "&#8226;".to_string()),
                 (_, 0) => ("decimal", format!("%{}.", level + 1)),
                 (_, 1) => ("lowerLetter", format!("%{}.", level + 1)),
@@ -120,10 +136,22 @@ fn numbering(numbered: u32) -> String {
         s.push_str("</w:abstractNum>");
     }
     s.push_str(r#"<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>"#);
-    for id in 2..2 + numbered {
+    for (id, list) in (2..).zip(numbered) {
         s.push_str(&format!(r#"<w:num w:numId="{id}"><w:abstractNumId w:val="1"/>"#));
         for level in 0..9 {
-            s.push_str(&format!(r#"<w:lvlOverride w:ilvl="{level}"><w:startOverride w:val="1"/></w:lvlOverride>"#));
+            let (kind, start) = list.at(level);
+            s.push_str(&format!(r#"<w:lvlOverride w:ilvl="{level}"><w:startOverride w:val="{start}"/>"#));
+            if level == list.level {
+                let format = match kind {
+                    Kind::Lower => "lowerLetter",
+                    Kind::Upper => "upperLetter",
+                    Kind::LowerRoman => "lowerRoman",
+                    Kind::UpperRoman => "upperRoman",
+                    _ => "decimal",
+                };
+                s.push_str(&format!(r#"<w:lvl w:ilvl="{level}"><w:start w:val="{start}"/><w:numFmt w:val="{format}"/><w:lvlText w:val="%{}."/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="{}" w:hanging="360"/></w:pPr></w:lvl>"#, level + 1, 720 * (level + 1)));
+            }
+            s.push_str("</w:lvlOverride>");
         }
         s.push_str("</w:num>");
     }
@@ -185,6 +213,8 @@ struct Writer {
     centered: bool,
     indent: Option<(i64, i64)>,
     numbering: Option<(u32, u32)>,
+    /// The open paragraph goes on in an item of this level.
+    goes_on: Option<u32>,
     /// Inline formatting depths: bold, italic, underline, superscript, subscript.
     bold: u32,
     italic: u32,
@@ -199,8 +229,10 @@ struct Writer {
     space: Option<(String, Option<usize>)>,
     /// The open lists' numbers: 1 for bullets.
     lists: Vec<u32>,
+    /// The tables open where the outermost list began.
+    list_tables: usize,
     /// The numbered lists so far.
-    numbered: u32,
+    numbered: Vec<List>,
     tables: Vec<Table>,
     links: Vec<String>,
     link: Option<usize>,
@@ -310,12 +342,17 @@ impl Writer {
         // An empty paragraph shows nothing in HTML (the recipe writes one after each list item); an empty item keeps
         // its bullet or number.
         if self.runs.is_empty() && self.numbering.is_none() {
-            (self.style, self.indent) = (None, None);
+            (self.style, self.indent, self.goes_on) = (None, None, None);
             return;
         }
         let mut props = String::new();
         if let Some(s) = self.style.take() {
             props.push_str(&format!(r#"<w:pStyle w:val="{s}"/>"#));
+        }
+        // List 0 is no number: the paragraph stands under its item's text.
+        if let Some(level) = self.goes_on.take() {
+            props.push_str(&format!(r#"<w:numPr><w:ilvl w:val="{level}"/><w:numId w:val="0"/></w:numPr>"#));
+            self.indent = self.indent.or(Some((720 * (i64::from(level) + 1), 0)));
         }
         if let Some((level, id)) = self.numbering.take() {
             props.push_str(&format!(r#"<w:numPr><w:ilvl w:val="{level}"/><w:numId w:val="{id}"/></w:numPr>"#));
@@ -379,8 +416,16 @@ impl Writer {
                     self.flush();
                     return;
                 }
+                // An item's first paragraph is the item.
+                if matches!(name.as_str(), "p" | "div") && self.open && self.runs.is_empty() && self.numbering.is_some() {
+                    return;
+                }
                 let style = name.strip_prefix('h').and_then(|n| n.parse::<u8>().ok()).map(|n| format!("Heading{n}"));
                 self.start(style.as_deref());
+                if name == "p" && !self.lists.is_empty() && self.tables.len() == self.list_tables {
+                    self.style = Some("ListParagraph".into());
+                    self.goes_on = Some(self.lists.len().saturating_sub(1).min(8) as u32);
+                }
                 let px = |key: &str| -> Option<i64> {
                     let at = attrs.find(key)? + key.len();
                     let v = attrs[at..].trim_start().trim_start_matches(':').trim_start();
@@ -397,8 +442,15 @@ impl Writer {
                     self.flush();
                     self.lists.pop();
                 } else {
-                    self.numbered += u32::from(name == "ol");
-                    self.lists.push(if name == "ol" { self.numbered + 1 } else { 1 });
+                    if name == "ol" {
+                        let kind = attr(attrs, "type").and_then(|t| Kind::of_type(&t)).unwrap_or(Kind::Decimal);
+                        let start = attr(attrs, "start").and_then(|s| s.trim().parse().ok()).unwrap_or(1);
+                        self.numbered.push(List { level: self.lists.len().min(8), kind, start });
+                    }
+                    if self.lists.is_empty() {
+                        self.list_tables = self.tables.len();
+                    }
+                    self.lists.push(if name == "ol" { self.numbered.len() as u32 + 1 } else { 1 });
                 }
             }
             "li" => {

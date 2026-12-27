@@ -4,6 +4,8 @@
 //! (wordcraft-formats has writers for both, but they leave out paragraph indents.)
 
 use crate::docx::{Element, Node};
+use crate::docx_export::List;
+use crate::web_page::Kind;
 use std::fmt::Write as _;
 
 /// The half points of headings 1 to 6, as in the Word file.
@@ -11,24 +13,34 @@ const HEADING_SIZES: [u32; 6] = [48, 36, 28, 24, 20, 16];
 
 /// The .rtf file of the HTML `html_export::docx_html` writes.
 pub fn rtf(html: &[u8]) -> Result<Vec<u8>, String> {
-    let blocks = read(html)?;
-    // The bullets, and a list for each numbered one, so that each counts from one.
-    let lists = last_list(&blocks);
+    // The bullets, and a list for each numbered one, so that each counts from its own first number.
+    let (blocks, numbered) = read(html)?;
+    let lists = numbered.len() + 1;
     let mut out = String::from("{\\rtf1\\ansi\\ansicpg1252\\deff0\\uc1{\\fonttbl{\\f0\\froman Times New Roman;}}{\\colortbl;\\red5\\green99\\blue193;}\n{\\stylesheet{\\fs24 Normal;}");
     for (n, size) in (1..).zip(HEADING_SIZES) {
         let _ = write!(out, "{{\\s{n}\\sbasedon0\\snext0\\keepn\\outlinelevel{}\\fs{size} heading {n};}}", n - 1);
     }
-    out.push_str("}\n{\\*\\listtable");
+    out.push_str("{\\s7\\sbasedon0\\snext7\\fs24 List Paragraph;}}\n{\\*\\listtable");
     for id in 1..=lists {
         let _ = write!(out, "{{\\list\\listtemplateid{id}\\listhybrid");
         for level in 0..9 {
             let left = 720 * (level + 1);
             // Bullets; numbers, letters and small Roman numbers by turns.
-            let (format, text) = match (id, level % 3) {
-                (1, _) => (23, "\\'01\\u8226 ?;}{\\levelnumbers;}".to_string()),
-                (_, kind) => ([0, 4, 2][kind], format!("\\'02\\'{level:02x}.;}}{{\\levelnumbers\\'01;}}")),
+            let (format, start, text) = match numbered.get(usize::wrapping_sub(id, 2)) {
+                None => (23, 1, "\\'01\\u8226 ?;}{\\levelnumbers;}".to_string()),
+                Some(list) => {
+                    let (kind, start) = list.at(level);
+                    let format = match kind {
+                        Kind::UpperRoman => 1,
+                        Kind::LowerRoman => 2,
+                        Kind::Upper => 3,
+                        Kind::Lower => 4,
+                        _ => 0,
+                    };
+                    (format, start, format!("\\'02\\'{level:02x}.;}}{{\\levelnumbers\\'01;}}"))
+                }
             };
-            let _ = write!(out, "{{\\listlevel\\levelnfc{format}\\leveljc0\\levelfollow0\\levelstartat1{{\\leveltext{text}\\fi-360\\li{left}}}");
+            let _ = write!(out, "{{\\listlevel\\levelnfc{format}\\leveljc0\\levelfollow0\\levelstartat{start}{{\\leveltext{text}\\fi-360\\li{left}}}");
         }
         let _ = write!(out, "\\listid{id}}}");
     }
@@ -57,15 +69,6 @@ pub fn rtf(html: &[u8]) -> Result<Vec<u8>, String> {
     Ok(out.into_bytes())
 }
 
-/// The highest list number in use; 1, the bullets, at the least.
-fn last_list(blocks: &[Block]) -> usize {
-    let of = |b: &Block| match b {
-        Block::Para(p) => p.list.map_or(1, |l| l.0),
-        Block::Table(rows) => rows.iter().flatten().map(|c| last_list(c)).max().unwrap_or(1),
-    };
-    blocks.iter().map(of).max().unwrap_or(1)
-}
-
 fn rtf_paragraph(p: &Para, table: &str, out: &mut String) {
     let _ = write!(out, "\\pard\\plain{table}");
     if let Some(n) = p.heading {
@@ -80,7 +83,10 @@ fn rtf_paragraph(p: &Para, table: &str, out: &mut String) {
         out.push_str("\\qc");
     }
     if let Some((id, level)) = p.list {
-        let _ = write!(out, "\\ls{id}\\ilvl{level}\\fi-360\\li{}", 720 * (level + 1));
+        out.push_str("\\s7");
+        if id > 0 {
+            let _ = write!(out, "\\ls{id}\\ilvl{level}\\fi-360\\li{}", 720 * (level + 1));
+        }
     }
     if let Some(left) = p.left {
         let _ = write!(out, "\\li{left}");
@@ -158,7 +164,7 @@ const MANIFEST: &str = r#"<manifest:manifest xmlns:manifest="urn:oasis:names:tc:
 /// The .odt file of the HTML `html_export::docx_html` writes.
 pub fn odt(html: &[u8]) -> Result<Vec<u8>, String> {
     let mut w = Odt::default();
-    let blocks = read(html)?;
+    let (blocks, numbered) = read(html)?;
     w.blocks(&blocks);
     let mut styles = String::new();
     for (i, (parent, props)) in w.paragraphs.iter().enumerate() {
@@ -169,7 +175,7 @@ pub fn odt(html: &[u8]) -> Result<Vec<u8>, String> {
     }
     let content = format!(
         r#"{XML}<office:document-content {NAMESPACES}><office:automatic-styles>{styles}<style:style style:name="Cell" style:family="table-cell"><style:table-cell-properties fo:border="0.5pt solid #000000" fo:padding="0.04in"/></style:style>{}</office:automatic-styles><office:body><office:text>{}</office:text></office:body></office:document-content>"#,
-        odt_lists(last_list(&blocks)),
+        odt_lists(&numbered),
         w.out
     );
     let meta = format!(r#"{XML}<office:document-meta {NAMESPACES}><office:meta><meta:generator>BrailleCraft</meta:generator></office:meta></office:document-meta>"#);
@@ -184,19 +190,27 @@ pub fn odt(html: &[u8]) -> Result<Vec<u8>, String> {
 }
 
 /// Bullets (L1) and a style for each numbered list (L2 on), nine levels each, indented half an inch a level.
-fn odt_lists(lists: usize) -> String {
+fn odt_lists(numbered: &[List]) -> String {
     let mut s = String::new();
-    for id in 1..=lists {
+    for id in 1..=numbered.len() + 1 {
         let _ = write!(s, r#"<text:list-style style:name="L{id}">"#);
-        for level in 1..=9u8 {
-            let open = match (id, level % 3) {
-                (1, _) => r#"list-level-style-bullet text:bullet-char="•""#,
-                (_, 1) => r#"list-level-style-number style:num-suffix="." style:num-format="1""#,
-                (_, 2) => r#"list-level-style-number style:num-suffix="." style:num-format="a""#,
-                _ => r#"list-level-style-number style:num-suffix="." style:num-format="i""#,
+        for level in 1..=9usize {
+            let open = match numbered.get(usize::wrapping_sub(id, 2)) {
+                None => r#"list-level-style-bullet text:bullet-char="•""#.to_string(),
+                Some(list) => {
+                    let (kind, start) = list.at(level - 1);
+                    let format = match kind {
+                        Kind::Lower => "a",
+                        Kind::Upper => "A",
+                        Kind::LowerRoman => "i",
+                        Kind::UpperRoman => "I",
+                        _ => "1",
+                    };
+                    format!(r#"list-level-style-number style:num-suffix="." style:num-format="{format}" text:start-value="{start}""#)
+                }
             };
-            let close = open.split(' ').next().unwrap_or(open);
-            let left = f32::from(level) * 0.5;
+            let close = open.split(' ').next().unwrap_or(&open);
+            let left = level as f32 * 0.5;
             let _ = write!(s, r#"<text:{open} text:level="{level}"><style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment text:label-followed-by="listtab" text:list-tab-stop-position="{left}in" fo:text-indent="-0.25in" fo:margin-left="{left}in"/></style:list-level-properties></text:{close}>"#);
         }
         s.push_str("</text:list-style>");
@@ -239,14 +253,16 @@ impl Odt {
         for b in blocks {
             let list = if let Block::Para(p) = b { p.list } else { None };
             let depth = list.map_or(0, |(_, level)| level + 1);
-            while open.len() > depth || (open.len() == depth && open.last() != list.map(|l| l.0).as_ref()) {
+            // A paragraph that goes on in an item (list 0) stays in the item open.
+            let goes_on = list.is_some_and(|l| l.0 == 0) && open.len() >= depth;
+            while open.len() > depth || (!goes_on && open.len() == depth && open.last() != list.map(|l| l.0).as_ref()) {
                 if open.pop().is_none() {
                     break;
                 }
                 self.out.push_str("</text:list-item></text:list>");
             }
             if let Some((id, _)) = list {
-                if open.len() == depth {
+                if open.len() == depth && !goes_on {
                     self.out.push_str("</text:list-item><text:list-item>");
                 }
                 while open.len() < depth {
@@ -287,7 +303,8 @@ impl Odt {
             props.push_str(r#" fo:text-align="center""#);
         }
         // Twips, 20 to the point.
-        if let Some(left) = p.left {
+        // The list gives the margin of a paragraph in it.
+        if let Some(left) = p.left.filter(|_| p.list.is_none()) {
             let _ = write!(props, r#" fo:margin-left="{}pt""#, f64::from(left) / 20.0);
         }
         if let Some(first) = p.first {
@@ -357,10 +374,10 @@ enum Block {
     Table(Vec<Vec<Vec<Block>>>),
 }
 
-fn read(html: &[u8]) -> Result<Vec<Block>, String> {
-    let (document, links) = crate::docx_export::document(html);
+fn read(html: &[u8]) -> Result<(Vec<Block>, Vec<List>), String> {
+    let (document, links, lists) = crate::docx_export::document(html);
     let document = crate::docx::read_xml(&document)?;
-    Ok(blocks(document.element("w:body").ok_or("no body")?, &links))
+    Ok((blocks(document.element("w:body").ok_or("no body")?, &links), lists))
 }
 
 /// The paragraphs and tables in `parent`. A page break, a paragraph of its own in the Word file, starts the paragraph

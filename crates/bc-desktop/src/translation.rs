@@ -47,19 +47,20 @@ thread_local! {
 /// used, the body as the document file stores it goes on unchanged), then the LaTeX rule script, with nothing written
 /// before or after what the script writes.
 pub fn latex(running: &str, styles: &StyleTable) -> Result<Vec<u8>, String> {
-    let middle = text_export(running, styles);
+    let middle = bc_core::html_export::mark_lists(&text_export(running, styles));
     let mut script = rule_script("latex.rules")?;
-    script.run(&middle).map_err(|e| e.to_string())
+    let file = script.run(&middle).map_err(|e| e.to_string())?;
+    Ok(bc_core::html_export::with_lists(&file, true))
 }
 
 /// An HTML with MathJax file from a print document's running text (spec 21):
 /// the text through the text export table as for LaTeX, then the MathJax rule script, between a fixed head and
 /// foot.
 pub fn mathjax(running: &str, styles: &StyleTable) -> Result<Vec<u8>, String> {
-    let middle = text_export(running, styles);
+    let middle = bc_core::html_export::mark_lists(&text_export(running, styles));
     let mut script = rule_script("mathjax.rules")?;
     let body = script.run(&middle).map_err(|e| e.to_string())?;
-    Ok(bc_core::html_export::with_mathjax(&body))
+    Ok(bc_core::html_export::with_mathjax(&bc_core::html_export::with_lists(&body, false)))
 }
 
 /// An HTML file from a print document's running text (spec 21): the body as the document file stores it through the

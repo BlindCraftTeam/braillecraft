@@ -88,6 +88,9 @@ pub(crate) struct Look {
     pub numbers: Numbers,
 }
 
+/// The list of Scribus that each story counts by itself.
+pub(crate) const LOCAL: &str = "<local block>";
+
 /// How a numbered paragraph's number is made.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct Numbers {
@@ -101,6 +104,8 @@ pub(crate) struct Numbers {
     pub side_by_side: Option<bool>,
     /// Whether it begins again after an item of a level above.
     pub under: Option<bool>,
+    /// Whether it is written after the numbers of the levels above, and begins again only after one (Scribus).
+    pub after_above: Option<bool>,
     /// The list it counts in.
     pub list: Option<String>,
 }
@@ -135,6 +140,7 @@ impl Look {
             start: e.attr("NumberingStartAt").and_then(|v| v.trim().parse().ok()),
             goes_on: e.attr("NumberingContinue").map(|v| v != "false"),
             side_by_side: None,
+            after_above: None,
             under: e.attr("NumberingApplyRestartPolicy").map(|v| v != "false"),
             list: property("AppliedNumberingList").map(Element::text).or(e.attr("AppliedNumberingList").map(str::to_string)),
         };
@@ -164,6 +170,7 @@ impl Look {
                 goes_on: self.numbers.goes_on.or(base.numbers.goes_on),
                 side_by_side: self.numbers.side_by_side.or(base.numbers.side_by_side),
                 under: self.numbers.under.or(base.numbers.under),
+                after_above: self.numbers.after_above.or(base.numbers.after_above),
                 list: self.numbers.list.or_else(|| base.numbers.list.clone()),
             },
         }
@@ -673,7 +680,11 @@ pub(crate) type Counts = HashMap<String, Count>;
 
 #[derive(Default, Clone)]
 pub(crate) struct Count {
-    levels: [Option<(i64, Kind)>; 9],
+    pub levels: [Option<(i64, Kind)>; 9],
+    /// How each level writes its number, where a level below writes it too, and the level of the last item.
+    pub forms: [String; 9],
+    before: Option<usize>,
+    kind: Option<Kind>,
     /// The last paragraph was one of its items.
     last: bool,
 }
@@ -689,6 +700,35 @@ fn next_number(look: &Look, level: usize, counts: &mut Counts) -> String {
     let at = level.clamp(1, 9) - 1;
     let goes_on = n.goes_on.unwrap_or(true) && (count.last || !n.side_by_side.unwrap_or(false));
     let start = n.start.unwrap_or(1);
+    if n.after_above == Some(true) {
+        let kind = n.kind.unwrap_or(Kind::Decimal);
+        let form = n.form.clone().unwrap_or_else(|| "^#".into());
+        let local = n.list.as_deref() == Some(LOCAL);
+        if local {
+            for k in 0..at {
+                if count.levels[k].is_none() {
+                    (count.levels[k], count.forms[k]) = (Some((0, kind)), form.clone());
+                }
+            }
+        }
+        let another = count.kind.replace(kind) != Some(kind);
+        let again = match count.before.replace(at) {
+            None => true,
+            Some(before) if local => !count.last || before < at || another,
+            Some(_) if n.side_by_side == Some(true) => !count.last,
+            Some(before) => n.under == Some(true) && at > before,
+        };
+        let value = count.levels[at].filter(|_| !again).map_or(start, |(v, _)| v.saturating_add(1));
+        count.levels[at] = Some((value, kind));
+        count.forms[at] = form;
+        count.last = true;
+        let written = count.levels.iter().zip(&count.forms).take(at + 1).filter_map(|(l, form)| {
+            let (v, k) = (*l)?;
+            let number = if k == Kind::None { String::new() } else { k.number(v) };
+            Some(form.replace("^#", &number).replace("^^", "^"))
+        });
+        return written.collect::<String>().trim().to_string();
+    }
     let value = count.levels[at].filter(|_| goes_on).map_or(start, |(v, _)| v.saturating_add(1));
     let kind = n.kind.unwrap_or(Kind::Decimal);
     count.levels[at] = Some((value, kind));

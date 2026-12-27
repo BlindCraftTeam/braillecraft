@@ -632,7 +632,9 @@ fn kf8_files(records: &Records, h: &Header, base: usize, text: &[u8]) -> Result<
             file.splice(place..place, main[from..to].iter().copied());
             from = to;
         }
-        out.push(with_flows(&h.decode(&file), h, &flows));
+        let file = with_flows(&h.decode(&file), h, &flows);
+        let sheet = |href: &str| flow_number(href.strip_prefix(NAMED)?).and_then(|n| flows.get(n)).map(|f| h.decode(f));
+        out.push(crate::list_css::applied(&file, &sheet).into_owned());
     }
     if out.is_empty() {
         out.push(h.decode(main));
@@ -640,10 +642,16 @@ fn kf8_files(records: &Records, h: &Header, base: usize, text: &[u8]) -> Result<
     Ok(out)
 }
 
+/// What stands before the number of a flow in an address.
+const NAMED: &str = "kindle:flow:";
+
+fn flow_number(address: &str) -> Option<usize> {
+    address.split(|c: char| !c.is_ascii_alphanumeric()).next().and_then(|n| usize::from_str_radix(n, 32).ok())
+}
+
 /// A file with the SVG pictures of the flows its elements name (kindle:flow:0002) in the places of those elements. One
 /// that has its own alt text stays.
 fn with_flows(file: &str, h: &Header, flows: &[&[u8]]) -> String {
-    const NAMED: &str = "kindle:flow:";
     let mut out = String::with_capacity(file.len());
     let mut rest = file;
     while let Some(at) = rest.find(NAMED) {
@@ -656,7 +664,7 @@ fn with_flows(file: &str, h: &Header, flows: &[&[u8]]) -> String {
             continue;
         }
         let tag = &rest[open..end];
-        let flow = rest[at + NAMED.len()..].split(|c: char| !c.is_ascii_alphanumeric()).next().and_then(|n| usize::from_str_radix(n, 32).ok());
+        let flow = flow_number(&rest[at + NAMED.len()..]);
         let svg = flow.and_then(|n| flows.get(n)).map(|f| h.decode(f)).and_then(|f| f.find("<svg").map(|k| f[k..].to_string()));
         out.push_str(&rest[..open]);
         match svg {

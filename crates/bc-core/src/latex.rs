@@ -569,6 +569,12 @@ fn take_formulas(c: &[char], commands: &HashMap<String, Macro>, found: &mut Text
                             continue;
                         }
                     }
+                    // The reader leaves these two out.
+                    "lbrack" | "rbrack" => {
+                        out.push_str(if word == "lbrack" { "{[}" } else { "{]}" });
+                        i = after_space(c, after);
+                        continue;
+                    }
                     "setcounter" | "addtocounter" => {
                         if let Some(e) = lists.set(c, after, word == "addtocounter") {
                             i = e;
@@ -602,7 +608,18 @@ fn take_formulas(c: &[char], commands: &HashMap<String, Macro>, found: &mut Text
                     }
                     "end" => {
                         if let Some((r, e)) = argument(c, after) {
+                            let depth = lists.open.len();
                             lists.end(text_of(c, r.clone()).trim_end_matches('*'));
+                            // The text after a list in an item goes on in the item; the reader would end the outer list.
+                            let next = after_space(c, e);
+                            let goes_on = c.get(next).is_some_and(|&ch| ch != '\\' || !matches!(command(c, next).0.as_str(), "item" | "end" | "begin"));
+                            if lists.open.len() < depth && depth > 1 && goes_on {
+                                out.extend(&c[i..e]);
+                                out.push_str(&format!("\n\\item {}{}n ", found.mark, numbers.len()));
+                                numbers.push(String::new());
+                                i = next;
+                                continue;
+                            }
                             if text_of(c, r) == "proof" {
                                 out.push_str("\n\n");
                                 i = e;
@@ -648,6 +665,18 @@ fn take_formulas(c: &[char], commands: &HashMap<String, Macro>, found: &mut Text
                 }
                 out.extend(&c[i..after]);
                 i = after;
+            }
+            '\n' if !lists.open.is_empty() => {
+                let next = after_space(c, i);
+                // A paragraph of its own in an item goes on in the item; the reader would end the list.
+                let item = c.get(next).is_some_and(|&ch| ch != '\\' || !matches!(command(c, next).0.as_str(), "item" | "end" | "begin"));
+                if item && c[i..next].iter().filter(|&&ch| ch == '\n').count() > 1 {
+                    out.push_str(&format!("\n\\item {}{}n ", found.mark, numbers.len()));
+                    numbers.push(String::new());
+                } else {
+                    out.extend(&c[i..next]);
+                }
+                i = next;
             }
             ch => {
                 out.push(ch);

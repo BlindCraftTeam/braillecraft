@@ -1026,6 +1026,9 @@ impl<'a> Transform<'a> {
             if let Some(class) = p.at(&["w:pPr", "w:pStyle"]).and_then(|s| s.attr("w:val")) {
                 pe = with_attr(pe, "class", class);
             }
+            if self.num_id(p).is_some_and(|id| id != "0") {
+                pe = with_attr(pe, "item", "1");
+            }
             self.list_number(p, &mut pe);
             self.apply_children(p, &mut pe);
             out.children.push(Node::Element(pe));
@@ -1986,7 +1989,13 @@ impl<'a> Processor<'a> {
                 }
                 c => {
                     self.flush_pending();
-                    self.out.push(c);
+                    // Its own signs of markup are characters of the text, not tags: the codes script makes them so again.
+                    match c {
+                        '<' => self.out.push_str("&lt;"),
+                        '>' => self.out.push_str("&gt;"),
+                        '&' => self.out.push_str("&amp;"),
+                        c => self.out.push(c),
+                    }
                     self.text_seen = true;
                     self.after_tag = false;
                 }
@@ -2112,7 +2121,11 @@ impl<'a> Processor<'a> {
         if let (false, Some(pkg)) = (class.is_empty(), self.pkg) {
             class = pkg.style_name(&class);
         }
-        let entry = self.find_entry(&name, &class);
+        let mut entry = self.find_entry(&name, &class);
+        // An item in a style for plain text (LibreOffice and Google Docs write them so) is one of a list all the same.
+        if e.attr("item").is_some() && entry.as_ref().is_none_or(|e| matches!(e.style.to_ascii_lowercase().as_str(), "" | "." | "none." | "para.")) {
+            entry = self.map.entries.iter().find(|e| e.element == name && e.class.eq_ignore_ascii_case("List Paragraph")).cloned().or(entry);
+        }
         let Some(entry) = entry else {
             // No entry: the start tag is copied as text, as it was written (a self-closing tag whole, with no end
             // tag to follow).
