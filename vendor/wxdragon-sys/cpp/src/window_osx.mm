@@ -68,10 +68,13 @@ wxd_Window_TakeFocusMac(wxd_Window_t* window, wxd_Window_t* back)
             BOOL here = first == taken || ([first isKindOfClass:[NSText class]] && (id)[(NSText*)first delegate] == taken);
             if (!here) return e;
             [[taken window] makeFirstResponder:to];
+            NSAccessibilityPostNotification(to, NSAccessibilityFocusedUIElementChangedNotification);
             return nil;
         }];
     }
     [[view window] makeFirstResponder:view];
+    // VoiceOver is told, so it speaks the field the keyboard came to.
+    NSAccessibilityPostNotification(view, NSAccessibilityFocusedUIElementChangedNotification);
 }
 
 void
