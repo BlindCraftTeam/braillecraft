@@ -796,6 +796,10 @@ trait PdfFont : Debug {
     fn decode_char(&self, char: CharCode) -> String;
     // BrailleCraft: the font's descent in text space units of size 1 (0 when it gives none).
     fn descent(&self) -> f64 { 0.0 }
+    // BrailleCraft: for a font of vertical writing (a -V character map, or one with WMode 1), the character's
+    // vertical metrics in thousandths: its advance w1 (downwards when negative) and the place (vx, vy) of its
+    // vertical origin, vx None for half its width (DW2 and W2, PDF 32000-1 9.7.4.3). None for horizontal writing.
+    fn vertical(&self, _id: CharCode) -> Option<(f64, Option<f64>, f64)> { None }
 
         /*fn char_codes<'a>(&'a self, chars: &'a [u8]) -> PdfFontIter {
             let p = self;
@@ -959,6 +963,8 @@ struct PdfCIDFont<'a> {
     to_unicode: Option<HashMap<u32, String>>,
     widths: HashMap<CharCode, f64>, // should probably just use i32 here
     default_width: Option<f64>, // only used for CID fonts and we should probably brake out the different font types
+    /// BrailleCraft: vertical writing: DW2 as (vy, w1), and W2's (w1, vx, vy) by character number.
+    vertical: Option<((f64, f64), HashMap<CharCode, (f64, f64, f64)>)>,
 }
 
 fn get_unicode_map<'a>(doc: &'a Document, font: &'a Dictionary) -> Option<HashMap<u32, String>> {
@@ -988,10 +994,13 @@ impl<'a> PdfCIDFont<'a> {
         let ciddict = maybe_get_array(doc, font, b"DescendantFonts").and_then(|d| d.first()).and_then(|d| maybe_deref(doc, d).as_dict().ok()).unwrap_or(font);
         let mut charset = None;
         let mut named = None;
+        let mut wmode = false;
         let encoding = match maybe_get_obj(doc, font, b"Encoding") {
             Some(&Object::Name(ref name)) => {
                 let name = pdf_to_utf8(name);
+                wmode = name == "V" || name.ends_with("-V");
                 if let Some(map) = named::lookup(&name) {
+                    wmode = map.wmode == 1;
                     let codes = ByteMapping { codespace: map.codespace.clone(), cid: Vec::new() };
                     named = Some(map);
                     Some(codes)
@@ -1001,7 +1010,10 @@ impl<'a> PdfCIDFont<'a> {
                     Some(map)
                 }
             }
-            Some(&Object::Stream(ref stream)) => Some(cmap::byte_mapping(&get_contents(stream))),
+            Some(&Object::Stream(ref stream)) => {
+                wmode = matches!(stream.dict.get(b"WMode").map(|o| maybe_deref(doc, o)), Ok(&Object::Integer(1)));
+                Some(cmap::byte_mapping(&get_contents(stream)))
+            }
             _ => None,
         }.filter(|m| !m.codespace.is_empty()).unwrap_or_else(two_byte_codes);
 
@@ -1040,7 +1052,35 @@ impl<'a> PdfCIDFont<'a> {
                 }
             }
         }
-        PdfCIDFont{doc, font, widths, to_unicode: unicode_map, encoding, charset, named, collection, default_width: Some(default_width as f64) }
+        // BrailleCraft: the vertical metrics. DW2 is [vy w1], by default [880 -1000]; W2 is "c [w1 vx vy ...]" or
+        // "first last w1 vx vy".
+        let vertical = wmode.then(|| {
+            let dw2: Vec<f64> = match maybe_get_obj(doc, ciddict, b"DW2") {
+                Some(&Object::Array(ref a)) => a.iter().map(|o| as_num(maybe_deref(doc, o))).collect(),
+                _ => Vec::new(),
+            };
+            let dw2 = if dw2.len() == 2 { (dw2[0], dw2[1]) } else { (880.0, -1000.0) };
+            let mut each = HashMap::new();
+            let w2: Vec<&Object> = get::<Option<Vec<&Object>>>(doc, ciddict, b"W2").unwrap_or_default();
+            let mut i = 0;
+            while let (Some(first), Some(next)) = (w2.get(i).and_then(|o| o.as_i64().ok()), w2.get(i + 1)) {
+                if let &Object::Array(ref a) = *next {
+                    let n: Vec<f64> = a.iter().map(|o| as_num(maybe_deref(doc, o))).collect();
+                    for (j, m) in n.chunks_exact(3).enumerate() {
+                        each.insert((first + j as i64) as CharCode, (m[0], m[1], m[2]));
+                    }
+                    i += 2;
+                } else {
+                    let (Ok(last), Some(w1), Some(vx), Some(vy)) = (next.as_i64(), w2.get(i + 2), w2.get(i + 3), w2.get(i + 4)) else { break };
+                    for id in first..=last.min(0xffff) {
+                        each.insert(id as CharCode, (as_num(w1), as_num(vx), as_num(vy)));
+                    }
+                    i += 5;
+                }
+            }
+            (dw2, each)
+        });
+        PdfCIDFont{doc, font, widths, to_unicode: unicode_map, encoding, charset, named, collection, default_width: Some(default_width as f64), vertical }
     }
 }
 
@@ -1115,6 +1155,14 @@ impl<'a> PdfFont for PdfCIDFont<'a> {
             },
             _ => 0.0,
         }
+    }
+
+    fn vertical(&self, id: CharCode) -> Option<(f64, Option<f64>, f64)> {
+        let ((vy, w1), each) = self.vertical.as_ref()?;
+        Some(match each.get(&self.cid(id)) {
+            Some(&(w1, vx, vy)) => (w1, Some(vx), vy),
+            None => (*w1, None, *vy),
+        })
     }
 
     fn get_width(&self, id: CharCode) -> f64 {
@@ -1296,6 +1344,18 @@ fn show_text(gs: &mut GraphicsState, s: &[u8],
         let is_space = c == 32 && length == 1;
         if is_space { spacing += ts.word_spacing }
 
+        // BrailleCraft: vertical writing (PDF 32000-1 9.4.4): the character hangs from its vertical origin and the
+        // text goes on downwards by w1. Its box is pdfminer's (LTChar): one size wide from -vx, and from the
+        // origin's height down by the advance.
+        if let Some((w1, vx, vy)) = font.vertical(c) {
+            let size = ts.font_size;
+            let adv = w1 / 1000. * size;
+            let vx = vx.map_or(size * 0.5, |v| v / 1000. * size);
+            let vy = (1000. - vy) / 1000. * size;
+            output.output_glyph_vertical(&trm, w0, size, [-vx, vy + adv, -vx + size, vy], &font.decode_char(c))?;
+            ts.tm = ts.tm.pre_transform(&Transform2D::create_translation(0., adv + spacing));
+            continue;
+        }
         output.output_glyph(&trm, w0, spacing, ts.font_size, font.descent(), &font.decode_char(c))?;
         let tj = 0.;
         let ty = 0.;
@@ -1528,6 +1588,8 @@ impl<'a> Processor<'a> {
                                         let tj = i as f64;
                                         let ty = 0.;
                                         let tx = ts.horizontal_scaling * ((w0 - tj / 1000.) * ts.font_size);
+                                        // BrailleCraft: in vertical writing the number moves the text up or down.
+                                        let (tx, ty) = if ts.font.as_ref().is_some_and(|f| f.vertical(0).is_some()) { (0., -tj / 1000. * ts.font_size) } else { (tx, ty) };
                                         ts.tm = ts.tm.pre_transform(&Transform2D::create_translation(tx, ty));
                                         dlog!("adjust text by: {} {:?}", i, ts.tm);
                                     }
@@ -1537,6 +1599,8 @@ impl<'a> Processor<'a> {
                                         let tj = real_f64(i);
                                         let ty = 0.;
                                         let tx = ts.horizontal_scaling * ((w0 - tj / 1000.) * ts.font_size);
+                                        // BrailleCraft: in vertical writing the number moves the text up or down.
+                                        let (tx, ty) = if ts.font.as_ref().is_some_and(|f| f.vertical(0).is_some()) { (0., -tj / 1000. * ts.font_size) } else { (tx, ty) };
                                         ts.tm = ts.tm.pre_transform(&Transform2D::create_translation(tx, ty));
                                         dlog!("adjust text by: {} {:?}", i, ts.tm);
                                     }
@@ -1769,6 +1833,11 @@ pub trait OutputDev {
     // BrailleCraft: a character with its font's descent (text space units of size 1); by default output_character.
     fn output_glyph(&mut self, trm: &Transform, width: f64, spacing: f64, font_size: f64, _descent: f64, char: &str) -> Result<(), OutputError> {
         self.output_character(trm, width, spacing, font_size, char)
+    }
+    // BrailleCraft: a character of vertical writing with its box in text space, [x0, y0, x1, y1] from the place the
+    // matrix gives; by default output_character.
+    fn output_glyph_vertical(&mut self, trm: &Transform, width: f64, font_size: f64, _bbox: [f64; 4], char: &str) -> Result<(), OutputError> {
+        self.output_character(trm, width, 0., font_size, char)
     }
     // BrailleCraft: marked content (BMC, BDC ... EMC): its tag and, for BDC, the MCID of its properties if any.
     fn begin_marked_content(&mut self, _tag: &str, _mcid: Option<i64>) -> Result<(), OutputError> {Ok(())}

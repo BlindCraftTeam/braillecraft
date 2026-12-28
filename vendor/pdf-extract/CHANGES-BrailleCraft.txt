@@ -41,3 +41,8 @@ are not applied), and page /Rotate is not applied; BrailleCraft applies the page
 Cargo.toml: the published dependencies but adobe-cmap-parser (see above); the test-only dependencies and the release
 profile are left out; lopdf pinned to the exact version 0.42.0.
 LICENSE: the standard MIT text with the crate's author; the upstream repository has no license file.
+
+Vertical writing (src/lib.rs): a composite font whose character map is one of vertical writing (a predefined -V map, or
+an embedded map with WMode 1) gives each character's vertical measures (DW2, W2); show_text hangs the character from
+its vertical origin, hands it to the new OutputDev::output_glyph_vertical with its box, and goes on downwards; a
+number in a TJ array moves such text up or down.

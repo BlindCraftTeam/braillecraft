@@ -158,7 +158,27 @@ impl OutputDev for Collector {
         let (ax, ay) = apply(&self.ctm, p0.0, p0.1);
         let (bx, by) = apply(&self.ctm, p1.0, p1.1);
         let rect = Rect::new(ax.min(bx), ay.min(by), ax.max(bx), ay.max(by));
-        page.chars.push(Char { rect, text: char.to_string() });
+        page.chars.push(Char { rect, text: char.to_string(), vertical: false });
+        Ok(())
+    }
+    fn output_glyph_vertical(&mut self, trm: &Transform, _width: f64, _font_size: f64, bbox: [f64; 4], char: &str) -> Result<(), OutputError> {
+        let Some(page) = self.pages.last_mut() else { return Ok(()) };
+        page.unknown |= matches!(char, "" | "\0") && (self.mcid.is_some() || self.figure_depth == 0);
+        if let Some(m) = self.mcid {
+            if let Some(s) = self.spans.get_mut(&(page.object, m)) {
+                s.push_str(char);
+            }
+        }
+        if self.figure_depth > 0 {
+            return Ok(());
+        }
+        // The box the reader gives in text space (pdfminer's LTChar box of a vertical font), to the page.
+        let m = [trm.m11, trm.m12, trm.m21, trm.m22, trm.m31, trm.m32];
+        let (p0, p1) = (apply(&m, bbox[0], bbox[1]), apply(&m, bbox[2], bbox[3]));
+        let (ax, ay) = apply(&self.ctm, p0.0, p0.1);
+        let (bx, by) = apply(&self.ctm, p1.0, p1.1);
+        let rect = Rect::new(ax.min(bx), ay.min(by), ax.max(bx), ay.max(by));
+        page.chars.push(Char { rect, text: char.to_string(), vertical: true });
         Ok(())
     }
     fn begin_word(&mut self) -> Result<(), OutputError> {
@@ -772,6 +792,27 @@ mod tests {
         let got = import_with(&bytes, &PdfOptions::default(), &[], None, &mut |_, _| true).unwrap();
         assert_eq!(got.ocr.unknown, vec![1]);
         assert!(got.ocr.notice().unwrap().contains("on page 1."));
+    }
+
+    /// A font of vertical writing (a -V map): the columns, drawn right to left, are read in that order, each from
+    /// the top, whether they stand apart or close; the same text in the -H map stays three lines one under another.
+    #[test]
+    fn a_page_of_vertical_writing_is_read_in_its_columns() {
+        let font = |map: &str| format!("<< /Type /Font /Subtype /Type0 /BaseFont /X /Encoding /{map} /DescendantFonts [<< /Subtype /CIDFontType0 /DW 1000 >>] >>");
+        let hex = |t: &str| t.encode_utf16().map(|u| format!("{u:04X}")).collect::<String>();
+        let columns = ["吾輩は猫である。", "名前はまだ無い。", "どこで生れたか。"];
+        for step in [18, 28] {
+            let content: String = columns.iter().enumerate().map(|(i, c)| format!("1 0 0 1 {} 500 Tm <{}> Tj ", 300 - step * i as i32, hex(c))).collect();
+            let bytes = with_font(&format!("BT /F1 14 Tf {content}ET"), &font("UniJIS-UCS2-V"));
+            let got = import(&bytes, &PdfOptions::default(), &[]).unwrap();
+            let at: Vec<usize> = columns.iter().map(|c| got.find(c).unwrap_or_else(|| panic!("{step}: {c} not in {got:?}"))).collect();
+            assert!(at[0] < at[1] && at[1] < at[2], "{step}: {got:?}");
+        }
+        // Lines of horizontal writing, top to bottom.
+        let content: String = columns.iter().enumerate().map(|(i, c)| format!("1 0 0 1 72 {} Tm <{}> Tj ", 500 - 20 * i, hex(c))).collect();
+        let got = import(&with_font(&format!("BT /F1 14 Tf {content}ET"), &font("UniJIS-UCS2-H")), &PdfOptions::default(), &[]).unwrap();
+        let at: Vec<usize> = columns.iter().map(|c| got.find(c).unwrap()).collect();
+        assert!(at[0] < at[1] && at[1] < at[2], "{got:?}");
     }
 
     /// A Type 3 font's widths are in its own glyph space: with a matrix of 0.01, a width of 50 at size 10 is 5, so

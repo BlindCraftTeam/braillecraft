@@ -109,7 +109,7 @@ pub(super) fn chars_of(words: Vec<Word>) -> Vec<Char> {
         let step = (x1 - x0) / letters.len().max(1) as f64;
         for (i, c) in letters.iter().enumerate() {
             let x = x0 + step * i as f64;
-            chars.push(Char { rect: Rect::new(x, y0, x + step, y1), text: c.to_string() });
+            chars.push(Char { rect: Rect::new(x, y0, x + step, y1), text: c.to_string(), vertical: false });
         }
     }
     chars

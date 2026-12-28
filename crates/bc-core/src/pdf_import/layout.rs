@@ -120,6 +120,8 @@ impl Default for LaParams {
 pub struct Char {
     pub rect: Rect,
     pub text: String,
+    /// Drawn in a font of vertical writing: such characters make vertical lines whatever `detect_vertical` says.
+    pub vertical: bool,
 }
 
 /// What a line holds: a character of the page, or text the analysis adds (a space between words, the line end).
@@ -339,7 +341,9 @@ fn group_objects(p: &LaParams, chars: &[Char]) -> Vec<Line> {
             let halign = a.is_voverlap(&b)
                 && a.height().min(b.height()) * p.line_overlap < a.voverlap(&b)
                 && a.hdistance(&b) < a.width().max(b.width()) * p.char_margin;
-            let valign = p.detect_vertical
+            // BrailleCraft: two characters of vertical writing are tried as a vertical line without the setting, so a
+            // page set in columns comes out in its reading order; any other text goes by the setting, as pdfminer's.
+            let valign = (p.detect_vertical || (chars[o0].vertical && chars[obj1].vertical))
                 && a.is_hoverlap(&b)
                 && a.width().min(b.width()) * p.line_overlap < a.hoverlap(&b)
                 && a.vdistance(&b) < a.height().max(b.height()) * p.char_margin;
@@ -594,7 +598,7 @@ mod tests {
     use super::*;
 
     fn word(x: f64, y: f64, s: &str) -> Vec<Char> {
-        s.chars().enumerate().map(|(i, c)| Char { rect: Rect::new(x + 6.0 * i as f64, y, x + 6.0 * (i + 1) as f64, y + 10.0), text: c.to_string() }).collect()
+        s.chars().enumerate().map(|(i, c)| Char { rect: Rect::new(x + 6.0 * i as f64, y, x + 6.0 * (i + 1) as f64, y + 10.0), text: c.to_string(), vertical: false }).collect()
     }
 
     fn texts(l: &Layout) -> Vec<String> {
@@ -615,6 +619,26 @@ mod tests {
         let l = analyze(&LaParams::default(), Rect::new(0.0, 0.0, 612.0, 792.0), chars);
         assert_eq!(texts(&l), vec!["Hello world\n", "Next\n", "Side\n"]);
         assert_eq!(l.boxes.len(), 2);
+    }
+
+    /// Three columns of vertical writing, drawn from the right-hand one: each is a line, and they are read right to
+    /// left whether they stand close (one box) or apart (a box each). Without vertical characters and without the
+    /// setting, the same boxes are single characters, as before.
+    #[test]
+    fn columns_of_vertical_writing_are_read_right_to_left() {
+        let column = |x: f64, s: &str, vertical: bool| -> Vec<Char> {
+            s.chars().enumerate().map(|(i, c)| Char { rect: Rect::new(x, 500.0 - 14.0 * (i + 1) as f64, x + 14.0, 500.0 - 14.0 * i as f64), text: c.to_string(), vertical }).collect()
+        };
+        for step in [18.0, 28.0] {
+            let page = |vertical: bool| -> Vec<Char> { [(300.0, "一二三"), (300.0 - step, "四五六"), (300.0 - 2.0 * step, "七八")].iter().flat_map(|&(x, s)| column(x, s, vertical)).collect() };
+            let l = analyze(&LaParams::default(), Rect::new(0.0, 0.0, 420.0, 595.0), page(true));
+            assert_eq!(texts(&l), vec!["一二三\n", "四五六\n", "七八\n"], "{step}");
+            assert!(l.lines.iter().all(|l| l.vertical));
+            let on = analyze(&LaParams { detect_vertical: true, ..LaParams::default() }, Rect::new(0.0, 0.0, 420.0, 595.0), page(false));
+            assert_eq!(texts(&on), texts(&l));
+            let off = analyze(&LaParams::default(), Rect::new(0.0, 0.0, 420.0, 595.0), page(false));
+            assert_eq!(off.lines.len(), 8);
+        }
     }
 
     #[test]
