@@ -330,6 +330,14 @@ impl<K: Copy + Eq + Hash> Plane<K> {
 
 // ------------------------------------------------------------------ the analysis
 
+/// True for text that begins with a character of the scripts written in columns: Chinese characters, kana, Hangul,
+/// their punctuation and the full-width forms.
+fn east_asian(text: &str) -> bool {
+    text.chars().next().is_some_and(|c| {
+        matches!(c as u32, 0x1100..=0x11FF | 0x2E80..=0x9FFF | 0xAC00..=0xD7AF | 0xF900..=0xFAFF | 0xFE30..=0xFE4F | 0xFF00..=0xFFEF | 0x20000..=0x3FFFF)
+    })
+}
+
 /// Characters to lines (group_objects), in the order the characters were drawn.
 fn group_objects(p: &LaParams, chars: &[Char]) -> Vec<Line> {
     let mut out = Vec::new();
@@ -342,8 +350,11 @@ fn group_objects(p: &LaParams, chars: &[Char]) -> Vec<Line> {
                 && a.height().min(b.height()) * p.line_overlap < a.voverlap(&b)
                 && a.hdistance(&b) < a.width().max(b.width()) * p.char_margin;
             // BrailleCraft: two characters of vertical writing are tried as a vertical line without the setting, so a
-            // page set in columns comes out in its reading order; any other text goes by the setting, as pdfminer's.
-            let valign = (p.detect_vertical || (chars[o0].vertical && chars[obj1].vertical))
+            // page set in columns comes out in its reading order: characters of a font of vertical writing, and East
+            // Asian characters one under another in any font (a program may place each character of a column itself).
+            // Any other text goes by the setting, as pdfminer's.
+            let stacked = (chars[o0].vertical && chars[obj1].vertical) || (east_asian(&chars[o0].text) && east_asian(&chars[obj1].text));
+            let valign = (p.detect_vertical || stacked)
                 && a.is_hoverlap(&b)
                 && a.width().min(b.width()) * p.line_overlap < a.hoverlap(&b)
                 && a.vdistance(&b) < a.height().max(b.height()) * p.char_margin;
@@ -622,8 +633,8 @@ mod tests {
     }
 
     /// Three columns of vertical writing, drawn from the right-hand one: each is a line, and they are read right to
-    /// left whether they stand close (one box) or apart (a box each). Without vertical characters and without the
-    /// setting, the same boxes are single characters, as before.
+    /// left whether they stand close (one box) or apart (a box each), in a font of vertical writing and in any other
+    /// font. Letters that are not East Asian, one under another, are single characters without the setting, as before.
     #[test]
     fn columns_of_vertical_writing_are_read_right_to_left() {
         let column = |x: f64, s: &str, vertical: bool| -> Vec<Char> {
@@ -637,7 +648,11 @@ mod tests {
             let on = analyze(&LaParams { detect_vertical: true, ..LaParams::default() }, Rect::new(0.0, 0.0, 420.0, 595.0), page(false));
             assert_eq!(texts(&on), texts(&l));
             let off = analyze(&LaParams::default(), Rect::new(0.0, 0.0, 420.0, 595.0), page(false));
-            assert_eq!(off.lines.len(), 8);
+            assert_eq!(texts(&off), texts(&l));
+            let latin: Vec<Char> = [(300.0, "abc"), (300.0 - step, "def"), (300.0 - 2.0 * step, "gh")].iter().flat_map(|&(x, s)| column(x, s, false)).collect();
+            let latin = analyze(&LaParams::default(), Rect::new(0.0, 0.0, 420.0, 595.0), latin);
+            assert_eq!(latin.lines.len(), 8);
+            assert!(latin.lines.iter().all(|l| !l.vertical));
         }
     }
 

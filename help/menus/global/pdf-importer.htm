@@ -23,10 +23,11 @@ at first 0.1. <strong>Line Margin</strong> is 0 to 1, at first 0.5. <strong>Boxe
 used only while <strong>Advanced Layout Analysis</strong> is checked. <strong>Detect Vertical</strong> and
 <strong>All Texts</strong> are not checked at first.</li>
 </ul>
-<p>Vertical writing, as in Japanese and Chinese books, is read in its reading order without any setting: when the
-PDF's font is one for vertical writing, each column is read from the top and the columns from right to left, and the
-braille follows that order. <strong>Detect Vertical</strong> is for pages whose characters stand one under another in
-a font for horizontal writing: checked, such characters are read as a column too.</p>
+<p>Vertical writing, as in Japanese and Chinese books, is read in its reading order without any setting: each column
+is read from the top and the columns from right to left, and the braille follows that order. This holds when the
+PDF's font is one for vertical writing, and when Chinese, Japanese or Korean characters stand one under another in
+any font. <strong>Detect Vertical</strong> is for other characters that stand one under another: checked, they are
+read as a column too.</p>
 <p>A number outside its range is refused with a message when you choose OK.</p>
 <p>Scanned pages, which hold a picture of the page and no text, are read by text recognition whatever these settings
 say (see <a href="../../scanned-pdf.htm">Scanned PDF pages</a>); the header and footer bands and the layout analysis
