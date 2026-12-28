@@ -80,6 +80,9 @@ WxdApp::OnInit()
         return false;
     }
 
+    // wxWidgets' own debugging checks are for its developers: a failed one is not put before the user in a box.
+    wxDisableAsserts();
+
 #ifdef __WXMSW__
     // Use best available visual (important for proper rendering, especially with transparency)
     SetUseBestVisual(true);

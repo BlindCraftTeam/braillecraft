@@ -515,6 +515,12 @@ pub fn translated_line_key(key: u64) {
         area.set_focus();
     } else if shown {
         line.set_focus();
+        // macOS: wxWidgets gives the keyboard only to what the Tab key stops at, which a field that is not editable
+        // is not; the line is made the window's first responder itself.
+        #[cfg(target_os = "macos")]
+        unsafe {
+            wxdragon_sys::wxd_Window_TakeFocusMac(line.handle_ptr())
+        };
     } else {
         crate::bell::ring();
     }

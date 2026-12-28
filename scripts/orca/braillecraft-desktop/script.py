@@ -900,4 +900,4 @@ HELP = ("BrailleCraft keys, each with Alt. 7, the translated line. 8, the curren
     "the line; twice quickly, the left spaces. End, the last word on the line. Semicolon, the translated line as the "
     "review place and back. U, the speaking level for up and down in a braille document. I, the style change and "
     "skipped line announcements. C, whether a braille keyboard is connected. In a table the program's "
-    "Up and Down go to the entry above and below. With the Orca key and Alt: Up, the current table entry; H, this list.")
+    "Up and Down go to the entry above and below, Tab and Shift+Tab to the next entry and the one before. F7 goes to the translated line and back. With the Orca key and Alt: Up, the current table entry; H, this list.")

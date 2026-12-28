@@ -1265,7 +1265,8 @@ To move the review cursor to the translated line and back, press Alt+Semicolon.
 To hear the current line position press Alt+Comma; twice quickly for the number of characters to the end of the line.
 To hear the number of characters on the line press Alt+Period; twice quickly for the number of left spaces.
 To hear the last word on the line press Alt+End.
-To move in a table and hear the entry press Alt with an arrow key; to hear the current entry press NVDA+Alt+UpArrow.
+To move in a table and hear the entry press Alt with an arrow key, or Tab and Shift+Tab for the next entry and the one before; to hear the current entry press NVDA+Alt+UpArrow.
+To move to the translated line press F7; F7 there goes back to the document.
 To hear whether a braille keyboard is connected press Alt+C.
 F2 (six-key entry), Alt+F3 (codes), Control+F8 (translated line) and Control+H (highlighting) announce their new state.
 In the Spell Check dialog the unknown word is spoken and spelled; press Alt+Shift+L to hear it again.

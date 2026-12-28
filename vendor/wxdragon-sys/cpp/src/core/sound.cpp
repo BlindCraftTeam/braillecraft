@@ -13,6 +13,13 @@ wxd_Sound_Create(const char* fileName, bool isResource) {
 
 wxd_Sound_t*
 wxd_Sound_CreateFromData(const unsigned char* data, size_t size) {
+#ifdef __WXOSX__
+    // wxWidgets on the Mac makes no sound from memory (its Create answers with a failed debugging check): none is
+    // made, so the caller falls back to the system alert sound.
+    (void)data;
+    (void)size;
+    return nullptr;
+#endif
     wxSound* sound = new wxSound(size, (const void*)data);
     return (wxd_Sound_t*)sound;
 }

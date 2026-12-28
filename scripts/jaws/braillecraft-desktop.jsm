@@ -147,6 +147,8 @@ To move down one row in a table and speak the entry, press %KeyFor (NextRowEntry
 To move up one row in a table and speak the entry, press %KeyFor (PriorRowEntry).
 To move right one column in a table and speak the entry, press %KeyFor (NextColumnEntry).
 To move left one column in a table and speak the entry, press %KeyFor (PriorColumnEntry).
+To move to the next entry in a table or the one before and speak it, press Tab or Shift+Tab.
+To move to the translated line press F7; F7 there goes back to the document.
 To speak the current table entry press %KeyFor(SayTableEntry).
 @@
 @msgJHotkeyHelp_S

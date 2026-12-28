@@ -160,3 +160,12 @@ Changed in build.rs (patch_wayland_seat), in the wxWidgets source it downloads:
 
 Changed in cpp/src/doc_editor.cpp (OnChar): the comment says what Tab does now; the key handler takes a plain Tab (the
 tab code, or the next table cell), and only a Tab it leaves moves the focus.
+
+Changed in cpp/src/core/sound.cpp (wxd_Sound_CreateFromData): on the Mac no sound is made from memory, which wxWidgets
+does not do there (a failed debugging check came up in a box at every beep); the caller falls back to the system
+alert sound. Changed in cpp/src/app.cpp (OnInit): wxDisableAsserts, so a failed debugging check of wxWidgets is not
+shown to the user.
+
+Added in cpp/src/window_osx.mm and cpp/include/core/wxd_window_base.h: wxd_Window_TakeFocusMac, which makes a
+window's view the first responder of its window; wxWidgets' SetFocus does nothing for a text field that is not
+editable (the translated line, reached with F7).

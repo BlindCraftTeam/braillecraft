@@ -44,6 +44,17 @@ wxd_App_ActivateMac(void)
 }
 
 void
+wxd_Window_TakeFocusMac(wxd_Window_t* window)
+{
+    if (!window) return;
+    wxWindow* wx_window = reinterpret_cast<wxWindow*>(window);
+    NSView* view = wx_window->GetHandle();
+    if (view && [view window]) {
+        [[view window] makeFirstResponder:view];
+    }
+}
+
+void
 wxd_TextCtrl_DisableAllSmartSubstitutions(wxd_TextCtrl_t* textCtrl)
 {
     if (!textCtrl) return;

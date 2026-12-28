@@ -1010,6 +1010,8 @@ editor.addEventListener("keydown", (e) => {
   lastLine = null;
   showStatus();
   showTranslatedLine();
+  // A caret the page moves is not spoken by a screen reader: the entry it came to is, as the scripts speak it.
+  if (statusFields().inTable) READING_COMMANDS.find((c) => c.id === "tableEntry").run();
 });
 translated.tabIndex = -1;
 translated.addEventListener("keydown", (e) => {

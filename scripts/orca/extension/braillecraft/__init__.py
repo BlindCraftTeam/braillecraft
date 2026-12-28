@@ -449,7 +449,7 @@ HELP = ("BrailleCraft keys, each with Alt. 7, the translated line. 8, the curren
     "the line; twice quickly, the left spaces. End, the last word on the line. Semicolon, the translated line. U, the "
     "speaking level for up and down in a braille document. I, the style change and skipped line announcements. C, "
     "whether a braille keyboard is connected. In a table the program's Up and Down go to the entry above and "
-    "below. With the Orca key and Alt: Up, the current table entry; H, this list. In the Spell Check dialog 7 is the unknown word, spelled.")
+    "below, Tab and Shift+Tab to the next entry and the one before. F7 goes to the translated line and back. With the Orca key and Alt: Up, the current table entry; H, this list. In the Spell Check dialog 7 is the unknown word, spelled.")
 
 
 class BrailleCraft(Extension):
@@ -859,6 +859,7 @@ class BrailleCraft(Extension):
             status = Status(docs.status_text)
             self._announce_moves(status)
             if status.in_table and self._table_key():
+                self._entry_said = True
                 self._table_entry(obj, docs, status)
 
     def on_speech_output(self, output: SpeechOutput) -> SpeechOutputResult | None:
@@ -914,6 +915,7 @@ class BrailleCraft(Extension):
 
     _listener = None
     _word_said = _word_ours = False
+    _entry_said = _entry_waits = False
     _from = _at = 0  # the caret's place before the last move and after it
 
     def _on_caret_moved(self, event):
@@ -926,6 +928,21 @@ class BrailleCraft(Extension):
         if input_event_manager.get_manager().last_event_was_next_word_navigation():
             self._word_said = self._word_ours = False
             GLib.timeout_add(200, self._say_word_over, obj)
+        elif self._table_key() and not self._entry_waits:
+            # Tab and Shift+Tab move the caret from entry to entry by the program's own doing, which Orca has nothing
+            # to say of: the place and the entry are spoken here unless Orca brought the move after all.
+            self._entry_said, self._entry_waits = False, True
+            GLib.timeout_add(250, self._say_entry_over, obj)
+
+    def _say_entry_over(self, obj):
+        self._entry_waits = False
+        if not self._entry_said:
+            docs = DocParts(obj)
+            status = Status(docs.status_text)
+            self._announce_moves(status)
+            if status.in_table:
+                self._table_entry(obj, docs, status)
+        return False
 
     def _say_word_over(self, obj):
         if not self._word_said:

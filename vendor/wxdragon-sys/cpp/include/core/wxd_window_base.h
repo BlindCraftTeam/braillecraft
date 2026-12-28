@@ -276,6 +276,11 @@ wxd_Window_SetAccessibilityValue(wxd_Window_t* window, const char* value);
 WXD_EXPORTED void
 wxd_App_ActivateMac(void);
 
+/// Gives the window the keyboard (macOS only): makes its view the first responder of its window. wxWidgets' own
+/// SetFocus leaves out a view the Tab key does not stop at, such as a text field that is not editable.
+WXD_EXPORTED void
+wxd_Window_TakeFocusMac(wxd_Window_t* window);
+
 /// Sets the top level window's title bar proxy icon to represent the given file
 /// path (macOS only). Lets the user Cmd-click the title to reveal the file's
 /// path in Finder, or drag the proxy icon to move/copy the file. Pass an empty
