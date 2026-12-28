@@ -12,17 +12,17 @@
 {
 "page": "codes/cbc.htm",
 "title": "CBC codes",
-"text": "cbc codes switch to computer braille code and back set how it shows capitals emphasis spacing word breaking layout list them when its box is checked what the calls cap invert inverted caps sense normal cb continuation indicator de down halfline end ds start ee es ne nemeth ns se shape ss t1 transcriber s option symbol 1 t2 2 ue up us cbi with cbn without cs use countable spaces off don t tx resume text translation txi txn wb see also"
+"text": "cbc codes switch to computer braille code and back set how it shows capitals emphasis spacing word breaking layout list them when its box is checked what goes in the calls cap invert inverted caps sense normal cb continuation indicator de down halfline end ds start ee es ne nemeth ns se shape ss t1 transcriber s option symbol 1 t2 2 ue up us cbi with cbn without cs use countable spaces off don t tx resume text translation txi txn wb see also"
 },
 {
 "page": "codes/european.htm",
 "title": "European codes",
-"text": "european codes write the euro and pound signs layout code list shows them when its box is checked what calls it í sign unicode u 20ac õ british 00a3 see also"
+"text": "european codes write the euro and pound signs layout code list shows them when its box is checked what goes in calls it sign unicode u 20ac british 00a3 see also"
 },
 {
 "page": "codes/greek-letters.htm",
 "title": "Greek Letters codes",
-"text": "greek letters codes letter stand for the capital and small layout code list shows them when its box is checked what calls it âa alpha âb beta âc gamma âd delta âe epsilon âf zeta âg eta âh theta âi iota âj kappa âk lambda âl mu âm nu ân xi âo omicron âp pi âq rho âs sigma ât tau âu upsilon âv phi âw chi âx psi ây omega âr final see also"
+"text": "greek letters codes letter stand for the capital and small layout code list shows them when its box is checked what goes in calls it α alpha β beta γ gamma δ delta ε epsilon ζ zeta η eta θ theta ι iota κ kappa λ lambda μ mu ν nu ξ xi ο omicron π pi ρ rho σ sigma τ tau υ upsilon φ phi χ chi ψ psi ω omega ς final see also"
 },
 {
 "page": "codes/index.htm",
@@ -32,27 +32,27 @@
 {
 "page": "codes/line.htm",
 "title": "Line codes",
-"text": "line codes end lines start paragraphs skip and set the spacing between layout code list shows them when its box is checked what calls it force new l break if text on p paragraph pm begin magazine style sk skn skipped nullify sl st to specified svprg treatment svsbl interline see also"
+"text": "line codes end lines start paragraphs skip and set the spacing between layout code list shows them when its box is checked what goes in calls it force new l break if text on p paragraph pm begin magazine style sk skn skipped nullify sl st to specified svprg treatment svsbl interline see also"
 },
 {
 "page": "codes/math.htm",
 "title": "Math codes",
-"text": "math codes mark the parts of mathematics such as fractions subscripts and superscripts for translation tables that write braille layout code list shows them when its box is checked what calls it be base subscript end bline baseline multipurpose indicator bs start e expression modified by directly over under super ecane cancellation ecans enclis enclosed prefix eqvn equivalent to number evb extended vertical bar fe fraction fl line fs fte verbal passage b bold i italic u underline fts next word grade 1 ii with ixrtd index root delimiter ixrte ixrts nr new indicated only g in binomial one omit numeric ons oe superscript os pe power ps rmn roman numeral sqrte square sqrts tce technical context tcs te notation ts ue us í euro sign unicode 20ac õ british pound 00a3 section 00a7 õ1 plus or minus 00b1 õ6 paragraph 00b6 ìd dash em 2014 ìe long 2015 ðb 2212 ðn infinity 221e ðp angle shape 2220 ð integral 222b ñk multiplication dot 22c5 cross 00d7 ö division 00f7 ßc triangle 25b3 see also"
+"text": "math codes mark the parts of mathematics such as fractions subscripts and superscripts for translation tables that write braille layout code list shows them when its box is checked what goes in calls it be base subscript end bline baseline multipurpose indicator bs start e expression modified by directly over under super ecane cancellation ecans enclis enclosed prefix eqvn equivalent to number evb extended vertical bar fe fraction fl line fs fte verbal passage b bold i italic u underline fts next word grade 1 ii with ixrtd index root delimiter ixrte ixrts nr new indicated only g binomial one omit numeric ons oe superscript os pe power ps rmn roman numeral sqrte square sqrts tce technical context tcs te notation ts ue us euro sign unicode 20ac british pound 00a3 section 00a7 plus or minus 00b1 paragraph 00b6 dash em 2014 long 2015 2212 infinity 221e angle shape 2220 integral 222b multiplication dot 22c5 cross 00d7 division 00f7 triangle 25b3 see also"
 },
 {
 "page": "codes/miscellaneous.htm",
 "title": "Miscellaneous codes",
-"text": "miscellaneous codes are the outside other categories grade and language switches styles block protection margins centering settings layout code list shows them when its box is checked what calls it universal null command word grouping start end atx ascii all text caplv set capital letter indication level cz switch to computer 0 braille d direct followed by a space ee style element eng english es fl lifg foreign latin italian french or german none disable treatment span spanish ftlv emphasis g1 1 g2 2 hde center hds hi hierarchy initialization hl idle for pass through ifbrl next documents only ifprt print ind left margin on new line inm without iq informatique kbe character protect kbs ki enable break at forced kpe kpf kps lec reference page number led discontinue lnb basic lng mec continued guideword footer meg mfce major format context mfcs pi include graphics picture from file obsolete ptye poetry mode indented runover ptys q remw remove following rfd running rfe definition of rfs rm right rpe table contents rps sc skip lines conditionally sd force even odd svant value anticipation headers numbers svlma adjustment swa swahili tne transcriber s note tns vce vertical vcs vrn select translation variation vse visibility suppression vss wb no suspend breaking xcs cancel capitalized sequence ypr properties assisted hyphen hard _ marker __ multi accent contraction single quotation mark inverted exclamation question yen sign ø degree cent ù dot á lowercase with acute à grave â circumflex ä diaresis ç c cedilla é e è ê ë í i ì î ï ñ nyay ó o ò ô ö ú u û ü ÿ y see also"
+"text": "miscellaneous codes are the outside other categories grade and language switches styles block protection margins centering settings layout code list shows them when its box is checked what goes in calls it universal null command word grouping start end atx ascii all text caplv set capital letter indication level cz switch to computer 0 braille d direct followed by a space ee style element eng english es fl lifg foreign latin italian french or german none disable treatment span spanish ftlv emphasis g1 1 g2 2 hde center hds hi hierarchy initialization hl idle for pass through ifbrl next documents only ifprt print ind left margin on new line inm without iq informatique kbe character protect kbs ki enable break at forced kpe kpf kps lec reference page number led discontinue lnb basic lng mec continued guideword footer meg mfce major format context mfcs pi include graphics picture from file obsolete ptye poetry mode indented runover ptys q remw remove following rfd running rfe definition of rfs rm right rpe table contents rps sc skip lines conditionally sd force even odd svant value anticipation headers numbers svlma adjustment swa swahili tne transcriber s note tns vce vertical vcs vrn select translation variation vse visibility suppression vss wb no suspend breaking xcs cancel capitalized sequence ypr properties assisted hyphen hard _ marker __ multi accent contraction single quotation mark inverted exclamation question yen sign degree cent dot á lowercase with acute à grave â circumflex ä diaresis ç c cedilla é e è ê ë í i ì î ï ñ nyay ó o ò ô ö ú u ù û ü ÿ y see also"
 },
 {
 "page": "codes/page.htm",
 "title": "Page codes",
-"text": "page codes start new pages set how are numbered define running headers and footers mark print breaks layout code list shows them when its box is checked what the calls it cp conditional folds number of fold lines for letter format lea break pg force pnta arabic numbering pntr roman pv without change svgan values generated numbers svgrn svles parameters treatment reference svpfd first displayed svpnp placement svrfp footer svrfs sideroom svrhp header svrhs svrlb value reserved at bottom tld discontinue tle end definition tls top assure eject see also"
+"text": "page codes start new pages set how are numbered define running headers and footers mark print breaks layout code list shows them when its box is checked what goes in the calls it cp conditional folds number of fold lines for letter format lea break pg force pnta arabic numbering pntr roman pv without change svgan values generated numbers svgrn svles parameters treatment reference svpfd first displayed svpnp placement svrfp footer svrfs sideroom svrhp header svrhs svrlb value reserved at bottom tld discontinue tle end definition tls top assure eject see also"
 },
 {
 "page": "codes/tab.htm",
 "title": "Tab codes",
-"text": "tab codes set and clear stops move to them flush right text leaders layout code list shows when its box is checked what the calls it go stop by number next ctb fr ÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿ ÿðÿÿÿÿÿÿÿÿÿwÿ ÿÿÿ with leader lpr restore line position last saved lps save run runover point stb svdac decimal alignment character svmts minimum spacing taa on same or tas space see also"
+"text": "tab codes set and clear stops move to them flush right text leaders layout code list shows when its box is checked what goes in the calls it go stop by number next ctb fr global shortcut preferences with leader lpr restore line position last saved lps save run runover point stb svdac decimal alignment character svmts minimum spacing taa on same or tas space see also"
 },
 {
 "page": "crash.htm",
