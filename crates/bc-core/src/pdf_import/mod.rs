@@ -744,6 +744,29 @@ mod tests {
             assert!(got.text.contains("日本"), "{map}: {:?}", got.text);
             assert_eq!(got.ocr.notice(), None);
         }
+        // Maps read from Adobe's files alone: older and extended Japanese sets, traditional Chinese in GB and CNS codes,
+        // Korean Johab.
+        for (map, codes) in [("78-H", "467C4B5C"), ("Ext-RKSJ-H", "93FA967B"), ("Add-V", "467C4B5C"), ("NWP-H", "467C4B5C"), ("GBT-H", "4855313E"), ("GBT-EUC-V", "C8D5B1BE"),
+            ("CNS1-H", "454A465B"), ("CNS-EUC-H", "C5CAC6DB"), ("HKscs-B5-H", "A4E9A5BB"), ("KSC-Johab-H", "F17DE972"), ("KSCms-UHC-H", "ECEDDCE2"), ("UniAKR-UTF8-H", "E697A5E69CAC")] {
+            let bytes = with_font(&format!("BT /F1 12 Tf 72 700 Td <{codes}> Tj ET"), &font(map));
+            let got = import_with(&bytes, &PdfOptions::default(), &[], None, &mut |_, _| true).unwrap();
+            assert!(got.text.contains("日本"), "{map}: {:?}", got.text);
+        }
+        // The font's own numbers with no map to Unicode: Adobe's collection, named by the font, gives the text.
+        for (ordering, codes) in [("Japan1", "0CD40E8A"), ("GB1", "0CB00427"), ("CNS1", "02DA0349"), ("Korea1", "194013E3"), ("KR", "3DC53E43")] {
+            let font = format!("<< /Type /Font /Subtype /Type0 /BaseFont /X /Encoding /Identity-H /DescendantFonts [<< /Subtype /CIDFontType0 /CIDSystemInfo << /Registry (Adobe) /Ordering ({ordering}) /Supplement 0 >> >>] >>");
+            let bytes = with_font(&format!("BT /F1 12 Tf 72 700 Td <{codes}> Tj ET"), &font);
+            let got = import_with(&bytes, &PdfOptions::default(), &[], None, &mut |_, _| true).unwrap();
+            assert!(got.text.contains("日本"), "{ordering}: {:?}", got.text);
+        }
+        // A named map's widths go by the collection's numbers: with 日 (3284) half as wide as the default, 本 set half
+        // a width on follows at once, and set three quarters on is a word of its own.
+        let narrow = "<< /Type /Font /Subtype /Type0 /BaseFont /X /Encoding /H /DescendantFonts [<< /Subtype /CIDFontType0 /DW 1000 /W [3284 [500]] >>] >>";
+        for (step, text) in [("6.2", "日本"), ("9.5", "日 本")] {
+            let bytes = with_font(&format!("BT /F1 12 Tf 72 700 Td <467C> Tj {step} 0 Td <4B5C> Tj ET"), narrow);
+            let got = import_with(&bytes, &PdfOptions::default(), &[], None, &mut |_, _| true).unwrap();
+            assert!(got.text.contains(text), "{step}: {:?}", got.text);
+        }
         // Codes without letters: the page is read, and the notice names it.
         let bytes = with_font("BT /F1 12 Tf 72 700 Td <00030004> Tj ET", &font("Identity-H"));
         let got = import_with(&bytes, &PdfOptions::default(), &[], None, &mut |_, _| true).unwrap();

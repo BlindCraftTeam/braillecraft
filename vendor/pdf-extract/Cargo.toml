@@ -20,6 +20,8 @@ cff-parser = "0.2.0"
 encoding_rs = "0.8.34"
 euclid = "0.20.5"
 log = "0.4.22"
+# BrailleCraft: to unpack src/cmaps.bin (the version the workspace has already).
+miniz_oxide = "0.8.9"
 lopdf = { version = "=0.42.0", default-features = false, features = ["wasm_js"] }
 postscript = "0.14"
 type1-encoding-parser = "0.1.1"

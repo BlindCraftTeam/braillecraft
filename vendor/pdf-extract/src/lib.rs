@@ -26,6 +26,7 @@ use std::marker::PhantomData;
 use std::result::Result;
 use log::{warn, error, debug};
 mod cmap;
+mod named;
 mod core_fonts;
 mod glyphnames;
 mod zapfglyphnames;
@@ -951,6 +952,10 @@ struct PdfCIDFont<'a> {
     encoding: ByteMapping,
     /// BrailleCraft: the character set of a predefined character map: a code is a character of it.
     charset: Option<NamedSet>,
+    /// BrailleCraft: the predefined character map from Adobe's files: a code is a character number of its collection.
+    named: Option<named::Named>,
+    /// BrailleCraft: Adobe's collection the font's character numbers are of, which gives their text.
+    collection: Option<usize>,
     to_unicode: Option<HashMap<u32, String>>,
     widths: HashMap<CharCode, f64>, // should probably just use i32 here
     default_width: Option<f64>, // only used for CID fonts and we should probably brake out the different font types
@@ -982,11 +987,19 @@ impl<'a> PdfCIDFont<'a> {
         // BrailleCraft: a part that is missing or broken is taken as empty; no font stops the file.
         let ciddict = maybe_get_array(doc, font, b"DescendantFonts").and_then(|d| d.first()).and_then(|d| maybe_deref(doc, d).as_dict().ok()).unwrap_or(font);
         let mut charset = None;
+        let mut named = None;
         let encoding = match maybe_get_obj(doc, font, b"Encoding") {
             Some(&Object::Name(ref name)) => {
-                let (map, set) = predefined_map(&pdf_to_utf8(name));
-                charset = set;
-                Some(map)
+                let name = pdf_to_utf8(name);
+                if let Some(map) = named::lookup(&name) {
+                    let codes = ByteMapping { codespace: map.codespace.clone(), cid: Vec::new() };
+                    named = Some(map);
+                    Some(codes)
+                } else {
+                    let (map, set) = predefined_map(&name);
+                    charset = set;
+                    Some(map)
+                }
             }
             Some(&Object::Stream(ref stream)) => Some(cmap::byte_mapping(&get_contents(stream))),
             _ => None,
@@ -998,6 +1011,12 @@ impl<'a> PdfCIDFont<'a> {
         // This won't work if the cmap has been subsetted. A better approach might be to hash glyph contents and use that against
         // a global library of glyph hashes
         let unicode_map = get_unicode_map(doc, font);
+        // BrailleCraft: the collection of the named map, or the one the font names as Adobe's.
+        let collection = named.as_ref().map(|n| n.collection).or_else(|| {
+            let info = maybe_get_obj(doc, ciddict, b"CIDSystemInfo")?.as_dict().ok()?;
+            let text = |key: &[u8]| maybe_get_obj(doc, info, key).and_then(|o| o.as_str().ok()).map(|s| String::from_utf8_lossy(s).into_owned());
+            (text(b"Registry")? == "Adobe").then(|| named::collection(&text(b"Ordering")?)).flatten()
+        });
 
         let default_width = get::<Option<i64>>(doc, ciddict, b"DW").unwrap_or(1000);
         let w: Option<Vec<&Object>> = get(doc, ciddict, b"W");
@@ -1021,7 +1040,7 @@ impl<'a> PdfCIDFont<'a> {
                 }
             }
         }
-        PdfCIDFont{doc, font, widths, to_unicode: unicode_map, encoding, charset, default_width: Some(default_width as f64) }
+        PdfCIDFont{doc, font, widths, to_unicode: unicode_map, encoding, charset, named, collection, default_width: Some(default_width as f64) }
     }
 }
 
@@ -1039,8 +1058,8 @@ enum NamedSet {
     Utf32,
 }
 
-/// BrailleCraft: the codes of a character map known by its name (PDF 1.7 section 9.7.5.2), and the character set they are
-/// in, which gives their text. The font's own numbers for the characters, which the widths go by, are not known: every
+/// BrailleCraft: for a name Adobe's files (named.rs) do not have: the codes of a character map known by its name (PDF
+/// 1.7 section 9.7.5.2), and the character set they are in, which gives their text. The font's own numbers for the characters, which the widths go by, are not known: every
 /// character has the default width, the full width of these scripts. Identity and unknown names have no character set.
 fn predefined_map(name: &str) -> (ByteMapping, Option<NamedSet>) {
     let ranges = |r: &[(u32, u32, u32)]| ByteMapping { codespace: r.iter().map(|&(width, start, end)| CodeRange { width, start, end }).collect(), cid: Vec::new() };
@@ -1075,6 +1094,17 @@ fn predefined_map(name: &str) -> (ByteMapping, Option<NamedSet>) {
     }
 }
 
+impl<'a> PdfCIDFont<'a> {
+    /// BrailleCraft: the font's number for the character with this code (0, the unknown character, for a code no
+    /// range has).
+    fn cid(&self, code: CharCode) -> CharCode {
+        match &self.named {
+            Some(map) => map.cid(code).unwrap_or(0),
+            None => self.encoding.cid.iter().find(|r| (r.lo..=r.hi).contains(&code)).map_or(0, |r| code - r.lo + r.cid),
+        }
+    }
+}
+
 impl<'a> PdfFont for PdfCIDFont<'a> {
     fn descent(&self) -> f64 {
         // A composite font's descriptor is in its descendant font.
@@ -1092,7 +1122,7 @@ impl<'a> PdfFont for PdfCIDFont<'a> {
         if self.charset.is_some() {
             return self.default_width.unwrap();
         }
-        let id = self.encoding.cid.iter().find(|r| (r.lo..=r.hi).contains(&id)).map_or(0, |r| id - r.lo + r.cid);
+        let id = self.cid(id);
         let width = self.widths.get(&id);
         if let Some(width) = width {
             dlog!("GetWidth {} -> {}", id, *width);
@@ -1141,6 +1171,8 @@ impl<'a> PdfFont for PdfCIDFont<'a> {
             let length = if set == UTF_16BE { 2 } else { 1 };
             let skip = bytes.iter().take_while(|&&b| b == 0).count().min(4 - length) / length * length;
             set.decode_without_bom_handling_and_without_replacement(&bytes[skip..]).map(|s| s.into_owned()).unwrap_or_default()
+        } else if let Some(text) = self.collection.and_then(|c| named::text(c, self.cid(char))) {
+            text
         } else {
             dlog!("Unknown character {:?} in {:?} {:?}", char, self.font, self.to_unicode);
             "".to_string()

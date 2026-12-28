@@ -30,8 +30,12 @@ import. Changes, in src/lib.rs unless said otherwise, each marked with a "Braill
   descriptor have their own.
 - The named character maps GB-H, GB-V, KSC-H, KSC-V, H and V (two bytes of seven bits, read through the EUC form of
   their sets) and the UTF8 and UTF32 maps are read.
-
-Known, unchanged: a form XObject's content starts from an identity matrix (its /Matrix and the page's current matrix
+- src/named.rs and src/cmaps.bin: the character maps PDF knows by name, and the Unicode text of the characters of
+  Adobe's collections Japan1, GB1, CNS1, Korea1 and KR, packed from Adobe's cmap-resources files by
+  tools/pdf/make_cmaps.py (ADOBE-CMAP-LICENSE.txt). A font with such a map has its codes, its text and its widths by
+  them; a font with its own numbers, an Adobe collection named and no ToUnicode map has its text by the collection.
+  The reading by character set above is kept for a name the files do not have. miniz_oxide unpacks the file.
+ starts from an identity matrix (its /Matrix and the page's current matrix
 are not applied), and page /Rotate is not applied; BrailleCraft applies the page rotation itself.
 
 Cargo.toml: the published dependencies but adobe-cmap-parser (see above); the test-only dependencies and the release

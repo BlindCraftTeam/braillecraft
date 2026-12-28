@@ -1,8 +1,9 @@
 //! UEB for the print signs the UEB tables have no rule for. The tables were made with rules for the signs of their
 //! time; any other sign came out as "ch" and a letter or two, from the bytes of its code. The list (ueb_signs.txt) gives
 //! those signs their braille, and a UEB table gets a rule for each one that it lacks as it is read. The Nemeth tables
-//! have rules for most of them, and get twelve the same way (script and German letters, two relations); any other sign
-//! a Nemeth table lacks keeps that table's own form, the sign's code number in a shape.
+//! get rules the same way: twelve of the list above (script and German letters, two relations), and the signs that the
+//! Nemeth Code's own lists and rules give braille for (nemeth_signs.txt: arrows, shapes, signs of comparison and
+//! operation). Any other sign a Nemeth table lacks keeps that table's own form, the sign's code number in a shape.
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashSet};
@@ -19,6 +20,22 @@ const NEMETH_KNOWN: &str = r#"-> "@;,h""#;
 /// Script and German letters, the Planck constant and "precedes or equals" with its mirror in Nemeth.
 const NEMETH: &str = "2110\t\u{2110}\t@;,i\n212c\t\u{212c}\t@;,b\n2130\t\u{2130}\t@;,e\n2131\t\u{2131}\t@;,f\n2133\t\u{2133}\t@;,m\n2134\t\u{2134}\t@;o\n\
     210c\t\u{210c}\t_,h\n2128\t\u{2128}\t_,z\n212d\t\u{212d}\t_,c\n210e\t\u{210e}\th\n2aaf\t\u{2aaf}\t.\"k:\n2ab0\t\u{2ab0}\t..1:";
+
+/// Nemeth braille for the signs the Nemeth Code's lists and rules give (tools/tables/make_nemeth_signs.py).
+const NEMETH_SIGNS: &str = include_str!("nemeth_signs.txt");
+
+trait MapOwned {
+    fn map_owned(self, f: impl FnOnce(String) -> String) -> Self;
+}
+
+impl MapOwned for Cow<'_, str> {
+    fn map_owned(self, f: impl FnOnce(String) -> String) -> Self {
+        match self {
+            Cow::Owned(s) => Cow::Owned(f(s)),
+            borrowed => borrowed,
+        }
+    }
+}
 
 /// The Nemeth table's rule for the start of script type: the sign and a space, in the states where bold and italic
 /// type turn their own state on. Its state for script type (result 251: the sign, with the English letter indicator
@@ -62,8 +79,8 @@ fn literal(node: &str) -> Option<u8> {
 
 /// A UEB or Nemeth table's source with rules for the signs it lacks; any other source as it is.
 pub fn added(source: &str) -> Cow<'_, str> {
-    match with(source, KNOWN, INDICATED, LIST) {
-        Cow::Borrowed(s) => match with(s, NEMETH_KNOWN, INDICATED, NEMETH) {
+    match with(source, KNOWN, INDICATED, LIST, false) {
+        Cow::Borrowed(s) => match with(s, NEMETH_KNOWN, INDICATED, NEMETH, false).map_owned(|more| with(&more, NEMETH_KNOWN, INDICATED, NEMETH_SIGNS, true).into_owned()) {
             Cow::Owned(more) if more.contains(NEMETH_SCRIPT) && more.contains("\nresult 251 when !s14 !s22 !s23 !s24 then ") => Cow::Owned(more.replace(NEMETH_SCRIPT, NEMETH_SCRIPT_ON)),
             more => more,
         },
@@ -71,7 +88,8 @@ pub fn added(source: &str) -> Cow<'_, str> {
     }
 }
 
-fn with<'a>(source: &'a str, known: &str, indicated: &str, list: &'static str) -> Cow<'a, str> {
+/// `numbered`: a rule of the table that writes a sign as its code number in a shape ("$u+2030]") gives way to the list.
+fn with<'a>(source: &'a str, known: &str, indicated: &str, list: &'static str, numbered: bool) -> Cow<'a, str> {
     let result = |rule: &str| source.lines().find(|l| l.contains(rule) && l.contains(" none ")).and_then(|l| after(l, " result "));
     let Some(plain) = result(known) else { return Cow::Borrowed(source) };
     let indicated = result(indicated);
@@ -104,7 +122,7 @@ fn with<'a>(source: &'a str, known: &str, indicated: &str, list: &'static str) -
         let start = line.map_or(0, |l| l.1);
         let end = starts.iter().copied().find(|&s| s > start).unwrap_or(start);
         // The table's own rules for the codes with this first byte stay as they are.
-        let own: HashSet<u8> = if start == 0 { HashSet::new() } else { nodes[start - 1..end - 1].iter().filter_map(|n| literal(n)).collect() };
+        let own: HashSet<u8> = if start == 0 { HashSet::new() } else { nodes[start - 1..end - 1].iter().filter(|n| !(numbered && n.contains("-> \"$u+"))).filter_map(|n| literal(n)).collect() };
         let list: Vec<_> = list.into_iter().filter(|(b, _)| !own.contains(b)).collect();
         if list.is_empty() {
             continue;
@@ -166,6 +184,21 @@ mod tests {
         for (text, braille) in [("\u{1c}fts~s\u{1f}x\u{1c}fte~s\u{1f}", "@;x"), ("a+\u{1c}fts~s\u{1f}L\u{1c}fte~s\u{1f}+b", "a+@;,l+b"), ("\u{1c}fts~s\u{1f}\u{3b1}\u{1c}fte~s\u{1f}", "@.a"), ("\u{1c}fts~b\u{1f}x\u{1c}fte~b\u{1f}", "_;x"), ("\u{2131}", "@;,f"), ("\u{212d}", "_,c"), ("\u{2ab0}", "..1:"), ("\u{211d}", ",_;,r")] {
             assert_eq!(nemeth.translate(text).unwrap().trim(), braille, "{text}");
         }
+        // The signs of the Nemeth list the table has no rule of its own for come out as the list has them.
+        let lost: Vec<String> = signs(NEMETH_SIGNS).filter(|(c, _)| crate::internal::code_of(*c).is_none()).map(|(c, _)| format!("{:04x}", c as u32)).collect();
+        assert!(lost.is_empty(), "signs no document can hold: {lost:?}");
+        for (text, braille) in [("\u{27fc}", "$\\333o"), ("\u{2a7d}", "\"k:"), ("\u{25cb}", "$c"), ("\u{2030}", "@00"), ("\u{2135}", ",,a"),
+            ("\u{2902}", "\\@$[77]"), ("\u{2606}", "$s"), ("\u{2a16}", "!@$4]"), ("\u{2971}", ".k$33o"), ("\u{27c2}", "$p"), ("\u{2264}", "\"k:"), ("\u{2192}", "$o")] {
+            assert_eq!(nemeth.translate(&format!("a {text} a")).unwrap().trim().trim_start_matches('a').trim_end_matches('a').trim(), braille, "{text}");
+        }
+        let mut written = 0;
+        for (c, braille) in signs(NEMETH_SIGNS) {
+            let out = nemeth.translate(&format!("a {c} a")).unwrap();
+            assert!(!out.to_lowercase().contains(&format!("u+{:04x}", c as u32)), "{c} {:04x}: {out}", c as u32);
+            written += usize::from(out.trim().trim_start_matches('a').trim_end_matches('a').trim() == braille.trim());
+        }
+        // The rest are signs the table has braille of its own for.
+        assert!(written >= 190, "{written}");
         // No sign of the list comes out as the bytes of its code any more.
         for (c, braille) in signs(LIST) {
             let out = ueb.translate(&format!("a {c} a")).unwrap();
