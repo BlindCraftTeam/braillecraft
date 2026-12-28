@@ -157,3 +157,6 @@ Changed in build.rs (patch_wayland_seat), in the wxWidgets source it downloads:
   read them as those controls' names.
 - cpp/src/core/sound.cpp: wxd_Sound_Play answers false on a computer with no sound device without wxWidgets' error
   box, so the caller can fall back to the system bell.
+
+Changed in cpp/src/doc_editor.cpp (OnChar): the comment says what Tab does now; the key handler takes a plain Tab (the
+tab code, or the next table cell), and only a Tab it leaves moves the focus.

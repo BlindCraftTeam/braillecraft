@@ -991,6 +991,34 @@ function sixKeyField(field) {
   field.addEventListener("keydown", (e) => sixKeyDown(e, field, chord));
   field.addEventListener("keyup", (e) => sixKeyUp(e, field, chord));
 }
+// Tab, as in the desktop program: in a table to the next cell (Shift+Tab to the one before), elsewhere the tab code
+// in the selection's place. F7 goes to the translated line, and from it back to the text; with the line not shown
+// it beeps.
+editor.addEventListener("keydown", (e) => {
+  if (!core || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === "F7" && !e.shiftKey) {
+    e.preventDefault();
+    if (doc?.view.translated) translated.focus();
+    else beep();
+    return;
+  }
+  if (e.key !== "Tab") return;
+  e.preventDefault();
+  const to = core.editor_tab_move(places()[0], e.shiftKey);
+  if (to < 0) return insertCodes("[>]");
+  editor.setSelectionRange(to, to);
+  lastLine = null;
+  showStatus();
+  showTranslatedLine();
+});
+translated.tabIndex = -1;
+translated.addEventListener("keydown", (e) => {
+  if (e.key === "F7" && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) {
+    e.preventDefault();
+    editor.focus();
+  }
+});
+
 // The one-line prompts (dialog 30070), as in the desktop program: F9 or Ctrl+[ a code, Ctrl+F9 or Ctrl+< a style
 // (Ctrl+Shift+Comma on US keyboards), Alt+F9 or Ctrl+] a character by its Unicode number.
 editor.addEventListener("keydown", (e) => {
@@ -4730,6 +4758,8 @@ async function openBytes(name, bytes, recovered = null, choice = null) {
     // The document's own embosser setup, page layout and Printer Setup page, as the file keeps them.
     const undefinedSetup = takeSetups(d);
     if (undefinedSetup) await message(undefinedSetup);
+    // A translation table this copy does not have: another is offered.
+    await chooseMissingTable();
   } else {
     doc.kind = read.braille ? "braille" : "print";
     newPage();
@@ -4804,6 +4834,8 @@ async function translateDocument() {
     return;
   }
   const toBraille = doc.kind === "print";
+  // A table this copy does not have: another is offered; without one there is nothing to translate with.
+  if ((await chooseMissingTable()) === false) return;
   const { e, file, code } = await documentEngine();
   if (!e) {
     // As the desktop program's engine says it of a table it does not have.
@@ -8454,6 +8486,34 @@ async function chooseLanguage(entry) {
   const list = await languages();
   if (!list) return;
   await setDocumentTables(list.tables(entry), (i) => core.regrade(i, ""));
+}
+
+// When the document names a translation table this copy does not have: says which, and asks whether to choose
+// another. Yes lists the languages (dialog 1052's list) and the document takes the one chosen, as from Document,
+// Translation Tables. Null when no table is missing, else whether the document now has one.
+async function chooseMissingTable() {
+  const file = await documentFile();
+  const which = doc.kind === "braille" ? 2 : 0;
+  const code = file.tables[which];
+  if (await tableFor(code)) return null;
+  const list = await languages();
+  if (!list) return null;
+  if (!(await yesNo(tr`This document names the translation table ${code}, which BrailleCraft does not have. Do you want to choose another translation table for it?`))) return false;
+  const entries = [];
+  for (const [i, name] of list.entry_names().entries()) if (await tableFor(list.tables(i)[which])) entries.push([i, name]);
+  const { result, d } = await showDialog(1052, {
+    title: "Translation Tables",
+    third: true,
+    focus: 7,
+    setup(d) {
+      d.setText(6, tr("Choose a translation table:"));
+      d.setItems(7, entries.map(([, name]) => name), 0);
+    },
+  });
+  const chosen = entries[Math.max(d.get(7)?.selectedIndex ?? 0, 0)];
+  if (result !== "ok" || !chosen) return false;
+  await chooseLanguage(chosen[0]);
+  return true;
 }
 
 // Document, Learning Tables, Uncontracted or Fully Contracted: the document's language gives its four tables back

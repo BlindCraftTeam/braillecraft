@@ -714,7 +714,7 @@ msgid "&Favorite Topics..."
 msgstr ""
 
 #: crates/bc-desktop/src/menu_table.rs
-msgid "&New in BrailleCraft 0.2"
+msgid "&New in BrailleCraft"
 msgstr ""
 
 #: crates/bc-desktop/src/menu_table.rs
@@ -6367,6 +6367,20 @@ msgstr ""
 
 #: crates/bc-desktop/src/commands.rs
 msgid "Each margin must be a number of 0 or more, in inches (for example 1\") or in millimetres (for example 25 mm)."
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "This document names the translation table {table}, which BrailleCraft does not have. Do you want to choose another translation table for it?"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+msgid "Translation Tables"
+msgstr ""
+
+#: crates/bc-desktop/src/commands.rs
+#: ui-web/app.js
+msgid "Choose a translation table:"
 msgstr ""
 
 #: crates/bc-desktop/src/commands.rs

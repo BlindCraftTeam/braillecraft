@@ -180,7 +180,7 @@ pub const COMMANDS: &[Command] = &[
     Command { id: 3202, label: "Help Topics...", menu: "Help", shortcut: "" },
     Command { id: 3204, label: "Translate Help...", menu: "Help", shortcut: "" },
     Command { id: 3205, label: "Favorite Topics...", menu: "Help", shortcut: "" },
-    Command { id: 3206, label: "New in BrailleCraft 0.2", menu: "Help", shortcut: "" },
+    Command { id: 3206, label: "New in BrailleCraft", menu: "Help", shortcut: "" },
     Command { id: 3210, label: "Check for Updates...", menu: "Help", shortcut: "" },
     Command { id: 3211, label: "About BrailleCraft...", menu: "Help", shortcut: "" },
 ];

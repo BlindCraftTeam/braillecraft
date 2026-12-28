@@ -1606,6 +1606,12 @@ impl LanguageList {
         self.0.entries.get(entry).map(|e| e.tables.to_vec()).unwrap_or_default()
     }
 
+    /// The name of every language entry, in the list's order (the choice of another table for a document whose own
+    /// table this copy does not have).
+    pub fn entry_names(&self) -> Vec<String> {
+        self.0.entries.iter().map(|e| e.name.clone()).collect()
+    }
+
     /// The learning steps of course `course` of the language of a document with `tables`, as JSON: "names",
     /// "tables" (each step's print-to-braille rules table) and "selected" (the step the document uses, else the
     /// first), for dialog 1052; empty when there is no such course.
@@ -3329,6 +3335,22 @@ fn page_layout(cells: u32, lines: u32, braille: bool) -> bc_core::format::Layout
         (layout.separate_graphics, layout.index_graphics) = PICTURES.with(|p| p.get());
     }
     layout
+}
+
+/// Tab and Shift+Tab in the editor (bc_core style_level::tab_move): in a table the place of the next cell, or of the
+/// one before, as a UTF-16 place; -1 outside a table's cells, where Tab types the tab code.
+#[wasm_bindgen]
+pub fn editor_tab_move(caret: u32, back: bool) -> i32 {
+    EDITOR.with(|e| {
+        let e = e.borrow();
+        let t = &e.shown.text;
+        let c = e.shown.slice(0, char_pos(t, caret)).to_running().chars().count();
+        let running = e.shown.to_running();
+        match bc_core::style_level::tab_move(&running, c, back) {
+            Some(r) => utf16_pos(t, Shown::from_running(&running.chars().take(r).collect::<String>()).text.chars().count()) as i32,
+            None => -1,
+        }
+    })
 }
 
 /// Layout, Style Level + and - on the editor's text (bc_core style_level, spec 34), with the selection's anchor and

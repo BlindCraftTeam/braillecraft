@@ -1684,7 +1684,14 @@ pub fn open_path_asking(path: &Path, ask: bool) -> Option<u64> {
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let detected = bc_core::filekind::detect(&name, &bytes);
     match detected {
-        FileKind::Document => return open_dx_document(&path),
+        FileKind::Document => {
+            let key = open_dx_document(&path)?;
+            // File, Open: a document whose translation table BrailleCraft does not have is offered another.
+            if ask {
+                choose_missing_table();
+            }
+            return Some(key);
+        }
         // BrailleCraft's own addition, with no import dialog.
         FileKind::Pef | FileKind::MusicXml => return open_finished(&path, detected),
         _ => {}
@@ -3980,6 +3987,10 @@ fn translate_document() {
     if app::with(|a| a.doc().is_some_and(|d| d.translated)) && !translate_again() {
         return;
     }
+    // A table BrailleCraft does not have: another is offered; without one there is nothing to translate with.
+    if choose_missing_table() == Some(false) {
+        return;
+    }
     if let Err(e) = translate_active() {
         if !e.is_empty() {
             message(&e);
@@ -5770,6 +5781,38 @@ fn set_document_tables(tables: Option<[String; 4]>, initial: impl FnOnce(&str) -
         a.refresh_menus();
         a.update_status();
     });
+}
+
+/// The rules table the active document would be translated with, when BrailleCraft does not have it.
+fn missing_table() -> Option<(String, usize)> {
+    let (tables, braille) = app::with(|a| a.doc().map(|d| (d.tables.clone(), d.kind == DocKind::Braille)))?;
+    let which = if braille { 2 } else { 0 };
+    (!translation::has_table(&tables[which])).then(|| (tables[which].clone(), which))
+}
+
+/// When the active document names a translation table BrailleCraft does not have: says which, and asks whether to
+/// choose another. Yes lists the languages (dialog 1052's list) and the document takes the one chosen, as from
+/// Document, Translation Tables. None when no table is missing, else whether the document now has one.
+pub(crate) fn choose_missing_table() -> Option<bool> {
+    let (table, which) = missing_table()?;
+    if !yes_no(&bc_core::tr!("This document names the translation table {table}, which BrailleCraft does not have. Do you want to choose another translation table for it?", table)) {
+        return Some(false);
+    }
+    let entries: Vec<(usize, String)> = translation::with_list(|l| {
+        l.entries.iter().enumerate().filter(|(_, e)| translation::has_table(&e.tables[which])).map(|(i, e)| (i, e.name.clone())).collect()
+    });
+    let names: Vec<&str> = entries.iter().map(|(_, n)| n.as_str()).collect();
+    let d = open_dialog(1052, None);
+    d.dialog.set_label(&bc_core::tr!("Translation Tables"));
+    d.set_text(6, &bc_core::tr!("Choose a translation table:"));
+    d.set_items(7, &names, Some(0));
+    d.place_third();
+    let ok = d.show_focused(7) == 1;
+    let chosen = d.selection(7);
+    d.destroy();
+    let Some(&(entry, _)) = chosen.filter(|_| ok).and_then(|c| entries.get(c as usize)) else { return Some(false) };
+    choose_language(entry);
+    Some(true)
 }
 
 /// The language entry of the active document, its step in use, and the entry.

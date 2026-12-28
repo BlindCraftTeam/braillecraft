@@ -34,7 +34,7 @@ INTRO = {
     "page": "Page codes start new pages, set how pages are numbered, define running headers and footers, and mark print "
             "page breaks.",
     "line": "Line codes end lines, start paragraphs, skip lines and set the spacing between lines.",
-    "tab": "Tab codes set and clear tab stops, move to them, and set flush-right text and leaders.",
+    "tab": "Tab codes set and clear tab stops, move to them, and set flush-right text and leaders. The Tab key types [>], in place of the selection when there is one; inside a table it moves to the next cell instead.",
     "european": "European codes write the euro and pound signs.",
     "greek-letters": "Greek letter codes stand for the Greek letters, capital and small.",
     "cbc": "CBC codes switch to computer braille code and back, and set how it shows capitals, emphasis, spacing and "

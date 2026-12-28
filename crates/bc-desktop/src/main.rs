@@ -437,7 +437,9 @@ fn main() {
         #[cfg(target_os = "macos")]
         wx_app.on_open_files(|files| {
             for f in files {
-                commands::open_path(Path::new(&f));
+                if commands::open_path(Path::new(&f)).is_some() {
+                    commands::choose_missing_table();
+                }
             }
         });
         // macOS: the Dock icon clicked; with no document window open, a new document (documents::reopen).

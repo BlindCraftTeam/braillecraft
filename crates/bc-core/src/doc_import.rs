@@ -1373,6 +1373,15 @@ mod tests {
         assert_eq!(got, "[es~para.]Before[ee~para.][l][htbs]One[<]Two[>]Three[l][<]A[<]B[>]C[htbe][es~para.]After[ee~para.]");
     }
 
+    /// A real file (LibreOffice 26, "MS Word 97"): numbered items in the first and in later cells of a row, and the
+    /// list going on after the table. Word and LibreOffice show every number; so does the import, and the count
+    /// runs on.
+    #[test]
+    fn doc_import_keeps_the_list_number_in_every_table_cell() {
+        let got = String::from_utf8(import(&sample("word-97-list-cells.doc"), MAP, &Options::default()).unwrap()).unwrap().replace(O, "[").replace(C, "]");
+        assert_eq!(got, "[es~para.]Before[ee~para.][htbs]A[>]1. Item one[<]2. Item two[>][l]3. Item three[<]4. Item four[htbe][es~list.][hl1]5. After the table[ee~list.]");
+    }
+
     #[test]
     fn doc_import_writes_styles_emphasis_and_notes() {
         use wordcraft_doc::para::Run;

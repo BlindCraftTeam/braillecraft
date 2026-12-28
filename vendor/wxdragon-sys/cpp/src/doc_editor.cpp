@@ -701,7 +701,8 @@ void DocEditor::OnChar(wxKeyEvent& e)
 {
     const int c = (int)e.GetUnicodeKey();
     const int mods = e.GetModifiers();
-    // Tab and Escape, and keys with Control or with Alt alone, go on: Tab moves the focus, the others belong to the
+    // Tab and Escape, and keys with Control or with Alt alone, go on: a Tab the key handler did not take (it types the
+    // tab code or goes from cell to cell) moves the focus, the others belong to the
     // menus (Alt with a letter opens a menu). AltGr (Control and Alt on Windows) types. On macOS Option (Alt) with a
     // key types a character and the menus use Command, so Alt there types.
 #ifdef __WXOSX__

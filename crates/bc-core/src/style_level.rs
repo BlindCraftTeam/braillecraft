@@ -328,9 +328,55 @@ pub fn row_move(running: &str, caret: usize, down: bool) -> Option<Option<usize>
     Some(t.rows.get(row).and_then(|r| r.get(col).or(r.last())).map(start))
 }
 
+/// Tab and Shift+Tab in a table (00d9f680, modes 0 and 1, row ends crossed): Tab goes to the start of the next cell,
+/// from a row's last cell to the next row's first, and from the table's last cell to the place after the table.
+/// Shift+Tab goes to the start of the caret's cell, from there to the cell before, from a row's first cell to the
+/// row above's last, and from the table's first cell to the table's start. None outside a table's cells, where Tab
+/// types the tab code.
+pub fn tab_move(running: &str, caret: usize, back: bool) -> Option<usize> {
+    let t = crate::table_cmd::regions(running).into_iter().find(|t| t.holds(caret))?;
+    if caret < t.first_cell_start()? {
+        return None;
+    }
+    let (_, Some((row, col))) = t.place(caret) else { return None };
+    let start = |&(s, e): &(isize, usize)| if s >= 0 { s as usize } else { e };
+    let cell = |r: usize, c: usize| t.rows.get(r).and_then(|cells| cells.get(c)).map(start);
+    if back {
+        let here = cell(row, col)?;
+        if caret != here {
+            return Some(here);
+        }
+        return Some(match (row, col) {
+            (_, c) if c > 0 => cell(row, c - 1)?,
+            (0, _) => t.start,
+            (r, _) => cell(r - 1, t.rows[r - 1].len().checked_sub(1)?)?,
+        });
+    }
+    Some(cell(row, col + 1).or_else(|| cell(row + 1, 0)).unwrap_or(t.end.min(running.len())))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tab_goes_from_cell_to_cell_and_out_of_the_table() {
+        let t = "x\x1chtbs;r:0:0:b:n:c\x1fa\x1c>\x1fbb\x1c<\x1fc\x1c>\x1fd\x1chtbe\x1fy";
+        let at = |needle: &str| t.find(needle).unwrap();
+        let (a, b, c, d, after) = (at("a\x1c"), at("bb"), at("c\x1c"), at("d\x1c"), at("y"));
+        // Outside the table, and on its start code, Tab is the tab code's.
+        assert_eq!(tab_move(t, 0, false), None);
+        assert_eq!(tab_move(t, after, false), None);
+        assert_eq!(tab_move(t, a, false), Some(b));
+        assert_eq!(tab_move(t, b + 1, false), Some(c));
+        assert_eq!(tab_move(t, c, false), Some(d));
+        assert_eq!(tab_move(t, d, false), Some(after));
+        // Shift+Tab: the cell's own start first, then the cell before, over the row's end, and out at the start.
+        assert_eq!(tab_move(t, b + 1, true), Some(b));
+        assert_eq!(tab_move(t, b, true), Some(a));
+        assert_eq!(tab_move(t, c, true), Some(b));
+        assert_eq!(tab_move(t, a, true), Some(1));
+    }
 
     fn run(text: &str, caret: usize, step: i32) -> Outcome {
         change(text, caret, caret, false, step, 0, None, max_level(text, caret))
@@ -407,6 +453,18 @@ mod tests {
         let t = "\x1ces~h.\x1f\x1chl1\x1fOne\x1c<\x1f\x1chl2\x1fTwo";
         let o = change(t, 18, 18, false, 1, 0, None, 3);
         assert_eq!(o.running, "\x1ces~h.\x1f\x1chl1\x1fOne\x1c<\x1f\x1chl3\x1fTwo");
+    }
+
+    #[test]
+    fn a_selection_that_starts_at_a_level_code_moves_it_one_step() {
+        let t = "\x1ces~h.\x1f\x1chl1\x1fOne\x1c<\x1f\x1chl2\x1fTwo";
+        let at = t.find("\x1chl2").unwrap();
+        let up = change(t, at, t.chars().count(), true, 1, 0, None, 5);
+        assert_eq!(up.running, "\x1ces~h.\x1f\x1chl1\x1fOne\x1c<\x1f\x1chl3\x1fTwo");
+        assert!(up.changed && !up.beep);
+        let t3 = up.running.clone();
+        let down = change(&t3, at, t3.chars().count(), true, -1, 0, None, 5);
+        assert_eq!(down.running, t);
     }
 
     #[test]

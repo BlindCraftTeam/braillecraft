@@ -72,6 +72,8 @@ pub fn new_document(kind: DocKind, name: Option<String>, shown: &Shown) -> u64 {
     sizer.add(&line, 0, SizerFlag::Expand, 0);
     sizer.add(&status, 0, SizerFlag::Expand | SizerFlag::All, 2);
     page.set_sizer(sizer, true);
+    // F7 anywhere on the document's page goes to the translated line, and from it back to the text.
+    unsafe { wxdragon_sys::wxd_Window_OnPlainKey(page.handle_ptr(), F7, Some(on_line_key), key as usize as *mut std::ffi::c_void) };
 
     let braille = kind == DocKind::Braille;
     // The coded view's rows are 42 characters for a braille document and 65 for a print one (spec 27 4b); the page
@@ -498,6 +500,25 @@ const NUMPAD_END: i32 = 382;
 const NUMPAD_INSERT: i32 = 384;
 const NUMPAD_DELETE: i32 = 385;
 const F9: i32 = 348;
+const F7: i32 = 346;
+
+extern "C" fn on_line_key(data: *mut std::ffi::c_void, _id: std::ffi::c_int) {
+    let key = data as usize as u64;
+    wxdragon::call_after(Box::new(move || translated_line_key(key)));
+}
+
+/// F7 (BrailleCraft's own key, since Tab types the tab code): from the document's text to its translated line, and
+/// from the translated line back to the text. With the translated line not shown (View, Translated Line) it rings.
+pub fn translated_line_key(key: u64) {
+    let Some((area, line, shown)) = app::with(|a| a.index_of(key).map(|i| (a.docs[i].area, a.docs[i].line, a.docs[i].view.translated))) else { return };
+    if line.has_focus() {
+        area.set_focus();
+    } else if shown {
+        line.set_focus();
+    } else {
+        crate::bell::ring();
+    }
+}
 const MOD_ALT: i32 = 1;
 const MOD_CONTROL: i32 = 2;
 const MOD_SHIFT: i32 = 4;
@@ -643,7 +664,25 @@ pub fn area_key(key: u64, code: i32, _unicode: i32, mods: i32) -> bool {
             }
             // Insert does nothing in the editing area; there is no overwrite mode (spec 30).
             INSERT | NUMPAD_INSERT => true,
-            TAB | ESCAPE => false,
+            // Tab (0080ed60, key 9): in a table to the next cell, with Shift to the one before, the selection given
+            // up; anywhere else it takes the selection's place with the tab code.
+            TAB if !control => {
+                let ed = &a.docs[i].ed;
+                let running = ed.doc.to_running();
+                let at = ed.doc.running_place(ed.caret);
+                match bc_core::style_level::tab_move(&running, at, shift) {
+                    Some(r) => {
+                        let p = Shown::shown_place(&running, r);
+                        a.docs[i].highlight_anchor = None;
+                        a.docs[i].ed.select(p, p);
+                        a.docs[i].history.close();
+                        caret_moved(a, i);
+                    }
+                    None => type_in(a, i, &Shown::marked("[>]")),
+                }
+                true
+            }
+            ESCAPE => false,
             _ => false,
         };
     });
