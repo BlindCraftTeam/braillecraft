@@ -166,7 +166,9 @@ does not do there (a failed debugging check came up in a box at every beep); the
 alert sound. Changed in cpp/src/app.cpp (OnInit): wxDisableAsserts, so a failed debugging check of wxWidgets is not
 shown to the user.
 
-Added in cpp/src/window_osx.mm and cpp/include/core/wxd_window_base.h: wxd_Window_TakeFocusMac, which makes a
-window's view the first responder of its window; wxWidgets' SetFocus does nothing for a text field that is not
-editable (the translated line, reached with F7). While that view has the keyboard, F7 gives it to a second window
-passed in (the document's text), since such a field passes no key on to wxWidgets.
+Added in cpp/src/window_osx.mm and cpp/include/core/wxd_window_base.h: wxd_Window_TakeFocusMac, which gives a
+window's view the keyboard; wxWidgets' SetFocus does nothing for a text field that is not editable (the translated
+line, reached with F7), and AppKit's makeFirstResponder leaves the window itself with the keyboard for such a field,
+so its text is selected (which starts the field's editor) and the selection emptied. While that view has the
+keyboard, F7 gives it to a second window passed in (the document's text) with wxWidgets' SetFocus, since such a
+field passes no key on to wxWidgets. VoiceOver is told of both moves.

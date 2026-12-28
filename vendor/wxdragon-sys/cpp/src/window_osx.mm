@@ -43,9 +43,10 @@ wxd_App_ActivateMac(void)
         activateWithOptions:NSApplicationActivateIgnoringOtherApps];
 }
 
-// The view wxd_Window_TakeFocusMac last gave the keyboard to, and the view F7 goes back to from it.
+// The view wxd_Window_TakeFocusMac last gave the keyboard to, and the window F7 goes back to from it.
 static __weak NSView* s_taken = nil;
 static __weak NSView* s_back = nil;
+static wxWindow* s_back_window = nullptr; // used only while s_back, its view, is alive
 
 void
 wxd_Window_TakeFocusMac(wxd_Window_t* window, wxd_Window_t* back)
@@ -54,7 +55,8 @@ wxd_Window_TakeFocusMac(wxd_Window_t* window, wxd_Window_t* back)
     NSView* view = reinterpret_cast<wxWindow*>(window)->GetHandle();
     if (!view || ![view window]) return;
     s_taken = view;
-    s_back = back ? reinterpret_cast<wxWindow*>(back)->GetHandle() : nil;
+    s_back_window = reinterpret_cast<wxWindow*>(back);
+    s_back = s_back_window ? s_back_window->GetHandle() : nil;
     static id monitor = nil;
     if (!monitor) {
         monitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown handler:^NSEvent*(NSEvent* e) {
@@ -63,16 +65,24 @@ wxd_Window_TakeFocusMac(wxd_Window_t* window, wxd_Window_t* back)
             NSView* taken = s_taken;
             NSView* to = s_back;
             if (!taken || !to || [e window] != [taken window]) return e;
-            NSResponder* first = [[taken window] firstResponder];
             // A text field edits through the window's field editor, whose delegate is the field.
+            NSResponder* first = [[taken window] firstResponder];
             BOOL here = first == taken || ([first isKindOfClass:[NSText class]] && (id)[(NSText*)first delegate] == taken);
             if (!here) return e;
-            [[taken window] makeFirstResponder:to];
+            s_back_window->SetFocus();
             NSAccessibilityPostNotification(to, NSAccessibilityFocusedUIElementChangedNotification);
             return nil;
         }];
     }
-    [[view window] makeFirstResponder:view];
+    // A field that is not editable refuses makeFirstResponder (the window itself is left with the keyboard); its
+    // text is selected instead, which gives the keyboard to the field's editor, and the selection is then emptied.
+    if ([view isKindOfClass:[NSTextField class]] && ![view acceptsFirstResponder]) {
+        NSTextField* field = (NSTextField*)view;
+        [field selectText:nil];
+        [[field currentEditor] setSelectedRange:NSMakeRange(0, 0)];
+    } else {
+        [[view window] makeFirstResponder:view];
+    }
     // VoiceOver is told, so it speaks the field the keyboard came to.
     NSAccessibilityPostNotification(view, NSAccessibilityFocusedUIElementChangedNotification);
 }
