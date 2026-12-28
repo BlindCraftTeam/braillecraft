@@ -168,4 +168,5 @@ shown to the user.
 
 Added in cpp/src/window_osx.mm and cpp/include/core/wxd_window_base.h: wxd_Window_TakeFocusMac, which makes a
 window's view the first responder of its window; wxWidgets' SetFocus does nothing for a text field that is not
-editable (the translated line, reached with F7).
+editable (the translated line, reached with F7). While that view has the keyboard, F7 gives it to a second window
+passed in (the document's text), since such a field passes no key on to wxWidgets.

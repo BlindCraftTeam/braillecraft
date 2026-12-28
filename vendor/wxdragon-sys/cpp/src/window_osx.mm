@@ -43,15 +43,35 @@ wxd_App_ActivateMac(void)
         activateWithOptions:NSApplicationActivateIgnoringOtherApps];
 }
 
+// The view wxd_Window_TakeFocusMac last gave the keyboard to, and the view F7 goes back to from it.
+static __weak NSView* s_taken = nil;
+static __weak NSView* s_back = nil;
+
 void
-wxd_Window_TakeFocusMac(wxd_Window_t* window)
+wxd_Window_TakeFocusMac(wxd_Window_t* window, wxd_Window_t* back)
 {
     if (!window) return;
-    wxWindow* wx_window = reinterpret_cast<wxWindow*>(window);
-    NSView* view = wx_window->GetHandle();
-    if (view && [view window]) {
-        [[view window] makeFirstResponder:view];
+    NSView* view = reinterpret_cast<wxWindow*>(window)->GetHandle();
+    if (!view || ![view window]) return;
+    s_taken = view;
+    s_back = back ? reinterpret_cast<wxWindow*>(back)->GetHandle() : nil;
+    static id monitor = nil;
+    if (!monitor) {
+        monitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown handler:^NSEvent*(NSEvent* e) {
+            const NSEventModifierFlags held = NSEventModifierFlagCommand | NSEventModifierFlagControl | NSEventModifierFlagOption | NSEventModifierFlagShift;
+            if ([e keyCode] != 98 || ([e modifierFlags] & held)) return e; // 98 is F7
+            NSView* taken = s_taken;
+            NSView* to = s_back;
+            if (!taken || !to || [e window] != [taken window]) return e;
+            NSResponder* first = [[taken window] firstResponder];
+            // A text field edits through the window's field editor, whose delegate is the field.
+            BOOL here = first == taken || ([first isKindOfClass:[NSText class]] && (id)[(NSText*)first delegate] == taken);
+            if (!here) return e;
+            [[taken window] makeFirstResponder:to];
+            return nil;
+        }];
     }
+    [[view window] makeFirstResponder:view];
 }
 
 void

@@ -277,9 +277,10 @@ WXD_EXPORTED void
 wxd_App_ActivateMac(void);
 
 /// Gives the window the keyboard (macOS only): makes its view the first responder of its window. wxWidgets' own
-/// SetFocus leaves out a view the Tab key does not stop at, such as a text field that is not editable.
+/// SetFocus leaves out a view the Tab key does not stop at, such as a text field that is not editable. While that
+/// view has the keyboard, F7 gives it to `back`: such a field passes no key to wxWidgets.
 WXD_EXPORTED void
-wxd_Window_TakeFocusMac(wxd_Window_t* window);
+wxd_Window_TakeFocusMac(wxd_Window_t* window, wxd_Window_t* back);
 
 /// Sets the top level window's title bar proxy icon to represent the given file
 /// path (macOS only). Lets the user Cmd-click the title to reveal the file's

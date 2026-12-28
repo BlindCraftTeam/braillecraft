@@ -521,9 +521,10 @@ pub fn translated_line_key(key: u64) {
         {
             // Declared here: the header's Mac part is left out of the generated declarations.
             extern "C" {
-                fn wxd_Window_TakeFocusMac(window: *mut wxdragon_sys::wxd_Window_t);
+                fn wxd_Window_TakeFocusMac(window: *mut wxdragon_sys::wxd_Window_t, back: *mut wxdragon_sys::wxd_Window_t);
             }
-            unsafe { wxd_Window_TakeFocusMac(line.handle_ptr()) };
+            // F7 on the line is answered there: such a field passes no key on to this function.
+            unsafe { wxd_Window_TakeFocusMac(line.handle_ptr(), area.handle_ptr()) };
         }
     } else {
         crate::bell::ring();
