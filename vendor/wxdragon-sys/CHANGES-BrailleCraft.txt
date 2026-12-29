@@ -54,6 +54,12 @@ listed in cpp/CMakeLists.txt and the header included from cpp/include/wxdragon.h
   selects one row further at each tick, as the pointer sends no moves there.
 - The caret's rectangle is given to the input method: on Linux gtk_im_context_set_cursor_location
   (DocEditor::ImCaretAt), on macOS firstRectForCharacterRange:actualRange: of the editor's view.
+- On macOS the text an input method is composing (an accent waiting for its letter; the letters typed for Chinese,
+  Japanese or Korean before they are chosen) is kept by the window and drawn at the caret with a line under it, the
+  rest of the row moved right (setMarkedText:selectedRange:replacementRange:, unmarkText, hasMarkedText, markedRange
+  and validAttributesForMarkedText on the editor's view; wxWidgets' own are empty). A key the input method took is
+  not handed to the program as a key down, which wxWidgets sends all the same (DocEditor::ImeTookKey, by the key
+  event's time). A click puts the composing text in as typed; the focus going drops it.
 - A click's column (DocEditor::ClickColumn): the caret goes before the first character whose left edge is right of
   the click less half a character width (spec 27 section 9, unknown 4); ColumnAt stays for the accessible text's
   point-to-place.

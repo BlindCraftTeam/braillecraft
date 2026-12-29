@@ -591,13 +591,39 @@ void DocEditor::OnPaint(wxPaintEvent&)
             dc.SetBrush(wxBrush(selBack));
             dc.DrawRectangle(x1, y, x2 - x1, m_rowHeight);
         }
-        if (!text.empty()) {
-            const int n = (int)text.length();
-            const int a = wxClip(from, 0, n), b = wxClip(to, 0, n);
+        const int n = (int)text.length();
+        const int a = wxClip(from, 0, n), b = wxClip(to, 0, n);
+        const auto parts = [&] {
             if (a > 0) DrawPart(dc, row, 0, a, false, y);
             if (b > a) DrawPart(dc, row, a, b, true, y);
             if (b < n) DrawPart(dc, row, b, n, false, y);
+        };
+#ifdef __WXOSX__
+        if (row == m_caretRow && !m_composing.empty()) {
+            // The composing text stands at the caret with a line under it; the rest of the row moves right by its
+            // width while it is there.
+            const int x = ColumnX(row, m_caretCol);
+            const int w = dc.GetTextExtent(m_composing).GetWidth();
+            dc.SetClippingRegion(0, y, x, m_rowHeight);
+            parts();
+            dc.DestroyClippingRegion();
+            dc.SetClippingRegion(x + w, y, width, m_rowHeight);
+            m_shift = w;
+            parts();
+            m_shift = 0;
+            dc.DestroyClippingRegion();
+            dc.SetPen(*wxTRANSPARENT_PEN);
+            dc.SetBrush(wxBrush(back));
+            dc.DrawRectangle(x, y, w, m_rowHeight);
+            dc.SetTextForeground(fore);
+            dc.DrawText(m_composing, x, y);
+            const int line = wxMax(m_rowHeight / 16, 1);
+            dc.SetBrush(wxBrush(fore));
+            dc.DrawRectangle(x, wxMin(y + m_ascent + line, y + m_rowHeight - line), w, line);
+            continue;
         }
+#endif
+        if (!text.empty()) parts();
     }
     // Pictures, each once, from its first row shown (spec 39 section 6).
     for (int row = top; row <= last; ++row) {
@@ -625,7 +651,9 @@ void DocEditor::OnPaint(wxPaintEvent&)
         dc.SetPen(*wxTRANSPARENT_PEN);
         dc.SetBrush(wxBrush(fore));
         const int w = wxClip(m_rowHeight / 10, 1, 5), h = wxMax(m_rowHeight - 2 * (m_rowHeight / 20), 1);
-        dc.DrawRectangle(ColumnX(m_caretRow, m_caretCol), m_caretRow * m_rowHeight + m_rowHeight / 20, w, h);
+        // After the composing text, when there is some.
+        const int after = m_composing.empty() ? 0 : dc.GetTextExtent(m_composing).GetWidth();
+        dc.DrawRectangle(ColumnX(m_caretRow, m_caretCol) + after, m_caretRow * m_rowHeight + m_rowHeight / 20, w, h);
     }
 #endif
     // The line numbers (spec 27 0, spec 30 3e): in a column before the text and in one after the page's cells, on the
@@ -669,7 +697,7 @@ void DocEditor::DrawPart(wxDC& dc, int row, int from, int to, bool selected, int
         const bool inCode = ci < codes.size() && codes[ci].first <= col;
         if (inCode) {
             const int a = codes[ci].first, b = codes[ci].second;
-            const int x1 = ColumnX(row, a), x2 = ColumnX(row, b);
+            const int x1 = ColumnX(row, a) + m_shift, x2 = ColumnX(row, b) + m_shift;
             const int top = base - m_codeAscent - m_codePad - 1, bottom = base + m_codeDescent + m_codePad + 1;
             dc.SetBrush(wxBrush(wxSystemSettings::GetColour(selected ? wxSYS_COLOUR_HIGHLIGHT : wxSYS_COLOUR_BTNFACE)));
             dc.SetPen(wxPen(wxSystemSettings::GetColour(selected ? wxSYS_COLOUR_BTNHIGHLIGHT : wxSYS_COLOUR_WINDOWFRAME),
@@ -684,7 +712,7 @@ void DocEditor::DrawPart(wxDC& dc, int row, int from, int to, bool selected, int
         } else {
             const int end = ci < codes.size() ? wxMin(codes[ci].first, to) : to;
             dc.SetTextForeground(fore);
-            dc.DrawText(text.Mid(col, end - col), ColumnX(row, col), y);
+            dc.DrawText(text.Mid(col, end - col), ColumnX(row, col) + m_shift, y);
             col = end;
         }
     }
@@ -692,6 +720,14 @@ void DocEditor::DrawPart(wxDC& dc, int row, int from, int to, bool selected, int
 
 void DocEditor::OnKeyDown(wxKeyEvent& e)
 {
+#ifdef __WXOSX__
+    // A key the input method took (a letter of a word being composed, Backspace in it, Return choosing it) is not
+    // also a key of the document's: wxWidgets sends the key down all the same.
+    if (ImeTookKey()) {
+        e.Skip();
+        return;
+    }
+#endif
     m_rawKey = RawKeyOf(e);
     if (m_key && m_key(m_data, e.GetKeyCode(), (int)e.GetUnicodeKey(), e.GetModifiers())) return;
     e.Skip();
@@ -755,6 +791,9 @@ void DocEditor::OnMouse(wxMouseEvent& e)
     int row = wxMax(y / m_rowHeight, 0);
     int kind = -1;
     if (e.GetEventType() == wxEVT_LEFT_DOWN) {
+#ifdef __WXOSX__
+        ImeEnd(true);
+#endif
         SetFocus();
         if (!HasCapture()) CaptureMouse();
         m_dragMods = e.GetModifiers();
@@ -781,6 +820,9 @@ void DocEditor::OnFocus(wxFocusEvent& e)
     m_hasFocus = got;
     if (!got) {
         m_blink.Stop();
+#ifdef __WXOSX__
+        ImeEnd(false);
+#endif
         Refresh();
     }
 #ifdef __WXGTK__
