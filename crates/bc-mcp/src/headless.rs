@@ -103,6 +103,11 @@ impl Roots {
 
 struct Shipped(PathBuf);
 
+thread_local! {
+    /// The Han rule script, read at the first Chinese character put in a document and kept.
+    static HAN_SCRIPT: std::cell::RefCell<Option<RuleScript>> = const { std::cell::RefCell::new(None) };
+}
+
 impl Files for Shipped {
     fn scan_table(&self, name: &str) -> Result<Vec<u8>, String> {
         std::fs::read(self.0.join("scan").join(name)).map_err(|e| format!("{name}: {e}"))
@@ -207,6 +212,27 @@ impl Headless {
 
     fn files(&self) -> Shipped {
         Shipped(self.dirs.tables.clone())
+    }
+
+    /// Text put in a print document with its Chinese characters written out as a file's are when it is opened
+    /// (import_chain::han_written), by the document's print-to-braille table.
+    fn han_written(&self, text: &str) -> String {
+        if !import_chain::has_han(text) {
+            return text.to_string();
+        }
+        let opt = bc_core::word::Options { forward_table: self.doc.tables[0].clone(), ..bc_core::word::Options::default() };
+        let from = self.doc.caret.min(self.doc.anchor);
+        let after_break = from == 0 || self.doc.shown.text.chars().nth(from - 1).is_none_or(|c| c == ' ' || c == '\n');
+        HAN_SCRIPT.with(|s| {
+            let mut s = s.borrow_mut();
+            if s.is_none() {
+                *s = self.files().rule_script(import_chain::HAN_SCRIPT).ok();
+            }
+            match s.as_mut() {
+                Some(script) => import_chain::han_written(text, &opt, script, after_break),
+                None => text.to_string(),
+            }
+        })
     }
 
     fn template_text(&self, name: &str) -> Result<String, String> {
@@ -997,9 +1023,10 @@ impl Headless {
                     self.doc.caret = at;
                     self.doc.anchor = at;
                 }
-                // A character no document can hold is "*", as when it is typed or pasted.
+                // Chinese characters are written out and a character no document can hold is "*", as when it is
+                // typed or pasted.
                 let held = bc_core::internal::held_text;
-                let put = if self.doc.braille { Shown::marked(&held(&ascii_braille(text))) } else { Shown::marked(&held(text)) };
+                let put = if self.doc.braille { Shown::marked(&held(&ascii_braille(text))) } else { Shown::marked(&held(&self.han_written(text))) };
                 self.insert_shown(&put);
                 self.inspect()
             }

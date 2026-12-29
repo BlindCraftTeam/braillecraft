@@ -1192,8 +1192,43 @@ function deleteSelection(key = "") {
   doc.highlight = null;
   takeOut(core.editor_taken(editor.selectionStart, editor.selectionEnd, key), "", "");
 }
-function pasteText(text) {
+// Chinese characters (U+3400 to U+9FFF), which a print document takes written out (Pinyin for Mandarin), as when a
+// file with them is opened.
+const HAN = /[\u3400-\u9fff]/;
+let hanFilesLoaded = false;
+// `text` as it goes in at `from` of the editor's text: with its Chinese characters written out in a print document
+// (the rule files are fetched at the first of them), else as it is.
+async function hanText(text, from) {
+  if (!core || doc.kind === "braille" || !HAN.test(text)) return text;
+  try {
+    if (!hanFilesLoaded && !importFilesLoaded) {
+      for (const name of core.han_file_names()) core.import_add_file(name, await fetchBytes(`tables/${name}`));
+    }
+    hanFilesLoaded = true;
+    const before = editorText()[from - 1];
+    const table = (await documentFile())?.tables?.[0] ?? "";
+    return core.han_text(text, JSON.stringify(wordOptions(table)), from === 0 || before === " " || before === "\n");
+  } catch {
+    return text;
+  }
+}
+// The word an input method has just put in a print document, when it holds Chinese characters, written out in its
+// place.
+editor.addEventListener("compositionend", async (e) => {
+  const typed = e.data ?? "";
+  if (!core || doc.kind === "braille" || !HAN.test(typed)) return;
+  const end = editor.selectionStart;
+  const from = end - typed.length;
+  if (from < 0 || editor.value.slice(from, end) !== typed) return;
+  const written = await hanText(typed, from);
+  if (written === typed || editor.value.slice(from, from + typed.length) !== typed) return;
+  keyPlaces = places();
+  editor.setRangeText(written, from, from + typed.length, "end");
+  editor.dispatchEvent(new InputEvent("input", { inputType: "insertText", bubbles: true }));
+});
+async function pasteText(text) {
   if (!core) return insertText(text);
+  text = await hanText(text, editor.selectionStart);
   doc.highlight = null;
   const put = core.editor_paste(text, doc.kind === "braille" ? shownCells() : "");
   takeOut(core.editor_taken(editor.selectionStart, editor.selectionEnd, ""), put, "");

@@ -2184,15 +2184,50 @@ pub(crate) fn word_options(template: &str) -> bc_core::word::Options {
     o.add_spaces = flag(KEPT_IMPORT_OPTIONS, 20, o.add_spaces);
     o.remove_dash_spaces = flag(KEPT_IMPORT_OPTIONS, 21, o.remove_dash_spaces);
     o.slide_notes = crate::slide_options::speaker_notes();
+    han_settings(&mut o);
+    o.forward_table = translation::template_tables(template)
+        .map_or_else(|| translation::DEFAULT_TABLES[0].to_string(), |t| t[0].clone());
+    o.styles = translation::template_style_names(template);
+    o
+}
+
+/// The Han script's two settings of Global, Word Importer, read into `o`.
+fn han_settings(o: &mut bc_core::word::Options) {
     o.han_auto =
         settings_store::get("Word", "HanScriptAuto").map_or(o.han_auto, |v| v.trim().eq_ignore_ascii_case("yes"));
     o.han_language = settings_store::get("Word", "HanScriptLanguage")
         .and_then(|v| HAN_LANGUAGES.iter().position(|w| w.eq_ignore_ascii_case(v.trim())))
         .map_or(o.han_language, |n| n as u8);
-    o.forward_table = translation::template_tables(template)
-        .map_or_else(|| translation::DEFAULT_TABLES[0].to_string(), |t| t[0].clone());
-    o.styles = translation::template_style_names(template);
-    o
+}
+
+/// Text typed or pasted into the print document `d` at its selection, with its Chinese
+/// characters written out as a file's are when it is opened (bc_core::import_chain::han_written): by the table when
+/// Global, Word Importer says so, else in that dialog's language. The rule script is read at the first Chinese
+/// character (a few seconds) and kept.
+pub(crate) fn han_written(text: &str, d: &crate::app::Doc) -> String {
+    use bc_core::import_chain::{self, Files};
+    thread_local! {
+        static SCRIPT: std::cell::RefCell<Option<bc_core::rule_script::RuleScript>> = const { std::cell::RefCell::new(None) };
+    }
+    if !import_chain::has_han(text) {
+        return text.to_string();
+    }
+    let mut o = bc_core::word::Options::default();
+    han_settings(&mut o);
+    o.forward_table = d.tables[0].clone();
+    // The place the text goes in: after a space, at a line's start or at the document's, the word needs no space.
+    let from = d.selection().0;
+    let after_break = from == 0 || d.ed.doc.text.chars().nth(from - 1).is_none_or(|c| c == ' ' || c == '\n');
+    SCRIPT.with(|s| {
+        let mut s = s.borrow_mut();
+        if s.is_none() {
+            *s = translation::import_files().ok().and_then(|f| f.rule_script(import_chain::HAN_SCRIPT).ok());
+        }
+        match s.as_mut() {
+            Some(script) => import_chain::han_written(text, &o, script, after_break),
+            None => text.to_string(),
+        }
+    })
 }
 
 /// The file's braille characters in North American braille ASCII, as the formatted braille import's first step reads

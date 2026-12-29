@@ -651,9 +651,14 @@ fn dispatch(method: &str, p: &Value) -> Result<Value, String> {
                     let at = (at as usize).min(len);
                     a.docs[i].select_doc(at, at);
                 }
-                // A character no document can hold is "*", as when it is typed or pasted.
+                // Chinese characters are written out and a character no document can hold is "*", as when it is
+                // typed or pasted.
                 let held = bc_core::internal::held_text;
-                let put = if a.docs[i].kind == DocKind::Braille { braille_in(a, &held(&ascii_braille(text))) } else { Shown::marked(&held(text)) };
+                let put = if a.docs[i].kind == DocKind::Braille {
+                    braille_in(a, &held(&ascii_braille(text)))
+                } else {
+                    Shown::marked(&held(&crate::commands::han_written(text, &a.docs[i])))
+                };
                 documents::type_in(a, i, &put);
             });
             Ok(inspect_doc(i))

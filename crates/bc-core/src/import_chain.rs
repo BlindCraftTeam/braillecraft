@@ -1193,6 +1193,41 @@ fn han_script(
     progress(NAME, text.len());
 }
 
+/// The rule script that writes Chinese characters out (`han_written`).
+pub const HAN_SCRIPT: &str = "word-han-chars.rules";
+
+/// Whether the text holds a Chinese character the Han script writes out (U+3400 to U+9FFF).
+pub fn has_han(text: &str) -> bool {
+    text.chars().any(|c| ('\u{3400}'..='\u{9fff}').contains(&c))
+}
+
+/// Typed or pasted text with its Chinese characters written as an imported file's are: the Han script (`script`,
+/// the rule script `HAN_SCRIPT`, which the caller keeps loaded: reading it takes seconds) from the state
+/// `han_start_state` gives, so Pinyin for Mandarin. The script puts a space before each word; the one that would
+/// stand after a space or at a line's start is left out, as the import's space rules do, and so is the one at the
+/// text's own start when `after_break` says the text goes in after a space, at a line's start or at the document's.
+/// Text with none of these characters, and text the script fails on, comes back as it is. (The owner's choice of
+/// 2026-12-28; the reference puts "*" for each.)
+pub fn han_written(text: &str, opt: &crate::word::Options, script: &mut RuleScript, after_break: bool) -> String {
+    if !has_han(text) {
+        return text.to_string();
+    }
+    let mut out = match script.run_from(text.as_bytes(), han_start_state(text.as_bytes(), opt)).map(String::from_utf8) {
+        Ok(Ok(t)) => t,
+        _ => return text.to_string(),
+    };
+    if !text.contains("  ") {
+        out = out.replace("  ", " ");
+    }
+    if !text.contains("\n ") {
+        out = out.replace("\n ", "\n");
+    }
+    if after_break && !text.starts_with(' ') && out.starts_with(' ') {
+        out.remove(0);
+    }
+    out
+}
+
 /// The Nemeth-in-UEB scripts: the first, the text reversed, the second on the reversed text, reversed back. In the
 /// Orbit recipe the two scripts are optional (run when they are there).
 fn nemeth(files: &dyn Files, text: &mut Vec<u8>, errors: &mut Vec<String>, optional: bool, progress: &mut dyn FnMut(&str, usize)) {
@@ -1362,6 +1397,28 @@ pub(crate) mod tests {
         assert_eq!(han_start_state(han, &auto), 4);
         assert_eq!(han_start_state(han, &crate::word::Options { forward_table: "zhtwcp".into(), ..auto.clone() }), 6);
         assert_eq!(han_start_state(han, &crate::word::Options { forward_table: "amerc".into(), ..auto }), 3);
+    }
+
+    #[test]
+    fn typed_chinese_is_written_as_pinyin() {
+        let mandarin = crate::word::Options { han_auto: false, han_language: 0, ..crate::word::Options::default() };
+        let mut script = Shipped.rule_script(HAN_SCRIPT).unwrap();
+        // The loaded script serves call after call.
+        for _ in 0..2 {
+            assert_eq!(han_written("\u{4f60}\u{597d}", &mandarin, &mut script, false), " n\u{1d0}h\u{1ce}o");
+            assert_eq!(han_written("\u{4f60}\u{597d}", &mandarin, &mut script, true), "n\u{1d0}h\u{1ce}o");
+            assert_eq!(han_written("ab\u{4f60}\u{597d}\u{4e2d}\u{6587} cd", &mandarin, &mut script, false), "ab n\u{1d0}h\u{1ce}o zh\u{14d}ngw\u{e9}n cd");
+            assert_eq!(han_written("ab \u{4f60}\u{597d}", &mandarin, &mut script, false), "ab n\u{1d0}h\u{1ce}o");
+            assert_eq!(han_written("x\n\u{4e2d}\ny", &mandarin, &mut script, false), "x\nzh\u{f2}ng\ny");
+        }
+        let at = std::time::Instant::now();
+        han_written("\u{4e2d}", &mandarin, &mut script, false);
+        assert!(at.elapsed().as_millis() < 200, "{:?}", at.elapsed());
+        assert_eq!(han_written("abc", &mandarin, &mut script, true), "abc");
+        // Every character of the Pinyin is one a document holds.
+        assert!(han_written("\u{4f60}\u{597d}\u{4e2d}\u{6587}", &mandarin, &mut script, false).chars().all(|c| crate::internal::code_of(c).is_some()));
+        let cantonese = crate::word::Options { han_language: 1, ..mandarin };
+        assert_ne!(han_written("\u{4e2d}", &cantonese, &mut script, false), "\u{4e2d}");
     }
 
     /// Every sample Word document (BC_DOCX_SAMPLES) goes through the whole recipe with the default map and every

@@ -42,6 +42,17 @@ fn lifecycle_and_tool_list() {
     assert_eq!(serde_json::from_str::<Value>(&s.handle_line("{not json").unwrap()).unwrap()["error"]["code"], -32700);
 }
 
+/// Chinese characters typed into a print document are written as Pinyin, as when a file with them is opened.
+#[test]
+fn typed_chinese_is_pinyin() {
+    let mut s = server();
+    let (err, text) = tool(&mut s, "type_text", json!({"text": "ab \u{4f60}\u{597d}\u{4e2d}\u{6587} cd"}));
+    assert!(!err, "{text}");
+    let (_, text) = tool(&mut s, "get_text", json!({}));
+    let v: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(v["text"], "ab n\u{1d0}h\u{1ce}o zh\u{14d}ngw\u{e9}n cd", "{text}");
+}
+
 /// Typed text holds "*" for a character no document can hold, so the document still translates; given text with such
 /// a character is refused with the character named.
 #[test]

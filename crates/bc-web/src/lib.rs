@@ -1251,6 +1251,44 @@ pub fn editor_paste(text: &str, cells: &str) -> String {
     shown
 }
 
+/// The rule files `han_text` reads, for the page to fetch and hand in with `import_add_file` before it is called
+/// (they are among `import_file_names`).
+#[wasm_bindgen]
+pub fn han_file_names() -> Vec<String> {
+    ["han-japanese.rules", "han-korean.rules", "han-pinyin.rules", "han-cantonese.rules", "han-zhuyin.rules", bc_core::import_chain::HAN_SCRIPT]
+        .iter()
+        .map(|n| format!("rule-scripts/{n}"))
+        .collect()
+}
+
+thread_local! {
+    /// The Han rule script, made at the first Chinese character put in a document and kept.
+    static HAN_SCRIPT: std::cell::RefCell<Option<bc_core::rule_script::RuleScript>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Text typed or pasted into a print document with its Chinese characters written out as a file's are when it is
+/// opened (bc_core::import_chain::han_written): `options` is the Word importer's settings as JSON (the Han script's
+/// two settings and the document's print-to-braille table are read), `after_break` says the text goes in after a
+/// space, at a line's start or at the document's. The text as it is while the rule files are not there.
+#[wasm_bindgen]
+pub fn han_text(text: &str, options: &str, after_break: bool) -> String {
+    use bc_core::import_chain::{self, Files};
+    let Ok(opt) = serde_json::from_str::<bc_core::word::Options>(options) else { return text.to_string() };
+    if !import_chain::has_han(text) {
+        return text.to_string();
+    }
+    HAN_SCRIPT.with(|s| {
+        let mut s = s.borrow_mut();
+        if s.is_none() {
+            *s = Fetched.rule_script(import_chain::HAN_SCRIPT).ok();
+        }
+        match s.as_mut() {
+            Some(script) => import_chain::han_written(text, &opt, script, after_break),
+            None => text.to_string(),
+        }
+    })
+}
+
 /// Typed text as a document takes it: in a braille document (`cells`: the shown encoding's, else empty) a capital is its
 /// cell's letter; a character that has no code in a saved document is "*".
 #[wasm_bindgen]

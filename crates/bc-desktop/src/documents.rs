@@ -735,10 +735,49 @@ pub fn area_char(key: u64, unicode: i32, _mods: i32) {
         if let Some(i) = a.index_of(key) {
             // In a braille document a capital is its cell's letter.
             let c = if a.docs[i].kind == DocKind::Braille { bc_core::edit_rules::cell_character(c, &a.encoding().cell_chars()) } else { c };
+            // Chinese characters in a print document wait for the rest of what the input method hands over.
+            if a.docs[i].kind != DocKind::Braille && bc_core::import_chain::has_han(&c.to_string()) {
+                if HAN_TYPED.with(|h| h.borrow().0 != key) {
+                    type_han_in(a);
+                }
+                let first = HAN_TYPED.with(|h| {
+                    let mut h = h.borrow_mut();
+                    h.0 = key;
+                    h.1.push(c);
+                    h.1.chars().count() == 1
+                });
+                if first {
+                    wxdragon::call_after(Box::new(type_han));
+                }
+                return;
+            }
+            type_han_in(a);
             let c = bc_core::internal::held(c);
             type_in(a, i, &Shown::plain(&c.to_string()));
         }
     });
+}
+
+thread_local! {
+    /// Chinese characters typed and not yet put in a document: the document's editing area and the characters.
+    static HAN_TYPED: std::cell::RefCell<(u64, String)> = const { std::cell::RefCell::new((0, String::new())) };
+}
+
+/// The Chinese characters an input method typed (it hands a word over as one character after another) go in
+/// together, written out as when a file is opened (commands::han_written), so a word's syllables stay one word.
+fn type_han() {
+    app::try_with(type_han_in);
+}
+
+fn type_han_in(a: &mut app::App) {
+    let (key, text) = HAN_TYPED.with(|h| std::mem::take(&mut *h.borrow_mut()));
+    if text.is_empty() {
+        return;
+    }
+    if let Some(i) = a.index_of(key) {
+        let text = crate::commands::han_written(&text, &a.docs[i]);
+        type_in(a, i, &Shown::plain(&bc_core::internal::held_text(&text)));
+    }
 }
 
 /// The mouse in the editing area (spec 27 5c): a click puts the caret at the place under it (Shift extends the
@@ -946,6 +985,8 @@ pub fn edit_command(a: &mut app::App, i: usize, id: i32) -> bool {
                 Some((plain, part)) if same(plain) => part.clone(),
                 _ => {
                     let cells = (a.docs[i].kind == DocKind::Braille).then(|| a.encoding().cell_chars());
+                    // In a print document Chinese characters are written out, as when a file is opened.
+                    let text = if cells.is_none() { crate::commands::han_written(&text, &a.docs[i]) } else { text };
                     bc_core::edit_rules::pasted(&text, cells.as_ref())
                 }
             };
