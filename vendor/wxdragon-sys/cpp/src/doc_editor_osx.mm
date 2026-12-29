@@ -324,12 +324,44 @@ static Class SubclassOf(Class base)
     return c;
 }
 
+static BOOL TakesNoKeyboard(id, SEL)
+{
+    return NO;
+}
+
+// From macOS 14 wxWidgets lays a clip view of its own over a scrolled window's view. A click lands on it, and the
+// system then gave it the keyboard: VoiceOver and input methods were talking to a view that is not the text area
+// (no composing text, the candidate window in the screen's corner). Each clip view directly inside the editor's
+// view is given a subclass that refuses the keyboard, so it stays with the editor's own view, which the click's
+// handler (DocEditor::OnMouse) gives it.
+static void KeepKeyboardOffClipViews(NSView* view)
+{
+    for (NSView* sub in [view subviews]) {
+        if (![sub isKindOfClass:[NSClipView class]]) continue;
+        Class base = object_getClass(sub);
+        if (strncmp(class_getName(base), "BCDocEditor_", 12) == 0) continue;
+        NSString* name = [NSString stringWithFormat:@"BCDocEditor_%s", class_getName(base)];
+        Class c = NSClassFromString(name);
+        if (!c) {
+            c = objc_allocateClassPair(base, [name UTF8String], 0);
+            if (!c) continue;
+            class_addMethod(c, @selector(acceptsFirstResponder), (IMP)TakesNoKeyboard, "c@:");
+            class_addMethod(c, @selector(class), (IMP)ClassAsBase, "#@:");
+            class_addMethod(c, @selector(superclass), (IMP)SuperclassAsBase, "#@:");
+            objc_registerClassPair(c);
+        }
+        object_setClass(sub, c);
+        if ([[sub window] firstResponder] == sub) [[sub window] makeFirstResponder:view];
+    }
+}
+
 void DocEditor::AccessibleInit()
 {
     NSView* view = ViewOf(this);
     if (!view) return;
     objc_setAssociatedObject(view, &kEditorKey, [NSValue valueWithPointer:this], OBJC_ASSOCIATION_RETAIN);
     if (Class c = SubclassOf(object_getClass(view))) object_setClass(view, c);
+    KeepKeyboardOffClipViews(view);
     m_accessible = (__bridge void*)view;
 }
 
