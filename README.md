@@ -46,13 +46,14 @@ Print.](docs/screenshots/desktop-embosser-setup.png)
 margins are greyed.*
 
 ![BrailleCraft in a web browser: the same menu bar (File, Edit, View, Layout, Table, Document, Global, Help), the
-window title BrailleCraft - Untitled Print Document 1 -- Print Document, a print document with two lines of text,
-its translated line in braille ASCII, and the status line Current Style: None, Page 1, Line 1, Column 38, Keys
-1.](docs/screenshots/web-editor.png)
+window title BrailleCraft - Untitled Print Document 1, the document's tab with a close button, a print document with
+two lines of text, the translated line under it with the second line in contracted braille cells, the status line
+Current Style: None, Page 1, Line 2, Column 64, (end), Keys 1, and a row of buttons that speak what the caret is on,
+from Translated line to Braille keyboard.](docs/screenshots/web-editor.png)
 
 *The web build: the same program in a browser.*
 
-![The web build with the File menu open: New, Open, Close, Save, Save as, Save eBraille, Translate, Print, Emboss and
+![The web build with the File menu open: New, Open, Open Pages Folder, Close, Save, Save as, Save eBraille, Translate, Print, Emboss and
 Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
 
 *The web build's File menu, with the same items and shortcuts as the desktop program.*
@@ -266,7 +267,7 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
 - **Translated line.** Under the document, the braille (or the print) of the line you are on, updated as you write.
 - **View preferences.** A margin bell a chosen number of cells before the end of a braille line, which codes the
   translated line shows, line numbers at both sides of a braille document in the formatted view when
-  that setting is on (in the web build beside the rows where the page's lines begin), and the Cursor Locator: a rectangle, in the opposite of the colours under it, that closes in on the caret when a document is opened or
+  that setting is on, and the Cursor Locator: a rectangle, in the opposite of the colours under it, that closes in on the caret when a document is opened or
   translated, when the view changes, or when Shift is pressed alone. The web build keeps and applies them too
   (the Cursor Locator shows as one still rectangle when the system asks for reduced motion).
 - **Braille pages.** Lines per page, cells per line, margins, centred headings and page numbering, shown in the
@@ -334,15 +335,15 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   VersaPoint, Mountbatten), as dot coordinates on an Index at level 6, as a dot picture cut back into cells on a
   Braillo, and drawn as dots through the system's printer on a Tiger; a model with no graphics leaves the picture's
   lines blank. The formatted view and Print draw a picture's dots (as outlined dots, square to the line height);
-  on the web, where the editor shows the code, the picture at the caret is drawn under the editor, and a Tiger whose
-  setup prints to a printer is drawn and printed through the browser's print dialog. Letter graphics codes
+  on the web a Tiger whose setup prints to a printer is drawn and printed through the browser's print dialog. Letter graphics codes
   ([lg~TEXT], rows of up to 20 characters, two lines each) are laid out, drawn as text rows and sent to the embosser
   as letter graphics rows.
 - **Word add-in.** On Windows and macOS, when Word is installed, BrailleCraft offers at start-up to put its Word
   add-in (BrailleCraft.dotm, built from `packaging/word`) in Word's Startup folder, and to update or replace it when
   the copies differ; its macro marks where each Word page starts as a comment the Word import reads as a print page
   break.
-- **Web build.** File, New offers the template list with Mark as Default, Hide, Show Template Always, Region and Show
+- **Web build.** The editing area shows the document laid out in its pages with the codes hidden, or the coded view, with
+  the desktop program's caret keys. File, New offers the template list with Mark as Default, Hide, Show Template Always, Region and Show
   Hidden Templates, kept in the browser as the desktop program keeps them; the import dialog has the same list; a
   PEF file or a MusicXML score opens straight into a braille document, and Insert File puts one in as braille. Insert File keeps a Lime or MIDI
   music file in the document with a [music] code at the caret, as in the desktop program; the document file and its

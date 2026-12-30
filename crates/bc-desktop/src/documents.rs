@@ -9,7 +9,7 @@
 use std::collections::HashSet;
 
 use bc_core::doctext::Shown;
-use bc_core::editor::{Editor, Move, Row};
+use bc_core::editor::{Editor, Move};
 use bc_core::undo::Kind;
 use wxdragon::prelude::*;
 
@@ -925,46 +925,7 @@ fn page_move(a: &mut app::App, i: usize, down: bool, control: bool, extend: bool
     let area = a.docs[i].area;
     let kept = a.docs[i].page_place.take();
     let ed = &mut a.docs[i].ed;
-    let (row, col) = ed.caret_place();
-    let mut place = None;
-    let target = match ed.row(row) {
-        Some(Row::Line { page, line }) if mode != 0 && !ed.coded => {
-            let last = ed.pages.len().saturating_sub(1);
-            let p = if down { (page + 1).min(last) } else { page.saturating_sub(1) };
-            if mode == 1 {
-                // The line and column the first of these keys was pressed at, past a page that is too short for them.
-                let (line, col) = kept.filter(|k| k.0 == ed.caret).map_or((line, col), |k| (k.1, k.2));
-                place = Some((line, col));
-                let lines = ed.pages[p].lines.len();
-                Some(ed.pos_at(ed.page_row(p) + line.min(lines.saturating_sub(1)), col))
-            } else {
-                let first = ed.pages[p].lines.iter().flat_map(|l| l.sources.iter().flatten()).next();
-                Some(first.unwrap_or_else(|| ed.pos_at(ed.page_row(p), 0)))
-            }
-        }
-        _ => None,
-    };
-    match target {
-        Some(pos) => {
-            if extend {
-                ed.select(ed.anchor, pos);
-            } else {
-                ed.set_caret(pos);
-            }
-            let caret = ed.caret;
-            a.docs[i].page_place = place.map(|(line, col)| (caret, line, col));
-        }
-        None => {
-            let rows = area.visible_rows().saturating_sub(1).max(1);
-            for _ in 0..rows {
-                let before = ed.caret_place().0;
-                ed.move_caret(if down { Move::Down } else { Move::Up }, extend);
-                if ed.caret_place().0 == before {
-                    break;
-                }
-            }
-        }
-    }
+    a.docs[i].page_place = ed.move_page(mode, down, extend, area.visible_rows(), kept);
     a.show_area(i, keep);
     if a.active == Some(i) {
         a.update_status();

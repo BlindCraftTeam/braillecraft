@@ -89,6 +89,20 @@ fn utf16_pos(text: &str, chars: usize) -> u32 {
     text.chars().take(chars).map(|c| c.len_utf16() as u32).sum()
 }
 
+/// The character ranges of `text` in `ranges`, which go on from start to end, as UTF-16 [from, to] pairs.
+fn utf16_pairs(text: &str, ranges: &[(usize, usize)]) -> Vec<u32> {
+    let mut chars = text.chars();
+    let (mut at, mut units) = (0usize, 0u32);
+    let places = ranges.iter().flat_map(|&(from, to)| [from, to]);
+    places
+        .map(|place| {
+            units += chars.by_ref().take(place - at).map(|c| c.len_utf16() as u32).sum::<u32>();
+            at = place;
+            units
+        })
+        .collect()
+}
+
 /// `text` (editor form) with the editor's codes when it is the editor's text or the conversion of it declared with
 /// `editor_alias`; else every bracketed run in it is a code (text the program wrote itself).
 fn shown_of(text: &str) -> Shown {
@@ -1367,7 +1381,7 @@ pub fn editor_taken(from: u32, to: u32, key: &str) -> Vec<u32> {
 pub fn editor_codes() -> Vec<u32> {
     EDITOR.with(|e| {
         let e = e.borrow();
-        e.shown.codes.iter().flat_map(|&(s, t)| [utf16_pos(&e.shown.text, s), utf16_pos(&e.shown.text, t)]).collect()
+        utf16_pairs(&e.shown.text, &e.shown.codes)
     })
 }
 
@@ -2783,13 +2797,6 @@ pub fn locate(text: &str, cells: u32, lines: u32, braille: bool, position: usize
     vec![p as u32, l as u32, c as u32]
 }
 
-/// The line numbers beside a braille document: the character position each page line begins at and its number on its
-/// page, one after the other (bc_core::format::line_starts).
-#[wasm_bindgen]
-pub fn line_starts(text: &str, cells: u32, lines: u32) -> Vec<u32> {
-    bc_core::format::line_starts(&laid_out(text, cells, lines, true)).into_iter().flat_map(|(p, l)| [p as u32, l as u32]).collect()
-}
-
 /// Edit, Goto: the place of the cell at page, line and column (from 1), only when that cell is there and came from
 /// a place in the document; -1 otherwise (the dialog then asks to go to the closest location).
 #[wasm_bindgen]
@@ -3430,6 +3437,192 @@ fn laid_out(text: &str, cells: u32, lines: u32, braille: bool) -> std::rc::Rc<Ve
     })
 }
 
+thread_local! {
+    /// The editing area as it is shown: the active document over its laid-out pages, or its coded rows.
+    static AREA: std::cell::RefCell<Option<bc_core::editor::Editor>> = const { std::cell::RefCell::new(None) };
+    /// What the last Page Up or Page Down keeps for the next (Editor::move_page).
+    static PAGE_PLACE: std::cell::Cell<Option<(usize, usize, usize)>> = const { std::cell::Cell::new(None) };
+}
+
+/// The editing area's text, as the desktop program shows it (bc_core::fview): the document's laid-out page lines, its
+/// codes hidden, or in the coded view (`codes`) its rows with the codes in their display forms. Nothing when it is what
+/// the last call gave. The functions `area_...` below are about this text.
+#[wasm_bindgen]
+pub fn area_text(text: &str, cells: u32, lines: u32, braille: bool, codes: bool) -> Option<String> {
+    let width = if braille { 42 } else { 65 };
+    let shown = shown_of(text);
+    AREA.with(|area| {
+        let mut area = area.borrow_mut();
+        let same = area.as_ref().is_some_and(|e| e.coded == codes && e.coded_width == width && e.doc == shown);
+        if same && codes {
+            return None;
+        }
+        // The pages kept here would have to be copied for an edit.
+        if !same {
+            *area = None;
+        }
+        let pages = (!codes).then(|| laid_out(text, cells, lines, braille));
+        if let (Some(e), Some(p)) = (area.as_ref(), &pages) {
+            if std::rc::Rc::ptr_eq(&e.pages, p) {
+                return None;
+            }
+        }
+        let e = bc_core::editor::Editor::over(shown, page_layout(cells, lines, braille), pages, width);
+        // The line feed after the last page line would show as a line more.
+        let text = if codes { e.view.text.as_str() } else { e.view.text.strip_suffix('\n').unwrap_or(&e.view.text) };
+        let text = text.to_string();
+        *area = Some(e);
+        Some(text)
+    })
+}
+
+/// The codes the coded view shows, as UTF-16 [from, to] pairs in the area's text.
+#[wasm_bindgen]
+pub fn area_codes() -> Vec<u32> {
+    AREA.with(|area| {
+        let area = area.borrow();
+        area.as_ref().map_or_else(Vec::new, |e| utf16_pairs(&e.view.text, &e.view.codes))
+    })
+}
+
+/// The lines of the area's text (from 0) that a page after the first begins with.
+#[wasm_bindgen]
+pub fn area_page_lines() -> Vec<u32> {
+    AREA.with(|area| {
+        let area = area.borrow();
+        let Some(e) = area.as_ref().filter(|e| !e.coded) else { return Vec::new() };
+        let mut line = 0;
+        e.pages
+            .iter()
+            .map(|p| {
+                line += p.lines.len() as u32;
+                line
+            })
+            .take(e.pages.len().saturating_sub(1))
+            .collect()
+    })
+}
+
+/// The number on its page of each line of the area's text from `first` to `last`, 0 for one that holds nothing of the
+/// document.
+#[wasm_bindgen]
+pub fn area_line_numbers(first: usize, last: usize) -> Vec<u32> {
+    AREA.with(|area| {
+        let area = area.borrow();
+        let Some(e) = area.as_ref().filter(|e| !e.coded) else { return Vec::new() };
+        let lines = e.pages.iter().flat_map(|p| p.lines.iter().enumerate());
+        let number = |(l, line): (usize, &bc_core::format::Line)| if line.sources.any() || !line.marks.is_empty() { l as u32 + 1 } else { 0 };
+        lines.skip(first).take((last + 1).saturating_sub(first)).map(number).collect()
+    })
+}
+
+/// The pictures on lines `first` to `last` of the area's text, as JSON [[line it starts on, its drawing], ...] with the
+/// drawing of `picture_drawing` at line height `h` and text width `avail`.
+#[wasm_bindgen]
+pub fn area_pictures(first: usize, last: usize, h: i32, avail: i32) -> String {
+    AREA.with(|area| {
+        let area = area.borrow();
+        let Some(e) = area.as_ref().filter(|e| !e.coded) else { return "[]".to_string() };
+        let mut out = Vec::new();
+        let mut before = None;
+        for (row, line) in e.pages.iter().flat_map(|p| &p.lines).enumerate().take(last + 1) {
+            let here = line.graphic.as_ref().map(|g| g.0);
+            if let Some((_, picture)) = line.graphic.as_ref().filter(|_| here != before) {
+                if row + picture.height_lines() as usize > first {
+                    out.push(serde_json::json!([row, drawing(picture, h, avail)]));
+                }
+            }
+            before = here;
+        }
+        serde_json::Value::Array(out).to_string()
+    })
+}
+
+/// The document's UTF-16 place that place `at` of the area's text stands for.
+#[wasm_bindgen]
+pub fn area_to_document(at: u32) -> u32 {
+    AREA.with(|area| {
+        let area = area.borrow();
+        let Some(e) = area.as_ref() else { return at };
+        utf16_pos(&e.doc.text, e.view.to_document(&e.pages, char_pos(&e.view.text, at)))
+    })
+}
+
+/// The UTF-16 place of the area's text where the document's place `at` shows.
+#[wasm_bindgen]
+pub fn area_place(at: u32) -> u32 {
+    AREA.with(|area| {
+        let area = area.borrow();
+        let Some(e) = area.as_ref() else { return at };
+        utf16_pos(&e.view.text, e.view.to_view(&e.pages, char_pos(&e.doc.text, at)))
+    })
+}
+
+/// A key that moves the caret from the document's UTF-16 place `caret`, the selection's other end at `anchor`, with
+/// `extend` for Shift, as the desktop program moves it (bc_core::editor::Move): "right", "word-left" and so on. Answers the new caret and anchor.
+#[wasm_bindgen]
+pub fn area_move(key: &str, caret: u32, anchor: u32, extend: bool) -> Vec<u32> {
+    use bc_core::editor::Move;
+    AREA.with(|area| {
+        let mut area = area.borrow_mut();
+        let to = match key {
+            "right" => Move::Right,
+            "left" => Move::Left,
+            "up" => Move::Up,
+            "down" => Move::Down,
+            "home" => Move::Home,
+            "end" => Move::End,
+            "word-right" => Move::WordRight,
+            "word-left" => Move::WordLeft,
+            "paragraph-up" => Move::ParagraphUp,
+            "paragraph-down" => Move::ParagraphDown,
+            "document-start" => Move::DocStart,
+            "document-end" => Move::DocEnd,
+            _ => return vec![caret, anchor],
+        };
+        let Some(e) = area.as_mut() else { return vec![caret, anchor] };
+        e.stand(char_pos(&e.doc.text, caret), char_pos(&e.doc.text, anchor));
+        e.move_caret(to, extend);
+        vec![utf16_pos(&e.doc.text, e.caret), utf16_pos(&e.doc.text, e.anchor)]
+    })
+}
+
+/// The word a double click at the document's place `at` selects (bc_core::editor::Editor::select_word_at), [from, to].
+#[wasm_bindgen]
+pub fn area_word(at: u32) -> Vec<u32> {
+    AREA.with(|area| {
+        let mut area = area.borrow_mut();
+        let Some(e) = area.as_mut() else { return vec![at, at] };
+        e.select_word_at(char_pos(&e.doc.text, at));
+        vec![utf16_pos(&e.doc.text, e.anchor), utf16_pos(&e.doc.text, e.caret)]
+    })
+}
+
+/// Page Up and Page Down in the area (bc_core::editor::Editor::move_page), the places as for area_move; `rows` is the
+/// number of rows in sight.
+#[wasm_bindgen]
+pub fn area_page(mode: usize, down: bool, extend: bool, rows: usize, caret: u32, anchor: u32) -> Vec<u32> {
+    AREA.with(|area| {
+        let mut area = area.borrow_mut();
+        let Some(e) = area.as_mut() else { return vec![caret, anchor] };
+        e.stand(char_pos(&e.doc.text, caret), char_pos(&e.doc.text, anchor));
+        PAGE_PLACE.with(|k| k.set(e.move_page(mode, down, extend, rows, k.get())));
+        vec![utf16_pos(&e.doc.text, e.caret), utf16_pos(&e.doc.text, e.anchor)]
+    })
+}
+
+/// Whether Backspace at the document's place `caret` is refused with a beep: after a table's code, in the formatted view.
+#[wasm_bindgen]
+pub fn area_backspace_refused(caret: u32) -> bool {
+    AREA.with(|area| {
+        let mut area = area.borrow_mut();
+        let Some(e) = area.as_mut() else { return false };
+        let caret = char_pos(&e.doc.text, caret);
+        e.stand(caret, caret);
+        e.backspace_refused()
+    })
+}
+
 /// The page layout a document is laid out with: its page size and the active document's page numbering.
 fn page_layout(cells: u32, lines: u32, braille: bool) -> bc_core::format::Layout {
     let (c, l) = (cells.max(1) as usize, lines.max(1) as usize);
@@ -3459,6 +3652,22 @@ pub fn editor_tab_move(caret: u32, back: bool) -> i32 {
         match bc_core::style_level::tab_move(&running, c, back) {
             Some(r) => utf16_pos(t, Shown::from_running(&running.chars().take(r).collect::<String>()).text.chars().count()) as i32,
             None => -1,
+        }
+    })
+}
+
+/// Alt+Up and Alt+Down in the editor (bc_core style_level::row_move): in a table the place of the cell above, or
+/// `down` of the one below, as a UTF-16 place; -1 with no such cell, -2 outside a table's cells.
+#[wasm_bindgen]
+pub fn editor_row_move(caret: u32, down: bool) -> i32 {
+    EDITOR.with(|e| {
+        let e = e.borrow();
+        let running = e.shown.to_running();
+        let at = e.shown.running_place(char_pos(&e.shown.text, caret));
+        match bc_core::style_level::row_move(&running, at, down) {
+            Some(Some(r)) => utf16_pos(&e.shown.text, Shown::shown_place(&running, r)) as i32,
+            Some(None) => -1,
+            None => -2,
         }
     })
 }

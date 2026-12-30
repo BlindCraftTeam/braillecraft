@@ -144,13 +144,17 @@ h1 { font-size: 1rem; font-weight: normal; margin: 0 0 0.25rem; }
   background: var(--bg);
   color: var(--fg);
   font: 1.1rem/1.4 monospace;
+  white-space: pre;
+  overflow: auto;
   resize: vertical;
 }
 /* The line numbers of a braille document, in the field's own margins at both sides of its text. */
 #editor-box { position: relative; }
 #editor-box.numbered #editor { padding-left: 2.5rem; padding-right: 2.5rem; }
-#line-numbers { position: absolute; overflow: hidden; pointer-events: none; color: var(--fg); font-size: 1rem; }
-#line-numbers span { position: absolute; }
+#over-field { position: absolute; overflow: hidden; pointer-events: none; color: var(--fg); font-size: 1rem; }
+#over-field span, #over-field canvas { position: absolute; }
+/* The end of a page. */
+#over-field div { position: absolute; left: 0; right: 0; border-top: 2px solid var(--fg); }
 #editor.braille { font-family: "BrailleCraft Braille", monospace; }
 #translated {
   margin: 0;

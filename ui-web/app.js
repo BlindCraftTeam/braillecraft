@@ -81,7 +81,26 @@ async function useInterfaceLanguage(id) {
 }
 
 const $ = (id) => document.getElementById(id);
-const editor = $("editor");
+// The text field, and the document in it as the rest of the program works with it: the field shows the document as the
+// desktop program's editing area does (its laid-out page lines, or the rows of the coded view), while `editor` has the
+// document's own text, and places in it, behind the same properties and methods.
+const editorField = $("editor");
+const editor = new Proxy(editorField, {
+  get(field, key) {
+    if (area.on && Object.hasOwn(AREA, key)) {
+      const own = Object.getOwnPropertyDescriptor(AREA, key);
+      return own.get ? own.get() : own.value;
+    }
+    const value = field[key];
+    return typeof value === "function" ? value.bind(field) : value;
+  },
+  set(field, key, value) {
+    const own = area.on && Object.getOwnPropertyDescriptor(AREA, key)?.set;
+    if (own) own(value);
+    else field[key] = value;
+    return true;
+  },
+});
 const translated = $("translated");
 const statusLine = $("status");
 
@@ -699,15 +718,155 @@ function editorText() {
 }
 function setEditorText(t) {
   docText = t;
+  area.on = !!core;
+  if (area.on) {
+    patternsShown = false;
+    area.sel = [t.length, t.length, "none"];
+    area.stale = area.fresh = true;
+    return;
+  }
   patternsShown = patternsOn();
-  editor.value = patternsShown ? toPatterns(t) : t;
-  shownText = editor.value;
+  editorField.value = patternsShown ? toPatterns(t) : t;
+  shownText = editorField.value;
 }
+
+// The editing area (the core's area_ functions). `shown` is its text and `field` that text as the field has it (braille
+// patterns when they are asked for); `sel` the selection in the document and `at` where that shows in the field: while
+// the field's own selection is still there, `sel` is right to the place, as several places of the document (before and
+// after a code that does not show) show at one. `next` is where a caret key left to the browser is to bring both.
+const area = { on: false, shown: "", field: "", patterns: false, codes: false, sel: [0, 0, "none"], at: [0, 0], next: null, stale: false, fresh: false, composing: false };
+const AREA = {
+  get value() {
+    return docText;
+  },
+  set value(t) {
+    setEditorText(t);
+  },
+  get selectionStart() {
+    return areaSelection()[0];
+  },
+  get selectionEnd() {
+    return areaSelection()[1];
+  },
+  get selectionDirection() {
+    return areaSelection()[2];
+  },
+  get scrollTop() {
+    showArea();
+    return editorField.scrollTop;
+  },
+  set scrollTop(y) {
+    showArea();
+    editorField.scrollTop = y;
+  },
+  setSelectionRange(from, to, direction = "none") {
+    const end = Math.min(to, docText.length);
+    area.sel = [Math.min(from, end), end, direction];
+    area.next = null;
+    if (!area.stale) placeSelection();
+  },
+  setRangeText(text, from, to, mode = "preserve") {
+    let [a, b] = areaSelection();
+    from ??= a;
+    to ??= b;
+    docText = docText.slice(0, from) + text + docText.slice(to);
+    const end = from + text.length;
+    if (mode === "end") a = b = end;
+    else {
+      a = a > to ? a + end - to : Math.min(a, from);
+      b = b > to ? b + end - to : b > from ? end : b;
+    }
+    area.sel = [a, Math.max(a, b), "none"];
+    area.stale = true;
+  },
+  select() {
+    AREA.setSelectionRange(0, docText.length);
+  },
+};
+function areaSelection() {
+  if (area.stale || area.composing) return area.sel;
+  const [from, to] = [editorField.selectionStart, editorField.selectionEnd];
+  const next = area.next;
+  if (next && from === next.at[0] && to === next.at[1]) {
+    area.next = null;
+    area.at = next.at;
+    area.sel = next.sel;
+  } else if (from !== area.at[0] || to !== area.at[1]) {
+    area.next = null;
+    area.at = [from, to];
+    const all = from === 0 && to === area.shown.length && to > 0;
+    const a = all ? 0 : core.area_to_document(from);
+    area.sel = [a, all ? docText.length : from === to ? a : Math.max(a, core.area_to_document(to)), editorField.selectionDirection];
+  }
+  return area.sel;
+}
+function placeSelection() {
+  const [from, to, direction] = area.sel;
+  const a = Math.min(core.area_place(from), area.shown.length);
+  const b = from === to ? a : Math.min(core.area_place(to), area.shown.length);
+  if (editorField.selectionStart !== a || editorField.selectionEnd !== b || a !== b) editorField.setSelectionRange(a, b, direction);
+  area.at = [a, b];
+}
+// The field shows the document as it is now, its view and its layout; the caret keeps its place, and its row on the
+// screen over a change of view.
+function showArea() {
+  if (!area.on || area.composing || active < 0) return;
+  const [from, to] = areaSelection();
+  const codes = !!doc.view.codes;
+  const kept = !area.fresh && codes !== area.codes ? rowOf(area.at[1]) * rowHeight() - editorField.scrollTop : null;
+  syncNumbering();
+  const shown = core.area_text(docText, doc.cells, doc.lines, doc.kind === "braille", codes);
+  const patterns = patternsOn();
+  if (shown === undefined && patterns === area.patterns && !area.stale) return;
+  Object.assign(area, { shown: shown ?? area.shown, patterns, codes, stale: false });
+  area.field = patterns ? toPatterns(area.shown, codes ? core.area_codes() : new Uint32Array(0)) : area.shown;
+  if (editorField.value !== area.field) {
+    const [top, left] = area.fresh ? [0, 0] : [editorField.scrollTop, editorField.scrollLeft];
+    editorField.value = area.field;
+    editorField.scrollTop = top;
+    editorField.scrollLeft = left;
+  }
+  area.fresh = false;
+  area.sel = [from, to, area.sel[2]];
+  placeSelection();
+  if (kept !== null) editorField.scrollTop = rowOf(area.at[1]) * rowHeight() - kept;
+  drawOverField();
+}
+// The row of place `at` of the area's text, from 0.
+function rowOf(at) {
+  let row = 0;
+  for (let k = area.field.indexOf("\n"); k >= 0 && k < at; k = area.field.indexOf("\n", k + 1)) row++;
+  return row;
+}
+// What the browser put in the field itself (an input method's text, a phone keyboard's) is made the document's.
+async function takeFieldChange(inputType) {
+  const [was, now] = [area.field, editorField.value];
+  if (now === was) return;
+  const n = Math.min(was.length, now.length);
+  const caret = editorField.selectionStart;
+  let b = 0;
+  while (b < n && now.length - b > caret && was[was.length - 1 - b] === now[now.length - 1 - b]) b++;
+  let a = 0;
+  while (a < n - b && now[a] === was[a]) a++;
+  const [end, typed] = [was.length - b, now.slice(a, now.length - b)];
+  editorField.value = was;
+  const [from, to] = area.sel;
+  if (a !== area.at[0] || end !== area.at[1]) {
+    const start = core.area_to_document(a);
+    area.sel = [start, a === end ? start : Math.max(start, core.area_to_document(end)), "none"];
+  } else area.sel = [from, to, "none"];
+  area.next = null;
+  placeSelection();
+  const text = area.patterns ? fromPatterns(typed) : typed;
+  if (text) await typeText(text);
+  else takeOut(core.editor_taken(...area.sel.slice(0, 2), ""), "", inputType);
+}
+
 // After an edit in the field: the document takes the change, and the field shows the patterns again with the
 // caret where it was.
 function takeEdit() {
   if (!patternsShown) return;
-  const now = editor.value;
+  const now = editorField.value;
   if (now === shownText) return;
   const n = Math.min(now.length, shownText.length);
   let a = 0;
@@ -799,7 +958,7 @@ function applyView() {
   $("translated-section").hidden = !v.translated;
   statusLine.style.fontFamily = `"${settings.fonts.status_face}", system-ui, sans-serif`;
   statusLine.style.fontSize = `${settings.fonts.status_size}pt`;
-  if (patternsShown !== patternsOn()) reshowEditor();
+  if (area.on ? !core : core || patternsShown !== patternsOn()) reshowEditor();
   refreshMenus();
   lastLine = null;
   showStatus();
@@ -843,6 +1002,13 @@ function refreshMenus() {
 }
 
 function caretLine() {
+  if (area.on) {
+    showArea();
+    const at = area.at[1];
+    const start = area.shown.lastIndexOf("\n", at - 1) + 1;
+    const end = area.shown.indexOf("\n", at);
+    return { line: rowOf(at) + 1, column: at - start + 1, text: area.shown.slice(start, end < 0 ? undefined : end) };
+  }
   const before = editorText().slice(0, editor.selectionStart);
   const line = before.split("\n").length;
   const column = before.length - before.lastIndexOf("\n");
@@ -882,7 +1048,8 @@ function showStatus() {
     statusLine.textContent = `${tr("Current Style:")} ${tr("None")}  ${tr("Line:")}${line}  ${tr("Column:")}${column}`;
     return;
   }
-  drawLineNumbers();
+  showArea();
+  drawOverField();
   syncNumbering();
   // As in the desktop program, the text as it is shown (in the shown encoding) is laid out.
   const status = core.status_line(editorText(), doc.cells, doc.lines, doc.kind === "braille", editor.selectionStart, doc.view.codes, settings.verbose, doc.view.six_key, doc.highlight !== null && doc.highlight !== undefined, brailleKeyboard.connected);
@@ -904,7 +1071,6 @@ function showStatus() {
     catalogAsked = true;
     embossers().then((cat) => cat && showStatus());
   }
-  showPicture();
   // Cut, Copy, Join Styles and Join Lines work on a selection. (Clear without one is the Delete key.)
   for (const id of [1203, 1204, 1406, 1407]) menubar.querySelector(`[data-id="${id}"]`)?.setAttribute("aria-disabled", String(editor.selectionStart === editor.selectionEnd));
   // Spell Check and Find Misspelling work on a print document only (spec 37 7).
@@ -1009,13 +1175,20 @@ editor.addEventListener("keydown", (e) => {
   e.preventDefault();
   const to = core.editor_tab_move(places()[0], e.shiftKey);
   if (to < 0) return insertCodes("[>]");
-  editor.setSelectionRange(to, to);
+  doc.highlight = null;
+  cellMove(to, false);
+});
+// The caret goes to a table's cell at `to`, with `extend` the selection with it.
+function cellMove(to, extend) {
+  core.editor_run_ends();
+  editor.setSelectionRange(...sorted([to, extend ? places()[1] : to]));
+  keepCaretSeen();
   lastLine = null;
   showStatus();
   showTranslatedLine();
   // A caret the page moves is not spoken by a screen reader: the entry it came to is, as the scripts speak it.
   if (statusFields().inTable) READING_COMMANDS.find((c) => c.id === "tableEntry").run();
-});
+}
 translated.tabIndex = -1;
 translated.addEventListener("keydown", (e) => {
   if (e.key === "F7" && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) {
@@ -1152,6 +1325,7 @@ editor.addEventListener("beforeinput", (e) => {
   }
   // A key while a command still runs (a save waiting for the browser): what the command changed is a step already.
   if (held.depth > 0) keepHeld();
+  if (area.composing) return;
   keyPlaces = places();
   if (!core || e.isComposing) return;
   // Any of these edits ends Highlight.
@@ -1161,23 +1335,33 @@ editor.addEventListener("beforeinput", (e) => {
     typeText(e.data);
     return;
   }
-  const key = DELETE_KEYS[e.inputType];
-  const line = e.inputType === "insertLineBreak" || e.inputType === "insertParagraph" ? "\n" : "";
-  const typed = line || (e.inputType === "insertText" && e.data) ? (line || core.cell_text(e.data, doc.kind === "braille" ? shownCells() : "")) : "";
-  if (key === undefined && !typed) return;
-  // The codes go by the core's rules; what the browser would do the same is left to it.
-  const [from, to] = [editor.selectionStart, editor.selectionEnd];
-  const plan = core.editor_taken(from, to, key ?? "");
-  const n = plan.length;
-  const own =
-    from !== to || typed
-      ? n > 3 || (n === 3 && (plan[1] !== from || plan[2] !== to))
-      : key !== "back" && key !== "forward" ? n > 1 : n > 1 && plan[2] - plan[1] > 1;
-  if (!own && typed === (line || (e.data ?? ""))) return;
+  // Enter puts in the New Line code of Global, Shortcut Preferences.
+  if (e.inputType === "insertLineBreak" || e.inputType === "insertParagraph") {
+    e.preventDefault();
+    insertCodes(settings.shortcuts.new_line);
+    return;
+  }
+  // Text put in place of other text by the browser, and the keys that delete to the end of a line.
+  if (e.inputType === "insertFromDrop" || e.inputType === "insertReplacementText") {
+    e.preventDefault();
+    const text = e.dataTransfer?.getData("text/plain") || e.data;
+    if (text) pasteText(text);
+    return;
+  }
+  const toEnd = /^delete(Soft|Hard)Line(Back|For)ward$/.exec(e.inputType);
+  if (toEnd && editor.selectionStart === editor.selectionEnd) {
+    const [caret, anchor] = places();
+    editor.setSelectionRange(...sorted(core.area_move(toEnd[2] === "Back" ? "home" : "end", caret, anchor, true)));
+  }
+  const key = toEnd ? "" : DELETE_KEYS[e.inputType];
+  const typed = e.inputType === "insertText" && e.data ? core.cell_text(e.data, doc.kind === "braille" ? shownCells() : "") : "";
+  if (key === undefined && !typed) return e.preventDefault();
   e.preventDefault();
-  takeOut(plan, typed, e.inputType);
+  const [from, to] = [editor.selectionStart, editor.selectionEnd];
+  if (from === to && key === "back" && core.area_backspace_refused(from)) return beep();
+  takeOut(core.editor_taken(from, to, key ?? ""), typed, e.inputType);
 });
-const DELETE_KEYS = { deleteContentBackward: "back", deleteWordBackward: "back-word", deleteContentForward: "forward", deleteWordForward: "forward-word", deleteByCut: "" };
+const DELETE_KEYS = { deleteByDrag: "", deleteContentBackward: "back", deleteWordBackward: "back-word", deleteContentForward: "forward", deleteWordForward: "forward-word", deleteByCut: "" };
 // The cells of the encoding braille is shown in, for the core.
 function shownCells() {
   const e = encodingNow();
@@ -1224,20 +1408,21 @@ async function hanText(text, from) {
 // Typed text put in at the selection once the files it needs are there.
 async function typeText(text) {
   text = await hanText(text, editor.selectionStart);
-  takeOut(core.editor_taken(editor.selectionStart, editor.selectionEnd, ""), core.cell_text(text, ""), "insertText");
+  const cells = doc.kind === "braille" ? shownCells() : "";
+  takeOut(core.editor_taken(editor.selectionStart, editor.selectionEnd, ""), core.cell_text(text, cells), "insertText");
 }
-// The word an input method has just put in a print document, written out in its place.
-editor.addEventListener("compositionend", async (e) => {
-  const typed = e.data ?? "";
-  if (!core || doc.kind === "braille" || !typed) return;
-  const end = editor.selectionStart;
-  const from = end - typed.length;
-  if (from < 0 || editor.value.slice(from, end) !== typed) return;
-  const written = core.cell_text(await hanText(typed, from), "");
-  if (written === typed || editor.value.slice(from, from + typed.length) !== typed) return;
+// What an input method composes stands in the field alone until it is done; then it goes in the document as typed text
+// does.
+editor.addEventListener("compositionstart", () => {
+  areaSelection();
+  area.composing = area.on;
+});
+editor.addEventListener("compositionend", (e) => {
+  if (!area.composing) return;
+  area.composing = false;
   keyPlaces = places();
-  editor.setRangeText(written, from, from + typed.length, "end");
-  editor.dispatchEvent(new InputEvent("input", { inputType: "insertText", bubbles: true }));
+  doc.highlight = null;
+  takeFieldChange(e.data ? "insertText" : "deleteContentBackward");
 });
 async function pasteText(text) {
   if (!core) return insertText(text);
@@ -1246,6 +1431,86 @@ async function pasteText(text) {
   const put = core.editor_paste(text, doc.kind === "braille" ? shownCells() : "");
   takeOut(core.editor_taken(editor.selectionStart, editor.selectionEnd, ""), put, "");
 }
+// The keys that move the caret, as the desktop program's: the core gives the place, as the caret passes what does not
+// show (a code, a blank a line ends with) one at a time. Where the browser's own move brings the caret to the same place
+// it is left to the browser, whose screen readers follow it best.
+const sorted = ([caret, anchor]) => [Math.min(caret, anchor), Math.max(caret, anchor), caret < anchor ? "backward" : "forward"];
+function caretKey(e) {
+  const [ctrl, alt, meta] = [e.ctrlKey, e.altKey, e.metaKey];
+  const plain = !ctrl && !alt && !meta;
+  const word = MAC ? alt && !ctrl && !meta : ctrl && !alt && !meta;
+  const line = MAC && meta && !ctrl && !alt;
+  switch (e.key) {
+    case "ArrowLeft":
+      return plain ? "left" : word ? "word-left" : line ? "home" : null;
+    case "ArrowRight":
+      return plain ? "right" : word ? "word-right" : line ? "end" : null;
+    case "ArrowUp":
+      return plain ? "up" : line ? "document-start" : word ? "paragraph-up" : null;
+    case "ArrowDown":
+      return plain ? "down" : line ? "document-end" : word ? "paragraph-down" : null;
+    case "Home":
+      return plain ? "home" : ctrl && !alt && !meta ? "document-start" : null;
+    case "End":
+      return plain ? "end" : ctrl && !alt && !meta ? "document-end" : null;
+    case "PageUp":
+      return plain || (ctrl && !alt && !meta) ? "page-up" : null;
+    case "PageDown":
+      return plain || (ctrl && !alt && !meta) ? "page-down" : null;
+  }
+  return null;
+}
+// Where the browser's own move by `key` brings the field's caret from `at`.
+function fieldMove(key, at) {
+  const text = area.field;
+  const start = text.lastIndexOf("\n", at - 1) + 1;
+  const lineEnd = (from) => (text.indexOf("\n", from) + 1 || text.length + 1) - 1;
+  if (key === "left") return Math.max(0, at - 1);
+  if (key === "right") return Math.min(text.length, at + 1);
+  if (key === "home") return start;
+  if (key === "end") return lineEnd(at);
+  if (key === "up" && start > 0) return Math.min(text.lastIndexOf("\n", start - 2) + 1 + at - start, start - 1);
+  if (key === "down" && lineEnd(at) < text.length) return Math.min(lineEnd(at) + 1 + at - start, lineEnd(lineEnd(at) + 1));
+  return -1;
+}
+editor.addEventListener("keydown", (e) => {
+  if (!area.on || area.composing || e.defaultPrevented || e.isComposing) return;
+  // Alt+Up and Alt+Down go to the cell above or below in a table; elsewhere they do nothing (the browser would scroll),
+  // but on the Mac, where Option with them moves by paragraphs.
+  if (e.altKey && !e.ctrlKey && !e.metaKey && /^Arrow(Up|Down)$/.test(e.key)) {
+    const to = core.editor_row_move(places()[0], e.key === "ArrowDown");
+    if (to > -2 || !MAC) e.preventDefault();
+    if (to === -1) beep();
+    if (to >= 0) return cellMove(to, e.shiftKey || (doc.highlight !== null && doc.highlight !== undefined));
+    if (to === -1 || !MAC) return;
+  }
+  const key = caretKey(e);
+  if (!key) return;
+  showArea();
+  let [caret, anchor] = places();
+  // In Highlight a move goes on with the selection, and Shift starts it again from the caret.
+  const highlight = doc.highlight !== null && doc.highlight !== undefined;
+  if (highlight && e.shiftKey) anchor = doc.highlight = caret;
+  const extend = e.shiftKey || highlight;
+  const page = key.startsWith("page");
+  const mode = page ? settings.shortcuts[e.ctrlKey ? "control_page_nav" : "page_nav"] : 0;
+  const rows = Math.floor(editorField.clientHeight / rowHeight());
+  const kept = page ? rowOf(area.at[1]) * rowHeight() - editorField.scrollTop : 0;
+  const to = page ? core.area_page(mode, key === "page-down", extend, rows, caret, anchor) : core.area_move(key, caret, anchor, extend);
+  const sel = sorted(to);
+  const own = editorField.selectionDirection === "backward" ? area.at[0] : area.at[1];
+  const at = [core.area_place(sel[0]), core.area_place(sel[1])];
+  const [target, other] = to[0] < to[1] ? at : [at[1], at[0]];
+  const stays = extend ? other === (own === area.at[0] ? area.at[1] : area.at[0]) : area.at[0] === area.at[1];
+  if (e.isTrusted && !highlight && stays && target !== own && fieldMove(key, own) === target) {
+    area.next = { sel, at };
+    return;
+  }
+  e.preventDefault();
+  editor.setSelectionRange(...sel);
+  if (page && kept >= 0 && kept < editorField.clientHeight) editorField.scrollTop = rowOf(target) * rowHeight() - kept;
+  keepCaretSeen();
+});
 // The keys that move the caret end a run of typing.
 editor.addEventListener("keydown", (e) => {
   if (/^(Arrow|Home$|End$|Page)/.test(e.key)) core?.editor_run_ends();
@@ -1287,6 +1552,11 @@ function undoStep(back) {
 }
 
 editor.addEventListener("input", (e) => {
+  if (area.composing) return;
+  if (area.on && !area.stale && editorField.value !== area.field) {
+    takeFieldChange(e.inputType);
+    return;
+  }
   // The document takes the edit (the field may show braille patterns), then the codes follow it
   // (bc_core::doctext, as in the desktop program); a code that lost a bracket goes as a whole, last first.
   takeEdit();
@@ -1303,6 +1573,7 @@ editor.addEventListener("input", (e) => {
   }
   doc.dirty = true;
   showStatus();
+  keepCaretSeen();
   showTranslatedLine();
 });
 // The clipboard gets the selection's text without its codes; they are kept, and pasting that text brings them back.
@@ -1321,6 +1592,32 @@ editor.addEventListener("paste", (e) => {
   e.preventDefault();
   if (text) pasteText(text);
 });
+// Text dropped in the editing area goes in where it is let go; the area's own selection moves there, and with Ctrl
+// (Option on the Mac) a copy of it does.
+editorField.addEventListener("dragstart", (e) => {
+  if (!area.on) return;
+  area.dragged = places();
+  e.dataTransfer.setData("text/plain", core.editor_copy(editor.selectionStart, editor.selectionEnd));
+});
+editorField.addEventListener("dragend", () => (area.dragged = null));
+editorField.addEventListener("drop", (e) => {
+  const text = e.dataTransfer?.getData("text/plain");
+  const spot = document.caretPositionFromPoint?.(e.clientX, e.clientY);
+  if (!area.on || !text || spot?.offsetNode !== editorField) return;
+  e.preventDefault();
+  let at = core.area_to_document(spot.offset);
+  const own = area.dragged && [Math.min(...area.dragged), Math.max(...area.dragged)];
+  area.dragged = null;
+  editorField.focus();
+  if (own && !(MAC ? e.altKey : e.ctrlKey)) {
+    if (at >= own[0] && at <= own[1]) return;
+    editor.setSelectionRange(...own);
+    deleteSelection();
+    if (at > own[1]) at -= own[1] - own[0];
+  }
+  editor.setSelectionRange(at, at);
+  pasteText(text);
+});
 // Leaving the page with changes not saved: the browser asks, as the desktop program does at Exit.
 // A file dropped on the page would take the place of the program in the tab; nothing is done with it, as in the desktop
 // program. Text can be dropped.
@@ -1338,6 +1635,9 @@ editor.addEventListener("keyup", () => {
   followHighlight();
   showStatus();
   showTranslatedLine();
+});
+editor.addEventListener("dblclick", () => {
+  if (area.on) editor.setSelectionRange(...core.area_word(editor.selectionStart));
 });
 editor.addEventListener("click", () => {
   followHighlight();
@@ -2912,27 +3212,6 @@ function drawPicture(ctx, d, x0, y0, h, font, colour) {
   for (const [k, row] of (d.rows ?? []).entries()) ctx.fillText(row, x0, y0 + (2 * k + 2) * h);
 }
 
-// The picture of the code at the caret, drawn under the editor as the desktop formatted view draws it (the web
-// editor shows a picture as its code). Hidden from screen readers: the status line gives its description.
-function showPicture() {
-  const view = $("picture-view");
-  if (!view) return;
-  const code = core.editor_code_at(editor.selectionStart);
-  const [family, size] = faceOf(doc.view.font);
-  const font = `${size}pt ${family}`;
-  const h = Math.max(1, Math.round(lineHeightOf(family, size) ?? 16));
-  const ctx = view.getContext("2d");
-  if (ctx) ctx.font = font;
-  const avail = Math.round(doc.cells * (ctx ? ctx.measureText("a").width : 8));
-  const d = code ? JSON.parse(core.picture_drawing(code, h, avail) || "null") : null;
-  view.hidden = !d || !ctx;
-  if (!d || !ctx) return;
-  view.width = Math.max(avail, d.width ?? 0, 1);
-  view.height = Math.max(d.lines * h, 1);
-  ctx.clearRect(0, 0, view.width, view.height);
-  drawPicture(ctx, d, 0, 0, h, font, getComputedStyle(editor).color);
-}
-
 // The width of "a" in a face at a point size, and the face's line box and ascent, in CSS pixels.
 function fontBox(family, points) {
   const ctx = (lineHeightOf.canvas ??= document.createElement("canvas")).getContext("2d");
@@ -3385,7 +3664,7 @@ function brailleKey(data) {
   const focused = document.activeElement;
   const dialog = !!focused?.closest("dialog");
   const a = JSON.parse(core.braille_key_action(data, dialog));
-  const field = a.document ? editor : focused;
+  const field = a.document || focused === editorField ? editor : focused;
   const textField = field && (field.tagName === "TEXTAREA" || (field.tagName === "INPUT" && /^(text|search|number|)$/.test(field.type)));
   if (a.char !== undefined) {
     if (!textField) return;
@@ -5742,7 +6021,7 @@ const TOO_SMALL_FOR_LINE =
 
 // The height of one row of the editing area's font.
 function rowHeight() {
-  const style = getComputedStyle(editor);
+  const style = getComputedStyle(editorField);
   const line = parseFloat(style.lineHeight);
   return Number.isFinite(line) ? line : parseFloat(style.fontSize) * 1.2;
 }
@@ -6993,6 +7272,17 @@ function showCaret() {
   if (y < editor.scrollTop || y + h > editor.scrollTop + editor.clientHeight) editor.scrollTop = y - (editor.clientHeight - h) / 2;
   if (x < editor.scrollLeft || x + h > editor.scrollLeft + editor.clientWidth) editor.scrollLeft = x - editor.clientWidth / 2;
 }
+// After a key: the caret is brought in sight by the least scrolling.
+function keepCaretSeen() {
+  if (!area.on) return;
+  showArea();
+  const f = editorField;
+  const { x, y, h } = placeInField(f.selectionDirection === "backward" ? area.at[0] : area.at[1]);
+  if (y < f.scrollTop) f.scrollTop = rowOf(area.at[1]) === 0 ? 0 : y;
+  else if (y + h > f.scrollTop + f.clientHeight) f.scrollTop = y + h - f.clientHeight;
+  if (x < f.scrollLeft) f.scrollLeft = x - f.clientWidth / 4;
+  else if (x + 2 > f.scrollLeft + f.clientWidth) f.scrollLeft = x - (f.clientWidth * 3) / 4;
+}
 // The text from `from` to `to` selected and shown, with the keyboard in the editing area.
 function goTo(from, to) {
   editor.focus();
@@ -7929,11 +8219,12 @@ function showSlot(i) {
   core?.editor_resume(slot.id);
   setEditorText(slot.text);
   editor.setSelectionRange(...slot.sel);
-  editor.scrollTop = slot.scroll;
   lastLine = null;
   showNoDocument(false);
   showTitle();
   applyView();
+  // The view's font first: the place is counted in its rows.
+  editor.scrollTop = slot.scroll;
   announce(docTitle());
 }
 
@@ -8132,107 +8423,110 @@ function showNoDocument(on) {
 
 // ------------------------------------------------------------------ the Cursor Locator and the margin bell (spec 24 2d.2)
 
-// A copy of the field's text, laid out as the field lays it out and not seen: the browser does not say where a
-// character of a field is drawn. It is kept until the text, the font or the width changes.
-let fieldCopy = null;
-function copyOfField() {
-  const cs = getComputedStyle(editor);
-  const like = ["paddingTop", "paddingBottom", "paddingLeft", "paddingRight", "fontFamily", "fontSize", "fontWeight", "lineHeight", "letterSpacing", "tabSize"];
-  // As wide as the field inside its border, less its scroll bar.
-  const key = [editor.clientWidth, ...like.map((p) => cs[p])].join("|");
-  if (fieldCopy?.key === key && fieldCopy.text === editor.value) return fieldCopy;
-  fieldCopy?.div.remove();
-  const div = document.createElement("div");
-  for (const p of like) div.style[p] = cs[p];
-  Object.assign(div.style, { boxSizing: "border-box", width: `${editor.clientWidth}px`, position: "absolute", left: "0", top: "0", height: "0", overflow: "hidden", visibility: "hidden", whiteSpace: "pre-wrap", overflowWrap: "break-word" });
-  div.setAttribute("aria-hidden", "true");
-  // A character no wider than nothing at the end, so the place after the last one, and an empty last line, are there.
-  const node = document.createTextNode(`${editor.value}\u200b`);
-  div.append(node);
-  $("editor-box").append(div);
-  fieldCopy = { key, text: editor.value, div, node };
-  return fieldCopy;
+// Where place `at` of the field's text is drawn, its rows being the text's lines: from the left and top of the field
+// inside its border, before any scrolling.
+function placeInField(at) {
+  const cs = getComputedStyle(editorField);
+  const ctx = (placeInField.canvas ??= document.createElement("canvas")).getContext("2d");
+  const h = rowHeight();
+  let x = Number.parseFloat(cs.paddingLeft);
+  if (ctx) {
+    ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    ctx.letterSpacing = cs.letterSpacing === "normal" ? "0px" : cs.letterSpacing;
+    x += ctx.measureText(area.field.slice(area.field.lastIndexOf("\n", at - 1) + 1, at)).width;
+  }
+  return { x, y: Number.parseFloat(cs.paddingTop) + rowOf(at) * h, h };
 }
-
-// Where character `at` of the field's text is drawn: from the left and top of the field inside its border, before
-// any scrolling.
-function placeOfCharacter(at) {
-  const { div, node } = copyOfField();
-  const range = document.createRange();
-  range.setStart(node, at);
-  range.setEnd(node, at + 1);
-  const r = range.getClientRects()[0] ?? range.getBoundingClientRect();
-  const o = div.getBoundingClientRect();
-  return { x: r.left - o.left, y: r.top - o.top, h: r.height };
-}
+// The same of a place in the document.
+const placeOfCharacter = (at) => placeInField(core.area_place(at));
 
 // Where the caret is drawn in the editing area (CSS pixels from the window's corner) and the height of a line.
 function caretRect() {
   const r = editor.getBoundingClientRect();
   const m = placeOfCharacter(editor.selectionStart);
-  const h = Math.max(1, Number.parseFloat(getComputedStyle(editor).lineHeight) || m.h);
+  const h = Math.max(1, Number.parseFloat(getComputedStyle(editorField).lineHeight) || m.h);
   return { x: r.left + editor.clientLeft + m.x - editor.scrollLeft, y: r.top + editor.clientTop + m.y + (m.h - h) / 2 - editor.scrollTop, h };
 }
 
-// The line numbers beside a braille document, when Global, View Preferences shows them: the number, on its page, of
-// each page line, at both sides of the row the line begins in. The field's rows are as wide as the window, not as the
-// page: a row where several page lines begin has the first one's number, and a row where none begins has none. They
-// are a picture only (hidden from screen readers; the status line tells the line).
-let numbersAsked = false;
-let numbersOf = null;
-function drawLineNumbers() {
-  if (numbersAsked) return;
-  numbersAsked = true;
+// Over the field: a line between one page and the next, the pictures of the document, and beside a braille document, when Global, View Preferences
+// shows them, the number of each page line that holds some of the document, at both sides. They are a picture only
+// (hidden from screen readers; the status line tells the page and line).
+let overAsked = false;
+// The canvases of the pictures drawn last, by what they show.
+let picturesDrawn = new Map();
+// The pictures on the field's rows `first` to `last`, each drawn on the lines it takes, as the desktop's formatted view
+// draws them. `h` is a row's height and `top` where the field is scrolled to.
+function areaPictures(first, last, h, top) {
+  const cs = getComputedStyle(editorField);
+  const scale = devicePixelRatio || 1;
+  const ctx = (areaPictures.canvas ??= document.createElement("canvas")).getContext("2d");
+  if (!ctx) return [];
+  ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+  const avail = Math.round(doc.cells * ctx.measureText("a").width * scale);
+  const row = Math.max(1, Math.round(h * scale));
+  const drawn = new Map();
+  const out = JSON.parse(core.area_pictures(first, last, row, avail)).map(([line, d]) => {
+    const key = [cs.color, cs.fontFamily, avail, JSON.stringify(d)].join();
+    let view = picturesDrawn.get(key);
+    if (!view || drawn.has(key)) {
+      view = document.createElement("canvas");
+      view.width = Math.max(avail, d.width ?? 0, 1);
+      view.height = Math.max(d.lines * row, 1);
+      view.style.width = `${view.width / scale}px`;
+      view.style.height = `${d.lines * h}px`;
+      drawPicture(view.getContext("2d"), d, 0, 0, row, `${Number.parseFloat(cs.fontSize) * scale}px ${cs.fontFamily}`, cs.color);
+    }
+    drawn.set(key, view);
+    view.style.top = `${line * h - top}px`;
+    view.style.left = `${Number.parseFloat(cs.paddingLeft) - editorField.scrollLeft}px`;
+    return view;
+  });
+  picturesDrawn = drawn;
+  return out;
+}
+function drawOverField() {
+  if (overAsked) return;
+  overAsked = true;
   requestAnimationFrame(() => {
-    numbersAsked = false;
-    const area = $("line-numbers");
-    const on = !!core && active >= 0 && doc.kind === "braille" && settings.lineNumbers && !doc.view.codes;
-    area.hidden = !on;
-    $("editor-box").classList.toggle("numbered", on);
-    if (!on) {
-      numbersOf = null;
-      if (fieldCopy) fieldCopy.div.remove();
-      fieldCopy = null;
-      return;
-    }
-    const text = editorText();
-    if (numbersOf?.text !== text || numbersOf.cells !== doc.cells || numbersOf.lines !== doc.lines) {
-      syncNumbering();
-      numbersOf = { text, cells: doc.cells, lines: doc.lines, starts: core.line_starts(text, doc.cells, doc.lines) };
-    }
-    const { starts } = numbersOf;
-    const count = starts.length / 2;
-    const [top, bottom] = [editor.scrollTop, editor.scrollTop + editor.clientHeight];
-    // The first line that is in sight.
-    let [low, high] = [0, count];
-    while (low < high) {
-      const mid = (low + high) >> 1;
-      const p = placeOfCharacter(starts[2 * mid]);
-      if (p.y + p.h < top) low = mid + 1;
-      else high = mid;
-    }
-    Object.assign(area.style, { left: `${editor.offsetLeft + editor.clientLeft}px`, top: `${editor.offsetTop + editor.clientTop}px`, width: `${editor.clientWidth}px`, height: `${editor.clientHeight}px` });
+    overAsked = false;
+    const layer = $("over-field");
+    const shown = area.on && active >= 0 && !doc.view.codes;
+    const numbers = shown && doc.kind === "braille" && settings.lineNumbers;
+    $("editor-box").classList.toggle("numbered", numbers);
+    layer.hidden = !shown;
+    if (!shown) return;
+    showArea();
+    const f = editorField;
+    const h = rowHeight();
+    const top = f.scrollTop - Number.parseFloat(getComputedStyle(f).paddingTop);
+    const first = Math.max(0, Math.floor(top / h));
+    const last = Math.ceil((top + f.clientHeight) / h);
+    Object.assign(layer.style, { left: `${f.offsetLeft + f.clientLeft}px`, top: `${f.offsetTop + f.clientTop}px`, width: `${f.clientWidth}px`, height: `${f.clientHeight}px` });
     const drawn = [];
-    let row = null;
-    for (let i = low; i < count; i++) {
-      const p = placeOfCharacter(starts[2 * i]);
-      if (p.y > bottom) break;
-      if (row !== null && Math.abs(p.y - row) < p.h / 2) continue;
-      row = p.y;
+    for (const row of core.area_page_lines()) {
+      if (row < first || row > last) continue;
+      const line = document.createElement("div");
+      line.style.top = `${row * h - top}px`;
+      drawn.push(line);
+    }
+    drawn.push(...areaPictures(first, last, h, top));
+    const lines = numbers ? core.area_line_numbers(first, last) : [];
+    lines.forEach((number, k) => {
+      if (!number) return;
       for (const side of ["left", "right"]) {
         const n = document.createElement("span");
-        n.textContent = String(starts[2 * i + 1]).padStart(2, "0");
+        n.textContent = String(number).padStart(2, "0");
         n.style[side] = "0.25rem";
-        n.style.top = `${p.y - top}px`;
-        n.style.lineHeight = `${p.h}px`;
+        n.style.top = `${(first + k) * h - top}px`;
+        n.style.lineHeight = `${h}px`;
         drawn.push(n);
       }
-    }
-    area.replaceChildren(...drawn);
+    });
+    layer.replaceChildren(...drawn);
   });
 }
-editor.addEventListener("scroll", drawLineNumbers);
-new ResizeObserver(drawLineNumbers).observe(editor);
+editor.addEventListener("scroll", drawOverField);
+new ResizeObserver(drawOverField).observe(editorField);
 
 // The Cursor Locator: around a square one line high at the caret, rectangles from four line heights out closing in
 // by half a line height a step, each shown and taken away again, a pause of the caret blink time / 28 between (the
@@ -8244,6 +8538,8 @@ function showCursorLocator() {
   const pen = Math.max(h / 5, 1);
   const half = Math.max(h / 2, 1);
   let out = half * 6 + h;
+  // One at a time: the caret's place now, not where it stood when an earlier one began.
+  for (const earlier of document.querySelectorAll(".cursor-locator")) earlier.remove();
   const box = document.createElement("div");
   box.className = "cursor-locator";
   box.setAttribute("aria-hidden", "true");
@@ -8257,6 +8553,7 @@ function showCursorLocator() {
   }
   let shown = false;
   const step = () => {
+    if (!box.isConnected) return clearInterval(timer);
     if (shown) {
       box.hidden = true;
       shown = false;
@@ -8271,12 +8568,13 @@ function showCursorLocator() {
     box.hidden = false;
     shown = true;
   };
-  step();
   const timer = setInterval(step, Math.round(1200 / 28));
+  step();
 }
 
 // Over a document just opened or translated, when Global, View Preferences asks for it, once the page has drawn it.
 function locatorAfterOpen() {
+  keepCaretSeen();
   if (settings.locatorOnOpen) requestAnimationFrame(() => requestAnimationFrame(showCursorLocator));
 }
 
@@ -9182,7 +9480,7 @@ document.addEventListener("keydown", (e) => {
   const hit = MAC && /^alt\+(left|right)$/.test(parts.join("+")) ? null : SHORTCUTS.get(parts.join("+"));
   // In the editor, the clipboard keys stay the browser's own (the text control's, as on the desktop); Undo and Redo
   // are the page's own (undoStep), taken by the editing area first.
-  if (hit && e.target === editor && hit[0] >= 1201 && hit[0] <= 1207) return;
+  if (hit && e.target === editorField && hit[0] >= 1201 && hit[0] <= 1207) return;
   if (hit && !menubar.contains(e.target)) {
     e.preventDefault();
     run(...hit);

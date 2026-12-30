@@ -92,6 +92,56 @@ impl Editor {
         e
     }
 
+    /// An editor over pages laid out already (the web page keeps them itself); with none, the coded view.
+    pub fn over(doc: Shown, layout: Layout, pages: Option<std::rc::Rc<Vec<Page>>>, coded_width: usize) -> Editor {
+        let mut e = Editor {
+            len: doc.text.chars().count(),
+            doc,
+            layout,
+            styles: None,
+            coded: pages.is_none(),
+            coded_width,
+            pages: std::rc::Rc::new(Vec::new()),
+            view: View::default(),
+            caret: 0,
+            anchor: 0,
+            want: None,
+            page_rows: Vec::new(),
+            trail: Trail::default(),
+            log: Vec::new(),
+        };
+        match pages {
+            Some(pages) => e.take_pages(pages),
+            None => e.view = View::coded(&e.doc, coded_width),
+        }
+        e
+    }
+
+    /// `pages` are the formatted view's.
+    fn take_pages(&mut self, pages: std::rc::Rc<Vec<Page>>) {
+        self.pages = pages;
+        self.view = View::new(&self.pages);
+        let mut at = 0;
+        self.page_rows = self
+            .pages
+            .iter()
+            .map(|p| {
+                let first = at;
+                at += p.lines.len() + 1;
+                first
+            })
+            .collect();
+    }
+
+    /// The place of the caret and the selection's other end, set as they are (Up and Down keep their column when
+    /// nothing moved).
+    pub fn stand(&mut self, caret: usize, anchor: usize) {
+        if (self.caret, self.anchor) != (caret, anchor) {
+            (self.caret, self.anchor) = (caret.min(self.len), anchor.min(self.len));
+            self.want = None;
+        }
+    }
+
     /// Lays the document out again (or its coded rows) after a change.
     pub fn relayout(&mut self) {
         self.relayout_edit(None);
@@ -125,19 +175,8 @@ impl Editor {
                     format_traced(&self.doc, &self.layout, self.styles.as_ref())
                 }
             };
-            self.pages = std::rc::Rc::new(pages);
+            self.take_pages(std::rc::Rc::new(pages));
             self.trail = trail;
-            self.view = View::new(&self.pages);
-            let mut at = 0;
-            self.page_rows = self
-                .pages
-                .iter()
-                .map(|p| {
-                    let first = at;
-                    at += p.lines.len() + 1;
-                    first
-                })
-                .collect();
         }
         self.caret = self.caret.min(self.len);
         self.anchor = self.anchor.min(self.len);
@@ -567,6 +606,41 @@ impl Editor {
         }
     }
 
+    /// Page Up and Page Down (spec 27 section 7), `mode` 0 a screen of `rows` rows, 1 the same line and column on the page
+    /// before or after, 2 the top of that page. `kept` is what the last of these keys answered: the caret it left, and the
+    /// line and column the first of them was pressed at, past a page that is too short for them.
+    pub fn move_page(&mut self, mode: usize, down: bool, extend: bool, rows: usize, kept: Option<(usize, usize, usize)>) -> Option<(usize, usize, usize)> {
+        let (row, col) = self.caret_place();
+        if let Some(Row::Line { page, line }) = self.row(row).filter(|_| mode != 0) {
+            let last = self.pages.len().saturating_sub(1);
+            let p = if down { (page + 1).min(last) } else { page.saturating_sub(1) };
+            let mut place = None;
+            let to = if mode == 1 {
+                let (line, col) = kept.filter(|k| k.0 == self.caret).map_or((line, col), |k| (k.1, k.2));
+                place = Some((line, col));
+                let lines = self.pages[p].lines.len();
+                self.pos_at(self.page_row(p) + line.min(lines.saturating_sub(1)), col)
+            } else {
+                let first = self.pages[p].lines.iter().flat_map(|l| l.sources.iter().flatten()).next();
+                first.unwrap_or_else(|| self.pos_at(self.page_row(p), 0))
+            };
+            if extend {
+                self.select(self.anchor, to);
+            } else {
+                self.set_caret(to);
+            }
+            return place.map(|(line, col)| (self.caret, line, col));
+        }
+        for _ in 0..rows.saturating_sub(1).max(1) {
+            let before = self.caret_place().0;
+            self.move_caret(if down { Move::Down } else { Move::Up }, extend);
+            if self.caret_place().0 == before {
+                break;
+            }
+        }
+        None
+    }
+
     /// Selects the word under document place `pos`, as a double click does (spec 30 section
     /// 12 unknown 9, closed): spaces at the place are skipped forward; the word runs back to a space, a code's end
     /// or a code's start, and forward to a space, a code's start or a code's end; the selection holds the word's
@@ -845,6 +919,68 @@ mod tests {
         for c in s.chars() {
             e.insert(&Shown::plain(&c.to_string()));
         }
+    }
+
+    #[test]
+    fn a_line_after_a_line_code_is_entered_after_the_code() {
+        // [l] and [p] are followed by a line break of the editor's own, which no caret stands before: typed text goes
+        // on the line the caret is on, and the code before it stays.
+        let doc = "a[l]b[l][hl1]c[l]";
+        for coded in [false, true] {
+            for row in 0..4 {
+                for how in 0..3 {
+                    let mut e = Editor::new(Shown::marked(doc), Layout::braille(10, 9), None, coded, 4);
+                    let rows = if coded { e.rows() } else { 4 };
+                    if row >= rows {
+                        continue;
+                    }
+                    match how {
+                        0 => (0..row).for_each(|_| e.move_caret(Move::Down, false)),
+                        1 => {
+                            e.move_caret(Move::DocEnd, false);
+                            (row + 1..rows).for_each(|_| e.move_caret(Move::Up, false));
+                        }
+                        _ => e.set_caret(e.pos_at(row, 0)),
+                    }
+                    let at = e.caret_place().0;
+                    assert_eq!(at, row, "row {row} way {how} coded {coded}");
+                    e.insert(&Shown::plain("x"));
+                    assert_eq!(e.doc.to_running().matches("l").count(), 4, "row {row} way {how} coded {coded}: {:?}", e.doc.text);
+                    if !coded {
+                        assert_eq!(e.caret_place().0, row);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn page_keys_go_over_pages_laid_out_elsewhere() {
+        // Pages of 4 lines of 5 cells: a to d, e and f, then g to j.
+        let doc = Shown::marked("a[l]b[l]c[l]d[l]e[l]f[pg]g[l]h[l]i[l]j");
+        let layout = Layout::braille(5, 4);
+        let pages = std::rc::Rc::new(crate::format::format(&doc, &layout, None));
+        let mut e = Editor::over(doc.clone(), layout.clone(), Some(pages), 42);
+        let at = |c: char| doc.text.chars().position(|x| x == c).unwrap();
+        let on = |e: &Editor| doc.text.chars().nth(e.caret).unwrap();
+        e.stand(at('d'), at('d'));
+        // The same line: with no text there on the next page, the first text after it; the line is kept for the next key.
+        let kept = e.move_page(1, true, false, 10, None);
+        assert_eq!(on(&e), 'g');
+        e.move_page(1, true, false, 10, kept);
+        assert_eq!(on(&e), 'j');
+        // The top of the page before, and a selection from where the caret stood.
+        e.move_page(2, false, true, 10, None);
+        assert_eq!((on(&e), e.anchor), ('e', at('j')));
+        // A screen of three rows moves two.
+        e.stand(at('a'), at('a'));
+        e.move_page(0, true, false, 3, None);
+        assert_eq!(e.caret_place(), (2, 0));
+        // The coded view has no pages: the keys move by the screen there.
+        let mut e = Editor::over(Shown::plain("one two six"), layout, None, 4);
+        e.stand(0, 0);
+        assert_eq!(e.move_page(1, true, false, 3, None), None);
+        assert_eq!(e.caret, 8);
     }
 
     #[test]
