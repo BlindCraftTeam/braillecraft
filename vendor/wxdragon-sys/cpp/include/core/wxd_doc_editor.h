@@ -63,12 +63,14 @@ WXD_EXPORTED void wxd_DocEditor_SetRows(wxd_Window_t* editor, int count, const u
 WXD_EXPORTED void wxd_DocEditor_SetLineNumbers(wxd_Window_t* editor, int width, int cells);
 
 // Puts the caret at `row`, `col` and the selection's other end at `anchor_row`, `anchor_col` (the same place for no
-// selection); then scrolls so the caret row is shown (keeping it `keep_from_top` rows from the top when that is
+// selection), and screen readers' caret and other end `caret_blanks` and `anchor_blanks` further on (blanks a line ends
+// with, which the text screen readers get has and the drawn row has not); then scrolls so the caret row is shown (keeping it `keep_from_top` rows from the top when that is
 // zero or more). `caret_row_text` is the caret row's text as drawn (as the row function gives it), kept for the row,
 // since the program may be unable to answer for it while it places the caret. Screen readers are told the caret
 // moved.
 WXD_EXPORTED void wxd_DocEditor_SetCaret(wxd_Window_t* editor, int row, int col, int anchor_row, int anchor_col,
-                                         int keep_from_top, const char* caret_row_text);
+                                         int caret_blanks, int anchor_blanks, int keep_from_top,
+                                         const char* caret_row_text);
 
 // The physical key of the key pressed or let go that is being handed to the program (six-key entry names keys by
 // their place): on Windows its scan code (bits 16 to 23 of the key message's flags), on Linux the hardware key code

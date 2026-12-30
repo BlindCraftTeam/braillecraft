@@ -64,7 +64,7 @@ impl StatusLine {
 
 /// The status line's character field for the character at `pos`: "(end)" at the end of the document; a code as
 /// "[code]", a style start [es~name] as "<name>" and a style end [ee~name] as "</name>"; a hard space as "[']";
-/// otherwise the character, followed by " {U+XXXX}" when verbose labels are on.
+/// otherwise the character (a whole Korean syllable), followed by " {U+XXXX}" when verbose labels are on.
 pub fn char_field(doc: &Shown, pos: i64, verbose: bool) -> String {
     let at = pos.max(0) as usize;
     let Some(c) = doc.text.chars().nth(at) else { return crate::tr!("(end)") };
@@ -92,9 +92,14 @@ pub fn char_field(doc: &Shown, pos: i64, verbose: bool) -> String {
     if c == '\u{1d}' {
         return "[-]".to_string();
     }
+    // A Korean syllable, held as its letters, is one character to the caret.
+    let near: Vec<char> = doc.text.chars().skip(at).take(3).collect();
+    let shown = &near[..crate::edit_rules::syllable(&near, 0).map_or(1, |s| s.1)];
+    let text: String = shown.iter().collect();
     if verbose {
-        format!("{c} {{U+{:04X}}}", c as u32 & 0xffff)
+        let codes: Vec<String> = shown.iter().map(|&c| format!("U+{:04X}", c as u32 & 0xffff)).collect();
+        format!("{text} {{{}}}", codes.join(" "))
     } else {
-        c.to_string()
+        text
     }
 }

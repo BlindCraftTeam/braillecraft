@@ -106,6 +106,8 @@ struct Shipped(PathBuf);
 thread_local! {
     /// The Han rule script, read at the first Chinese character put in a document and kept.
     static HAN_SCRIPT: std::cell::RefCell<Option<RuleScript>> = const { std::cell::RefCell::new(None) };
+    /// The character map, read at the first character put in a document that no saved document has a code for.
+    static LETTER_MAP: std::cell::RefCell<Option<bc_core::unimap::UniMap>> = const { std::cell::RefCell::new(None) };
 }
 
 impl Files for Shipped {
@@ -235,6 +237,22 @@ impl Headless {
                 Some(script) => import_chain::han_written(text, &opt, script, after_break),
                 None => text.to_string(),
             }
+        })
+    }
+
+    /// Text put in a print document: Chinese characters written out, and characters no saved document has a code for
+    /// (edit_rules::letter), as when a file with them is opened.
+    fn written(&self, text: &str) -> String {
+        let text = self.han_written(text);
+        if !bc_core::edit_rules::needs_map(&text) {
+            return text;
+        }
+        LETTER_MAP.with(|m| {
+            let mut m = m.borrow_mut();
+            if m.is_none() {
+                *m = self.files().letter_map().ok();
+            }
+            bc_core::edit_rules::letters(&text, m.as_ref())
         })
     }
 
@@ -1040,10 +1058,9 @@ impl Headless {
                     self.doc.caret = at;
                     self.doc.anchor = at;
                 }
-                // Chinese characters are written out and a character no document can hold is "*", as when it is
-                // typed or pasted.
-                let held = bc_core::internal::held_text;
-                let put = if self.doc.braille { Shown::marked(&held(&ascii_braille(text))) } else { Shown::marked(&held(&self.han_written(text))) };
+                // Chinese characters are written out, and characters no saved document has a code for, as when they
+                // are typed or pasted.
+                let put = Shown::marked(&if self.doc.braille { bc_core::internal::held_text(&ascii_braille(text)) } else { self.written(text) });
                 self.insert_shown(&put);
                 self.inspect()
             }

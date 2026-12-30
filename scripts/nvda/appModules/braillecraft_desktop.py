@@ -39,6 +39,7 @@ import appModuleHandler
 import braille
 import config
 import controlTypes
+import eventHandler
 import globalCommands
 import speech
 import textInfos
@@ -392,6 +393,14 @@ class DocWindows:
 		return _windowText(self.trans) if self.trans else ""
 
 
+class _Read:
+	"""The translated line as it was read at one moment (of a DocWindows)."""
+
+	def __init__(self, docs):
+		self.transShowing = docs.transShowing
+		self.transText = docs.transText
+
+
 class Status:
 	"""The status line taken apart: page, line and column (None in the coded view), the style, the table place, the
 	keys field."""
@@ -549,6 +558,8 @@ class EditingWindow(NVDAObject):
 	def _caretScriptPostMovedHelper(self, speakUnit, gesture, info=None):
 		app = self.appModule
 		docs = self._docs()
+		self._wordFrom = None
+		self._lineSeen = self._beforeCaret()
 		status = Status(docs.statusText)
 		app.announceMoves(status, speakUnit)
 		if info is None:
@@ -649,6 +660,7 @@ class EditingWindow(NVDAObject):
 	def event_gainFocus(self):
 		super().event_gainFocus()
 		if self._docs().isBraille:
+			self._lineSeen = self._beforeCaret()
 			self.appModule.enterBrailleDoc()
 		else:
 			self.appModule.leaveBrailleDoc()
@@ -667,56 +679,96 @@ class EditingWindow(NVDAObject):
 			super().event_typedCharacter(ch)
 			return
 		if ch in "\r\n":
+			self._lineSeen = self._wordFrom = None
 			if echo >= 2:
 				speech.speakMessage("new line")
-		elif echo in (2, 4) and ch != "\t":
+		elif echo in (2, 4) and ch >= " ":
 			if ch not in " \t" and Status(docs.statusText).sixKey:
 				self._awaitCell()
 			else:
 				speech.speakMessage(cellName(ch))
-		if echo in (3, 4) and ch in " \t" and self._lastTyped not in " \t\r\n":
-			# Once the program has translated the line with the finished word in it.
-			word = "" if Status(docs.statusText).sixKey else plainCells(self._word).lower()
-			wx.CallLater(150, self._speakCompletedWord, word, time.monotonic(), self._typed)
-		self._typed += 1
-		self._word = "" if ch in " \t\r\n" else self._word[:-1] if ch == "\b" else self._word + ch
+		finished = echo in (3, 4) and ch in " \t" and self._lastTyped not in " \t\r\n"
 		self._lastTyped = ch
+		if finished and not self._finishing:
+			self._finishing = True
+			self._speakCompletedWord(time.monotonic() + 2)
 
 	_lastTyped = " "
-	# How many characters were typed, the word being typed, and when a completed word was last read.
-	_typed = 0
-	_word = ""
-	_wordRead = 0
+	_finishing = False
 
-	def _speakCompletedWord(self, word, at, place):
-		# The program puts a letter in the text and renews the translated line in one step, so the line has the word
-		# as soon as the word stands before the caret, or before what was typed after it. (A blank at the end of a line
-		# is not in the window's text.) A slow computer is waited for, two seconds at most. In six-key entry the keys
-		# are not the word's cells.
-		line = plainCells(self._beforeCaret()).lower().rstrip()
-		if word and not line.endswith(word) and word + " " not in line[-(len(word) + self._typed - place):]:
-			if time.monotonic() < at + 2 and api.getFocusObject() is self:
-				wx.CallLater(30, self._speakCompletedWord, word, at, place)
-				return
+	def _typing(self):
+		"""Whether typed characters are waiting for this window's event_typedCharacter: the program may have them already."""
+		return eventHandler.isPendingEvents("typedCharacter")
+
+	def _speakCompletedWord(self, until):
+		# NVDA hears of a character as the program takes it, and the program answers only when it has put it in the text
+		# and renewed the translated line. So with no character waiting before and after the reading, what was read
+		# holds the typed characters and no more. A slow computer is waited for, two seconds at most.
 		docs = self._docs()
-		# The next word may have been begun meanwhile: it is not a finished one yet.
-		begun = word + " " in line and not line.endswith(word) if word else False
-		if at < self._wordRead and self.appModule.finishedWords(docs, begun) == self.appModule.lastTrans:
-			return  # read already, with the word before it: the keys were ahead of the program
-		self._wordRead = time.monotonic()
+		waiting = self._typing()
+		if not waiting:
+			line = self._beforeCaret()
+			docs = _Read(docs)
+			waiting = self._typing() or (docs.transShowing == 1 and not docs.transText)
+		if waiting and time.monotonic() < until and api.getFocusObject() is self:
+			wx.CallLater(30, self._speakCompletedWord, until)
+			return
+		self._finishing = False
+		if waiting:
+			line = self._beforeCaret()
+		# The next word may have been begun meanwhile: it is not a finished one yet. In six-key entry its first cell
+		# stands in the text once the keys come up.
+		begun = self._lastTyped not in " \t\r\n" and line != self._wordFrom
 		self.appModule.speakCompletedBrailleWord(docs, begun)
 
+	def _backspaceScriptHelper(self, unit, gesture):
+		"""NVDA's own, with the cell that goes named as a typed one is."""
+		if unit != textInfos.UNIT_CHARACTER or not self._docs().isBraille or not setting("speakBrailleCharsAsLocalBrailleSigns"):
+			super()._backspaceScriptHelper(unit, gesture)
+			return
+		try:
+			old = self.makeTextInfo(textInfos.POSITION_CARET)
+			gone = old.copy()
+			cell = ""
+			if gone.move(unit, -1) < 0:
+				gone.expand(unit)
+				cell = gone.text
+			bookmark = old.bookmark
+		except Exception:
+			gesture.send()
+			return
+		gesture.send()
+		moved, info = self._hasCaretMoved(bookmark)
+		if not moved:
+			return
+		speech.speakMessage("new line" if cell.strip("\r") == "\n" else cellsOf(cell))
+		self._caretScriptPostMovedHelper(None, gesture, info)
+
 	# In six-key entry the keys f d s j k l reach NVDA as letters, while the program types one cell for the keys held
-	# together, when they come up. So the cell is read from the text once the caret has gone over it.
+	# together, when they come up. So the cells are read from the text once the caret has gone over them: what the line
+	# has more than when it was last looked at, for as many cells at most as keys were typed.
 
 	_cellFrom = None
 	_cellUntil = 0
+	_cellKeys = 0
+	_lineSeen = None
+	# The line as it was before the word being typed.
+	_wordFrom = None
 
 	def _awaitCell(self):
 		self._cellUntil = time.monotonic() + 2
-		if self._cellFrom is None:
-			self._cellFrom = self._beforeCaret()
-			wx.CallLater(30, self._speakCell)
+		self._cellKeys += 1
+		first = self._cellFrom is None
+		if first:
+			line = self._beforeCaret()
+			seen = self._lineSeen
+			more = len(line) - len(seen) if seen is not None and line.startswith(seen) else 0
+			# A quick key may be in the text already (with the blank before it, which the line shows only now).
+			self._cellFrom = seen if 0 < more <= self._cellKeys + 1 else line
+		if self._lastTyped in " \t\r\n":
+			self._wordFrom = self._cellFrom
+		if first:
+			self._speakCell()
 
 	def _beforeCaret(self):
 		"""The text of the caret's line up to the caret."""
@@ -733,13 +785,17 @@ class EditingWindow(NVDAObject):
 		text = self._beforeCaret()
 		if text != self._cellFrom:
 			new = text[len(self._cellFrom):] if text.startswith(self._cellFrom) else text[-1:]
+			# A blank was named as it was typed.
+			new = "" if self._cellFrom.startswith(text) else plainCells(new).replace(" ", "")
 			if new:
-				speech.speakMessage(cellsOf(plainCells(new)))
+				speech.speakMessage(cellsOf(new))
 			self._cellFrom = text
 		if time.monotonic() < self._cellUntil and api.getFocusObject() is self:
 			wx.CallLater(30, self._speakCell)
 		else:
+			self._lineSeen = text
 			self._cellFrom = None
+			self._cellKeys = 0
 
 	# Tab and Shift+Tab in a table: the entry they come to, as the JAWS scripts read it.
 	@script(gestures=("kb:tab", "kb:shift+tab"))

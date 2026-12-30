@@ -48,6 +48,7 @@
 use crate::doctext::Shown;
 use crate::engine::StyleTable;
 
+pub mod math;
 mod table;
 pub use table::TableRegion;
 
@@ -1372,6 +1373,8 @@ struct Formatter {
     ref_first: bool,
     page_refs: Vec<ReferencePoint>,
     last_place: usize,
+    /// The parts of a formula open, for the signs they are shown with in print.
+    signs: math::Signs,
     /// [foldsN:W:P1:...~X] (spec 19 section 10.7): N folds (0 none) of W lines each, the fold positions given (0 where
     /// none) and the characters that fill a fold's lines (by fold, the first for the rest; none leaves them blank).
     folds: (usize, usize, [i64; 9], Vec<char>),
@@ -1550,6 +1553,7 @@ impl Formatter {
             ref_first: false,
             page_refs: Vec::new(),
             last_place: 0,
+            signs: math::Signs::default(),
             folds: (0, 1, [0; 9], Vec::new()),
             mfc_levels: 1,
             mfc_met: false,
@@ -4068,12 +4072,6 @@ impl Formatter {
 
     /// Lays out one piece; `word` is the word being collected.
     fn step(&mut self, p: &Piece, word: &mut Vec<(char, Option<usize>)>) {
-        // BrailleCraft's own: a fraction shows its line in print, so that 3/4 does not read as 34.
-        if let Piece::Code(code) = p {
-            if !self.layout.braille && !self.hidden && is_fraction_line(code) {
-                return self.step(&Piece::Char('/', self.last_place), word);
-            }
-        }
         if self.table.is_some() {
             match p {
                 Piece::Char(..) | Piece::Space if self.hidden => {}
@@ -4257,7 +4255,21 @@ impl Formatter {
                 self.flush();
                 self.break_page();
             }
-            let piece = pieces.get(i);
+            let mut piece = pieces.get(i);
+            // Mathematics shows its signs in print (math.rs).
+            if !self.layout.braille && !self.hidden {
+                match &mut piece {
+                    Piece::Code(code) => {
+                        let before = word.last().map(|c| c.0);
+                        let ahead = &mut |n: usize| (i + 1 + n < pieces.len()).then(|| pieces.get(i + 1 + n));
+                        for c in self.signs.code(code, before, ahead).unwrap_or_default().chars() {
+                            self.step(&Piece::Char(c, self.last_place), &mut word);
+                        }
+                    }
+                    Piece::Char(c, _) => *c = self.signs.character(*c),
+                    _ => {}
+                }
+            }
             if let Piece::Code(c) = &piece {
                 if &c[..name_end(c)] == "mfcs" {
                     self.mfc_levels = mfc_levels(pieces, i + 1);
@@ -4445,11 +4457,6 @@ const LAYOUT_CODES: [&str; 92] = [
     "sl", "st", "stb", "svant", "svcbh", "svdac", "svgan", "svgrn", "svles", "svlma", "svmts", "svpal", "svpfd", "svpnp",
     "svprg", "svrfp", "svrfs", "svrhp", "svrhs", "svrlb", "svrpt", "svsbl", "taa", "tab", "tas", "tld",
 ];
-
-/// Whether a code is a fraction's line: [fl], [fls] of a slanted one, or [fl1] and on of one with fractions in it.
-fn is_fraction_line(code: &str) -> bool {
-    code == "fls" || code.strip_prefix("fl").is_some_and(|n| n.bytes().all(|b| b.is_ascii_digit()))
-}
 
 /// Whether a code ends the word before it: a formatter code, and [;], the end of a group.
 fn ends_word(code: &str) -> bool {
@@ -4889,6 +4896,7 @@ pub fn formatted_text_file(pages: &[Page], code_page: &str) -> Vec<u8> {
     if code_page.eq_ignore_ascii_case("UTF-8") {
         text = korean_syllables(&text);
     }
+    text = math::in_code_page(&text, |c| crate::codepages::encode(code_page, &c.to_string()) != b"#");
     let mut out = Vec::new();
     for b in crate::codepages::encode(code_page, &text) {
         if b == b'\n' {
@@ -5497,6 +5505,9 @@ mod tests {
         layout.numbers_even = Corner::UpperLeft;
         check_edits(&m(&text), &layout, 300);
         check_edits(&m(&text), &Layout::print(30, 8), 200);
+        // Formulas that go over the pages' ends, whose signs depend on what follows them.
+        let text: String = (0..60).map(|i| format!("[fs]a[ps]{i}[pe]+b word [fl][sqrts]{i} c[sqrte][fe] x[bs]{i}[be] ")).collect();
+        check_edits(&m(&text), &Layout::print(20, 4), 300);
         let Ok(dir) = std::env::var("BC_DX_SAMPLES") else { return };
         for entry in std::fs::read_dir(dir).unwrap().flatten().take(3) {
             let p = entry.path();

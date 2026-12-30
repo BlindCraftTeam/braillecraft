@@ -1245,25 +1245,46 @@ pub fn editor_paste(text: &str, cells: &str) -> String {
     let same = |t: &str| t.replace("\r\n", "\n") == text.replace("\r\n", "\n");
     let put = COPIED
         .with(|c| c.borrow().as_ref().filter(|c| same(&c.0)).map(|c| c.1.clone()))
-        .unwrap_or_else(|| bc_core::edit_rules::pasted(text, cell_chars(cells).as_ref()));
+        .unwrap_or_else(|| with_letter_map(|map| bc_core::edit_rules::pasted(text, cell_chars(cells).as_ref(), map)));
     let shown = put.text.clone();
     EDITOR.with(|e| remember(&mut e.borrow_mut(), put));
     shown
 }
 
-/// The rule files `han_text` reads, for the page to fetch and hand in with `import_add_file` before it is called
-/// (they are among `import_file_names`).
+/// The files `text` needs when it is typed or pasted into a print document, for the page to fetch and hand in with
+/// `import_add_file` first (they are among `import_file_names`): the Chinese rule files `han_text` reads, and the
+/// character map for characters no saved document has a code for.
 #[wasm_bindgen]
-pub fn han_file_names() -> Vec<String> {
-    ["han-japanese.rules", "han-korean.rules", "han-pinyin.rules", "han-cantonese.rules", "han-zhuyin.rules", bc_core::import_chain::HAN_SCRIPT]
-        .iter()
-        .map(|n| format!("rule-scripts/{n}"))
-        .collect()
+pub fn typed_file_names(text: &str) -> Vec<String> {
+    let mut names = Vec::new();
+    if bc_core::import_chain::has_han(text) {
+        let scripts = ["han-japanese.rules", "han-korean.rules", "han-pinyin.rules", "han-cantonese.rules", "han-zhuyin.rules"];
+        names.extend(scripts.iter().chain([&bc_core::import_chain::HAN_SCRIPT]).map(|n| format!("rule-scripts/{n}")));
+    }
+    if text.chars().any(|c| !bc_core::import_chain::has_han(&c.to_string()) && bc_core::edit_rules::needs_map(&c.to_string())) {
+        names.push(format!("unimap/{}", bc_core::import_chain::UNIMAP_TABLES[0]));
+    }
+    names
+}
+
+/// `f` with the character map, when the page has handed it in; it is read once and kept.
+fn with_letter_map<R>(f: impl FnOnce(Option<&bc_core::unimap::UniMap>) -> R) -> R {
+    use bc_core::import_chain::{Files, UNIMAP_TABLES};
+    LETTER_MAP.with(|m| {
+        let mut m = m.borrow_mut();
+        if m.is_none() {
+            let table = Fetched.scan_table(UNIMAP_TABLES[0]).ok();
+            *m = table.map(|b| bc_core::unimap::UniMap::read(&[(UNIMAP_TABLES[0], &b)]));
+        }
+        f(m.as_ref())
+    })
 }
 
 thread_local! {
     /// The Han rule script, made at the first Chinese character put in a document and kept.
     static HAN_SCRIPT: std::cell::RefCell<Option<bc_core::rule_script::RuleScript>> = const { std::cell::RefCell::new(None) };
+    /// The character map, made at the first character that needs it and kept.
+    static LETTER_MAP: std::cell::RefCell<Option<bc_core::unimap::UniMap>> = const { std::cell::RefCell::new(None) };
 }
 
 /// Text typed or pasted into a print document with its Chinese characters written out as a file's are when it is
@@ -1290,12 +1311,21 @@ pub fn han_text(text: &str, options: &str, after_break: bool) -> String {
 }
 
 /// Typed text as a document takes it: in a braille document (`cells`: the shown encoding's, else empty) a capital is its
-/// cell's letter; a character that has no code in a saved document is "*".
+/// cell's letter; in a print one a character that has no code in a saved document is written by the character map
+/// (edit_rules::letter), when the page has handed it in (`typed_file_names`). Else it is "*". Its codes are codes once
+/// the editor has it.
 #[wasm_bindgen]
 pub fn cell_text(text: &str, cells: &str) -> String {
     match cell_chars(cells) {
         Some(cells) => text.chars().map(|c| bc_core::internal::held(bc_core::edit_rules::cell_character(c, &cells))).collect(),
-        None => text.chars().map(bc_core::internal::held).collect(),
+        None if !bc_core::edit_rules::needs_map(text) => text.to_string(),
+        None => {
+            let mut put = Shown::default();
+            with_letter_map(|map| text.chars().for_each(|c| put.push(&bc_core::edit_rules::letter(c, map))));
+            let shown = put.text.clone();
+            EDITOR.with(|e| remember(&mut e.borrow_mut(), put));
+            shown
+        }
     }
 }
 

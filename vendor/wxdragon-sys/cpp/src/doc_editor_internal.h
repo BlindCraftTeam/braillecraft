@@ -14,6 +14,26 @@ inline bool PartsWords(wxUniChar c)
     return c == ' ' || c == '\t' || c == wxUniChar(0x2800);
 }
 
+// The columns `from` to `to` of the character at column `col` of a row, for screen readers: a Korean syllable, which
+// the document holds as its letters, is one character.
+inline void CharacterAt(const wxString& text, int col, int* from, int* to)
+{
+    const auto in = [&](int k, unsigned first, unsigned last) {
+        return k >= 0 && k < (int)text.length() && text[k].GetValue() >= first && text[k].GetValue() <= last;
+    };
+    *from = col;
+    *to = col + 1;
+    for (int start = col; start >= wxMax(col - 2, 0); --start) {
+        if (!in(start, 0x1100, 0x1112)) continue;
+        const int end = !in(start + 1, 0x1161, 0x1175) ? start : start + (in(start + 2, 0x11A8, 0x11C2) ? 3 : 2);
+        if (col < end) {
+            *from = start;
+            *to = end;
+        }
+        return;
+    }
+}
+
 class DocEditor : public wxScrolledCanvas {
 public:
     DocEditor(wxWindow* parent, void* data, wxd_DocEditor_KeyFn key, wxd_DocEditor_CharFn chr,
@@ -28,16 +48,19 @@ public:
     void SetRows(int count, const unsigned char* kinds, const int* lengths, int longest, int changedAt,
                  const wxString& removed, const wxString& inserted);
     void SetLineNumbers(int width, int cells);
-    void SetCaretPlace(int row, int col, int anchorRow, int anchorCol, int keepFromTop, const wxString* caretRowText);
+    void SetCaretPlace(int row, int col, int anchorRow, int anchorCol, int caretBlanks, int anchorBlanks,
+                       int keepFromTop, const wxString* caretRowText);
     void PlaceCaret();
     int GetTopRow() const;
     // The physical key of the key event being handled (wxd_DocEditor_GetRawKey).
     int RawKey() const { return m_rawKey; }
     int GetVisibleRows() const;
     int CaretRow() const { return m_caretRow; }
-    int CaretCol() const { return m_caretCol; }
+    // The columns of the caret and the selection's other end in the text screen readers get, which has the blanks a
+    // line ends with (they are not drawn).
+    int CaretCol() const { return m_caretCol + m_caretBlanks; }
     int AnchorRow() const { return m_anchorRow; }
-    int AnchorCol() const { return m_anchorCol; }
+    int AnchorCol() const { return m_anchorCol + m_anchorBlanks; }
     int RowCount() const { return m_rowCount; }
     int RowHeight() const { return m_rowHeight; }
     bool IsBreakRow(int row) const { return row >= 0 && row < m_rowCount && m_kinds[row] == 1; }
@@ -46,16 +69,16 @@ public:
     // Row `row`'s text as drawn (codes without their markers), asked of the program when the window does not hold it.
     const wxString& RowText(int row) { return Entry(row).text; }
     wxRect CaretRectOnScreen();
-#ifdef __WXGTK__
+#if defined(__WXGTK__) || defined(__WXMSW__)
     void ImCaretAt(int x, int y);
 #endif
-#if defined(__WXOSX__) || defined(__WXGTK__)
+#if defined(__WXOSX__) || defined(__WXGTK__) || defined(__WXMSW__)
     // Text an input method is composing (a dead key's accent, or the letters typed for Chinese, Japanese or Korean
     // before they are chosen): not yet in the document, drawn at the caret with a line under it.
     const wxString& ImeText() const { return m_composing; }
     void ImeSet(const wxString& text);
     // The composing text put into the document as typed (a click elsewhere), or dropped (the focus going). On Linux
-    // the input method itself puts it in or drops it.
+    // and Windows the input method itself puts it in or drops it.
     void ImeEnd(bool keep);
 #endif
 #ifdef __WXOSX__
@@ -83,6 +106,7 @@ public:
     int ColumnAt(int row, int x);
     int ClickColumn(int row, int x);
     int ColumnX(int row, int col);
+    int CaretX();
     // Hands a typed character on as the keyboard does (screen readers that type through the accessible text).
     void TypeText(const wxString& text)
     {
@@ -187,6 +211,7 @@ private:
     int m_codePad = 0;
     int m_codeRaise = 0;
     int m_caretRow = 0, m_caretCol = 0, m_anchorRow = 0, m_anchorCol = 0;
+    int m_caretBlanks = 0, m_anchorBlanks = 0;
 
     // The Cursor Locator (spec 24 2d.2): how far out the rectangle is now, and whether it is drawn.
     wxTimer m_locator;
@@ -202,7 +227,7 @@ private:
     int DragRow(int clientY, int row);
     void OnDragTick();
 
-    // The composing text (macOS and Linux).
+    // The composing text.
     wxString m_composing;
     // Linux: the input method context asked to hand over its composing text.
     void* m_imHooked = nullptr;

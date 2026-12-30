@@ -53,7 +53,20 @@ fn typed_chinese_is_pinyin() {
     assert_eq!(v["text"], "ab n\u{1d0}h\u{1ce}o zh\u{14d}ngw\u{e9}n cd", "{text}");
 }
 
-/// Typed text holds "*" for a character no document can hold, so the document still translates; given text with such
+/// Characters no saved document has a code for are written as when a file with them is opened: a Korean syllable as its
+/// letters, a Greek vowel and its marks apart, a braille pattern as direct braille.
+#[test]
+fn typed_letters_with_no_code_are_written_out() {
+    let mut s = server();
+    let (err, text) = tool(&mut s, "type_text", json!({"text": "\u{d55c} \u{1f04}\u{2801} [pg]x\u{1f600}"}));
+    assert!(!err, "{text}");
+    let (_, text) = tool(&mut s, "get_text", json!({}));
+    let v: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(v["text"], "\u{1112}\u{1161}\u{11ab} \u{3b1}\u{313}\u{301}[q~a] [pg]x*", "{text}");
+}
+
+/// Typed text holds the sign the letter table gives for a character no document can hold, or "*" where it has none, so
+/// the document still translates; given text with such
 /// a character is refused with the character named.
 #[test]
 fn a_character_no_document_holds_is_a_star() {
@@ -62,7 +75,7 @@ fn a_character_no_document_holds_is_a_star() {
     assert!(!err, "{text}");
     let (_, text) = tool(&mut s, "get_text", json!({}));
     let v: Value = serde_json::from_str(&text).unwrap();
-    assert_eq!(v["text"], "a * * b", "{text}");
+    assert_eq!(v["text"], "a \u{22c5} * b", "{text}");
     let (err, text) = tool(&mut s, "translate", json!({}));
     assert!(!err, "{text}");
     let (err, text) = tool(&mut s, "translate", json!({"text": "a \u{229b} b"}));

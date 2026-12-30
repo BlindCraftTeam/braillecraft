@@ -160,7 +160,11 @@ fn access_row(ed: &Editor, r: usize, enc: Option<&crate::encodings::Encoding>) -
         Some(Row::Line { page, line }) if !ed.coded => bc_core::picture::line_access_text(&ed.pages[page], line),
         _ => None,
     }
-    .unwrap_or_else(|| row_form(ed, r, &ed.row_text(r), enc, false))
+    .unwrap_or_else(|| {
+        // The blanks the caret's line ends with are not drawn, yet a screen reader names them at Backspace and the arrows.
+        let (before, after) = if ed.caret_place().0 == r { ed.end_blanks(ed.caret) } else { (0, 0) };
+        row_form(ed, r, &(ed.row_text(r) + &" ".repeat(before + after)), enc, false)
+    })
 }
 
 fn row_form(ed: &Editor, r: usize, text: &str, enc: Option<&crate::encodings::Encoding>, mark: bool) -> String {
@@ -256,10 +260,13 @@ impl Area {
         let (row, col) = ed.caret_place();
         let (arow, acol) = ed.place(ed.anchor);
         let keep = keep_from_top.map_or(-1, |k| k as c_int);
+        // Screen readers' caret stands after the blanks before it (access_row).
+        let blanks = |pos: usize, at_row: usize| if at_row == row { ed.end_blanks(pos).0 as c_int } else { 0 };
+        let (caret_blanks, anchor_blanks) = (blanks(ed.caret, row), blanks(ed.anchor, arow));
         // The caret row's text goes with the caret: the window cannot ask for it while the program is in here.
         let caret_row = CString::new(row_form(ed, row, &ed.row_text(row), forms.paint, true).replace('\0', " ")).unwrap_or_default();
         unsafe {
-            ffi::wxd_DocEditor_SetCaret(self.0, row as c_int, col as c_int, arow as c_int, acol as c_int, keep, caret_row.as_ptr())
+            ffi::wxd_DocEditor_SetCaret(self.0, row as c_int, col as c_int, arow as c_int, acol as c_int, caret_blanks, anchor_blanks, keep, caret_row.as_ptr())
         };
     }
 

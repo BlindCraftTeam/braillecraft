@@ -29,6 +29,13 @@ pub trait Files {
     fn rule_script(&self, name: &str) -> Result<RuleScript, String>;
     /// The character map tables (tables/unimap, the names in `UNIMAP_TABLES`) with their bytes.
     fn unimap_tables(&self) -> Result<Vec<(String, Vec<u8>)>, String>;
+    /// The character map for typed and pasted text (`edit_rules::letter`): the first table, which holds the characters
+    /// of no particular font.
+    fn letter_map(&self) -> Result<crate::unimap::UniMap, String> {
+        let tables = self.unimap_tables()?;
+        let (name, bytes) = tables.first().ok_or("unimap.txt")?;
+        Ok(crate::unimap::UniMap::read(&[(name, bytes)]))
+    }
     /// A Word style map in its text form (tables/word-styles/<name>.map, the names in `WORD_MAPS`).
     fn word_map(&self, name: &str) -> Result<String, String> {
         Err(format!("word-styles/{name}.map was not found."))

@@ -2234,6 +2234,25 @@ pub(crate) fn han_written(text: &str, d: &crate::app::Doc) -> String {
     })
 }
 
+/// `f` with the character map (tables/unimap/unimap.txt) when `text`, typed or pasted into a print document, has a
+/// character no saved document has a code for (edit_rules::letter). The map is read at the first such text and kept.
+pub(crate) fn with_letter_map<R>(text: &str, f: impl FnOnce(Option<&bc_core::unimap::UniMap>) -> R) -> R {
+    use bc_core::import_chain::Files;
+    thread_local! {
+        static MAP: std::cell::RefCell<Option<bc_core::unimap::UniMap>> = const { std::cell::RefCell::new(None) };
+    }
+    if !bc_core::edit_rules::needs_map(text) {
+        return f(None);
+    }
+    MAP.with(|m| {
+        let mut m = m.borrow_mut();
+        if m.is_none() {
+            *m = translation::import_files().ok().and_then(|f| f.letter_map().ok());
+        }
+        f(m.as_ref())
+    })
+}
+
 /// The file's braille characters in North American braille ASCII, as the formatted braille import's first step reads
 /// them: each character that is not a control character and that the file's encoding lists becomes the North
 /// American character of the same cell; any other byte stays as it is.

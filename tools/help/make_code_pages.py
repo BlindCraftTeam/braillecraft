@@ -40,7 +40,8 @@ INTRO = {
     "cbc": "CBC codes switch to computer braille code and back, and set how it shows capitals, emphasis, spacing and "
            "word breaking.",
     "math": "Math codes mark the parts of mathematics, such as fractions, subscripts and superscripts, for the "
-            "translation tables that write braille mathematics.",
+            "translation tables that write braille mathematics. A print document shows a fraction with its line, a power "
+            "or subscript raised or lowered, a root with its sign, and brackets where a part needs them.",
     "miscellaneous": "Miscellaneous codes are the codes outside the other categories: grade and language switches, "
                      "styles, block protection, margins, centering and other settings.",
 }

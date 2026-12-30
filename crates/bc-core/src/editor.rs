@@ -325,6 +325,28 @@ impl Editor {
         self.place(self.caret)
     }
 
+    /// The blanks around place `pos` that a line ends with in the formatted view, before and after `pos`: the page does
+    /// not show them until something follows on the line, so they have no cell of their own. (0, 0) anywhere else, and
+    /// where a line was only broken at the blank.
+    pub fn end_blanks(&self, pos: usize) -> (usize, usize) {
+        let (row, col) = self.place(pos);
+        if self.coded || col != self.row_len(row) {
+            return (0, 0);
+        }
+        let from = pos.saturating_sub(self.layout.cells);
+        let around: Vec<char> = self.doc.text.chars().skip(from).take(pos - from + self.layout.cells + 1).collect();
+        let (ahead, behind) = around.split_at((pos - from).min(around.len()));
+        let after = behind.iter().take_while(|&&c| c == ' ').count();
+        let end = pos + after;
+        if end < self.len && behind.get(after) != Some(&'\n') && !self.doc.codes.iter().any(|c| c.0 == end) {
+            return (0, 0);
+        }
+        let before = ahead.iter().rev().take_while(|&&c| c == ' ').count();
+        // A blank that shows (after a tab, or in a fill) has a cell, and counts as the text it is.
+        let before = (1..=before).take_while(|&k| self.place(pos - k) == (row, col)).count();
+        (before, after)
+    }
+
     /// The document place at screen row `row`, column `col` (a click, or Up and Down to the wanted column, spec 27
     /// 5c): the cell there, else the first cell after it on the row, else where the line ends. A page break row
     /// counts as the line above it.
@@ -434,14 +456,22 @@ impl Editor {
     fn step_right(&self, pos: usize) -> usize {
         match self.unit_from(pos) {
             Some((_, e)) => e,
-            None => (pos + 1).min(self.len),
+            None => self.syllable(pos).map_or((pos + 1).min(self.len), |s| s.1),
         }
+    }
+
+    /// The Korean syllable the character at `pos` is in (edit_rules::syllable).
+    fn syllable(&self, pos: usize) -> Option<(usize, usize)> {
+        let first = pos.saturating_sub(2);
+        let near: Vec<char> = self.doc.text.chars().skip(first).take(5).collect();
+        crate::edit_rules::syllable(&near, pos - first).map(|(s, e)| (s + first, e + first))
     }
 
     fn step_left(&self, pos: usize) -> usize {
         match self.unit_to(pos) {
             Some((s, _)) => s,
-            None => pos.saturating_sub(1),
+            None if pos == 0 => 0,
+            None => self.syllable(pos - 1).map_or(pos - 1, |s| s.0),
         }
     }
 
@@ -827,7 +857,12 @@ mod tests {
         let mut e = ed("", 5, 4);
         typed(&mut e, "one ");
         assert_eq!(e.caret_place(), (0, 3));
+        assert_eq!(e.end_blanks(e.caret), (1, 0));
+        assert_eq!(e.end_blanks(3), (0, 1));
+        assert_eq!(e.end_blanks(2), (0, 0));
         typed(&mut e, "xy");
+        // The blank the line is broken at is no line end's.
+        assert_eq!(e.end_blanks(3), (0, 0));
         assert_eq!(e.doc.text, "one xy");
         assert_eq!(e.row_text(1), "xy");
         // The caret moved away and back to the space keeps it: Left from the "x" stands on the space, at the end
@@ -1086,6 +1121,18 @@ mod tests {
         e.move_caret(Move::Up, false);
         e.move_caret(Move::Up, false);
         assert_eq!(e.caret_place(), (0, 6));
+    }
+
+    #[test]
+    fn left_and_right_pass_over_a_korean_syllable() {
+        let mut e = ed("a\u{1112}\u{1161}\u{11ab}\u{1100}\u{1173}b", 40, 25);
+        e.set_caret(0);
+        let mut at = Vec::new();
+        for m in [Move::Right, Move::Right, Move::Right, Move::Right, Move::Left, Move::Left, Move::Left, Move::Left] {
+            e.move_caret(m, false);
+            at.push(e.caret);
+        }
+        assert_eq!(at, [1, 4, 6, 7, 6, 4, 1, 0]);
     }
 
     #[test]

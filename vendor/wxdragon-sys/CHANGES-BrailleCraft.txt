@@ -184,3 +184,11 @@ line, reached with F7), and AppKit's makeFirstResponder leaves the window itself
 so its text is selected (which starts the field's editor) and the selection emptied. While that view has the
 keyboard, F7 gives it to a second window passed in (the document's text) with wxWidgets' SetFocus, since such a
 field passes no key on to wxWidgets. VoiceOver is told of both moves.
+
+Changed in cpp/src/doc_editor*.cpp and cpp/include/core/wxd_doc_editor.h (wxd_DocEditor_SetCaret): the blanks the
+caret's line ends with, which the page does not show, are in the text screen readers get, and their caret stands
+after the ones before it, so that Backspace and the arrow keys name them. What is drawn is as it was.
+
+Changed in cpp/src/doc_editor_msw.cpp: on Windows too the text an input method is composing is drawn at the caret with
+a line under it, not in a box in the screen's corner, and the window with the words to choose from opens beside it.
+The letters a Korean syllable is held as are drawn as the syllable there (cpp/src/doc_editor.cpp, Drawn).

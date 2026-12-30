@@ -335,6 +335,46 @@ const wxString& DocEditor::Label(int row)
     return e.text;
 }
 
+namespace {
+
+// `text` as it is drawn. A document holds a Korean syllable as its letters; Windows draws those side by side, so they
+// are drawn as the syllable there (GTK and macOS put them together themselves). `ends` gets, for each character of
+// `text`, how many of the drawn ones it and those before it make: a syllable counts from its first letter on.
+wxString Drawn(const wxString& text, std::vector<int>* ends = nullptr)
+{
+#ifdef __WXMSW__
+    const size_t n = text.length();
+    const auto in = [&](size_t k, unsigned first, unsigned last) {
+        return k < n && text[k].GetValue() >= first && text[k].GetValue() <= last;
+    };
+    wxString out;
+    for (size_t k = 0; k < n;) {
+        size_t letters = 1;
+        if (in(k, 0x1100, 0x1112) && in(k + 1, 0x1161, 0x1175)) {
+            unsigned syllable = 0xAC00 + ((text[k].GetValue() - 0x1100) * 21 + (text[k + 1].GetValue() - 0x1161)) * 28;
+            letters = 2;
+            if (in(k + 2, 0x11A8, 0x11C2)) {
+                syllable += text[k + 2].GetValue() - 0x11A7;
+                letters = 3;
+            }
+            out += wxUniChar(syllable);
+        } else {
+            out += text[k];
+        }
+        k += letters;
+        if (ends) ends->insert(ends->end(), letters, (int)out.length());
+    }
+    return out;
+#else
+    if (ends) {
+        for (size_t k = 0; k < text.length(); ++k) ends->push_back((int)k + 1);
+    }
+    return text;
+#endif
+}
+
+} // namespace
+
 // The x of each character boundary of row `row` (0 .. length), from the row's start: text measured in the window
 // font, a code in the code font with the box padding twice on each side of it (a code's text starts
 // 2 x padding in from the box's start and the box ends 2 x padding after it).
@@ -358,9 +398,12 @@ const std::vector<int>& DocEditor::Extents(int row)
             int end = inCode ? codes[ci].second : (ci < codes.size() ? codes[ci].first : n);
             end = wxClip(end, col + 1, n);
             dc.SetFont(inCode ? m_codeFont : GetFont());
-            wxArrayInt widths;
-            if (!dc.GetPartialTextExtents(text.Mid(col, end - col), widths) || (int)widths.size() != end - col) {
-                widths.clear();
+            wxArrayInt drawn, widths;
+            std::vector<int> ends;
+            const wxString shown = Drawn(text.Mid(col, end - col), &ends);
+            if (dc.GetPartialTextExtents(shown, drawn) && drawn.size() == shown.length()) {
+                for (const int k : ends) widths.push_back(drawn[k - 1]);
+            } else {
                 for (int k = col; k < end; ++k) widths.push_back((k - col + 1) * m_charWidth);
             }
             const int pad = inCode ? 2 * m_codePad : 0;
@@ -382,6 +425,13 @@ int DocEditor::ColumnX(int row, int col)
     const int last = (int)e.size() - 1;
     const int x = col <= last ? e[wxMax(col, 0)] : e[last] + (col - last) * m_charWidth;
     return m_gutter + m_margin + x;
+}
+
+// The caret's x (in the virtual area). The blanks a line ends with are not drawn; text being composed after them stands
+// after their room, where it goes in.
+int DocEditor::CaretX()
+{
+    return ColumnX(m_caretRow, m_caretCol) + (m_composing.empty() ? 0 : m_caretBlanks * m_charWidth);
 }
 
 // The column at x (in the virtual area) in row `row`: the last character that starts at or left of x
@@ -409,12 +459,16 @@ int DocEditor::ClickColumn(int row, int x)
     const int last = (int)e.size() - 1;
     const int at = x - m_charWidth / 2;
     for (int k = 0; k < last; ++k) {
-        if (e[k] > at) return k;
+        if (e[k] <= at) continue;
+        // Past characters that take no room of their own (the letters after a Korean syllable's first).
+        while (k < last && e[k + 1] == e[k]) ++k;
+        return k;
     }
     return wxMax(last, 0);
 }
 
-void DocEditor::SetCaretPlace(int row, int col, int anchorRow, int anchorCol, int keepFromTop, const wxString* caretRowText)
+void DocEditor::SetCaretPlace(int row, int col, int anchorRow, int anchorCol, int caretBlanks, int anchorBlanks,
+                              int keepFromTop, const wxString* caretRowText)
 {
     // The caret row's text, given with the caret: the program may be unable to answer for it while the caret is
     // placed, and the caret's x needs the row measured.
@@ -428,6 +482,8 @@ void DocEditor::SetCaretPlace(int row, int col, int anchorRow, int anchorCol, in
     m_caretCol = col;
     m_anchorRow = anchorRow;
     m_anchorCol = anchorCol;
+    m_caretBlanks = caretBlanks;
+    m_anchorBlanks = anchorBlanks;
     ShowRow(row, keepFromTop);
     PlaceCaret();
     Refresh();
@@ -479,8 +535,8 @@ void DocEditor::PlaceCaret()
     wxCaret* caret = GetCaret();
     if (!caret) return;
     int x = 0, y = 0;
-    CalcScrolledPosition(ColumnX(m_caretRow, m_caretCol), m_caretRow * m_rowHeight + m_rowHeight / 20, &x, &y);
-#ifdef __WXGTK__
+    CalcScrolledPosition(CaretX(), m_caretRow * m_rowHeight + m_rowHeight / 20, &x, &y);
+#if defined(__WXGTK__) || defined(__WXMSW__)
     // After the composing text, when there is some; the candidate window opens where that text starts.
     ImCaretAt(x, y);
     if (!m_composing.empty()) x += GetTextExtent(m_composing).GetWidth();
@@ -600,13 +656,20 @@ void DocEditor::OnPaint(wxPaintEvent&)
             if (b > a) DrawPart(dc, row, a, b, true, y);
             if (b < n) DrawPart(dc, row, b, n, false, y);
         };
-#if defined(__WXOSX__) || defined(__WXGTK__)
+#if defined(__WXOSX__) || defined(__WXGTK__) || defined(__WXMSW__)
         if (row == m_caretRow && !m_composing.empty()) {
             // The composing text stands at the caret with a line under it; the rest of the row moves right by its
             // width while it is there.
-            const int x = ColumnX(row, m_caretCol);
+            const int x = CaretX();
             int w = 0, h = 0, below = 0;
             dc.GetTextExtent(m_composing, &w, &h, &below);
+            // On the baseline of the row's text; both may come from a taller font than the document's.
+            int base = h - below;
+            if (!text.empty()) {
+                int rowHeight = 0, rowBelow = 0;
+                dc.GetTextExtent(Drawn(text), nullptr, &rowHeight, &rowBelow);
+                base = rowHeight - rowBelow;
+            }
             dc.SetClippingRegion(0, y, x, m_rowHeight);
             parts();
             dc.DestroyClippingRegion();
@@ -619,11 +682,10 @@ void DocEditor::OnPaint(wxPaintEvent&)
             dc.SetBrush(wxBrush(back));
             dc.DrawRectangle(x, y, w, m_rowHeight);
             dc.SetTextForeground(fore);
-            // On the row's baseline: the letters often come from a taller font than the document's.
-            dc.DrawText(m_composing, x, y + m_ascent - (h - below));
+            dc.DrawText(m_composing, x, y + base - (h - below));
             const int line = wxMax(m_rowHeight / 16, 1);
             dc.SetBrush(wxBrush(fore));
-            dc.DrawRectangle(x, wxMin(y + m_ascent + line, y + m_rowHeight - line), w, line);
+            dc.DrawRectangle(x, wxMin(y + base + line, y + m_rowHeight - line), w, line);
             continue;
         }
 #endif
@@ -657,7 +719,7 @@ void DocEditor::OnPaint(wxPaintEvent&)
         const int w = wxClip(m_rowHeight / 10, 1, 5), h = wxMax(m_rowHeight - 2 * (m_rowHeight / 20), 1);
         // After the composing text, when there is some.
         const int after = m_composing.empty() ? 0 : dc.GetTextExtent(m_composing).GetWidth();
-        dc.DrawRectangle(ColumnX(m_caretRow, m_caretCol) + after, m_caretRow * m_rowHeight + m_rowHeight / 20, w, h);
+        dc.DrawRectangle(CaretX() + after, m_caretRow * m_rowHeight + m_rowHeight / 20, w, h);
     }
 #endif
     // The line numbers (spec 27 0, spec 30 3e): in a column before the text and in one after the page's cells, on the
@@ -716,7 +778,7 @@ void DocEditor::DrawPart(wxDC& dc, int row, int from, int to, bool selected, int
         } else {
             const int end = ci < codes.size() ? wxMin(codes[ci].first, to) : to;
             dc.SetTextForeground(fore);
-            dc.DrawText(text.Mid(col, end - col), ColumnX(row, col) + m_shift, y);
+            dc.DrawText(Drawn(text.Mid(col, end - col)), ColumnX(row, col) + m_shift, y);
             col = end;
         }
     }
@@ -795,7 +857,7 @@ void DocEditor::OnMouse(wxMouseEvent& e)
     int row = wxMax(y / m_rowHeight, 0);
     int kind = -1;
     if (e.GetEventType() == wxEVT_LEFT_DOWN) {
-#if defined(__WXOSX__) || defined(__WXGTK__)
+#if defined(__WXOSX__) || defined(__WXGTK__) || defined(__WXMSW__)
         ImeEnd(true);
 #endif
         SetFocus();
@@ -824,7 +886,7 @@ void DocEditor::OnFocus(wxFocusEvent& e)
     m_hasFocus = got;
     if (!got) {
         m_blink.Stop();
-#if defined(__WXOSX__) || defined(__WXGTK__)
+#if defined(__WXOSX__) || defined(__WXGTK__) || defined(__WXMSW__)
         ImeEnd(false);
 #endif
         Refresh();
@@ -980,16 +1042,16 @@ void wxd_DocEditor_SetLineNumbers(wxd_Window_t* editor, int width, int cells)
     if (DocEditor* e = Ed(editor)) e->SetLineNumbers(width, cells);
 }
 
-void wxd_DocEditor_SetCaret(wxd_Window_t* editor, int row, int col, int anchor_row, int anchor_col, int keep_from_top,
-                            const char* caret_row_text)
+void wxd_DocEditor_SetCaret(wxd_Window_t* editor, int row, int col, int anchor_row, int anchor_col, int caret_blanks,
+                            int anchor_blanks, int keep_from_top, const char* caret_row_text)
 {
     DocEditor* e = Ed(editor);
     if (!e) return;
     if (caret_row_text) {
         const wxString text = wxString::FromUTF8(caret_row_text);
-        e->SetCaretPlace(row, col, anchor_row, anchor_col, keep_from_top, &text);
+        e->SetCaretPlace(row, col, anchor_row, anchor_col, caret_blanks, anchor_blanks, keep_from_top, &text);
     } else {
-        e->SetCaretPlace(row, col, anchor_row, anchor_col, keep_from_top, nullptr);
+        e->SetCaretPlace(row, col, anchor_row, anchor_col, caret_blanks, anchor_blanks, keep_from_top, nullptr);
     }
 }
 

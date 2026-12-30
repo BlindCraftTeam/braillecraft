@@ -21,22 +21,68 @@
 # keyboard) and the translated line (a text named Translated line, shown while View, Translated Line is on; "Error
 # message 0" when the document has no translation).
 #
-# Orca 48 and 49 give an application script handlers (setup_input_event_handlers, get_app_key_bindings) and the
-# messages presentMessage/speakMessage (48) or present_message/speak_message (49); Orca 50.0 registers commands
-# through command_manager in set_up_commands. This script works with each of them.
+# Orca 45 to 49 give an application script handlers (setupInputEventHandlers, getAppKeyBindings in 45 and 46;
+# setup_input_event_handlers, get_app_key_bindings from 47) and the messages presentMessage/speakMessage (to 48) or
+# present_message/speak_message (49); Orca 50.0 registers commands through command_manager in set_up_commands. Orca 45
+# has no AXText and no focus manager. This script works with each of them.
 
 import os
 import re
 
 from gi.repository import Atspi, GLib
 
-from orca import braille, debug, focus_manager, keybindings, settings
+from orca import braille, debug, keybindings, settings
 from orca.ax_object import AXObject
-from orca.ax_text import AXText
 from orca.ax_utilities import AXUtilities
 from orca.scripts import default
 from orca.scripts.toolkits import gtk
 
+try:
+    from orca import focus_manager
+except ImportError:  # Orca 45
+    focus_manager = None
+    from orca import orca_state
+try:
+    from orca.ax_text import AXText
+except ImportError:  # Orca 45
+    class AXText:
+        """The parts of later Orcas' AXText this script uses."""
+
+        @staticmethod
+        def get_all_text(obj):
+            try:
+                return Atspi.Text.get_text(obj, 0, Atspi.Text.get_character_count(obj))
+            except GLib.GError:
+                return ""
+
+        @staticmethod
+        def get_caret_offset(obj):
+            try:
+                return Atspi.Text.get_caret_offset(obj)
+            except GLib.GError:
+                return -1
+
+        @staticmethod
+        def _unit(obj, offset, unit):
+            try:
+                if offset is None:
+                    offset = Atspi.Text.get_caret_offset(obj)
+                part = Atspi.Text.get_string_at_offset(obj, offset, unit)
+            except GLib.GError:
+                return "", 0, 0
+            return part.content, part.start_offset, part.end_offset
+
+        @staticmethod
+        def get_character_at_offset(obj, offset=None):
+            return AXText._unit(obj, offset, Atspi.TextGranularity.CHAR)
+
+        @staticmethod
+        def get_word_at_offset(obj, offset=None):
+            return AXText._unit(obj, offset, Atspi.TextGranularity.WORD)
+
+        @staticmethod
+        def get_line_at_offset(obj, offset=None):
+            return AXText._unit(obj, offset, Atspi.TextGranularity.LINE)
 try:
     from orca import input_event
 except ImportError:  # pragma: no cover
@@ -49,6 +95,17 @@ try:
     from orca import presentation_manager
 except ImportError:  # pragma: no cover
     presentation_manager = None
+
+log = getattr(debug, "print_message", None) or debug.printMessage  # printMessage to Orca 47
+
+
+def focused_object():
+    """What has focus, as this Orca keeps it."""
+    if focus_manager is None:
+        return orca_state.locusOfFocus
+    manager = getattr(focus_manager, "get_manager", None) or focus_manager.getManager  # getManager in Orca 46
+    return manager().get_locus_of_focus()
+
 
 EDITOR_NAME = "Document Editing Window"
 TRANS_NAME = "Translated line"
@@ -81,7 +138,7 @@ def ui_word(english):
 
 _uiWords = (0, {})
 
-# Orca 48 and 49 declare key bindings through input event handlers; Orca 50 through the command manager.
+# Orca 47 to 49 declare key bindings through input event handlers; Orca 50 through the command manager.
 OLD_API = hasattr(default.Script, "setup_input_event_handlers")
 
 # --- braille cell names (the tables of the BrailleCraft JAWS scripts, one name per character value) ---
@@ -400,7 +457,7 @@ class Script(gtk.Script):
         """Speaks `text` and flashes it in braille, through whichever API this Orca has."""
         if not text:
             return
-        debug.print_message(debug.LEVEL_INFO, "BRAILLECRAFT SAY: %r" % text, True)
+        log(debug.LEVEL_INFO, "BRAILLECRAFT SAY: %r" % text, True)
         if hasattr(self, "present_message"):
             self.present_message(text)
         elif hasattr(self, "presentMessage"):
@@ -412,7 +469,7 @@ class Script(gtk.Script):
         """Speaks `text` only."""
         if not text:
             return
-        debug.print_message(debug.LEVEL_INFO, "BRAILLECRAFT SPEAK: %r" % text, True)
+        log(debug.LEVEL_INFO, "BRAILLECRAFT SPEAK: %r" % text, True)
         if hasattr(self, "speak_message"):
             self.speak_message(text)
         elif hasattr(self, "speakMessage"):
@@ -424,7 +481,7 @@ class Script(gtk.Script):
 
     def _editor(self, say=True):
         """The editing area with focus, or None (then "not in document window" is said)."""
-        obj = focus_manager.get_manager().get_locus_of_focus()
+        obj = focused_object()
         if obj is not None and (AXObject.get_name(obj) or "") == ui_word(EDITOR_NAME):
             return obj
         if say:
@@ -454,7 +511,7 @@ class Script(gtk.Script):
 
     def speak_trans_line(self, script=None, event=None):
         # In the Spell Check dialog the unknown word, spelled (Alt+Shift+L of the JAWS scripts, which Orca uses itself).
-        word = unknown_word(focus_manager.get_manager().get_locus_of_focus())
+        word = unknown_word(focused_object())
         if word is not None:
             self._say(word)
             self._speak(", ".join(word))
@@ -638,7 +695,7 @@ class Script(gtk.Script):
 
     def _look_at_states(self):
         editor = self._watched
-        if editor is None or focus_manager.get_manager().get_locus_of_focus() != editor:
+        if editor is None or focused_object() != editor:
             self._watched = None
             return False
         docs = DocParts(editor)
@@ -697,19 +754,32 @@ class Script(gtk.Script):
         name = key.removeprefix("Orca+")
         return name, keybindings.ALT_MODIFIER_MASK if name == key else keybindings.ORCA_ALT_MODIFIER_MASK
 
-    # Orca 48 and 49.
-    def setup_input_event_handlers(self):
-        super().setup_input_event_handlers()
+    def _add_handlers(self, handlers):
         for name, method, description, _key in self.COMMANDS:
-            self.input_event_handlers[name] = input_event.InputEventHandler(getattr(Script, method), description)
+            handlers[name] = input_event.InputEventHandler(getattr(Script, method), description)
 
-    def get_app_key_bindings(self):
+    def _bindings(self, handlers, mask):
         bindings = keybindings.KeyBindings()
         for name, _method, _description, key in self.COMMANDS:
             keysym, modifiers = self._keys(key)
-            bindings.add(keybindings.KeyBinding(keysym, keybindings.DEFAULT_MODIFIER_MASK,
-                modifiers, self.input_event_handlers[name]))
+            bindings.add(keybindings.KeyBinding(keysym, mask, modifiers, handlers[name]))
         return bindings
+
+    # Orca 45 and 46.
+    def setupInputEventHandlers(self):
+        super().setupInputEventHandlers()
+        self._add_handlers(self.inputEventHandlers)
+
+    def getAppKeyBindings(self):
+        return self._bindings(self.inputEventHandlers, keybindings.defaultModifierMask)
+
+    # Orca 47 to 49.
+    def setup_input_event_handlers(self):
+        super().setup_input_event_handlers()
+        self._add_handlers(self.input_event_handlers)
+
+    def get_app_key_bindings(self):
+        return self._bindings(self.input_event_handlers, keybindings.DEFAULT_MODIFIER_MASK)
 
     # Orca 50.
     def set_up_commands(self):
@@ -721,7 +791,7 @@ class Script(gtk.Script):
             try:
                 manager.register_command(name, getattr(self, method), description, *self._keys(key), 1, GROUP)
             except Exception as e:
-                debug.print_message(debug.LEVEL_WARNING, "BRAILLECRAFT: command %s: %s" % (name, e), True)
+                log(debug.LEVEL_WARNING, "BRAILLECRAFT: command %s: %s" % (name, e), True)
 
     # --- braille documents: cells spoken, contraction off, announcements ---
 
@@ -754,9 +824,18 @@ class Script(gtk.Script):
                 settings.enableContractedBraille = on
                 braille.refresh()
         except Exception as e:
-            debug.print_message(debug.LEVEL_WARNING, "BRAILLECRAFT: contracted braille: %s" % e, True)
+            log(debug.LEVEL_WARNING, "BRAILLECRAFT: contracted braille: %s" % e, True)
+
+    # Orca 45 and 46.
+    def locusOfFocusChanged(self, event, old_focus, new_focus):
+        self._focus_moved(new_focus)
+        super().locusOfFocusChanged(event, old_focus, new_focus)
 
     def locus_of_focus_changed(self, event, old_focus, new_focus):
+        self._focus_moved(new_focus)
+        super().locus_of_focus_changed(event, old_focus, new_focus)
+
+    def _focus_moved(self, new_focus):
         # Contracted braille off while a braille document's editing area has focus, as the JAWS scripts turn Grade 2
         # translation off there, so a display shows the document's cells; the user's choice comes back on leaving.
         if self._in_braille_doc(new_focus):
@@ -770,7 +849,6 @@ class Script(gtk.Script):
             self.contracted_saved = None
         if self._is_editor(new_focus):
             self._watch_states(new_focus)
-        super().locus_of_focus_changed(event, old_focus, new_focus)
 
     def deactivate(self):
         if self.contracted_saved is not None:
@@ -867,6 +945,41 @@ class Script(gtk.Script):
         except (ImportError, AttributeError):  # Orca 45
             return False
 
+    # A cell that Backspace or Delete took away, and the one Delete brings to the caret, by its name too.
+    def _cell_spoken(self, text):
+        """True when the one character `text` was spoken as a cell of the braille document with focus."""
+        if len(text or "") != 1 or text in "\r\n" or not self.speak_cells:
+            return False
+        if not self._in_braille_doc(focused_object()):
+            return False
+        self._speak(cell_name(text))
+        return True
+
+    # Orca 45 and 46.
+    def speakCharacter(self, character):
+        if not self._cell_spoken(character):
+            super().speakCharacter(character)
+
+    # Orca 47 to 49.
+    def speak_character(self, character):
+        if not self._cell_spoken(character):
+            super().speak_character(character)
+
+    # Orca 50.
+    def _on_text_deleted(self, event):
+        manager = presentation_manager.get_manager()
+        speak = manager.speak_character
+
+        def named(character, *args, **kwargs):
+            if not self._cell_spoken(character):
+                speak(character, *args, **kwargs)
+
+        manager.speak_character = named
+        try:
+            return super()._on_text_deleted(event)
+        finally:
+            del manager.speak_character
+
     # Orca 50 names.
     def say_character(self, obj):
         if not self._say_character_cells(obj):
@@ -880,7 +993,7 @@ class Script(gtk.Script):
         if offset is not None or not self._say_line_cells(obj):
             super().say_line(obj, offset)
 
-    # Orca 48 and 49 names.
+    # Orca 45 to 48 names; sayLine has no offset in 45 and 46.
     def sayCharacter(self, obj):
         if not self._say_character_cells(obj):
             super().sayCharacter(obj)
@@ -891,7 +1004,7 @@ class Script(gtk.Script):
 
     def sayLine(self, obj, offset=None):
         if offset is not None or not self._say_line_cells(obj):
-            super().sayLine(obj, offset)
+            super().sayLine(obj, *(() if offset is None else (offset,)))
 
 
 HELP = ("BrailleCraft keys, each with Alt. 7, the translated line. 8, the current style; twice quickly in a table, the "

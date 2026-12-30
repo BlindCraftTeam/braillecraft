@@ -866,10 +866,16 @@ class BrailleCraft(Extension):
         """In a braille document, what Orca is about to speak of the editing area becomes braille cell names, or the
         translated line for a line (per the speaking level)."""
         obj = output.obj
+        text = output.text or ""
+        if obj is None and len(text) == 1 and self._deleted() and self.settings.get("speak-cells", default=True):
+            # The cell Backspace took away: Orca speaks it without the object it was in.
+            obj = self._editor(False)
+            if obj is not None and DocParts(obj).is_braille and text != "\n":
+                return SpeechOutputResult.replace(cells_of(text))
+            return None
         if obj is None or not _is_editor(obj):
             return None
         docs = DocParts(obj)
-        text = output.text or ""
         if self._word_ours and input_event_manager.get_manager().last_event_was_next_word_navigation():
             return SpeechOutputResult.consume_output()  # said already, on a slow computer
         self._word_said = self._word_said or bool(text.strip())
@@ -912,6 +918,11 @@ class BrailleCraft(Extension):
             text = word_moved_over(obj) or text
             return SpeechOutputResult.replace(cells_of(text.rstrip("\n")))
         return None
+
+    def _deleted(self) -> bool:
+        """Whether the last key was Backspace or Delete."""
+        manager = input_event_manager.get_manager()
+        return manager.last_event_was_backspace() or manager.last_event_was_delete()
 
     _listener = None
     _word_said = _word_ours = False

@@ -752,8 +752,12 @@ pub fn area_char(key: u64, unicode: i32, _mods: i32) {
                 return;
             }
             type_han_in(a);
-            let c = bc_core::internal::held(c);
-            type_in(a, i, &Shown::plain(&c.to_string()));
+            let put = if a.docs[i].kind == DocKind::Braille {
+                Shown::plain(&bc_core::internal::held(c).to_string())
+            } else {
+                crate::commands::with_letter_map(&c.to_string(), |map| bc_core::edit_rules::letter(c, map))
+            };
+            type_in(a, i, &put);
         }
     });
 }
@@ -776,7 +780,8 @@ fn type_han_in(a: &mut app::App) {
     }
     if let Some(i) = a.index_of(key) {
         let text = crate::commands::han_written(&text, &a.docs[i]);
-        type_in(a, i, &Shown::plain(&bc_core::internal::held_text(&text)));
+        let put = crate::commands::with_letter_map(&text, |map| Shown::marked(&bc_core::edit_rules::letters(&text, map)));
+        type_in(a, i, &put);
     }
 }
 
@@ -985,9 +990,14 @@ pub fn edit_command(a: &mut app::App, i: usize, id: i32) -> bool {
                 Some((plain, part)) if same(plain) => part.clone(),
                 _ => {
                     let cells = (a.docs[i].kind == DocKind::Braille).then(|| a.encoding().cell_chars());
-                    // In a print document Chinese characters are written out, as when a file is opened.
-                    let text = if cells.is_none() { crate::commands::han_written(&text, &a.docs[i]) } else { text };
-                    bc_core::edit_rules::pasted(&text, cells.as_ref())
+                    // In a print document Chinese characters are written out, and characters no saved document has a
+                    // code for, as when a file is opened.
+                    if cells.is_some() {
+                        bc_core::edit_rules::pasted(&text, cells.as_ref(), None)
+                    } else {
+                        let text = crate::commands::han_written(&text, &a.docs[i]);
+                        crate::commands::with_letter_map(&text, |map| bc_core::edit_rules::pasted(&text, None, map))
+                    }
                 }
             };
             a.docs[i].highlight_anchor = None;

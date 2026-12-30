@@ -58,6 +58,7 @@ impl Structure {
             s: Structure { elements: vec![Element { role: Role::Root, children: Vec::new(), title: String::new() }], at: vec![NONE; chars.len()], ends: vec![true; chars.len()] },
             open: vec![Open { element: 0, name: String::new(), level: 0 }],
             outside: false,
+            headings: Vec::new(),
         };
         let mut tables = crate::format::table_regions(doc).into_iter().peekable();
         let mut codes = doc.codes.iter().peekable();
@@ -75,6 +76,13 @@ impl Structure {
                 let end = end.clamp(start + 1, chars.len());
                 let code: String = chars[(start + 1).min(end)..(end - 1).max(start + 1).min(end)].iter().collect();
                 b.code(&code, start);
+                // The place a sign of mathematics is shown at (a fraction's line, a root's sign) is read as text.
+                if crate::format::math::is_sign(&code.to_lowercase()) {
+                    b.text(start);
+                    if let Some(&mut (_, _, ref mut last, ref mut signs)) = b.heading() {
+                        (*last, *signs) = (end, true);
+                    }
+                }
                 i = end;
                 continue;
             }
@@ -87,6 +95,12 @@ impl Structure {
         }
         for i in 1..chars.len() {
             b.s.ends[i - 1] = chars[i].is_whitespace() || in_code[i];
+        }
+        // A heading with mathematics in it is named with the signs it is shown with.
+        for &(e, start, end, _) in b.headings.iter().filter(|h| h.3) {
+            let shown = crate::format::math::written(&doc.slice(start, end));
+            let in_code = |p: usize| shown.codes.iter().any(|c| c.0 <= p && p < c.1);
+            b.s.elements[e].title = shown.text.chars().enumerate().filter(|&(p, _)| !in_code(p)).map(|(_, c)| c).collect();
         }
         b.s
     }
@@ -105,6 +119,8 @@ struct Builder {
     open: Vec<Open>,
     /// Inside a running head or foot.
     outside: bool,
+    /// The headings: each element, the places its text starts and ends at, and whether mathematics is in it.
+    headings: Vec<(usize, usize, usize, bool)>,
 }
 
 impl Builder {
@@ -154,6 +170,31 @@ impl Builder {
         }
     }
 
+    /// Text at place `i`: it goes in the innermost element, or a paragraph begun for it.
+    fn text(&mut self, i: usize) {
+        if self.outside {
+            return;
+        }
+        self.hold_block();
+        if matches!(self.role(), Role::Root | Role::Quote) {
+            self.start(Role::Paragraph, "", 0);
+        }
+        self.s.at[i] = self.open.last().map_or(NONE, |o| o.element as u32);
+        let element = self.open.last().map_or(0, |o| o.element);
+        let is_heading = matches!(self.role(), Role::Heading(_));
+        if let Some(h) = self.heading() {
+            h.2 = i + 1;
+        } else if is_heading {
+            self.headings.push((element, i, i + 1, false));
+        }
+    }
+
+    /// The heading text now goes in.
+    fn heading(&mut self) -> Option<&mut (usize, usize, usize, bool)> {
+        let element = self.open.last()?.element;
+        self.headings.last_mut().filter(|h| h.0 == element)
+    }
+
     fn character(&mut self, chars: &[char], i: usize) {
         if self.outside {
             return;
@@ -161,11 +202,7 @@ impl Builder {
         if chars[i].is_whitespace() {
             self.s.at[i] = self.open.last().map_or(NONE, |o| o.element as u32);
         } else {
-            self.hold_block();
-            if matches!(self.role(), Role::Root | Role::Quote) {
-                self.start(Role::Paragraph, "", 0);
-            }
-            self.s.at[i] = self.open.last().map_or(NONE, |o| o.element as u32);
+            self.text(i);
         }
         for o in &self.open {
             let e = &mut self.s.elements[o.element];
@@ -353,6 +390,12 @@ mod tests {
         let mut out = String::new();
         write(&s, &chars, &inside, 0, &mut out);
         out
+    }
+
+    #[test]
+    fn a_heading_is_named_with_the_signs_of_its_mathematics() {
+        let s = Structure::of(&Shown::marked("[es~h1.]Use [fs]1[fl]2[fe] of x[ps]2[pe][ee~h1.]rest"));
+        assert_eq!(s.elements[1].title, "Use 1/2 of x\u{b2}");
     }
 
     #[test]

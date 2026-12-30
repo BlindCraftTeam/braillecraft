@@ -1156,6 +1156,11 @@ editor.addEventListener("beforeinput", (e) => {
   if (!core || e.isComposing) return;
   // Any of these edits ends Highlight.
   doc.highlight = null;
+  if (e.inputType === "insertText" && e.data && doc.kind !== "braille" && typedFiles(e.data).length) {
+    e.preventDefault();
+    typeText(e.data);
+    return;
+  }
   const key = DELETE_KEYS[e.inputType];
   const line = e.inputType === "insertLineBreak" || e.inputType === "insertParagraph" ? "\n" : "";
   const typed = line || (e.inputType === "insertText" && e.data) ? (line || core.cell_text(e.data, doc.kind === "braille" ? shownCells() : "")) : "";
@@ -1195,19 +1200,20 @@ function deleteSelection(key = "") {
   doc.highlight = null;
   takeOut(core.editor_taken(editor.selectionStart, editor.selectionEnd, key), "", "");
 }
-// Chinese characters (U+3400 to U+9FFF), which a print document takes written out (Pinyin for Mandarin), as when a
-// file with them is opened.
-const HAN = /[\u3400-\u9fff]/;
-let hanFilesLoaded = false;
-// `text` as it goes in at `from` of the editor's text: with its Chinese characters written out in a print document
-// (the rule files are fetched at the first of them), else as it is.
+// The files typed or pasted text still needs: Chinese characters (Pinyin for Mandarin) and characters no saved
+// document has a code for (Korean syllables, Greek vowels with their marks) go into a print document written out, as
+// when a file with them is opened.
+const typedLoaded = new Set();
+const typedFiles = (text) => (importFilesLoaded ? [] : core.typed_file_names(text).filter((name) => !typedLoaded.has(name)));
+// `text` with its Chinese characters written out as it goes in at `from` of a print document's text; the files it needs
+// are fetched first.
 async function hanText(text, from) {
-  if (!core || doc.kind === "braille" || !HAN.test(text)) return text;
+  if (!core || doc.kind === "braille") return text;
   try {
-    if (!hanFilesLoaded && !importFilesLoaded) {
-      for (const name of core.han_file_names()) core.import_add_file(name, await fetchBytes(`tables/${name}`));
+    for (const name of typedFiles(text)) {
+      core.import_add_file(name, await fetchBytes(`tables/${name}`));
+      typedLoaded.add(name);
     }
-    hanFilesLoaded = true;
     const before = editorText()[from - 1];
     const table = (await documentFile())?.tables?.[0] ?? "";
     return core.han_text(text, JSON.stringify(wordOptions(table)), from === 0 || before === " " || before === "\n");
@@ -1215,15 +1221,19 @@ async function hanText(text, from) {
     return text;
   }
 }
-// The word an input method has just put in a print document, when it holds Chinese characters, written out in its
-// place.
+// Typed text put in at the selection once the files it needs are there.
+async function typeText(text) {
+  text = await hanText(text, editor.selectionStart);
+  takeOut(core.editor_taken(editor.selectionStart, editor.selectionEnd, ""), core.cell_text(text, ""), "insertText");
+}
+// The word an input method has just put in a print document, written out in its place.
 editor.addEventListener("compositionend", async (e) => {
   const typed = e.data ?? "";
-  if (!core || doc.kind === "braille" || !HAN.test(typed)) return;
+  if (!core || doc.kind === "braille" || !typed) return;
   const end = editor.selectionStart;
   const from = end - typed.length;
   if (from < 0 || editor.value.slice(from, end) !== typed) return;
-  const written = await hanText(typed, from);
+  const written = core.cell_text(await hanText(typed, from), "");
   if (written === typed || editor.value.slice(from, from + typed.length) !== typed) return;
   keyPlaces = places();
   editor.setRangeText(written, from, from + typed.length, "end");

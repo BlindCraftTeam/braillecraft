@@ -137,9 +137,13 @@ void UnitAt(DocEditor* e, gint offset, AtkTextGranularity g, gint* start, gint* 
     const int rowStart = e->OffsetOf(row, 0);
     const int len = e->RowLength(row);
     switch (g) {
-    case ATK_TEXT_GRANULARITY_CHAR:
-        en = wxMin(offset + 1, n);
+    case ATK_TEXT_GRANULARITY_CHAR: {
+        int from = col, to = col + 1;
+        CharacterAt(e->AccessRowText(row), col, &from, &to);
+        s = rowStart + from;
+        en = wxMin(rowStart + to, n);
         break;
+    }
     case ATK_TEXT_GRANULARITY_WORD: {
         // The word the offset is in, with the spaces after it (as GTK's text view gives it).
         const wxString& text = e->AccessRowText(row);
@@ -457,8 +461,8 @@ void DocEditor::AccessibleCaretMoved()
 {
     AtkObject* acc = AccessibleOf(this);
     if (!acc) return;
-    const int caret = OffsetOf(m_caretRow, m_caretCol);
-    const int anchor = OffsetOf(m_anchorRow, m_anchorCol);
+    const int caret = OffsetOf(CaretRow(), CaretCol());
+    const int anchor = OffsetOf(AnchorRow(), AnchorCol());
     if (caret != m_accessibleCaret) {
         m_accessibleCaret = caret;
         g_signal_emit_by_name(acc, "text-caret-moved", (gint)caret);

@@ -9,6 +9,9 @@
 // Internationalization, Support UI Automation is on. GetVisibleRanges is not offered and
 // ScrollIntoView does nothing. The system caret the window keeps (wxCaret, the Win32 caret)
 // gives screen readers and magnifiers the caret through MSAA as well.
+//
+// The text an input method is composing (the letters typed for Chinese, Japanese or Korean) is drawn by the window at
+// the caret, as on macOS and Linux, and the window with the words to choose from opens beside it.
 
 #if defined(__WXMSW__)
 
@@ -16,6 +19,7 @@
 #include <wx/wx.h>
 #include <wx/msw/wrapwin.h>
 #include <ole2.h>
+#include <imm.h>
 #include <uiautomation.h>
 #include <vector>
 #include "doc_editor_internal.h"
@@ -251,8 +255,11 @@ int UnitStart(DocEditor* e, int offset, TextUnit unit)
     e->PlaceOf(offset, &row, &col);
     const int rowStart = e->OffsetOf(row, 0);
     switch (unit) {
-    case TextUnit_Character:
-        return offset;
+    case TextUnit_Character: {
+        int from = col, to = col + 1;
+        CharacterAt(e->AccessRowText(row), col, &from, &to);
+        return rowStart + from;
+    }
     case TextUnit_Format:
     case TextUnit_Word: {
         const wxString& text = e->AccessRowText(row);
@@ -287,8 +294,11 @@ int UnitEnd(DocEditor* e, int offset, TextUnit unit)
     e->PlaceOf(offset, &row, &col);
     const int rowStart = e->OffsetOf(row, 0);
     switch (unit) {
-    case TextUnit_Character:
-        return wxMin(offset + 1, n);
+    case TextUnit_Character: {
+        int from = col, to = col + 1;
+        CharacterAt(e->AccessRowText(row), col, &from, &to);
+        return wxMin(rowStart + to, n);
+    }
     case TextUnit_Format:
     case TextUnit_Word: {
         const wxString& text = e->AccessRowText(row);
@@ -641,6 +651,22 @@ void RaiseUiaEvent(DocEditor* e, EVENTID id)
     if (p && g_support && UiaClientsAreListening()) UiaRaiseAutomationEvent(p, id);
 }
 
+// The composing text of the window's input method.
+wxString ComposingText(HWND hwnd)
+{
+    wxString text;
+    HIMC context = ImmGetContext(hwnd);
+    if (!context) return text;
+    const LONG bytes = ImmGetCompositionStringW(context, GCS_COMPSTR, nullptr, 0);
+    if (bytes > 0) {
+        std::vector<wchar_t> letters(bytes / sizeof(wchar_t));
+        ImmGetCompositionStringW(context, GCS_COMPSTR, letters.data(), (DWORD)bytes);
+        text.assign(letters.data(), letters.size());
+    }
+    ImmReleaseContext(hwnd, context);
+    return text;
+}
+
 } // namespace
 
 void DocEditor::AccessibleInit()
@@ -684,10 +710,71 @@ void DocEditor::AccessibleNameChanged()
     VariantClear(&name);
 }
 
+// Tells the input method where the caret is (client coordinates), so its candidate window opens beside it.
+void DocEditor::ImCaretAt(int x, int y)
+{
+    HWND hwnd = (HWND)GetHWND();
+    HIMC context = ImmGetContext(hwnd);
+    if (!context) return;
+    COMPOSITIONFORM at = {};
+    at.dwStyle = CFS_POINT;
+    at.ptCurrentPos = { x, y };
+    ImmSetCompositionWindow(context, &at);
+    CANDIDATEFORM beside = {};
+    beside.dwStyle = CFS_EXCLUDE;
+    beside.ptCurrentPos = { x, y };
+    beside.rcArea = { x, y, x + 1, y + wxMax(m_rowHeight, 1) };
+    ImmSetCandidateWindow(context, &beside);
+    ImmReleaseContext(hwnd, context);
+}
+
+void DocEditor::ImeSet(const wxString& text)
+{
+    if (text == m_composing) return;
+    m_composing = text;
+    PlaceCaret();
+    Refresh();
+}
+
+void DocEditor::ImeEnd(bool keep)
+{
+    if (m_composing.empty()) return;
+    // The input method puts its text in, or drops it, as it does in any other program's text box.
+    HWND hwnd = (HWND)GetHWND();
+    if (HIMC context = ImmGetContext(hwnd)) {
+        ImmNotifyIME(context, NI_COMPOSITIONSTR, keep ? CPS_COMPLETE : CPS_CANCEL, 0);
+        ImmReleaseContext(hwnd, context);
+    }
+    ImeSet(wxString());
+}
+
 WXLRESULT DocEditor::MSWWindowProc(WXUINT message, WXWPARAM wParam, WXLPARAM lParam)
 {
     if (message == WM_GETOBJECT && (LONG)lParam == UiaRootObjectId && g_support && m_accessible) {
         return UiaReturnRawElementProvider((HWND)GetHWND(), wParam, lParam, ProviderOf(this));
+    }
+    switch (message) {
+    case WM_IME_SETCONTEXT:
+        // Windows shows no window of its own for the composing text.
+        lParam &= ~(WXLPARAM)ISC_SHOWUICOMPOSITIONWINDOW;
+        break;
+    case WM_IME_STARTCOMPOSITION:
+        PlaceCaret();
+        return 0;
+    case WM_IME_COMPOSITION:
+        if (lParam & GCS_RESULTSTR) {
+            // The text chosen comes as typed characters (WM_IME_CHAR and WM_CHAR, which Windows makes of this message).
+            ImeSet(wxString());
+            wxScrolledCanvas::MSWWindowProc(message, wParam, lParam & GCS_RESULTSTR);
+        }
+        // Any of the composing text's own flags, or none at all when it is cancelled.
+        if ((lParam & GCS_COMPSTR) || lParam == 0) ImeSet(ComposingText((HWND)GetHWND()));
+        return 0;
+    case WM_IME_ENDCOMPOSITION:
+        ImeSet(wxString());
+        break;
+    default:
+        break;
     }
     return wxScrolledCanvas::MSWWindowProc(message, wParam, lParam);
 }
