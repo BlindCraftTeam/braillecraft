@@ -18,7 +18,7 @@ pub fn options() -> Options {
 
 /// Global, Music Importer: the dialog; the settings are kept when it closes with OK.
 pub fn dialog() {
-    let d = crate::dlg::Dlg::open_xrc(&crate::app::frame(), 3119);
+    let d = crate::dlg::Dlg::open_xrc(&crate::dlg::over(), 3119);
     let radio = |name: &str| d.dialog.find_window_by_name(name).and_then(|w| w.as_widget::<RadioBox>());
     let (score, keyboard) = (radio("MUSIC_SCORE"), radio("MUSIC_KEYBOARD"));
     let pedal = d.dialog.find_window_by_name("MUSIC_PEDAL").and_then(|w| w.as_widget::<CheckBox>());

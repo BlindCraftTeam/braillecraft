@@ -11,7 +11,6 @@ use bc_core::import_chain::Recipe;
 use bc_core::pdf_import::{self, Imported};
 use wxdragon::prelude::*;
 
-use crate::app;
 
 /// The engine, loaded once.
 fn engine() -> Result<Arc<bc_ocr::Ocr>, String> {
@@ -61,7 +60,7 @@ pub fn import_pdf(bytes: &[u8], styles: &[String], template: &str) -> Result<Str
             Ok(Event::Page(n, of)) => {
                 let text = if n < of { bc_core::tr!("Reading page {} of {} scanned pages (text recognition)...", n + 1, of) } else { bc_core::tr!("Laying out the text...") };
                 let p = progress.get_or_insert_with(|| {
-                    ProgressDialog::builder(&app::frame(), &bc_core::tr!("Reading scanned pages"), &text, of.max(1) as i32)
+                    ProgressDialog::builder(&crate::dlg::over(), &bc_core::tr!("Reading scanned pages"), &text, of.max(1) as i32)
                         .with_style(ProgressDialogStyle::AppModal | ProgressDialogStyle::CanAbort | ProgressDialogStyle::AutoHide | ProgressDialogStyle::RemainingTime)
                         .build()
                 });

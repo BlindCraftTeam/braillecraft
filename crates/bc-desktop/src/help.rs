@@ -360,7 +360,7 @@ fn f6_tip() {
     if !tip_wanted(screen_reader_running(), settings_store::get(TIP_KEY.0, TIP_KEY.1).as_deref()) {
         return;
     }
-    let f = crate::app::frame();
+    let f = crate::dlg::over();
     let answer = crate::ui_language::show_box(&MessageDialog::builder(&f, &tr(TIP), &bc_core::tr!("Tip")).with_style(MessageDialogStyle::YesNo | MessageDialogStyle::IconInformation).build());
     if answer == wxdragon::id::ID_NO {
         settings_store::set(TIP_KEY.0, TIP_KEY.1, "yes");

@@ -1021,7 +1021,9 @@ impl Dlg {
                 }
             });
         }
+        OPEN.with(|o| o.borrow_mut().push(self.dialog));
         let code = self.dialog.show_modal();
+        OPEN.with(|o| o.borrow_mut().pop());
         if code == wxdragon::id::ID_OK {
             1
         } else if code == wxdragon::id::ID_CANCEL {
@@ -1250,6 +1252,34 @@ pub fn ask_text(parent: &dyn WxWidget, prompt: &str, default: &str, max: usize) 
     let text: String = d.text(5).chars().take(max).collect();
     d.destroy();
     ok.then_some(text)
+}
+
+thread_local! {
+    /// The dialogs that are up, the last opened last.
+    static OPEN: std::cell::RefCell<Vec<Dialog>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// The window a new dialog or box opens over (`over`).
+pub enum Over {
+    Frame(Frame),
+    Dialog(Dialog),
+}
+
+impl WxWidget for Over {
+    fn handle_ptr(&self) -> *mut wxdragon_sys::wxd_Window_t {
+        match self {
+            Over::Frame(f) => f.handle_ptr(),
+            Over::Dialog(d) => d.handle_ptr(),
+        }
+    }
+}
+
+/// The dialog that is up, else the window dialogs belong to (app::frame). A dialog or box opened from a dialog must
+/// belong to that dialog: opened over the main window instead, closing it can give the keyboard to the main window,
+/// which takes no keys while the first dialog is up.
+pub fn over() -> Over {
+    let open = OPEN.with(|o| o.borrow().iter().rev().find(|d| !d.handle_ptr().is_null()).copied());
+    open.map_or_else(|| Over::Frame(crate::app::frame()), Over::Dialog)
 }
 
 /// Remembered values of settings dialogs, by dialog id (and a key, for dialogs opened in two roles).

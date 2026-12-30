@@ -267,7 +267,7 @@ type Rows = Vec<(String, Attributes)>;
 /// value, and the chosen attributes as "name=value" rows. Add takes a name already there as its new value; a row chosen
 /// fills the name and the value. Returns the attributes on OK.
 fn attributes_dialog(what: &str, field: &str, current: &[(String, String)]) -> Option<Attributes> {
-    let d = Rc::new(Dlg::open_xrc(&app::frame(), 26061));
+    let d = Rc::new(Dlg::open_xrc(&crate::dlg::over(), 26061));
     name_lists(&d);
     d.dialog.set_label(&bc_core::tr!("Attributes for {}", what));
     fill_combo(&d, "cbAvailableAttributes", ebraille_form::attribute_names(field));
@@ -342,7 +342,7 @@ struct ListDialog {
 /// Down and Options; `picked` runs when a name is chosen, `value` is the line Add makes of the controls. A line already there is not added, and OK wants one.
 fn list_dialog(c: ListDialog, names: &[&str], current: Rows, picked: impl Fn(&Dlg) + 'static, value: impl Fn(&Dlg) -> String + 'static) -> Option<Rows> {
     let ListDialog { id, field, combo: box_name, list, options, none } = c;
-    let d = Rc::new(Dlg::open_xrc(&app::frame(), id));
+    let d = Rc::new(Dlg::open_xrc(&crate::dlg::over(), id));
     name_lists(&d);
     fill_combo(&d, box_name, names);
     if let Some(c) = named(&d, box_name).and_then(|w| w.as_widget::<ComboBox>()) {
@@ -521,7 +521,7 @@ fn edit_metadata(key: u64) -> bool {
     let Some((stored, tables)) = app::with(|a| a.index_of(key).map(|i| (a.docs[i].ebraille.clone(), a.docs[i].tables.clone()))) else { return false };
     let (language, system) = table_defaults(&tables);
     let meta = stored.with_defaults(language.as_deref(), system.as_deref());
-    let d = Rc::new(Dlg::open_xrc(&app::frame(), 2606));
+    let d = Rc::new(Dlg::open_xrc(&crate::dlg::over(), 2606));
     name_lists(&d);
     on_button(&d, "wxID_HELP", || crate::help::dialog(2606));
     let state = Rc::new(RefCell::new(meta.clone()));

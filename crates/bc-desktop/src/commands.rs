@@ -26,7 +26,7 @@ use bc_core::table_list::TableList;
 
 pub fn message(text: &str) {
     let _cursor = NoBusyCursor::new();
-    let f = app::frame();
+    let f = crate::dlg::over();
     show_box(&MessageDialog::builder(&f, &tr(text), "BrailleCraft").with_style(MessageDialogStyle::OK | MessageDialogStyle::IconInformation).build());
 }
 
@@ -54,13 +54,13 @@ impl Drop for NoBusyCursor {
 
 /// A message of the command line run shown as a box: titled "Error" with the warning icon.
 pub fn error_box(text: &str) {
-    let f = app::frame();
+    let f = crate::dlg::over();
     show_box(&MessageDialog::builder(&f, &tr(text), &bc_core::tr!("Error")).with_style(MessageDialogStyle::OK | MessageDialogStyle::IconWarning).build());
 }
 
 /// The command line's usage shown as a box: titled "Note" with the information icon.
 pub fn note_box(text: &str) {
-    let f = app::frame();
+    let f = crate::dlg::over();
     show_box(&MessageDialog::builder(&f, &tr(text), &bc_core::tr!("Note")).with_style(MessageDialogStyle::OK | MessageDialogStyle::IconInformation).build());
 }
 
@@ -70,7 +70,7 @@ pub fn note_box(text: &str) {
 /// as they are).
 pub fn reset_file_folder(save: bool) {
     const TYPES: [&str; 4] = [bc_core::mark!("HTML (*.htm)|*.htm"), bc_core::mark!("HTML with MathJax (*.htm)|*.htm"), bc_core::mark!("LaTeX (*.tex)|*.tex"), bc_core::mark!("Coded text (*.txt)|*.txt")];
-    let f = app::frame();
+    let f = crate::dlg::over();
     let style = if save { FileDialogStyle::Save } else { FileDialogStyle::Open };
     let dialog = FileDialog::builder(&f)
         .with_message(&bc_core::tr!("Save:"))
@@ -82,21 +82,21 @@ pub fn reset_file_folder(save: bool) {
 }
 
 pub(crate) fn yes_no(text: &str) -> bool {
-    let f = app::frame();
+    let f = crate::dlg::over();
     show_box(&MessageDialog::builder(&f, &tr(text), "BrailleCraft").with_style(MessageDialogStyle::YesNo | MessageDialogStyle::IconQuestion).build())
         == wxdragon::id::ID_YES
 }
 
 /// OK or Cancel: true for OK.
 pub(crate) fn ok_cancel(text: &str) -> bool {
-    let f = app::frame();
+    let f = crate::dlg::over();
     show_box(&MessageDialog::builder(&f, &tr(text), "BrailleCraft").with_style(MessageDialogStyle::OK | MessageDialogStyle::Cancel | MessageDialogStyle::IconInformation).build())
         == wxdragon::id::ID_OK
 }
 
 /// Yes, No or Cancel: Some(true), Some(false), None.
 fn yes_no_cancel(text: &str) -> Option<bool> {
-    let f = app::frame();
+    let f = crate::dlg::over();
     let r = show_box(&MessageDialog::builder(&f, &tr(text), "BrailleCraft").with_style(MessageDialogStyle::YesNo | MessageDialogStyle::Cancel | MessageDialogStyle::IconWarning).build());
     if r == wxdragon::id::ID_YES {
         Some(true)
@@ -108,7 +108,7 @@ fn yes_no_cancel(text: &str) -> Option<bool> {
 }
 
 pub fn open_dialog(id: i32, title: Option<&str>) -> Dlg {
-    Dlg::open(&app::frame(), id, title)
+    Dlg::open(&crate::dlg::over(), id, title)
 }
 
 /// Document, Page Numbering: the document's own page numbering (from its template or its file), changed on OK. The
@@ -763,7 +763,7 @@ pub fn prompt(which: Prompt) {
         Prompt::Style => (t::PROMPT_STYLE, t::style_prompt_default(&shown, caret), t::PROMPT_STYLE_MAX),
         Prompt::Char => (t::PROMPT_CHAR, (String::new(), None), t::PROMPT_CHAR_MAX),
     };
-    let Some(answer) = crate::dlg::ask_text(&app::frame(), question, &default, max) else { return };
+    let Some(answer) = crate::dlg::ask_text(&crate::dlg::over(), question, &default, max) else { return };
     let put = match which {
         Prompt::Code => t::code_from_answer(&answer).map(|c| c.map(|c| Shown::marked(&c))),
         Prompt::Style => t::style_code_from_answer(&answer).map(|c| c.map(|c| Shown::marked(&c))),
@@ -885,7 +885,7 @@ fn insert_code(id: i32) {
 /// addition, so a screen reader and the status line can give it). A file with no picture shows 2682 (BrailleCraft's
 /// choice: the program this follows says nothing).
 fn add_picture() {
-    let f = app::frame();
+    let f = crate::dlg::over();
     let dialog = FileDialog::builder(&f)
         .with_message(&tr(bc_core::picture::TITLE))
         .with_wildcard(&tr_file_types(&format!("{}|*.bpx;*.brg;*.sig;*.vim|{}|{}|All Files (*.*)|*", bc_core::picture::FILTER_NAME, bc_core::picture::IMAGE_FILTER_NAME, bc_core::picture::IMAGE_FILTER)))
@@ -1480,7 +1480,7 @@ fn pick_file(insert: bool) -> Option<std::path::PathBuf> {
         (bc_core::mark!("Open"), &[DOCUMENTS, BRF, PDF, WORD, WORDPERFECT, HTML, DAISY, LATEX, EXCEL, SPREADSHEET, SEPARATED, OPENDOCUMENT, PAGES, HANGUL, PEF, MUSICXML, MARKDOWN, RTF, EPUB, EBOOKS, PPTX, INDESIGN, PICTURES, EBRAILLE, BRAILLEBLASTER, MATHS, TEI_DOCBOOK, SCRIBUS, ASCIIDOC, RST, ALL])
     };
     let folder = Some(settings_store::get_folder("AutoSave", "openPath", "")).filter(|f| !f.is_empty() && Path::new(f).is_dir());
-    let f = app::frame();
+    let f = crate::dlg::over();
     let mut builder = FileDialog::builder(&f)
         .with_message(&tr(title))
         .with_wildcard(&tr_file_types(&types.join("|")))
@@ -2528,9 +2528,9 @@ fn save(key: Option<u64>, as_new: bool) -> bool {
     );
     let mut buffer = vec![0u8; 4096];
     let (mut type_index, mut item) = (0i32, 0i32);
-    let f = app::frame();
+    let f = crate::dlg::over();
     // SAFETY: every string is a live zero-ended CString, the buffer's length is passed with it, and the two outputs
-    // are live integers; the frame is the program's main window.
+    // are live integers; the window is one of the program's own.
     let ok = unsafe {
         wxdragon_sys::wxd_SaveDialog_WithChoice(
             f.handle_ptr(),
@@ -3634,7 +3634,7 @@ pub fn emboss_with(skip: Option<u32>) {
     let target = match emb::target(&setup, &model) {
         Some(t) => t,
         None => loop {
-            let f = app::frame();
+            let f = crate::dlg::over();
             let dialog = FileDialog::builder(&f)
                 .with_message(&bc_core::tr!("Emboss to File"))
                 .with_wildcard(&tr_file_types(bc_core::mark!("Embossed Braille File (*.ebf)|*.ebf")))
@@ -5125,7 +5125,7 @@ fn table_command() {
     let found = table_cmd::table_at(&cx.running, cx.caret);
     let selected = if cx.had_sel { (cx.anchor, cx.caret) } else { (cx.caret, cx.caret) };
     if table_cmd::selection_has_table_code(&cx.running, selected.0, selected.1) {
-        let f = app::frame();
+        let f = crate::dlg::over();
         show_box(&MessageDialog::builder(&f, &tr(table_cmd::SPANS_BOUNDARY), &bc_core::tr!("Error")).with_style(MessageDialogStyle::OK | MessageDialogStyle::IconWarning).build());
         return;
     }

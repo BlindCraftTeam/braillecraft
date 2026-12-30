@@ -14,7 +14,7 @@ pub fn speaker_notes() -> bool {
 
 /// Global, PowerPoint Importer: the dialog; the setting is kept when it closes with OK.
 pub fn dialog() {
-    let d = crate::dlg::Dlg::open_xrc(&crate::app::frame(), 3118);
+    let d = crate::dlg::Dlg::open_xrc(&crate::dlg::over(), 3118);
     let notes = d.dialog.find_window_by_name("PPTX_SPEAKER_NOTES").and_then(|w| w.as_widget::<CheckBox>());
     if let Some(c) = &notes {
         c.set_value(speaker_notes());

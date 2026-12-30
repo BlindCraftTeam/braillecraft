@@ -57,7 +57,7 @@ fn named(d: &crate::dlg::Dlg, name: &str) -> Option<Window> {
 /// Global, Python Options: the dialog filled from the settings, and the settings kept when it closes with OK.
 pub fn dialog() {
     let s = PythonSettings::load();
-    let d = crate::dlg::Dlg::open_xrc(&crate::app::frame(), 3110);
+    let d = crate::dlg::Dlg::open_xrc(&crate::dlg::over(), 3110);
     if let Some(t) = named(&d, "PYTHON_LIBRARY").and_then(|w| w.as_widget::<TextCtrl>()) {
         t.set_value(&s.library);
     }

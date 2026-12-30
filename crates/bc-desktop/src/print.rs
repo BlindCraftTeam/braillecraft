@@ -132,7 +132,7 @@ pub fn printer_valid(key: u64, setup: &PrinterSetup) -> bool {
 /// Returns the chosen print data, and `setup` takes its printer, paper and orientation; None when cancelled.
 pub fn choose_printer(key: u64, setup: &mut PrinterSetup) -> Option<PrintData> {
     let data = print_data(key, setup);
-    let frame = crate::app::frame();
+    let frame = crate::dlg::over();
     unsafe {
         // wxWidgets 3.3 has no separate printer setup dialog: the system's print dialog chooses the printer and its
         // settings, and nothing prints from here.
@@ -312,7 +312,7 @@ pub fn run(key: u64, setup: &PrinterSetup, job: Job, copies: u32) -> Outcome {
         return Outcome::NoPrinter;
     }
     let data = print_data(key, setup);
-    let frame = crate::app::frame();
+    let frame = crate::dlg::over();
     let job = Rc::new(job);
     let title = CString::new(job.title.as_str()).unwrap_or_default();
     unsafe {
@@ -458,7 +458,7 @@ pub fn run_ink(printer: &str, job: InkJob, copies: u32) -> Outcome {
         ffi::wxd_PrintData_SetPrinterName(data.0, name.as_ptr());
         ffi::wxd_PrintData_SetNoCopies(data.0, 1);
     }
-    let frame = crate::app::frame();
+    let frame = crate::dlg::over();
     let title = CString::new(job.title.as_str()).unwrap_or_default();
     let job = Rc::new(job);
     unsafe {

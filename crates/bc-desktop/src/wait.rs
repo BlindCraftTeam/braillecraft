@@ -8,7 +8,6 @@ use std::time::{Duration, Instant};
 
 use wxdragon::prelude::*;
 
-use crate::app;
 
 /// How long work goes on before its window shows.
 const QUIET: Duration = Duration::from_secs(2);
@@ -43,7 +42,7 @@ pub fn run<T: Send>(title: &str, text: &str, work: impl FnOnce() -> T + Send) ->
                 }
             } else if begun.elapsed() >= QUIET {
                 window = Some(
-                    ProgressDialog::builder(&app::frame(), &tr(title), &tr(text), 100)
+                    ProgressDialog::builder(&crate::dlg::over(), &tr(title), &tr(text), 100)
                         .with_style(ProgressDialogStyle::AppModal | ProgressDialogStyle::AutoHide | ProgressDialogStyle::ElapsedTime)
                         .build(),
                 );

@@ -1070,7 +1070,7 @@ fn state_text() -> String {
 /// Global, MCP Server: the server turned on or off now, its port, and whether it starts with the program.
 pub fn dialog() {
     let s = ControlSettings::load();
-    let d = crate::dlg::Dlg::open_xrc(&app::frame(), COMMAND_ID);
+    let d = crate::dlg::Dlg::open_xrc(&crate::dlg::over(), COMMAND_ID);
     if let Some(c) = named(&d, "CONTROL_RUNNING").and_then(|w| w.as_widget::<CheckBox>()) {
         c.set_value(port().is_some());
         c.set_focus();

@@ -219,7 +219,7 @@ fn label(d: &crate::dlg::Dlg, name: &str) -> String {
 /// Global, PDF Importer: the dialog, its checks on OK, and the settings kept when it closes with OK.
 pub fn dialog() {
     let s = PdfSettings::load();
-    let d = crate::dlg::Dlg::open_xrc(&crate::app::frame(), 3116);
+    let d = crate::dlg::Dlg::open_xrc(&crate::dlg::over(), 3116);
     check(&d, "SHOW_FOR_EACH_IMPORT", s.show_at_import);
     check(&d, "USE_PDF_A", s.pdf_a);
     check(&d, "DETECT_LEDGER_FORMAT", s.detect_ledgers);

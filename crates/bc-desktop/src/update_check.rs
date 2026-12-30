@@ -27,7 +27,6 @@ use std::time::Duration;
 
 use wxdragon::prelude::*;
 
-use crate::app;
 use crate::commands::message;
 use crate::settings_store;
 
@@ -292,7 +291,7 @@ pub fn at_start_up() {
 }
 
 fn ask(text: &str, yes: &str, no: &str) -> bool {
-    let d = MessageDialog::builder(&app::frame(), &tr(text), "BrailleCraft")
+    let d = MessageDialog::builder(&crate::dlg::over(), &tr(text), "BrailleCraft")
         .with_style(MessageDialogStyle::YesNo | MessageDialogStyle::IconQuestion)
         .build();
     d.set_yes_no_labels(&tr(yes), &tr(no));
@@ -412,7 +411,7 @@ fn install(kind: Kind, asset: Asset, sums: Option<String>, page: &str) {
         _ => std::env::temp_dir().join(&asset.name),
     };
     let total = asset.size.max(1);
-    let progress = ProgressDialog::builder(&app::frame(), "BrailleCraft", &bc_core::tr!("Downloading {}...", asset.name), 1000)
+    let progress = ProgressDialog::builder(&crate::dlg::over(), "BrailleCraft", &bc_core::tr!("Downloading {}...", asset.name), 1000)
         .with_style(ProgressDialogStyle::AppModal | ProgressDialogStyle::CanAbort | ProgressDialogStyle::AutoHide | ProgressDialogStyle::RemainingTime)
         .build();
     // The download runs on its own thread; this one keeps the progress window and its Cancel button live.

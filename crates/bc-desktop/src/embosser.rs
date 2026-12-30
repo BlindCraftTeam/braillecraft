@@ -798,7 +798,7 @@ pub fn layout_transend_page(page: &Dlg) {
 fn build_sheet(setup: &Setup, cat: &Catalog) -> (Dlg, Vec<Dlg>) {
     let pages = [(10001, bc_core::mark!("General")), (10002, bc_core::mark!("Device Settings")), (10003, bc_core::mark!("TranSend SE")), (10004, bc_core::mark!("Advanced"))];
     let title = bc_core::tr!("Embosser Setup - {}", if setup.shown_name().is_empty() { bc_core::tr!("Untitled Configuration") } else { setup.shown_name() });
-    let (sheet, p) = Dlg::sheet(&crate::app::frame(), 10000, &title, &pages);
+    let (sheet, p) = Dlg::sheet(&crate::dlg::over(), 10000, &title, &pages);
     // Configuration location (8, 9) and Default Form (10, 11) are at the same spot, and
     // Configuration location is shown (audit print-emboss E10); the setup's form follows its model.
     p[0].hide(10);

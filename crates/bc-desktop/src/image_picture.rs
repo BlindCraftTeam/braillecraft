@@ -116,7 +116,7 @@ pub fn dialog(bytes: &[u8], page: (u32, u32), setup: &str) -> Option<GdPicture> 
         typed: Cell::new(false),
         filling: Cell::new(false),
     });
-    let d = Rc::new(crate::dlg::Dlg::open_xrc(&crate::app::frame(), 2501));
+    let d = Rc::new(crate::dlg::Dlg::open_xrc(&crate::dlg::over(), 2501));
     if let Some(c) = choice(&d) {
         for r in &state.resolutions {
             c.append(&format!("{} mm", r.millimetres()));
