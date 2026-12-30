@@ -336,6 +336,10 @@ pub fn detect(name: &str, bytes: &[u8]) -> FileKind {
     if is_picture(bytes) {
         return FileKind::Picture;
     }
+    // A drawing has no text to read; Layout, Picture, Add puts it into a document.
+    if crate::picture::is_svg(bytes) {
+        return FileKind::Unsupported;
+    }
     if crate::idml::is_indd(bytes) {
         return FileKind::InDesign;
     }
@@ -834,6 +838,7 @@ mod tests {
         let bmp = b"BM\x36\0\0\0\0\0\0\0\x36\0\0\0\x28\0\0\0\x01\0\0\0";
         for bytes in [&b"\x89PNG\r\n\x1a\n"[..], b"\xff\xd8\xff\xe0", b"GIF89a", b"II\x2a\0\x08\0\0\0", b"MM\0\x2b", bmp] {
             assert_eq!(detect("scan", bytes), FileKind::Picture, "{bytes:?}");
+            assert_eq!(detect("drawing.svg", b"<svg xmlns=\"http://www.w3.org/2000/svg\"><title>A</title></svg>"), FileKind::Unsupported);
         }
         assert_eq!(detect("a.txt", b"BMW and other makes of car.\n"), FileKind::FormattedText);
         assert_eq!(refusal(FileKind::Picture), None);

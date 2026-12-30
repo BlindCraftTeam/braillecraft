@@ -105,6 +105,18 @@ static void watch_menus(wxWindow* w, wxd_Help_Fn fn, void* data) {
 }
 #endif
 
+// F1 reaches a window as a key and, on Windows, as the system's help request too, while the first is still answered (a
+// box may be open) or right after it: only the first of them counts.
+static void f1_once(wxd_Help_Fn fn, void* data) {
+    static bool busy = false;
+    static wxLongLong ended = 0;
+    if (busy || wxGetUTCTimeMillis() - ended < 500) return;
+    busy = true;
+    fn(data, -1);
+    busy = false;
+    ended = wxGetUTCTimeMillis();
+}
+
 extern "C" {
 
 void wxd_Window_OnHelp(wxd_Window_t* window, wxd_Help_Fn fn, void* data, wxd_Help_Free_Fn free_fn) {
@@ -112,7 +124,7 @@ void wxd_Window_OnHelp(wxd_Window_t* window, wxd_Help_Fn fn, void* data, wxd_Hel
     if (!w || !fn) return;
     w->Bind(wxEVT_CHAR_HOOK, [fn, data](wxKeyEvent& e) {
         if (e.GetKeyCode() == WXK_F1 && !e.ControlDown() && !e.ShiftDown() && !e.AltDown() && !e.MetaDown()) {
-            fn(data, -1);
+            f1_once(fn, data);
         } else {
             e.Skip();
         }
@@ -121,7 +133,8 @@ void wxd_Window_OnHelp(wxd_Window_t* window, wxd_Help_Fn fn, void* data, wxd_Hel
     // control's help comes from the control.
     w->Bind(wxEVT_HELP, [w, fn, data](wxHelpEvent& e) {
         const bool menu = e.GetEventObject() == w && e.GetId() != w->GetId();
-        fn(data, menu ? e.GetId() : -1);
+        if (menu) fn(data, e.GetId());
+        else f1_once(fn, data);
     });
 #if defined(__WXGTK__) || defined(__WXOSX__)
     if (w->IsTopLevel()) watch_menus(w, fn, data);
