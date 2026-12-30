@@ -82,6 +82,7 @@ pub mod print_geometry;
 pub mod printer_setup;
 pub mod range;
 mod rtf_lists;
+mod rtf_notes;
 mod list_css;
 pub mod rule_script;
 pub mod sgml;

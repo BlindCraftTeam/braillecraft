@@ -3310,6 +3310,10 @@ msgstr ""
 msgid "The document says its text is longer than the file."
 msgstr ""
 
+#: crates/bc-core/src/dxfile.rs
+msgid "This document was made by an older version and names a translation table that is no longer used. It has been given the table that took its place, and its initial style the code that keeps the older rules. Please check the translation."
+msgstr ""
+
 #: crates/bc-core/src/ebraille.rs
 #: ui-web/app.js
 msgid "eBraille exports should be reliably working to produce readable eBraille files, but the quality is not yet reliable. Any sample files sent to the support team will help us to improve the quality."

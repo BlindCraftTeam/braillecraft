@@ -853,10 +853,13 @@ function caretLine() {
 
 // The status line, as the desktop program shows it (bc_core::status): the current style, Page, Line and Column on the
 // laid-out pages (left out in coded view), the character at the caret, and Keys.
-// Gives the core the active document's page numbering and styles, which its pages are laid out with. A new document
+// Gives the core the active document's page numbering, styles and embosser setup, which its pages are laid out with. A new document
 // takes its template's, once its document file is made.
 function syncNumbering() {
   syncHyphenation();
+  // A braille document's pictures are laid out by its embosser setup.
+  const setup = doc.embosser ? loadSetup(doc.embosser) : null;
+  catalog?.set_pictures(setup ? JSON.stringify(setup) : "", !!doc.layout?.interpoint);
   if (doc.file) {
     core.set_page_numbering(Uint32Array.from(doc.file.page_numbers));
     doc.file.set_layout_styles();
@@ -2978,6 +2981,8 @@ async function print() {
   });
   if (result !== "ok") return;
   const pages = JSON.parse(core.page_lines(job.text ?? editorText(), doc.cells, doc.lines, braille, Int32Array.from(job.pages)));
+  // Bold, italic and underline are printed with the Print font only.
+  const runs = doc.view.font === "print" ? JSON.parse(core.page_runs(job.text ?? editorText(), doc.cells, doc.lines, braille, Int32Array.from(job.pages))) : [];
   const back = job.interline ? await documentEngine(true) : null;
   const area = $("print-area");
   area.replaceChildren();
@@ -3052,6 +3057,7 @@ async function print() {
       // A little under the paper's height, so that rounding never starts another sheet.
       page.style.height = `${paperH - 1}px`;
       const drawn = new Map((pictures[p] ?? []).map(([i, d]) => [i, d]));
+      const styled = new Map(runs[p] ?? []);
       for (const [i, line] of (lines ?? []).entries()) {
         // The interline print goes above its braille line.
         if (back?.e && line.trim()) {
@@ -3079,7 +3085,16 @@ async function print() {
         const text = document.createElement("span");
         text.className = "printed-text";
         text.style.width = `${doc.cells}ch`;
-        text.textContent = line || " ";
+        if (styled.has(i)) {
+          for (const [part, attribute] of styled.get(i)) {
+            const run = document.createElement("span");
+            if (attribute & 1) run.style.fontWeight = "bold";
+            if (attribute & 2) run.style.fontStyle = "italic";
+            if (attribute & 4) run.style.textDecoration = "underline";
+            run.textContent = part;
+            text.append(run);
+          }
+        } else text.textContent = line || " ";
         if (drawn.has(i)) {
           text.style.position = "relative";
           text.append(pictureCanvas(drawn.get(i)));
@@ -4780,6 +4795,8 @@ async function openBytes(name, bytes, recovered = null, choice = null) {
     const text = core.editor_load(d.running);
     setEditorText(d.braille ? fromNA(text) : text);
     if (d.braille) core.editor_convert(editorText());
+    // An older table's name becomes that of the table that took its place.
+    const older = d.take_newer_tables();
     // The first table's own companions, whatever the file names beside it.
     (await languages())?.settle(d);
     doc.file = d;
@@ -4794,6 +4811,7 @@ async function openBytes(name, bytes, recovered = null, choice = null) {
     editor.setSelectionRange(at, at);
     // The document's own embosser setup, page layout and Printer Setup page, as the file keeps them.
     const undefinedSetup = takeSetups(d);
+    if (older) await message(core.older_table_notice());
     if (undefinedSetup) await message(undefinedSetup);
     // A translation table this copy does not have: another is offered.
     await chooseMissingTable();

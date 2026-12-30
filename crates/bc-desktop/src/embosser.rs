@@ -215,13 +215,13 @@ pub fn remove_setup(name: &str) {
     changing(|setups| setups.retain(|s| s.shown_name() != name));
 }
 
-/// What the formatter takes from a document's setup (its name) for pictures (spec 39 section 5): its SeparateGraphics and
-/// whether its embosser is driven as an Index; (0, false) with no setup.
-pub fn picture_layout(setup: &str) -> (u8, bool) {
-    let Some(s) = load_setup(setup) else { return (0, false) };
+/// What the formatter takes from a document's setup (its name) for pictures (Setup::picture_layout), with the document's
+/// interpoint choice; nothing with no setup.
+pub fn picture_layout(setup: &str, interpoint: bool) -> (u8, bool, bool) {
+    let Some(s) = load_setup(setup) else { return (0, false, false) };
     CATALOG.with(|c| match c.borrow().as_ref() {
-        Some(Ok(cat)) => cat.model(&s.model).map_or((0, false), |m| (s.separate_graphics(m), s.driver(m).contains("Index"))),
-        _ => (0, false),
+        Some(Ok(cat)) => cat.model(&s.model).map_or((0, false, false), |m| s.picture_layout(m, interpoint)),
+        _ => (0, false, false),
     })
 }
 

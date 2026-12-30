@@ -223,7 +223,9 @@ impl RuleScript {
             folder: folder.map(Path::to_path_buf),
             files,
         };
-        s.load(data, 0, 0)?;
+        let mut rules = Vec::new();
+        s.load(data, 0, 0, &mut rules)?;
+        s.place(rules);
         Ok(s)
     }
 
@@ -233,7 +235,8 @@ impl RuleScript {
         RuleScript::from_bytes(&data, path.parent())
     }
 
-    fn load(&mut self, data: &[u8], default_state: i32, default_next: i32) -> Result<(), ScriptError> {
+    /// Reads a file's lines; its rules go to `rules` in the order they are given.
+    fn load(&mut self, data: &[u8], default_state: i32, default_next: i32, rules: &mut Vec<Rule>) -> Result<(), ScriptError> {
         for (n, line) in split_lines(data).into_iter().enumerate() {
             let line = if n == 0 { line.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(line) } else { line };
             let parsed = parse_line(line, default_state, default_next)?;
@@ -247,51 +250,53 @@ impl RuleScript {
                         Some(s) if self.waiting[s].is_none() && name.len() < 50 => {
                             self.waiting[s] = Some((name, state, next));
                         }
-                        _ => self.load_file(&name, state, next)?,
+                        _ => self.load_file(&name, state, next, rules)?,
                     }
                 }
-                Line::Rule(rule) => self.insert(rule),
+                Line::Rule(rule) => rules.push(rule),
             }
         }
         Ok(())
     }
 
-    fn load_file(&mut self, name: &str, state: i32, next: i32) -> Result<(), ScriptError> {
+    fn load_file(&mut self, name: &str, state: i32, next: i32, rules: &mut Vec<Rule>) -> Result<(), ScriptError> {
         if let Some(files) = &self.files {
             let data = files.get(name).cloned().ok_or_else(|| error(0x8C, &format!("{name}: not among the files given")))?;
-            return self.load(&data, state, next);
+            return self.load(&data, state, next, rules);
         }
         let path = match &self.folder {
             Some(f) => f.join(name),
             None => PathBuf::from(name),
         };
         let data = std::fs::read(&path).map_err(|e| error(0x8C, &format!("{}: {e}", path.display())))?;
-        self.load(&data, state, next)
+        self.load(&data, state, next, rules)
     }
 
-    /// Puts a rule in its list, in rule order (spec 20, "Rule order").
-    fn insert(&mut self, rule: Rule) {
-        let first = rule.matches[0] as usize;
-        let key = if rule.special && first < 2 { 256 + first } else { first };
-        let list = &mut self.lists[key];
-        let pos = list
-            .iter()
-            .position(|r| {
-                let pass = (r.state != 0 || rule.state >= 0)
-                    && ((r.state < 0 && rule.state == 0)
-                        || rule.state < r.state
-                        || (rule.state == r.state && rule.matches.len() < r.matches.len()));
-                !pass
-            })
-            .unwrap_or(list.len());
-        list.insert(pos, rule);
+    /// Puts rules, given in the order they were read, in their lists in rule order (spec 20, "Rule order"): states
+    /// above 0 first, the larger first, then those below 0, then state 0; the longer match first; the rule read later
+    /// first. Sorted together: the Chinese scripts have more than a hundred thousand rules.
+    fn place(&mut self, rules: Vec<Rule>) {
+        let mut new: Vec<Vec<Rule>> = vec![Vec::new(); self.lists.len()];
+        for rule in rules.into_iter().rev() {
+            let first = rule.matches[0] as usize;
+            new[if rule.special && first < 2 { 256 + first } else { first }].push(rule);
+        }
+        for (list, mut new) in self.lists.iter_mut().zip(new) {
+            if !new.is_empty() {
+                new.append(list);
+                new.sort_by_key(|r| (r.state == 0, std::cmp::Reverse((r.state, r.matches.len()))));
+                *list = new;
+            }
+        }
     }
 
     /// Loads the file waiting for `state`, the first time the run enters it.
     fn enter(&mut self, state: i32) -> Result<(), ScriptError> {
         if (1..=10).contains(&state) {
             if let Some((name, s, n)) = self.waiting[(state - 1) as usize].take() {
-                self.load_file(&name, s, n)?;
+                let mut rules = Vec::new();
+                self.load_file(&name, s, n, &mut rules)?;
+                self.place(rules);
             }
         }
         Ok(())

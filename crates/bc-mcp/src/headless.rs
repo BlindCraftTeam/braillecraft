@@ -162,6 +162,9 @@ pub struct Doc {
     pub dirty: bool,
     /// The document's music files (bc_core::music), as the document file's section.
     pub music: Vec<(usize, u16, Vec<u8>)>,
+    /// The document file it was read from, without its text: what this server does not use itself (the embosser setup
+    /// and layout, the contents settings, the saved view, the eBraille metadata, the embedded objects) is saved again.
+    file: Option<Box<DxDocument>>,
 }
 
 /// The Global, Printer Setup page size of a session: this server keeps no Global, Printer Setup of its own, so it is
@@ -359,7 +362,8 @@ impl Headless {
         };
         let files = self.files();
         let unknown = 0u8;
-        let page = code_page.unwrap_or("Windows-1252").to_string();
+        // The names are in capitals (bc_core::codepages).
+        let page = code_page.unwrap_or("WINDOWS-1252").to_uppercase();
         let template_text = match template {
             Some(t) => Some(self.template_text(t)?),
             None => None,
@@ -396,7 +400,10 @@ impl Headless {
         };
         match kind {
             FileKind::Document => {
-                let d = dxfile::read(&bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+                let mut d = dxfile::read(&bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+                if d.take_newer_tables() {
+                    *notice.borrow_mut() = Some(dxfile::OLDER_TABLE_NOTICE.into());
+                }
                 let braille = d.kind == DocumentKind::Braille;
                 Ok((braille, Shown::from_running(&d.text), Some(d)))
             }
@@ -487,6 +494,9 @@ impl Headless {
             doc.print_page_own = f.print_page.0 != 0 && f.print_page.1 != 0;
             if braille {
                 doc.print_page = (l, c);
+                if let Some(l) = &f.layout {
+                    (doc.cells, doc.lines) = (u32::from(l.cells), u32::from(l.lines));
+                }
             } else {
                 doc.lines = l;
                 doc.cells = c;
@@ -501,6 +511,7 @@ impl Headless {
             doc.caret = Shown::shown_place(&f.text, f.caret as usize).min(shown.text.chars().count());
             doc.anchor = doc.caret;
         }
+        doc.file = file.map(|f| Box::new(DxDocument { text: String::new(), ..f }));
         doc.shown = shown;
         doc.path = Some(path.clone());
         doc.name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -566,25 +577,30 @@ impl Headless {
         } else {
             d.tables.clone()
         };
+        let kind = if d.braille { DocumentKind::Braille } else { DocumentKind::Print };
+        // A translated document keeps the file's settings, setup and metadata, but not its view and objects.
+        let file = d.file.as_deref();
+        let same = file.filter(|f| f.kind == kind);
+        let short = |n: u32| n.min(u32::from(u16::MAX)) as u16;
+        let music = |s: &&(usize, u16, Vec<u8>)| s.0 == bc_core::music::SLOT && s.1 == bc_core::music::KIND;
         DxDocument {
-            kind: if d.braille { DocumentKind::Braille } else { DocumentKind::Print },
+            kind,
             version,
             page_numbering: d.numbering,
-            translated_line: false,
-            six_key: false,
+            translated_line: same.is_some_and(|f| f.translated_line),
+            six_key: same.is_some_and(|f| f.six_key),
             tables,
             text: d.shown.to_running(),
             styles: d.style_list.clone(),
             style_index: Vec::new(),
-            coded_view: false,
+            coded_view: same.is_some_and(|f| f.coded_view),
             hyphenation: d.hyphenation,
-            view_font: 0,
-            settings: Vec::new(),
-            embosser: String::new(),
-            // Of the optional sections the MCP server keeps only the music (no eBraille metadata).
-            sections: d.music.clone(),
-            layout: None,
-            ebraille: None,
+            view_font: same.map_or(0, |f| f.view_font),
+            settings: file.map(|f| f.settings.clone()).unwrap_or_default(),
+            embosser: file.map(|f| f.embosser.clone()).unwrap_or_default(),
+            sections: same.iter().flat_map(|f| &f.sections).filter(|s| !music(s)).chain(&d.music).cloned().collect(),
+            layout: file.and_then(|f| f.layout.clone()).map(|l| if d.braille { dxfile::DxLayout { cells: short(d.cells), lines: short(d.lines), ..l } } else { l }),
+            ebraille: file.and_then(|f| f.ebraille.clone()),
             caret: d.shown.running_place(d.caret).min(u32::MAX as usize) as u32,
             print_page: {
                 let (l, c) = if d.braille { d.print_page } else { (d.lines, d.cells) };
@@ -968,8 +984,9 @@ impl Headless {
         let stem = self.doc.name.rsplit_once('.').map(|(s, _)| s.to_string()).unwrap_or_else(|| self.doc.name.clone());
         self.doc.name = if stem.is_empty() { String::new() } else { format!("{stem}.{}", if to_braille { "brf" } else { "txt" }) };
         if to_braille {
-            self.doc.cells = 40;
-            self.doc.lines = 25;
+            // The page of the document's embosser layout, which goes with it into braille.
+            let page = self.doc.file.as_ref().and_then(|f| f.layout.as_ref()).map(|l| (u32::from(l.cells), u32::from(l.lines)));
+            (self.doc.cells, self.doc.lines) = page.unwrap_or((40, 25));
         }
         self.inspect()
     }
@@ -1079,13 +1096,20 @@ impl Headless {
                 let cells = params.get("cells").and_then(Value::as_u64).map_or(self.doc.cells, |c| c as u32);
                 let lines = params.get("lines").and_then(Value::as_u64).map_or(self.doc.lines, |l| l as u32);
                 let copies = params.get("copies").and_then(Value::as_u64).unwrap_or(1).max(1) as u32;
-                let pages = self.pages(Some(cells), Some(lines));
-                let sides: Vec<Option<Vec<String>>> = pages.iter().map(|p| Some(bc_core::picture::side_lines(p, |t| t.to_string()))).collect();
-                let port = params.get("port").and_then(Value::as_str).filter(|p| !p.is_empty());
                 let catalog = match params.get("embosser").and_then(Value::as_str).filter(|e| !e.is_empty()) {
                     Some(_) => Some(bc_core::embossers::Catalog::read(&self.dirs.embossers.join("embossers.txt"), None)?),
                     None => None,
                 };
+                let mut layout = self.layout(Some(cells), Some(lines));
+                let embosser = params.get("embosser").and_then(Value::as_str).unwrap_or_default();
+                if let Some((catalog, model)) = catalog.as_ref().and_then(|c| Some((c, bc_core::emboss_setup::find_model(c, embosser)?))) {
+                    let both = params.get("interpoint").and_then(Value::as_bool).unwrap_or(false);
+                    (layout.separate_graphics, layout.index_graphics, layout.interpoint_graphics) =
+                        bc_core::emboss_setup::Setup::for_model(catalog, embosser, false).picture_layout(model, both);
+                }
+                let pages = format::format(&self.doc.shown, &layout, Some(&self.doc.styles));
+                let sides: Vec<Option<Vec<String>>> = pages.iter().map(|p| Some(bc_core::picture::side_lines(p, |t| t.to_string()))).collect();
+                let port = params.get("port").and_then(Value::as_str).filter(|p| !p.is_empty());
                 let bytes = emboss_job(catalog.as_ref(), &params, &self.doc.name, &sides, cells, lines, copies)?;
                 let mut result = json!({"bytes": bytes.len(), "pages": pages.len(), "base64": crate::base64(&bytes)});
                 if let Some(port) = port {
@@ -1181,6 +1205,7 @@ impl Doc {
             template: String::new(),
             styles: StyleTable::default(),
             music: Vec::new(),
+            file: None,
             style_list: Vec::new(),
             numbering: [0; 5],
             hyphenation: 2,

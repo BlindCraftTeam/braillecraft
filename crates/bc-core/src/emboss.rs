@@ -529,8 +529,7 @@ impl Writer<'_> {
     /// form with n at place 27 of 40), then ESC 1; leaving it, ESC ]. A Mountbatten sends {GF} at any change. A
     /// VersaPoint, Paragon or ET (VPGraphics or ETMediumResGraphics) sends ESC 1 for 2.5 and 2.0 mm, ESC 6 for 1.6 mm
     /// with ETHighResGraphics (else ESC 1), ESC ] for text. Any other model sends nothing.
-    /// INFERENCE: the setup's Customize field (another place and count for the SI form) is not kept by
-    /// BrailleCraft, so its defaults are used.
+    /// The Customize dialog has no field for another place and count of the SI form, so its defaults are used.
     fn switch(&mut self, mode: u8) {
         let g = &self.o.graphics;
         let old = std::mem::replace(&mut self.mode, mode);

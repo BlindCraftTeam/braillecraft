@@ -38,7 +38,8 @@ when one is set.</p>
 
 <h2>What happens next</h2>
 <p>A BrailleCraft document (.dxp for print, .dxb for braille) opens as it was saved, with its own tables, styles and
-settings. A PEF file or a MusicXML score opens at once as a braille document.</p>
+settings. When an old document names a translation table that is no longer used, it gets the table that took its
+place, and a message says so. A PEF file or a MusicXML score opens at once as a braille document.</p>
 <p>Any other file goes through the Import File dialog first:</p>
 <ul>
 <li><strong>Template</strong>: the template the new document takes. The buttons are those of
@@ -52,7 +53,8 @@ wrong. OK is not available while Unsupported file format is chosen.</li>
 written in. BrailleCraft remembers the last one chosen.</li>
 <li><strong>Braille Encoding</strong>: shown for coded braille, formatted braille (as braille or as print) and
 Orbit Reader files. The braille
-encoding the file was written in. BrailleCraft remembers the last one chosen.</li>
+encoding a formatted braille file was written in. Coded braille and Orbit Reader files are always read as North
+American ASCII braille. BrailleCraft remembers the last one chosen.</li>
 </ul>
 <p>OK reads the file into a new document; Cancel opens nothing.</p>
 <p>Formatted braille may be laid out again as it comes in, and a notice says so. To keep its lines and pages as they

@@ -982,7 +982,7 @@ impl App {
     /// document), the first page whose number is shown, and its styles; with a key that changes when any of them does.
     pub fn page_layout(&self, i: usize) -> (u64, bc_core::format::Layout, bc_core::engine::StyleTable) {
         let d = &self.docs[i];
-        layout_for(d.cells, d.lines, d.page_numbers, d.kind == DocKind::Braille, &d.styles, d.hyphen, &d.embosser)
+        layout_for(d.cells, d.lines, d.page_numbers, d.kind == DocKind::Braille, &d.styles, d.hyphen, &d.embosser, d.layout.interpoint)
     }
 
     /// Gives document `i`'s editing window its rows, line numbers and caret; the document is laid out again first
@@ -1189,7 +1189,7 @@ mod tests {
 }
 
 /// What a document is laid out by, from its cells per line, lines per page, page numbers, kind, styles and
-/// hyphenation, and its embosser setup's name; with a key that changes when any of them does. A new document is laid out with this once, so a book
+/// hyphenation, its embosser setup's name and its interpoint choice; with a key that changes when any of them does. A new document is laid out with this once, so a book
 /// is not laid out a second time at its first show (plan line L1).
 pub fn layout_for(
     cells: u32,
@@ -1199,12 +1199,13 @@ pub fn layout_for(
     styles: &[Style],
     hyphen: Hyphen,
     embosser: &str,
+    interpoint: bool,
 ) -> (u64, bc_core::format::Layout, bc_core::engine::StyleTable) {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
     // A braille document's pictures follow its embosser setup (spec 39 section 5).
-    let (separate, index) = if braille { crate::embosser::picture_layout(embosser) } else { (0, false) };
-    (cells, lines, page_numbers, braille, styles, hyphen, separate, index).hash(&mut h);
+    let (separate, index, both) = if braille { crate::embosser::picture_layout(embosser, interpoint) } else { (0, false, false) };
+    (cells, lines, page_numbers, braille, styles, hyphen, separate, index, both).hash(&mut h);
     let (cells, lines) = (cells.max(1) as usize, lines.max(1) as usize);
     let mut layout = if braille {
         bc_core::format::Layout::braille(cells, lines)
@@ -1219,6 +1220,7 @@ pub fn layout_for(
     layout.first_number_shown = page_numbers[4].max(1) as usize;
     layout.separate_graphics = separate;
     layout.index_graphics = index;
+    layout.interpoint_graphics = both;
     // The document's hyphenation table (spec 36).
     layout.hyphen = crate::translation::hyphen_table(hyphen.code() as u8, !braille);
     (h.finish(), layout, crate::translation::style_table(styles))

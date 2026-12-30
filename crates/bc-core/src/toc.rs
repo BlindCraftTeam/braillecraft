@@ -271,13 +271,23 @@ pub fn parse(text: &str) -> Result<Vec<TocStyle>, TocError> {
 
 // ------------------------------------------------------------------ a document's settings
 
-/// The settings block of a document file, or a new document's when `s` is not one.
+/// The settings block of a document file, or a new document's when `s` is not one. A block whose lowest level (+86) is
+/// 0 comes from before the contents settings: it takes a new document's, with contents style 2 for the French tables
+/// (FUN_008800a0, FUN_00882560).
 fn block(s: &[u8]) -> std::borrow::Cow<'_, [u8]> {
-    if s.len() >= 88 {
-        std::borrow::Cow::Borrowed(s)
-    } else {
-        std::borrow::Cow::Owned(crate::dxfile::new_settings())
+    if s.len() < 88 {
+        return std::borrow::Cow::Owned(crate::dxfile::new_settings());
     }
+    if s[86..88] != [0, 0] {
+        return std::borrow::Cow::Borrowed(s);
+    }
+    let mut own = s.to_vec();
+    own[64..88].copy_from_slice(&crate::dxfile::new_settings()[64..88]);
+    let table = s[32..40].split(|&b| b == 0).next().unwrap_or_default();
+    if table.eq_ignore_ascii_case(b"franc") || table.eq_ignore_ascii_case(b"francu") {
+        own[65] = 2;
+    }
+    std::borrow::Cow::Owned(own)
 }
 
 /// A document's Table of Contents settings from its settings block (+64 to +87, spec 05-B): its contents style
@@ -313,8 +323,8 @@ pub fn from_settings(s: &[u8]) -> (i64, TocStyle) {
 /// Puts the contents style number in a settings block, and with `own` the document's own values: all but the page
 /// numbers kind (+84), which the dialog never stores (B14.7). An empty block becomes a new document's first.
 pub fn put_settings(s: &mut Vec<u8>, number: i64, own: Option<&TocStyle>) {
-    if s.len() < 88 {
-        *s = crate::dxfile::new_settings();
+    if let std::borrow::Cow::Owned(own) = block(s) {
+        *s = own;
     }
     s[64..66].copy_from_slice(&(number.clamp(-1, 0x7fff) as i16).to_be_bytes());
     let Some(t) = own else { return };
@@ -925,6 +935,13 @@ mod tests {
         assert_eq!(n, -1);
         assert_eq!(back, TocStyle { name: CUSTOM.into(), ..own });
         assert_eq!(from_settings(&[]).0, 1);
+        // A file from before these settings holds zeros in their place.
+        let mut before = vec![0u8; s.len()];
+        assert_eq!(from_settings(&before), from_settings(&[]));
+        before[32..38].copy_from_slice(b"francu");
+        assert_eq!(from_settings(&before).0, 2);
+        put_settings(&mut before, 1, None);
+        assert_eq!(from_settings(&before), from_settings(&[]));
         let begin = |n: &str| (n == "h1").then(|| "\u{1c}hds\u{1f}".to_string());
         assert_eq!(missing_rp_codes(begin), Some(0));
         assert_eq!(missing_rp_codes(|n| (n == "h1.").then(|| "\u{1c}rps1\u{1f}".to_string())), None);

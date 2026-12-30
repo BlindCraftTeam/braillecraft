@@ -496,6 +496,40 @@ pub fn older_table_names(tables: &[String; 4], in_force: impl Fn(&str) -> bool) 
     out
 }
 
+/// What is said when a document that is opened names a table no longer used (message 3752).
+pub const OLDER_TABLE_NOTICE: &str = crate::mark!(
+    "This document was made by an older version and names a translation table that is no longer used. It has been given the table that took its place, and its initial style the code that keeps the older rules. Please check the translation."
+);
+
+impl DxDocument {
+    /// The other way round, when a document is opened (FUN_008a0790): an older print-to-braille table becomes the one
+    /// that took its place, and the code that keeps the older rules goes into the document's "initial" style. Gives
+    /// whether it did, for OLDER_TABLE_NOTICE.
+    pub fn take_newer_tables(&mut self) -> bool {
+        let named = |k: usize| self.tables[k].trim();
+        let Some((_, _, new, new_scan, code)) =
+            OLDER_TABLES.into_iter().find(|t| named(0).eq_ignore_ascii_case(t.0) && (t.1.is_empty() || named(1).eq_ignore_ascii_case(t.1)))
+        else {
+            return false;
+        };
+        self.tables[0] = new.to_string();
+        if !new_scan.is_empty() {
+            self.tables[1] = new_scan.to_string();
+        }
+        let codes = format!("{}{code}{}", crate::doctext::OPEN, crate::doctext::CLOSE);
+        match self.styles.iter_mut().find(|s| s.0.eq_ignore_ascii_case("initial")) {
+            Some(style) if codes_hold(&style.1, code) => {}
+            Some(style) => style.1.push_str(&codes),
+            None => {
+                // The place of its codes, as every name's (style_index), is the next one.
+                self.style_index.push(self.styles.len() as u16);
+                self.styles.push(("initial".to_string(), codes, String::new()));
+            }
+        }
+        true
+    }
+}
+
 /// Whether `codes` (the document's initial codes) hold `word` anywhere, A to Z matched without case (spec 04d-C):
 /// "g1l" is found in "[G1L]" and in "[g1lx]" alike.
 pub fn codes_hold(codes: &str, word: &str) -> bool {
@@ -1084,6 +1118,15 @@ mod tests {
         assert_eq!(older_table_names(&t("BRITIC", "ENGDXP"), |c| c == "caplv1"), t("BRITIC", "ENGDXN"));
         // The scan table must match where the list names one.
         assert_eq!(older_table_names(&t("BRITIC", "OTHER"), |_| true), t("BRITIC", "OTHER"));
+        // Opened again it has the newer name, and the code in its initial style, once.
+        let mut old = DxDocument { tables: t("nlaaup", "NLADXP"), styles: vec![("h1.".into(), String::new(), String::new())], style_index: vec![0], ..with_page_info() };
+        assert!(old.take_newer_tables());
+        assert_eq!(old.tables, t("NLAACP", "NLADXP"));
+        assert_eq!(old.styles[1], ("initial".to_string(), "\u{1c}g1l\u{1f}".to_string(), String::new()));
+        assert_eq!(read(&write(&old)).unwrap().styles.iter().find(|s| s.0 == "initial"), Some(&old.styles[1]));
+        old.tables = t("NLAAUP", "NLADXP");
+        assert!(old.take_newer_tables() && old.styles.len() == 2 && codes_hold(&old.styles[1].1, "g1l"));
+        assert!(!old.take_newer_tables());
     }
 
     #[test]

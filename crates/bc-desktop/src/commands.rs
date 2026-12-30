@@ -1553,13 +1553,14 @@ pub(crate) fn open_dx_document(path: &Path) -> Option<u64> {
         message(&unable_to_open(path));
         return None;
     };
-    let doc = match bc_core::dxfile::read(&bytes) {
+    let mut doc = match bc_core::dxfile::read(&bytes) {
         Ok(d) => d,
         Err(e) => {
             message(&e.to_string());
             return None;
         }
     };
+    let older = doc.take_newer_tables();
     let braille = doc.kind == bc_core::DocumentKind::Braille;
     // The file's codes are codes and its brackets text. Braille is stored in North American ASCII braille; it is
     // shown in the encoding chosen in Internationalization.
@@ -1635,6 +1636,9 @@ pub(crate) fn open_dx_document(path: &Path) -> Option<u64> {
         a.apply_view();
         a.set_title();
     });
+    if older {
+        message(bc_core::dxfile::OLDER_TABLE_NOTICE);
+    }
     if let Some(text) = undefined_setup {
         message(&text);
     }
@@ -2203,7 +2207,7 @@ fn han_settings(o: &mut bc_core::word::Options) {
 /// Text typed or pasted into the print document `d` at its selection, with its Chinese
 /// characters written out as a file's are when it is opened (bc_core::import_chain::han_written): by the table when
 /// Global, Word Importer says so, else in that dialog's language. The rule script is read at the first Chinese
-/// character (a few seconds) and kept.
+/// character and kept.
 pub(crate) fn han_written(text: &str, d: &crate::app::Doc) -> String {
     use bc_core::import_chain::{self, Files};
     thread_local! {
@@ -3798,8 +3802,7 @@ struct EmbossProgress {
 
 impl EmbossProgress {
     /// Opens the window over the main window, centred across and a third of the way down, with the job's name in
-    /// label 11. INFERENCE: whether a page label is ever given in place of the page number is not known; the
-    /// number is shown.
+    /// label 11.
     fn open(name: &str) -> EmbossProgress {
         let d = open_dialog(28000, None);
         d.set_text(11, name);
@@ -6352,8 +6355,8 @@ fn table_of_contents() {
     }
     toc_rp_check();
     let Some(t) = toc_dialog() else { return };
-    let Some((shown, caret, cells, lines, numbers, styles, hyphen, embosser)) =
-        app::with(|a| a.doc().map(|d| (d.shown(), d.caret(), d.cells, d.lines, d.page_numbers, d.styles.clone(), d.hyphen, d.embosser.clone())))
+    let Some((shown, caret, cells, lines, numbers, styles, hyphen, embosser, interpoint)) =
+        app::with(|a| a.doc().map(|d| (d.shown(), d.caret(), d.cells, d.lines, d.page_numbers, d.styles.clone(), d.hyphen, d.embosser.clone(), d.layout.interpoint)))
     else {
         return;
     };
@@ -6365,7 +6368,7 @@ fn table_of_contents() {
         left: style_end(bc_core::toc::LEFT_STYLE).unwrap_or_default(),
         right: style_end(bc_core::toc::RIGHT_STYLE).unwrap_or_default(),
     };
-    let (_, layout, table) = app::layout_for(cells, lines, numbers, true, &styles, hyphen, &embosser);
+    let (_, layout, table) = app::layout_for(cells, lines, numbers, true, &styles, hyphen, &embosser, interpoint);
     let g = bc_core::toc::generate(&shown, caret, &t, &headings, cells as usize, &mut |s| bc_core::format::format(s, &layout, Some(&table)));
     if g.missing_print {
         message(bc_core::toc::NO_PRINT_NUMBERS);

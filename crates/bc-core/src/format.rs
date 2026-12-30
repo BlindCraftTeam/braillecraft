@@ -110,6 +110,9 @@ pub struct Layout {
     /// is driven as an Index, which gives each picture one line more (spec 39 section 5).
     pub separate_graphics: u8,
     pub index_graphics: bool,
+    /// The document is embossed in interpoint: a picture's dots leave no room for braille on the other side, so a
+    /// picture goes on the front of a sheet only.
+    pub interpoint_graphics: bool,
 }
 
 impl Layout {
@@ -126,6 +129,7 @@ impl Layout {
             hyphen: None,
             separate_graphics: 0,
             index_graphics: false,
+            interpoint_graphics: false,
         }
     }
 
@@ -2037,7 +2041,8 @@ impl Formatter {
         Some(match self.print_since {
             _ if self.leaf.1 => n.clone(),
             0 => n.clone(),
-            k => format!("{}{n}", (b'a' + ((k - 1) % 26) as u8) as char),
+            // A capital letter: small in a braille document's own characters.
+            k => format!("{}{n}", ((if self.layout.braille { b'a' } else { b'A' }) + ((k - 1) % 26) as u8) as char),
         })
     }
 
@@ -2783,9 +2788,9 @@ impl Formatter {
     /// A [gd~] picture (pgifmt case 0x9a, spec 39 section 5): a new page before it when the setup asks and the page
     /// has begun; its height in lines (one more on an Index), cut to a page at a page's top; to the next page whole
     /// when it does not fit; its lines, which carry the picture and no cells; a new page after it when the setup asks.
-    /// INFERENCE: the interpoint rule that keeps a picture off a back side is not followed (spec 39 STILL UNKNOWN 5).
+    /// In interpoint a picture that would stand on the back of a sheet goes to the next front, the text after it too.
     /// [lg~TEXT] letter graphics (case 0xa3) the same way, two lines a row, without the setup's new pages and the
-    /// Index line.
+    /// Index line. (The reference drops letter graphics that come on a back; ours are kept, on the next front.)
     fn picture(&mut self, code: &str) {
         let Some(p) = crate::picture::Picture::parse(code) else { return };
         let dots = matches!(p, crate::picture::Picture::Dots(_));
@@ -2796,11 +2801,17 @@ impl Formatter {
         if !self.page.is_empty() && separate & 1 != 0 {
             self.finish_page();
         }
+        if self.layout.interpoint_graphics && self.pages.len() % 2 == 1 {
+            self.finish_page();
+        }
         let mut count = p.height_lines() + usize::from(dots && self.layout.index_graphics);
         if self.page.is_empty() {
             count = count.min(self.capacity());
         } else if count > self.capacity().saturating_sub(self.page.len()) {
             self.finish_page();
+            if self.layout.interpoint_graphics {
+                self.finish_page();
+            }
         }
         let shared = std::sync::Arc::new(p);
         for _ in 0..count {
@@ -3646,7 +3657,8 @@ impl Formatter {
                     Some('C') => Some(Mode::Centre),
                     Some('L') => Some(Mode::Left),
                     Some('R') => Some(Mode::Right),
-                    _ => self.next_mode,
+                    // Without a letter the lines go on as they are now.
+                    _ => self.next_mode.map(|_| self.mode),
                 };
                 if name == "ind" {
                     self.reopen = true;
@@ -3836,11 +3848,14 @@ impl Formatter {
                         m -= 1;
                     }
                     let m = m.min(l);
-                    if l > 0 && self.lines_after() < l {
-                        self.break_page();
-                        return;
+                    // With no lines asked for, the lines an earlier block keeps blocks with it for stand.
+                    if l > 0 {
+                        if self.lines_after() < l {
+                            self.break_page();
+                            return;
+                        }
+                        self.attach = if m < 1 { 0 } else { self.page.len() + 1 + m as usize };
                     }
-                    self.attach = if m < 1 { 0 } else { self.page.len() + 1 + m as usize };
                 }
                 self.keep_depth = self.keep_depth.saturating_sub(1);
                 if name != "kbe" || self.end_next {
@@ -5533,6 +5548,17 @@ mod tests {
         l.separate_graphics = 2;
         let pages = format(&m("[gd~vp:c3x2~ab{{c{]cd"), &l, None);
         assert_eq!(texts(&pages[1])[0], "cd");
+        // In interpoint a picture stays off the back of a sheet: from page 1 it goes to page 3 when it does not fit,
+        // and from page 2 to page 3.
+        let mut l = Layout::braille(10, 3);
+        l.interpoint_graphics = true;
+        for text in ["a\nb\n[gd~vp:c3x2~ab{{c{]cd", "a\n[pg]b\n[gd~vp:c3x2~ab{{c{]cd"] {
+            let laid = format(&m(text), &l, None);
+            assert_eq!(laid.len(), 3, "{text}");
+            assert!(laid[..2].iter().all(|p| p.lines.iter().all(|x| x.graphic.is_none())), "{text}");
+            assert!(laid[2].lines[..2].iter().all(|x| x.graphic.is_some()), "{text}");
+            assert_eq!(texts(&laid[2])[2], "cd", "{text}");
+        }
         // The rows a job sends: once, on the picture's first line.
         let rows = crate::picture::side_lines(&pages[0], |t| t.to_string());
         assert_eq!(rows[..2], [crate::picture::graphic_line(2, 1, "ab "), crate::picture::graphic_line(2, 1, " c ")]);
@@ -5627,6 +5653,9 @@ mod tests {
         let pages = format(&m("a [lea]5 b c\nd\ne"), &layout, None);
         assert_eq!(texts(&pages[0]), ["a", &format!("{}5", "-".repeat(19)), "b c", "d"]);
         assert_eq!(texts(&pages[1])[0], format!("e{}a5", " ".repeat(17)));
+        // The letter is a capital in a print document.
+        let pages = format(&m("a [lea]5 b c\nd\ne"), &Layout { braille: false, ..layout.clone() }, None);
+        assert!(texts(&pages[1])[0].ends_with("A5"), "{:?}", texts(&pages[1]));
         // At the top of a page whose print number goes at the top: only in the corner.
         let pages = format(&m("[lea]7 x"), &layout, None);
         assert_eq!(texts(&pages[0])[0], format!("x{}7", " ".repeat(18)));
@@ -5736,6 +5765,11 @@ mod tests {
         // A block that fits stays.
         let pages = format(&m("a[kps]b[kpe]c"), &Layout::braille(10, 4), None);
         assert_eq!(texts(&pages[0]), ["a", "b", "c", ""]);
+        // The blocks within four lines of a heading are kept with it, the second one too when the first asks for no
+        // lines of its own: all go to the next page together.
+        let pages = format(&m("a\nb\n[kps]H[kpe4:4][kps]c[kpe][kps]d\ne\nf[kpe]"), &Layout::braille(10, 6), None);
+        assert_eq!(texts(&pages[0])[..3], ["a", "b", ""]);
+        assert_eq!(texts(&pages[1])[..5], ["H", "c", "d", "e", "f"]);
     }
 
     #[test]

@@ -1202,7 +1202,7 @@ pub fn has_han(text: &str) -> bool {
 }
 
 /// Typed or pasted text with its Chinese characters written as an imported file's are: the Han script (`script`,
-/// the rule script `HAN_SCRIPT`, which the caller keeps loaded: reading it takes seconds) from the state
+/// the rule script `HAN_SCRIPT`, which the caller keeps loaded: reading it takes part of a second) from the state
 /// `han_start_state` gives, so Pinyin for Mandarin. The script puts a space before each word; the one that would
 /// stand after a space or at a line's start is left out, as the import's space rules do, and so is the one at the
 /// text's own start when `after_break` says the text goes in after a space, at a line's start or at the document's.

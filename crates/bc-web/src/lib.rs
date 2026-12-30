@@ -1672,6 +1672,11 @@ pub struct Document(DxDocument);
 
 #[wasm_bindgen]
 impl Document {
+    /// Gives a document opened with an older table's name the table that took its place; true when it had one.
+    pub fn take_newer_tables(&mut self) -> bool {
+        self.0.take_newer_tables()
+    }
+
     /// True for a braille document, false for a print document.
     #[wasm_bindgen(getter)]
     pub fn braille(&self) -> bool {
@@ -2956,6 +2961,37 @@ pub fn page_lines(text: &str, cells: u32, lines: u32, braille: bool, pages: Vec<
     serde_json::Value::Array(out).to_string()
 }
 
+/// The bold, italic and underline of those pages, as JSON: for each page, [[line, [[text, attribute], ...]], ...] of the
+/// lines that have any, in runs of one attribute (1 bold, 2 italic, 4 underline together), as File, Print draws them.
+#[wasm_bindgen]
+pub fn page_runs(text: &str, cells: u32, lines: u32, braille: bool, pages: Vec<i32>) -> String {
+    let laid = laid_out(text, cells, lines, braille);
+    let attributes = bc_core::format::text_attributes(&shown_of(text));
+    let side = |p: &bc_core::format::Page| -> serde_json::Value {
+        let mut out = Vec::new();
+        for (i, line) in p.lines.iter().enumerate() {
+            let mut runs: Vec<(String, u8)> = Vec::new();
+            for (k, c) in line.text.chars().enumerate() {
+                let attr = line.sources.get(k).and_then(|s| attributes.get(s).copied()).unwrap_or(0);
+                match runs.last_mut().filter(|r| r.1 == attr) {
+                    Some(run) => run.0.push(c),
+                    None => runs.push((c.to_string(), attr)),
+                }
+            }
+            if runs.iter().any(|r| r.1 != 0) {
+                out.push(serde_json::json!([i, runs]));
+            }
+        }
+        out.into()
+    };
+    let out: Vec<serde_json::Value> = if pages.is_empty() {
+        laid.iter().map(side).collect()
+    } else {
+        pages.iter().map(|&i| usize::try_from(i).ok().and_then(|i| laid.get(i)).map_or_else(|| serde_json::json!([]), side)).collect()
+    };
+    serde_json::Value::Array(out).to_string()
+}
+
 /// Save As PDF (`kind` "pdf") and Save As Word of a braille document ("docx"), plan line D9: the document's pages
 /// as File, Print draws them (bc_core::pdf_export, docx_braille), laid out `cells` by `lines`. `options` is JSON:
 /// "title", "view" (the view font: 0 print, 1 braille, 2 SimBraille), "face" (the printing face), "size" (points; 0
@@ -3020,16 +3056,21 @@ pub fn read_document(bytes: &[u8]) -> Result<Document, JsError> {
     dxfile::read(bytes).map(Document).map_err(error)
 }
 
+/// What is said when Document::take_newer_tables changed a document's tables.
+#[wasm_bindgen]
+pub fn older_table_notice() -> String {
+    dxfile::OLDER_TABLE_NOTICE.to_string()
+}
+
 thread_local! {
     /// The active document's page numbering (the five values of Document, Page Numbering), which its pages are laid
     /// out with.
     static NUMBERING: std::cell::Cell<[u32; 5]> = const { std::cell::Cell::new([0; 5]) };
     /// The active document's hyphenation table (Document, Hyphen Table), which its pages are laid out with.
     static HYPHEN: std::cell::RefCell<Option<bc_core::hyphen::HyphenTable>> = const { std::cell::RefCell::new(None) };
-    /// The embosser setup's SeparateGraphics and whether it drives an Index, which a braille document's pictures
-    /// are laid out with (spec 39 section 5); set by each embossing job's setup.
-    /// shortcut: the last job's setup, not the default one; upgrade when the web keeps a default setup in the core.
-    static PICTURES: std::cell::Cell<(u8, bool)> = const { std::cell::Cell::new((0, false)) };
+    /// What the active document's embosser setup says of a braille document's pictures (Setup::picture_layout), which
+    /// its pages are laid out with (spec 39 section 5).
+    static PICTURES: std::cell::Cell<(u8, bool, bool)> = const { std::cell::Cell::new((0, false, false)) };
 }
 
 /// Layout, Picture, Add (spec 39 section 1.3): the pictures of picture file `name`'s bytes, each with description
@@ -3370,7 +3411,7 @@ fn page_layout(cells: u32, lines: u32, braille: bool) -> bc_core::format::Layout
     layout.first_number_shown = n[4].max(1) as usize;
     layout.hyphen = HYPHEN.with(|h| h.borrow().clone());
     if braille {
-        (layout.separate_graphics, layout.index_graphics) = PICTURES.with(|p| p.get());
+        (layout.separate_graphics, layout.index_graphics, layout.interpoint_graphics) = PICTURES.with(|p| p.get());
     }
     layout
 }
@@ -3710,7 +3751,7 @@ impl Embossers {
     ) -> Result<(bc_core::emboss::Options, Vec<Option<Vec<String>>>, bc_core::emboss::Sides), JsError> {
         let (s, l) = parse(setup, layout)?;
         let model = find_model(&self.0, &s.model).ok_or_else(|| JsError::new("Embosser not found."))?;
-        PICTURES.with(|p| p.set((s.separate_graphics(model), s.driver(model).contains("Index"))));
+        PICTURES.with(|p| p.set(s.picture_layout(model, l.interpoint)));
         let laid = laid_out(text, cells, lines, braille);
         let side = |p: &bc_core::format::Page| bc_core::picture::side_lines(p, |t| t.to_string());
         let sides: Vec<Option<Vec<String>>> = if pages.is_empty() {
@@ -3834,6 +3875,14 @@ impl Embossers {
     /// The document's name and the date and time (the month from 1) a banner page has.
     pub fn set_banner(&self, title: &str, year: i32, month: u32, day: u32, hour: u32, minute: u32) {
         BANNER.set((title.to_string(), bc_core::emboss_banner::date(year, month, day, hour, minute)));
+    }
+
+    /// Gives the core the active document's embosser setup (empty for none) and its interpoint choice, which a braille
+    /// document's pictures are laid out by.
+    pub fn set_pictures(&self, setup: &str, interpoint: bool) {
+        let of = serde_json::from_str::<Setup>(setup).ok();
+        let now = of.as_ref().and_then(|s| Some(s.picture_layout(find_model(&self.0, &s.model)?, interpoint)));
+        PICTURES.with(|p| p.set(now.unwrap_or_default()));
     }
 
     /// Whether a job through this setup and layout is embossed in two passes, fronts then backs (spec 25 19.1): a
@@ -4587,6 +4636,8 @@ mod tests {
     #[test]
     fn pages_take_the_documents_styles() {
         let text = "[es~h1.]One[ee~h1.][es~para.]Two[ee~para.][es~para.]Three[ee~para.]";
+        let runs: serde_json::Value = serde_json::from_str(&page_runs("a [fts~b]b[fts~i]c[fte~b][fte~i] d", 40, 25, false, Vec::new())).unwrap();
+        assert_eq!(runs[0], serde_json::json!([[0, [["a ", 0], ["b", 1], ["c", 3], [" d", 0]]]]));
         let lines = || page_lines(text, 40, 25, false, Vec::new());
         clear_layout_styles();
         assert!(lines().contains("OneTwoThree"), "{}", lines());

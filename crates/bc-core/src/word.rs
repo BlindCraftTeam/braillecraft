@@ -407,14 +407,23 @@ pub struct Package {
     pub parts: Vec<Part>,
 }
 
+/// A part without the text deleted or moved away with changes tracked, as a .doc and an .odt file are read. My choice:
+/// the original's stylesheet has no rule for it, so the text would stand in the document again.
+fn without_deleted(mut e: Element) -> Element {
+    e.children.retain(|c| !matches!(c, Node::Element(e) if matches!(e.name.as_str(), "w:del" | "w:moveFrom")));
+    e.children = e.children.into_iter().map(|c| if let Node::Element(e) = c { Node::Element(without_deleted(e)) } else { c }).collect();
+    e
+}
+
 impl Package {
     pub fn open(bytes: &[u8]) -> Result<Package, String> {
         let parts = docx::parts(bytes)?;
-        let document = docx::xml_part(&parts, "word/document.xml")?.ok_or(crate::mark!("This is not a Word document (no word/document.xml)."))?;
+        let text = |name: &str| docx::xml_part(&parts, name).map(|p| p.map(without_deleted));
+        let document = text("word/document.xml")?.ok_or(crate::mark!("This is not a Word document (no word/document.xml)."))?;
         Ok(Package {
             rels: docx::xml_part(&parts, "word/_rels/document.xml.rels")?,
-            footnotes: docx::xml_part(&parts, "word/footnotes.xml")?,
-            endnotes: docx::xml_part(&parts, "word/endnotes.xml")?,
+            footnotes: text("word/footnotes.xml")?,
+            endnotes: text("word/endnotes.xml")?,
             comments: docx::xml_part(&parts, "word/comments.xml")?,
             styles: docx::xml_part(&parts, "word/styles.xml")?,
             numbering: docx::xml_part(&parts, "word/numbering.xml")?,
@@ -433,7 +442,7 @@ impl Package {
     /// A part named by a relationship, under word/.
     fn rel_part(&self, id: &str) -> Option<Element> {
         let (target, _) = self.rel(id)?;
-        docx::xml_part(&self.parts, &docx::target_name("word/", target)).ok().flatten()
+        docx::xml_part(&self.parts, &docx::target_name("word/", target)).ok().flatten().map(without_deleted)
     }
 
     /// The name of a style by its id (styles.xml), else the id.
@@ -2533,6 +2542,12 @@ mod tests {
     }
 
     const MAP: &str = "BuiltIn \"Normal\"\n{\n  MappedName = \"para.\"\n}\nBuiltIn \"heading 1\"\n{\n  MappedName = \"h1.\"\n  IgnoreCentering = false\n}\n";
+
+    #[test]
+    fn text_deleted_with_changes_tracked_is_left_out() {
+        let doc = r#"<w:document><w:body><w:p><w:r><w:t xml:space="preserve">Kept </w:t></w:r><w:del><w:r><w:delText>gone</w:delText></w:r></w:del><w:moveFrom><w:r><w:t>moved</w:t></w:r></w:moveFrom><w:ins><w:r><w:t>new</w:t></w:r></w:ins></w:p></w:body></w:document>"#;
+        assert_eq!(import(&docx(doc), MAP, &Options::default()).unwrap().text, "\x1ces~para.\x1fKept new\x1cee~para.\x1f");
+    }
 
     #[test]
     fn paragraphs_take_their_mapped_styles_and_runs_their_codes() {

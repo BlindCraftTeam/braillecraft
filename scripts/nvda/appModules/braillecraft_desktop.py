@@ -676,18 +676,35 @@ class EditingWindow(NVDAObject):
 				speech.speakMessage(cellName(ch))
 		if echo in (3, 4) and ch in " \t" and self._lastTyped not in " \t\r\n":
 			# Once the program has translated the line with the finished word in it.
-			wx.CallLater(150, self._speakCompletedWord, ch, time.monotonic() + 2)
+			word = "" if Status(docs.statusText).sixKey else plainCells(self._word).lower()
+			wx.CallLater(150, self._speakCompletedWord, word, time.monotonic(), self._typed)
+		self._typed += 1
+		self._word = "" if ch in " \t\r\n" else self._word[:-1] if ch == "\b" else self._word + ch
 		self._lastTyped = ch
 
 	_lastTyped = " "
+	# How many characters were typed, the word being typed, and when a completed word was last read.
+	_typed = 0
+	_word = ""
+	_wordRead = 0
 
-	def _speakCompletedWord(self, ch, until):
-		# The program puts the space in the text and renews the translated line in one step, so the line is the new
-		# one as soon as the space stands before the caret. A slow computer is waited for, two seconds at most.
-		if ch == " " and self._beforeCaret()[-1:] != " " and time.monotonic() < until and api.getFocusObject() is self:
-			wx.CallLater(30, self._speakCompletedWord, ch, until)
-			return
-		self.appModule.speakCompletedBrailleWord(self._docs())
+	def _speakCompletedWord(self, word, at, place):
+		# The program puts a letter in the text and renews the translated line in one step, so the line has the word
+		# as soon as the word stands before the caret, or before what was typed after it. (A blank at the end of a line
+		# is not in the window's text.) A slow computer is waited for, two seconds at most. In six-key entry the keys
+		# are not the word's cells.
+		line = plainCells(self._beforeCaret()).lower().rstrip()
+		if word and not line.endswith(word) and word + " " not in line[-(len(word) + self._typed - place):]:
+			if time.monotonic() < at + 2 and api.getFocusObject() is self:
+				wx.CallLater(30, self._speakCompletedWord, word, at, place)
+				return
+		docs = self._docs()
+		# The next word may have been begun meanwhile: it is not a finished one yet.
+		begun = word + " " in line and not line.endswith(word) if word else False
+		if at < self._wordRead and self.appModule.finishedWords(docs, begun) == self.appModule.lastTrans:
+			return  # read already, with the word before it: the keys were ahead of the program
+		self._wordRead = time.monotonic()
+		self.appModule.speakCompletedBrailleWord(docs, begun)
 
 	# In six-key entry the keys f d s j k l reach NVDA as letters, while the program types one cell for the keys held
 	# together, when they come up. So the cell is read from the text once the caret has gone over it.
@@ -877,9 +894,14 @@ class AppModule(appModuleHandler.AppModule):
 		self.lastStyle = status.style
 		self.inTable = status.inTable
 
-	def speakCompletedBrailleWord(self, docs):
+	def finishedWords(self, docs, begun):
+		"""The translated line, without its last word when that one is still being typed."""
+		new = (docs.transText if docs.transShowing == 1 else "").rstrip()
+		return new.rpartition(" ")[0].rstrip() if begun else new
+
+	def speakCompletedBrailleWord(self, docs, begun=False):
 		"""At a space in a braille document: the word the translated line gained (its print form)."""
-		new = docs.transText if docs.transShowing == 1 else ""
+		new = self.finishedWords(docs, begun)
 		old = self.lastTrans
 		self.lastTrans = new
 		if not new.strip():
@@ -887,6 +909,8 @@ class AppModule(appModuleHandler.AppModule):
 		i = 0
 		while i < len(old) and i < len(new) and old[i] == new[i]:
 			i += 1
+		if new[i:i + 1].strip():
+			i = new.rfind(" ", 0, i) + 1  # whole words
 		added = new[i:].strip()
 		if not added:
 			added = new.rstrip().split(" ")[-1]

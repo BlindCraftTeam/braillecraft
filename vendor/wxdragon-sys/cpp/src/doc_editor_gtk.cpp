@@ -373,6 +373,15 @@ AtkObject* AccessibleOf(DocEditor* e)
     return w ? static_cast<AtkObject*>(g_object_get_data(G_OBJECT(w), kAccessibleKey)) : nullptr;
 }
 
+// The input method's composing text changed: a dead key's accent, or the letters typed for Chinese, Japanese or Korean.
+void bc_preedit_changed(GtkIMContext* context, DocEditor* editor)
+{
+    gchar* text = nullptr;
+    gtk_im_context_get_preedit_string(context, &text, nullptr, nullptr);
+    editor->ImeSet(wxString::FromUTF8(text ? text : ""));
+    g_free(text);
+}
+
 } // namespace
 
 void DocEditor::AccessibleInit()
@@ -394,12 +403,37 @@ void DocEditor::AccessibleInit()
 void DocEditor::ImCaretAt(int x, int y)
 {
     if (!m_imContext) return;
+    if (m_imHooked != m_imContext) {
+        // wxWidgets makes the context when the window is first shown, and tells it not to hand over the composing
+        // text, as it draws none; the editor draws it at the caret.
+        m_imHooked = m_imContext;
+        gtk_im_context_set_use_preedit(m_imContext, TRUE);
+        g_signal_connect(m_imContext, "preedit-changed", G_CALLBACK(bc_preedit_changed), this);
+    }
     GdkRectangle r = { x, y, 1, wxMax(m_rowHeight, 1) };
     gtk_im_context_set_cursor_location(m_imContext, &r);
 }
 
+void DocEditor::ImeSet(const wxString& text)
+{
+    if (text == m_composing) return;
+    m_composing = text;
+    PlaceCaret();
+    Refresh();
+}
+
+void DocEditor::ImeEnd(bool keep)
+{
+    if (m_composing.empty()) return;
+    // The input method puts its text in, or drops it, as it does in any other program's text box.
+    if (keep && m_imContext) gtk_im_context_reset(m_imContext);
+    ImeSet(wxString());
+}
+
 void DocEditor::AccessibleDone()
 {
+    if (m_imHooked) g_signal_handlers_disconnect_by_data(m_imHooked, this);
+    m_imHooked = nullptr;
     if (GtkWidget* w = static_cast<GtkWidget*>(m_accessible)) g_object_set_data(G_OBJECT(w), kEditorKey, nullptr);
     m_accessible = nullptr;
 }

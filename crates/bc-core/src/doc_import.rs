@@ -170,12 +170,15 @@ pub fn import(bytes: &[u8], map_text: &str, opt: &Options) -> Result<Vec<u8>, St
 
 /// The internal text of an RTF file (plan line D7, BrailleCraft's own addition: the original refuses RTF): the file
 /// read by WordCraft's RTF reader into the document model a .doc file is read into, then written as a .doc file's
-/// model is. The RTF reader leaves out headers, footers, notes and embedded objects.
+/// model is. The RTF reader leaves out headers, footers and notes, which `rtf_notes` puts in, and embedded objects.
 pub fn import_rtf(bytes: &[u8], map_text: &str, opt: &Options) -> Result<Vec<u8>, String> {
-    let (bytes, items) = crate::rtf_lists::mark(bytes);
-    let doc = wordcraft_formats::rtf::import(&bytes).map_err(|e| crate::tr!("Cannot read this RTF file: {e}", e))?;
+    let (bytes, parts) = crate::rtf_notes::take(bytes);
+    let (bytes, items) = crate::rtf_lists::mark(&bytes);
+    let mut doc = wordcraft_formats::rtf::import(&bytes).map_err(|e| crate::tr!("Cannot read this RTF file: {e}", e))?;
+    crate::rtf_notes::without_deleted(&mut doc.body);
+    parts.put(&mut doc);
     let map = if map_text.is_empty() { HashMap::new() } else { read_map(map_text)? };
-    Ok(write(&doc, map, opt, ole::Objects::default(), rtf_numbers(&doc), items).into_bytes())
+    Ok(write(&doc, map, opt, ole::Objects::default(), rtf_numbers(&doc, &parts), items).into_bytes())
 }
 
 fn write(doc: &Document, map: HashMap<String, Entry>, opt: &Options, ole: ole::Objects, numbers: ole::Numbers, items: Items) -> String {
@@ -235,9 +238,9 @@ fn write(doc: &Document, map: HashMap<String, Entry>, opt: &Options, ole: ole::O
     w.items.without(w.out)
 }
 
-/// The formats of an RTF file's page numbers (its reader leaves the notes out).
-fn rtf_numbers(doc: &Document) -> ole::Numbers {
-    ole::Numbers { pages: doc.sections().into_iter().map(|(_, s)| s.page_num_format).collect(), ..Default::default() }
+/// The formats of an RTF file's note and page numbers.
+fn rtf_numbers(doc: &Document, parts: &crate::rtf_notes::Parts) -> ole::Numbers {
+    ole::Numbers { notes: parts.formats, starts: parts.starts, pages: doc.sections().into_iter().map(|(_, s)| s.page_num_format).collect() }
 }
 
 fn code(name: &str) -> String {
@@ -1406,6 +1409,17 @@ mod tests {
         doc.last_section = SectionProps::default();
         let got = write(&doc, read_map(MAP).unwrap(), &Options::default(), ole::Objects::default(), ole::Numbers::default(), Items::default()).replace(O, "[").replace(C, "]");
         assert_eq!(got, "[es~h1.]Title[ee~h1.][es~para.]a [fts~b]bold[fte~b]1 word[ee~para.][es~note.]1 The note[ee~note.]");
+    }
+
+    #[test]
+    fn rtf_notes_headers_and_deleted_text() {
+        let file = br"{\rtf1\ansi{\fonttbl{\f0 Arial;}}{\stylesheet{\s0 Normal;}}\aftnnrlc\sectd{\header\pard Top\par}{\footerr\pard The foot\par}\pard One{\super\chftn{\footnote\pard\plain{\super\chftn} First {\b note}.\par}} and{\deleted gone} two{\super\chftn{\*\footnote\ftnalt \chftn\tab Last.}}, star{\super *{\footnote * Typed.}}.\par\sect\sectd{\header\pard Second\par}\pard End.\par}";
+        let got = String::from_utf8(import_rtf(file, MAP, &Options::default()).unwrap()).unwrap().replace(O, "[").replace(C, "]");
+        assert_eq!(
+            got,
+            "[tls]Top[tle][rfs]The foot[rfe][es~para.]One1 and twoi, star*.[ee~para.][es~note.]1 First [fts~b]note[fte~b].[ee~note.][es~note.]* Typed.[ee~note.]\
+             [pg][tls]Second[tle][es~para.]End.[ee~para.][es~note.]i Last.[ee~note.]"
+        );
     }
 
     #[test]

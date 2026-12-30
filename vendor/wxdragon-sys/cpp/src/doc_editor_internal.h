@@ -49,16 +49,19 @@ public:
 #ifdef __WXGTK__
     void ImCaretAt(int x, int y);
 #endif
-#ifdef __WXOSX__
+#if defined(__WXOSX__) || defined(__WXGTK__)
     // Text an input method is composing (a dead key's accent, or the letters typed for Chinese, Japanese or Korean
     // before they are chosen): not yet in the document, drawn at the caret with a line under it.
     const wxString& ImeText() const { return m_composing; }
     void ImeSet(const wxString& text);
+    // The composing text put into the document as typed (a click elsewhere), or dropped (the focus going). On Linux
+    // the input method itself puts it in or drops it.
+    void ImeEnd(bool keep);
+#endif
+#ifdef __WXOSX__
     // The key being handled went to the input method: the program is not given it as a key of its own.
     void ImeKeyTaken();
     bool ImeTookKey() const;
-    // The composing text put into the document as typed (a click elsewhere), or dropped (the focus going).
-    void ImeEnd(bool keep);
 #endif
 
     // The text screen readers get (each text row and a line feed; page break rows not in it), by parts, and the
@@ -199,8 +202,11 @@ private:
     int DragRow(int clientY, int row);
     void OnDragTick();
 
-    // macOS: the composing text, and the time of the key event the input method took (-1 for none).
+    // The composing text (macOS and Linux).
     wxString m_composing;
+    // Linux: the input method context asked to hand over its composing text.
+    void* m_imHooked = nullptr;
+    // macOS: the time of the key event the input method took (-1 for none).
     double m_imeKeyTime = -1;
     // How far right DrawPart draws: the composing text's width for the part of the caret's row after the caret.
     int m_shift = 0;

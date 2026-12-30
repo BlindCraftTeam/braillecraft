@@ -480,10 +480,12 @@ void DocEditor::PlaceCaret()
     if (!caret) return;
     int x = 0, y = 0;
     CalcScrolledPosition(ColumnX(m_caretRow, m_caretCol), m_caretRow * m_rowHeight + m_rowHeight / 20, &x, &y);
-    caret->Move(x, y);
 #ifdef __WXGTK__
+    // After the composing text, when there is some; the candidate window opens where that text starts.
     ImCaretAt(x, y);
+    if (!m_composing.empty()) x += GetTextExtent(m_composing).GetWidth();
 #endif
+    caret->Move(x, y);
 }
 
 int DocEditor::GetTopRow() const
@@ -598,12 +600,13 @@ void DocEditor::OnPaint(wxPaintEvent&)
             if (b > a) DrawPart(dc, row, a, b, true, y);
             if (b < n) DrawPart(dc, row, b, n, false, y);
         };
-#ifdef __WXOSX__
+#if defined(__WXOSX__) || defined(__WXGTK__)
         if (row == m_caretRow && !m_composing.empty()) {
             // The composing text stands at the caret with a line under it; the rest of the row moves right by its
             // width while it is there.
             const int x = ColumnX(row, m_caretCol);
-            const int w = dc.GetTextExtent(m_composing).GetWidth();
+            int w = 0, h = 0, below = 0;
+            dc.GetTextExtent(m_composing, &w, &h, &below);
             dc.SetClippingRegion(0, y, x, m_rowHeight);
             parts();
             dc.DestroyClippingRegion();
@@ -616,7 +619,8 @@ void DocEditor::OnPaint(wxPaintEvent&)
             dc.SetBrush(wxBrush(back));
             dc.DrawRectangle(x, y, w, m_rowHeight);
             dc.SetTextForeground(fore);
-            dc.DrawText(m_composing, x, y);
+            // On the row's baseline: the letters often come from a taller font than the document's.
+            dc.DrawText(m_composing, x, y + m_ascent - (h - below));
             const int line = wxMax(m_rowHeight / 16, 1);
             dc.SetBrush(wxBrush(fore));
             dc.DrawRectangle(x, wxMin(y + m_ascent + line, y + m_rowHeight - line), w, line);
@@ -791,7 +795,7 @@ void DocEditor::OnMouse(wxMouseEvent& e)
     int row = wxMax(y / m_rowHeight, 0);
     int kind = -1;
     if (e.GetEventType() == wxEVT_LEFT_DOWN) {
-#ifdef __WXOSX__
+#if defined(__WXOSX__) || defined(__WXGTK__)
         ImeEnd(true);
 #endif
         SetFocus();
@@ -820,7 +824,7 @@ void DocEditor::OnFocus(wxFocusEvent& e)
     m_hasFocus = got;
     if (!got) {
         m_blink.Stop();
-#ifdef __WXOSX__
+#if defined(__WXOSX__) || defined(__WXGTK__)
         ImeEnd(false);
 #endif
         Refresh();

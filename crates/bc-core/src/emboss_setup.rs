@@ -626,6 +626,13 @@ impl Setup {
         }
     }
 
+    /// What the formatter takes from this setup for the pictures of a braille document (format::Layout): a new page
+    /// before or after one, the line more an Index gives, and, with `interpoint` the document's own choice, whether it
+    /// is embossed on both sides (FUN_007fa100: the document's interpoint and the setup's).
+    pub fn picture_layout(&self, model: &Model, interpoint: bool) -> (u8, bool, bool) {
+        (self.separate_graphics(model), self.driver(model).contains("Index"), interpoint && model.flag("CanDoInterpoint") && self.interpoint_enabled)
+    }
+
     /// SeparateGraphics, 0 to 3 (dxemb clamps it so): the setup's, else the model's.
     pub fn separate_graphics(&self, model: &Model) -> u8 {
         self.separate_graphics.unwrap_or_else(|| model.number("SeparateGraphics").unwrap_or(0).clamp(0, 3) as u8).min(3)

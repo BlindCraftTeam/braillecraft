@@ -216,6 +216,42 @@ fn files_in_and_out() {
     assert!(!err && text.contains("Espanol"), "{text}");
     let (err, text) = tool(&mut s, "list_embossers", json!({"query": "index"}));
     assert!(!err && text.contains("Index"), "{text}");
+    // Windows text without a code page named, and with one in any case: the curly quotes and the dash of Windows-1252.
+    let quoted = dir.join("quoted.txt");
+    std::fs::write(&quoted, b"\x93Hi\x94 \x96 there\r\n").unwrap();
+    for page in [json!({}), json!({"code_page": "windows-1252"})] {
+        let mut args = page;
+        (args["path"], args["kind"]) = (json!(quoted.display().to_string()), json!("CodedText"));
+        let (err, text) = tool(&mut s, "open_document", args);
+        assert!(!err, "{text}");
+        let (_, text) = tool(&mut s, "get_text", json!({}));
+        assert!(text.contains("\u{201c}Hi\u{201d} \u{2013} there"), "{text}");
+    }
+    // What the server does not use itself stays in a document it saves: the embosser setup with its page, the saved
+    // view, the eBraille metadata and the embedded objects; an older table's name becomes the newer one's.
+    use bc_core::dxfile;
+    let kept = dir.join("kept.dxb");
+    let mut doc = dxfile::read(&std::fs::read(&saved).unwrap()).unwrap();
+    doc.kind = bc_core::DocumentKind::Braille;
+    doc.embosser = "Index Everest-D V5".into();
+    doc.layout = Some(dxfile::DxLayout { lines: 27, top_margin: 1, cells: 33, binding: 2, interpoint: true, banner: 0, interline: 0, double_size: 0, form: "11_w".into() });
+    doc.view_font = 1203;
+    doc.translated_line = true;
+    doc.settings[64..66].copy_from_slice(&3u16.to_be_bytes());
+    doc.sections.push((98, 3, b"printer".to_vec()));
+    doc.ebraille = Some(bc_core::ebraille::opf_text(&bc_core::ebraille::Metadata::default()));
+    doc.tables[0] = "NLAAUP".into();
+    std::fs::write(&kept, dxfile::write(&doc)).unwrap();
+    let before = dxfile::read(&std::fs::read(&kept).unwrap()).unwrap();
+    let (err, text) = tool(&mut s, "open_document", json!({"path": kept.display().to_string()}));
+    assert!(!err && text.contains("no longer used"), "{text}");
+    let (err, text) = tool(&mut s, "save_document", json!({"path": kept.display().to_string()}));
+    assert!(!err, "{text}");
+    let after = dxfile::read(&std::fs::read(&kept).unwrap()).unwrap();
+    assert_eq!(after.tables[0], "NLAACP");
+    assert!(after.styles.iter().any(|s| s.0.eq_ignore_ascii_case("initial") && s.1.contains("g1l")));
+    assert_eq!((&after.embosser, &after.layout, after.view_font, after.translated_line, &after.sections, &after.ebraille), (&before.embosser, &before.layout, 1203, true, &before.sections, &before.ebraille));
+    assert_eq!(after.settings[64..66], [0, 3]);
     // A read root keeps files outside it out.
     let mut confined = Server::new(Box::new(Headless::open(DataDirs::under(&std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."))).unwrap().with_roots(crate::headless::Roots { read: vec![dir.join("nowhere")], write: vec![] })));
     let (err, text) = tool(&mut confined, "open_document", json!({"path": md.display().to_string()}));

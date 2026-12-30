@@ -60,6 +60,9 @@ listed in cpp/CMakeLists.txt and the header included from cpp/include/wxdragon.h
   and validAttributesForMarkedText on the editor's view; wxWidgets' own are empty). A key the input method took is
   not handed to the program as a key down, which wxWidgets sends all the same (DocEditor::ImeTookKey, by the key
   event's time). A click puts the composing text in as typed; the focus going drops it.
+- On Linux the same: the editor asks the input method context wxWidgets makes for the composing text, which wxWidgets
+  turns off (gtk_im_context_set_use_preedit and "preedit-changed" in doc_editor_gtk.cpp), and draws it at the caret.
+  Before, only a window of the input method's own showed it. A click tells the input method to finish its text.
 - On macOS the clip view wxWidgets lays over a scrolled window's view (macOS 14 and later) refuses the keyboard
   inside the editor (KeepKeyboardOffClipViews in doc_editor_osx.mm): a click gave it the keyboard, and VoiceOver and
   input methods then talked to it and not to the editor's own view.

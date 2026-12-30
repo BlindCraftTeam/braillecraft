@@ -89,7 +89,7 @@ pub fn new_document(kind: DocKind, name: Option<String>, shown: &Shown) -> u64 {
     let hyphen = Hyphen::from_code(crate::translation::template_hyphenation(&template));
     let embosser = crate::embosser::default_setup().unwrap_or_default();
     // Laid out once, with the document's own layout, so a book is not laid out again at its first show (L1).
-    let (ed_layout, layout, style_table) = app::layout_for(cells, lines, page_numbers, braille, &styles, hyphen, &embosser);
+    let (ed_layout, layout, style_table) = app::layout_for(cells, lines, page_numbers, braille, &styles, hyphen, &embosser, default_layout.interpoint);
     let ed = Editor::new(shown.clone(), layout, Some(style_table), view.codes, if braille { 42 } else { 65 });
     let doc = Doc {
         key,
