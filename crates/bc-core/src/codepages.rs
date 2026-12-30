@@ -221,6 +221,21 @@ pub fn decode(name: &str, bytes: &[u8]) -> String {
     }
 }
 
+/// A text file read in the named code page, unless the file shows that it is in Unicode: a byte-order mark, or letters
+/// above ASCII that are all right as UTF-8 (text in another code page all but never is). A UTF-16 or UTF-32 page is not
+/// used for a file without a zero byte in it. BrailleCraft's own: the original reads coded text in the chosen page
+/// whatever it holds, and formatted text as UTF-8 whatever it holds.
+pub fn decode_file(name: &str, bytes: &[u8]) -> String {
+    let wide = name.starts_with("UTF-16") || name.starts_with("UTF-32");
+    match bytes {
+        [0xff, 0xfe, 0, 0, ..] => decode("UTF-32LE", bytes),
+        [0xff, 0xfe, ..] => decode("UTF-16LE", bytes),
+        [0xfe, 0xff, ..] => decode("UTF-16BE", bytes),
+        _ if (!bytes.is_ascii() || wide) && !bytes.contains(&0) && std::str::from_utf8(bytes).is_ok() => decode("UTF-8", bytes),
+        _ => decode(name, bytes),
+    }
+}
+
 /// The code page an import reads text in when none has been chosen: the system's when it is ISO-8859-1, ISO-8859-2,
 /// WINDOWS-1250 or WINDOWS-1252, else ISO-8859-1.
 pub fn default_import(system: Option<&str>) -> &'static str {

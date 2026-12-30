@@ -406,6 +406,9 @@ pub fn detect(name: &str, bytes: &[u8]) -> FileKind {
     if (has_tex(b"\\document") || has_tex(b"\\begin")) && text_stats(head).is_some() {
         return FileKind::Tex;
     }
+    // Text in UTF-16 with its byte-order mark (BrailleCraft's own addition; a text in it is refused by its zero bytes).
+    let wide = matches!(bytes, [0xff, 0xfe, ..] | [0xfe, 0xff, ..]).then(|| crate::codepages::decode_file("", &bytes[..bytes.len().min(2048) & !1]));
+    let head = wide.as_ref().map_or(head, |t| t.as_bytes());
     let Some(s) = text_stats(head) else { return FileKind::Unsupported };
     kind_of_text(&s)
 }

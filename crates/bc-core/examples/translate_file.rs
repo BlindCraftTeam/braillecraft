@@ -94,7 +94,7 @@ fn main() {
         "ebrl" => Recipe::Ebraille(bc_core::word::Options::default()),
         "html" => Recipe::Html(bc_core::word::Options::default(), 0),
         "docx" => Recipe::Docx(bc_core::word::Options::default(), "default".into(), 0),
-        _ => Recipe::FormattedText(0),
+        _ => Recipe::FormattedText(bc_core::word::Options::default(), "WINDOWS-1252".into(), 0),
     };
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     let tables = root.join("tables");

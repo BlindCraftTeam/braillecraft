@@ -53,9 +53,9 @@ pub enum Recipe {
     CodedBraille,
     /// Coded text in the named code page (as `codepages::decode` names them), with what a character that has no
     /// internal code becomes (the Word importer's Unknown Characters setting: 0 "*", 1 nothing, 2 "{U+XXXX}").
-    CodedText(String, u8),
+    CodedText(crate::word::Options, String, u8),
     /// Formatted text, with the Unknown Characters setting as for coded text.
-    FormattedText(u8),
+    FormattedText(crate::word::Options, String, u8),
     /// The text a PDF gives (`pdf_import::import_with`): the character map, the Han script, letters with their marks
     /// as one character, and the character step. The Word importer's settings (for the Han script's language) and the
     /// Unknown Characters setting.
@@ -320,15 +320,9 @@ fn run_steps(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut dy
             return out;
         }
         Recipe::Html(opt, unknown) => {
-            // The value the kind test gives the file: UTF-16, or the code page its charset= names.
-            let submethod = crate::sgml::submethod(bytes);
-            let (read, whole) = if submethod != 0 {
-                let text = crate::sgml::charset_step(bytes, submethod);
-                progress("character set", text.len());
-                crate::web_page::read(&text, &opt.styles)
-            } else {
-                crate::web_page::read(bytes, &opt.styles)
-            };
+            let text = crate::sgml::in_utf8(bytes);
+            progress("character set", text.len());
+            let (read, whole) = crate::web_page::read(&text, &opt.styles);
             progress("web page", read.html.len());
             html_chain(crate::web_page::bytes(&read.html, whole), opt, *unknown, files, &mut out, progress);
             formulas_step(&read, opt, files, &mut out, progress);
@@ -355,8 +349,7 @@ fn run_steps(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut dy
             let daisy = matches!(recipe, Recipe::Daisy(..));
             let mut read = crate::latex::Text::default();
             let tree = if daisy {
-                let submethod = crate::sgml::submethod(bytes);
-                let text = if submethod != 0 { crate::sgml::charset_step(bytes, submethod) } else { bytes.to_vec() };
+                let text = crate::sgml::in_utf8(bytes);
                 let text = String::from_utf8_lossy(&text);
                 read = crate::latex::Text::marked(&text);
                 crate::xml_import::daisy(&text, &mut read)
@@ -541,9 +534,7 @@ fn run_steps(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut dy
             return out;
         }
         Recipe::Markdown(opt, unknown) => {
-            let markdown = String::from_utf8_lossy(bytes);
-            let markdown = markdown.strip_prefix('\u{feff}').unwrap_or(&markdown);
-            let read = crate::markdown::read(markdown);
+            let read = crate::markdown::read(&crate::latex::decoded(bytes));
             progress("markdown to html", read.html.len());
             formulas_chain(read, opt, *unknown, files, &mut out, progress);
             return out;
@@ -626,7 +617,14 @@ fn run_steps(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut dy
     }
     let mut text = match recipe {
         // Coded text is decoded straight from the file's bytes.
-        Recipe::CodedText(page, unknown) => coded_text_bytes(bytes, page, *unknown),
+        Recipe::CodedText(opt, page, unknown) => {
+            let text = han_lines(crate::codepages::decode_file(page, bytes), files, opt, &mut out.errors);
+            coded_text_bytes(text.as_bytes(), "UTF-8", *unknown)
+        }
+        Recipe::FormattedText(opt, page, _) => {
+            let text = paragraphs_apart(crate::pdf_import::compose(&crate::codepages::decode_file(page, bytes)));
+            han_lines(text, files, opt, &mut out.errors).into_bytes()
+        }
         _ => bytes.to_vec(),
     };
     let script =|name: &str, text: &mut Vec<u8>, errors: &mut Vec<String>, progress: &mut dyn FnMut(&str, usize)| {
@@ -678,12 +676,9 @@ fn run_steps(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut dy
             progress("coded text", text.len());
             scan(PRINT_SCAN, &mut text, &mut out.errors, progress);
         }
-        Recipe::FormattedText(unknown) => {
-            // The importer's substitution set is the code page family the file's first 512 bytes look like (-1, its
-            // default, when they do not look like text).
-            let set = crate::filekind::text_stats(&text[..text.len().min(512)]).map_or(-1, |s| s.code_page);
+        Recipe::FormattedText(_, _, unknown) => {
             match crate::pimbri::Factors::shipped() {
-                Ok(f) => text = crate::pimbri::pimbri(&text, set, &f),
+                Ok(f) => text = crate::pimbri::pimbri(&text, &f),
                 Err(e) => out.errors.push(format!("text factors: {e}")),
             }
             progress("pimbri", text.len());
@@ -1165,10 +1160,22 @@ fn math_tail(mut text: Vec<u8>, opt: &crate::word::Options, ref_pages: bool, fil
 /// table keeps HanScriptLanguage), else HanScriptLanguage; Mandarin gives 4 (Pinyin), Cantonese 5, Japanese 2,
 /// Korean 3, Zhuyin 6, any other value 4.
 pub fn han_start_state(text: &[u8], opt: &crate::word::Options) -> i32 {
-    if !String::from_utf8_lossy(text).chars().any(|c| ('\u{3400}'..='\u{9fff}').contains(&c)) {
+    let all = String::from_utf8_lossy(text);
+    if !has_han(&all) {
         return 1;
     }
     let mut language = opt.han_language;
+    if opt.han_auto {
+        // BrailleCraft's own: a text with kana among its characters is Japanese and one with more Hangul than Chinese
+        // characters Korean, whatever the setting says; a word or two of either in a Chinese text changes nothing.
+        let count = |ranges: &[std::ops::RangeInclusive<char>]| all.chars().filter(|c| ranges.iter().any(|r| r.contains(c))).count();
+        let han = count(&['\u{3400}'..='\u{9fff}']);
+        if count(&['\u{3041}'..='\u{30ff}']) * 8 > han {
+            language = 2;
+        } else if count(&['\u{1100}'..='\u{11ff}', '\u{ac00}'..='\u{d7a3}']) > han {
+            language = 3;
+        }
+    }
     if opt.han_auto {
         let table = opt.forward_table.to_ascii_lowercase();
         if let Some(n) = ["zhmpcp", "zhyjcp", "jakncp", "korecp", "zhtwcp"].iter().position(|t| *t == table) {
@@ -1192,15 +1199,99 @@ fn han_script(
     opt: &crate::word::Options,
     progress: &mut dyn FnMut(&str, usize),
 ) {
-    const NAME: &str = "word-han-chars.rules";
-    match files.rule_script(NAME) {
+    match files.rule_script(HAN_SCRIPT) {
         Ok(mut s) => match s.run_from(text, han_start_state(text, opt)) {
+            Ok(t) if has_han(&String::from_utf8_lossy(text)) => {
+                *text = without_first_spaces(&t);
+                kanji_notice(&String::from_utf8_lossy(text), errors);
+            }
             Ok(t) => *text = t,
-            Err(e) => errors.push(format!("{NAME}: {e}")),
+            Err(e) => errors.push(format!("{HAN_SCRIPT}: {e}")),
         },
-        Err(e) => errors.push(format!("{NAME}: {e}")),
+        Err(e) => errors.push(format!("{HAN_SCRIPT}: {e}")),
     }
-    progress(NAME, text.len());
+    progress(HAN_SCRIPT, text.len());
+}
+
+/// The message for a text that keeps Chinese characters after the Han script: Japanese ones, which it has no
+/// readings for. The import then does with them what Unknown Characters says.
+fn kanji_notice(text: &str, errors: &mut Vec<String>) {
+    if has_han(text) {
+        errors.push(crate::tr!("This text has Japanese kanji. BrailleCraft cannot write kanji out in kana, so they come in as unknown characters. For braille, use a file with the text in kana."));
+    }
+}
+
+/// The text without the space the Han script puts before a word that is the first of its paragraph, line, item or
+/// cell. BrailleCraft's own: the original keeps it, so such a paragraph begins one cell further in than the others.
+fn without_first_spaces(text: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(text.len());
+    let (mut first, mut i) = (true, 0);
+    while i < text.len() {
+        let b = text[i];
+        if b == 0x1c {
+            let end = text[i..].iter().position(|&b| b == 0x1f).map_or(text.len(), |k| i + k + 1);
+            let name = &text[i + 1..end - 1];
+            let starts = [&b"es~"[..], b"ee~", b"htb", b"tcs"].iter().any(|s| name.starts_with(s))
+                || [&b"l"[..], b"p", b"pg", b">", b"<"].contains(&name)
+                || name.strip_prefix(b"hl").is_some_and(|n| n.iter().all(u8::is_ascii_digit));
+            // Another code, as for bold, stands before the word without being text.
+            first |= starts;
+            out.extend_from_slice(&text[i..end]);
+            i = end;
+            continue;
+        }
+        if !(first && b == b' ') {
+            out.push(b);
+            first = b == b'\n';
+        }
+        i += 1;
+    }
+    out
+}
+
+/// A text file whose paragraphs are one line each, with a blank line between them. It is one when a line is longer than
+/// the 200 cells of the page the text importer reads into; each line of more than 100 characters is then a paragraph
+/// (both numbers are BrailleCraft's own: the original joins such lines into one paragraph).
+fn paragraphs_apart(text: String) -> String {
+    let long = |l: &str, n: usize| l.trim_end().chars().nth(n).is_some();
+    if !text.lines().any(|l| long(l, 200)) {
+        return text;
+    }
+    let mut out = String::with_capacity(text.len() + 256);
+    let mut before = "";
+    for line in text.split_inclusive('\n') {
+        if !before.trim().is_empty() && !line.trim().is_empty() && (long(before, 100) || long(line, 100)) {
+            out.push('\n');
+        }
+        out.push_str(line);
+        before = line;
+    }
+    out
+}
+
+/// A text file's Chinese characters written out as those of the other files are, each line with the room it begins
+/// with. BrailleCraft's own: the original puts "*" for each.
+fn han_lines(text: String, files: &dyn Files, opt: &crate::word::Options, errors: &mut Vec<String>) -> String {
+    if !has_han(&text) {
+        return text;
+    }
+    let mut script = match files.rule_script(HAN_SCRIPT) {
+        Ok(s) => s,
+        Err(e) => {
+            errors.push(format!("{HAN_SCRIPT}: {e}"));
+            return text;
+        }
+    };
+    let state = han_start_state(text.as_bytes(), opt);
+    let mut out = String::with_capacity(text.len() * 2);
+    for line in text.split_inclusive('\n') {
+        let words = line.trim_start();
+        // The space the wide characters take has no other sign.
+        out.push_str(&line[..line.len() - words.len()].replace('\u{3000}', "  "));
+        out.push_str(&han_from(words, state, &mut script, true));
+    }
+    kanji_notice(&out, errors);
+    out
 }
 
 /// The rule script that writes Chinese characters out (`han_written`).
@@ -1219,10 +1310,14 @@ pub fn has_han(text: &str) -> bool {
 /// Text with none of these characters, and text the script fails on, comes back as it is. (The owner's choice of
 /// 2026-12-28; the reference puts "*" for each.)
 pub fn han_written(text: &str, opt: &crate::word::Options, script: &mut RuleScript, after_break: bool) -> String {
+    han_from(text, han_start_state(text.as_bytes(), opt), script, after_break)
+}
+
+fn han_from(text: &str, state: i32, script: &mut RuleScript, after_break: bool) -> String {
     if !has_han(text) {
         return text.to_string();
     }
-    let mut out = match script.run_from(text.as_bytes(), han_start_state(text.as_bytes(), opt)).map(String::from_utf8) {
+    let mut out = match script.run_from(text.as_bytes(), state).map(String::from_utf8) {
         Ok(Ok(t)) => t,
         _ => return text.to_string(),
     };
@@ -1387,6 +1482,33 @@ pub(crate) mod tests {
         }
     }
 
+    /// Text files: each in its own encoding, letters above ASCII kept, Chinese written out, a paragraph to a line.
+    #[test]
+    fn text_files_keep_their_letters() {
+        let page = |p: &str, bytes: &[u8]| {
+            let got = run(bytes, &Recipe::FormattedText(Default::default(), p.into(), 0), &Shipped);
+            assert!(got.errors.is_empty(), "{:?}", got.errors);
+            crate::internal::decode(&got.text)
+        };
+        let line = "Le caf\u{e9} o\u{f9} \u{41f}\u{440}\u{438} \u{65e5} \u{101}.\r\n";
+        let wide: Vec<u8> = [0xff, 0xfe].into_iter().chain(line.encode_utf16().flat_map(u16::to_le_bytes)).collect();
+        assert_eq!(crate::filekind::detect("a.txt", &wide), crate::filekind::FileKind::FormattedText);
+        for text in [page("WINDOWS-1252", line.as_bytes()), page("WINDOWS-1252", &wide), page("UTF-16LE", line.as_bytes())] {
+            assert!(text.contains("Le caf\u{e9} o\u{f9} \u{41f}\u{440}\u{438} r\u{ec} \u{101}."), "{text:?}");
+        }
+        assert!(page("WINDOWS-1252", b"Le caf\xe9 o\xf9 il est.\r\n").contains("caf\u{e9} o\u{f9} il"));
+        assert!(page("WINDOWS-1251", b"\xcf\xf0\xe8 \xcf\xf0\xe8.\r\n").contains("\u{41f}\u{440}\u{438} \u{41f}"));
+        let long = format!("A {}\nB {}\n", "word ".repeat(60), "word ".repeat(60));
+        assert_eq!(page("WINDOWS-1252", long.as_bytes()).matches("es~para").count(), 2);
+    }
+
+    /// The space the Han script puts before a word is left out at the start of a paragraph, an item or a line.
+    #[test]
+    fn a_first_chinese_word_has_no_space_before_it() {
+        let t = without_first_spaces(b"\x1ces~para.\x1f\x1cfts~b\x1f a b\x1cl\x1f c\x1chl1\x1f d\x1cfte~b\x1f e\n f");
+        assert_eq!(t, b"\x1ces~para.\x1f\x1cfts~b\x1fa b\x1cl\x1fc\x1chl1\x1fd\x1cfte~b\x1f e\nf");
+    }
+
     #[test]
     fn han_script_start_state_follows_the_text_and_the_settings() {
         let korean = crate::word::Options { han_auto: false, han_language: 3, ..crate::word::Options::default() };
@@ -1406,7 +1528,14 @@ pub(crate) mod tests {
         let auto = crate::word::Options { han_auto: true, forward_table: "ZHMPCP".into(), ..korean };
         assert_eq!(han_start_state(han, &auto), 4);
         assert_eq!(han_start_state(han, &crate::word::Options { forward_table: "zhtwcp".into(), ..auto.clone() }), 6);
-        assert_eq!(han_start_state(han, &crate::word::Options { forward_table: "amerc".into(), ..auto }), 3);
+        let other = crate::word::Options { forward_table: "amerc".into(), ..auto };
+        assert_eq!(han_start_state(han, &other), 3);
+        // With no such table a Japanese or a Korean text is known by its letters, and one kana is not enough.
+        let mandarin = crate::word::Options { han_language: 0, ..other };
+        assert_eq!(han_start_state(han, &mandarin), 4);
+        assert_eq!(han_start_state("\u{65e5}\u{672c}\u{8a9e}\u{3092}".as_bytes(), &mandarin), 2);
+        assert_eq!(han_start_state("\u{ac00}\u{ac00}\u{4e00}".as_bytes(), &mandarin), 3);
+        assert_eq!(han_start_state(("\u{4e00}".repeat(20) + "\u{306e}").as_bytes(), &mandarin), 4);
     }
 
     #[test]
@@ -1630,7 +1759,7 @@ pub(crate) mod tests {
 
     #[test]
     fn coded_text_gets_codes_and_joins_hyphens() {
-        let got = run(b"$p Hello hyphen-\r\nated.", &Recipe::CodedText("WINDOWS-1252".into(), 0), &Shipped);
+        let got = run(b"$p Hello hyphen-\r\nated.", &Recipe::CodedText(Default::default(), "WINDOWS-1252".into(), 0), &Shipped);
         assert!(got.errors.is_empty(), "{:?}", got.errors);
         assert_eq!(got.text, b"\x1cp\x1fHello hyphenated.".to_vec());
     }
@@ -1647,7 +1776,7 @@ pub(crate) mod tests {
     #[test]
     fn formatted_text_gets_styles() {
         let page = "INTRODUCTION\r\n\r\nThe rain had stopped by the time we reached the old stone bridge at last.\r\n";
-        let got = run(page.as_bytes(), &Recipe::FormattedText(0), &Shipped);
+        let got = run(page.as_bytes(), &Recipe::FormattedText(Default::default(), "WINDOWS-1252".into(), 0), &Shipped);
         assert!(got.errors.is_empty(), "{:?}", got.errors);
         let text = String::from_utf8_lossy(&got.text).into_owned();
         assert!(text.contains("\x1cind5\x1fINTRODUCTION"), "{text:?}");

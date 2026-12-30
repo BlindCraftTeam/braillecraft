@@ -55,7 +55,7 @@ fn main() {
         "ebrl" => Recipe::Ebraille(bc_core::word::Options::default()),
         "html" => Recipe::Html(bc_core::word::Options::default(), 0),
         "docx" => Recipe::Docx(bc_core::word::Options::default(), "default".into(), 0),
-        _ => Recipe::FormattedText(0),
+        _ => Recipe::FormattedText(bc_core::word::Options::default(), "WINDOWS-1252".into(), 0),
     };
     let tables = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tables");
     let bytes = std::fs::read(path).unwrap_or_else(|e| {

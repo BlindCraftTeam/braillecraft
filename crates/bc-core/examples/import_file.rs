@@ -113,8 +113,8 @@ fn main() {
         "notebook" => Recipe::Mavis(bc_core::word::Options::default()),
         "brf" => Recipe::FormattedBraille(bc_core::braide::Settings::default()),
         "coded-braille" => Recipe::CodedBraille,
-        "coded-text" => Recipe::CodedText("UTF-8".into(), 0),
-        _ => Recipe::FormattedText(0),
+        "coded-text" => Recipe::CodedText(bc_core::word::Options::default(), "UTF-8".into(), 0),
+        _ => Recipe::FormattedText(bc_core::word::Options::default(), "WINDOWS-1252".into(), 0),
     };
     let tables = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tables");
     let bytes = std::fs::read(path).unwrap_or_else(|e| {

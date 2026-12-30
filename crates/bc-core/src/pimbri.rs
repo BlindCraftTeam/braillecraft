@@ -3,8 +3,8 @@
 //!
 //! The input is read as UTF-8 (without any validation) page by page into a grid of at most 100 rows of 200 cells: a
 //! form feed or the end of the file ends a page, and so does the 100th line. Carriage returns and backspaces overprint
-//! (an underscore over a letter underlines it), tabs count as one space, and each character from U+0021 to U+00FF
-//! goes through a code page 437 table that may replace it. Lines of rule characters are recognised and then count as
+//! (an underscore over a letter underlines it), tabs count as one space, and box drawing characters become the
+//! "+", "=" and "|" that stand for them. Lines of rule characters are recognised and then count as
 //! blank. When the page looks double spaced the extra blank lines are taken out.
 //!
 //! The page is then cut into boxes: a running head or foot with a page number, the body, text columns, and in each
@@ -253,281 +253,54 @@ fn read_factor_file(data: &[u8], header: &[u8]) -> Result<[i32; 100], String> {
     }
 }
 
-/// The character table the page reader uses for code points U+0021 to U+00FF, indexed by the code point (which is
-/// read as a code page 437 byte). Columns: class flags; attributes; the replacement stored for substitution sets 0,
-/// 1 and 2.
-///
-/// Class flags: 0x1 digit, 0x2 letter, 0x4 lower case, 0x8 upper case, 0x10 ends a sentence, 0x20 can draw a
-/// horizontal rule, 0x40 can draw a vertical rule, 0x80, 0x100 and 0x200 the three kinds of "computer text"
-/// characters, 0x400 closing punctuation, 0x800 opening punctuation.
-///
-/// Attributes: 0x20 a letter of the upper half (an accented letter), 0x10 part of a horizontal rule, 0x04 part of a
-/// vertical rule (box drawing characters carry these from the start).
-///
-/// Replacements are bytes; one of 0x80 or more is stored sign-extended (as U+FF80 to U+FFFF). Set 0 has no accented
-/// letters, set 1 keeps the accented letters of 0x80 to 0xA5, set 2 keeps every byte.
+/// The class flags of U+0000 to U+007F: 0x1 digit, 0x2 letter, 0x4 lower case, 0x8 upper case, 0x10 ends a sentence,
+/// 0x20 can draw a horizontal rule, 0x40 can draw a vertical rule, 0x80, 0x100 and 0x200 the three kinds of "computer
+/// text" characters, 0x400 closing punctuation, 0x800 opening punctuation.
 #[rustfmt::skip]
-const CHARS: [(u16, u8, [u8; 3]); 256] = [
-    (0x0000, 0x00, [0x21, 0x21, 0x21]), // 00 control
-    (0x0000, 0x00, [0x21, 0x21, 0x21]), // 01 control
-    (0x0000, 0x00, [0x21, 0x21, 0x21]), // 02 control
-    (0x0000, 0x00, [0x21, 0x21, 0x21]), // 03 control
-    (0x0000, 0x00, [0x21, 0x21, 0x21]), // 04 control
-    (0x0000, 0x00, [0x21, 0x21, 0x21]), // 05 control
-    (0x0000, 0x00, [0x21, 0x21, 0x21]), // 06 control
-    (0x0000, 0x00, [0x21, 0x21, 0x21]), // 07 control
-    (0x0000, 0x00, [0x21, 0x21, 0x21]), // 08 control
-    (0x0000, 0x00, [0x21, 0x21, 0x21]), // 09 control
-    (0x0000, 0x00, [0x21, 0x21, 0x21]), // 0A control
-    (0x0000, 0x00, [0x21, 0x21, 0x21]), // 0B control
-    (0x0000, 0x00, [0x21, 0x21, 0x21]), // 0C control
-    (0x0000, 0x00, [0x21, 0x21, 0x21]), // 0D control
-    (0x0000, 0x00, [0x21, 0x21, 0x21]), // 0E control
-    (0x0000, 0x00, [0x21, 0x21, 0x21]), // 0F control
-    (0x0000, 0x00, [0x21, 0x21, 0x21]), // 10 control
-    (0x0000, 0x00, [0x21, 0x21, 0x21]), // 11 control
-    (0x0000, 0x00, [0x21, 0x21, 0x21]), // 12 control
-    (0x0000, 0x00, [0x21, 0x21, 0x21]), // 13 control
-    (0x0000, 0x00, [0x21, 0x21, 0x21]), // 14 control
-    (0x0000, 0x00, [0x21, 0x21, 0x21]), // 15 control
-    (0x0000, 0x00, [0x21, 0x21, 0x21]), // 16 control
-    (0x0000, 0x00, [0x21, 0x21, 0x21]), // 17 control
-    (0x0000, 0x00, [0x21, 0x21, 0x21]), // 18 control
-    (0x0000, 0x00, [0x21, 0x21, 0x21]), // 19 control
-    (0x0000, 0x00, [0x21, 0x21, 0x21]), // 1A control
-    (0x0000, 0x00, [0x21, 0x21, 0x21]), // 1B control
-    (0x0000, 0x00, [0x21, 0x21, 0x21]), // 1C control
-    (0x0000, 0x00, [0x21, 0x21, 0x21]), // 1D control
-    (0x0000, 0x00, [0x21, 0x21, 0x21]), // 1E control
-    (0x0000, 0x00, [0x21, 0x21, 0x21]), // 1F control
-    (0x0000, 0x00, [0x20, 0x20, 0x20]), // 20 space
-    (0x0750, 0x00, [0x21, 0x21, 0x21]), // 21 !
-    (0x0c10, 0x00, [0x22, 0x22, 0x22]), // 22 "
-    (0x05e0, 0x00, [0x23, 0x23, 0x23]), // 23 #
-    (0x0100, 0x00, [0x24, 0x24, 0x24]), // 24 $
-    (0x0700, 0x00, [0x25, 0x25, 0x25]), // 25 %
-    (0x0000, 0x00, [0x26, 0x26, 0x26]), // 26 &
-    (0x0000, 0x00, [0x27, 0x27, 0x27]), // 27 '
-    (0x0840, 0x00, [0x28, 0x28, 0x28]), // 28 (
-    (0x0750, 0x00, [0x29, 0x29, 0x29]), // 29 )
-    (0x0cf0, 0x00, [0x2a, 0x2a, 0x2a]), // 2A *
-    (0x0ce0, 0x00, [0x2b, 0x2b, 0x2b]), // 2B +
-    (0x0700, 0x00, [0x2c, 0x2c, 0x2c]), // 2C ,
-    (0x0c20, 0x00, [0x2d, 0x2d, 0x2d]), // 2D -
-    (0x0570, 0x00, [0x2e, 0x2e, 0x2e]), // 2E .
-    (0x0200, 0x00, [0x2f, 0x2f, 0x2f]), // 2F /
-    (0x0001, 0x00, [0x30, 0x30, 0x30]), // 30 0
-    (0x0001, 0x00, [0x31, 0x31, 0x31]), // 31 1
-    (0x0001, 0x00, [0x32, 0x32, 0x32]), // 32 2
-    (0x0001, 0x00, [0x33, 0x33, 0x33]), // 33 3
-    (0x0001, 0x00, [0x34, 0x34, 0x34]), // 34 4
-    (0x0001, 0x00, [0x35, 0x35, 0x35]), // 35 5
-    (0x0001, 0x00, [0x36, 0x36, 0x36]), // 36 6
-    (0x0001, 0x00, [0x37, 0x37, 0x37]), // 37 7
-    (0x0001, 0x00, [0x38, 0x38, 0x38]), // 38 8
-    (0x0001, 0x00, [0x39, 0x39, 0x39]), // 39 9
-    (0x0730, 0x00, [0x3a, 0x3a, 0x3a]), // 3A :
-    (0x0700, 0x00, [0x3b, 0x3b, 0x3b]), // 3B ;
-    (0x0080, 0x00, [0x3c, 0x3c, 0x3c]), // 3C <
-    (0x00a0, 0x00, [0x3d, 0x3d, 0x3d]), // 3D =
-    (0x0080, 0x00, [0x3e, 0x3e, 0x3e]), // 3E >
-    (0x0710, 0x00, [0x3f, 0x3f, 0x3f]), // 3F ?
-    (0x0080, 0x00, [0x40, 0x40, 0x40]), // 40 @
-    (0x000a, 0x00, [0x41, 0x41, 0x41]), // 41 A
-    (0x000a, 0x00, [0x42, 0x42, 0x42]), // 42 B
-    (0x000a, 0x00, [0x43, 0x43, 0x43]), // 43 C
-    (0x000a, 0x00, [0x44, 0x44, 0x44]), // 44 D
-    (0x000a, 0x00, [0x45, 0x45, 0x45]), // 45 E
-    (0x000a, 0x00, [0x46, 0x46, 0x46]), // 46 F
-    (0x000a, 0x00, [0x47, 0x47, 0x47]), // 47 G
-    (0x000a, 0x00, [0x48, 0x48, 0x48]), // 48 H
-    (0x000a, 0x00, [0x49, 0x49, 0x49]), // 49 I
-    (0x000a, 0x00, [0x4a, 0x4a, 0x4a]), // 4A J
-    (0x000a, 0x00, [0x4b, 0x4b, 0x4b]), // 4B K
-    (0x000a, 0x00, [0x4c, 0x4c, 0x4c]), // 4C L
-    (0x000a, 0x00, [0x4d, 0x4d, 0x4d]), // 4D M
-    (0x000a, 0x00, [0x4e, 0x4e, 0x4e]), // 4E N
-    (0x000a, 0x00, [0x4f, 0x4f, 0x4f]), // 4F O
-    (0x000a, 0x00, [0x50, 0x50, 0x50]), // 50 P
-    (0x000a, 0x00, [0x51, 0x51, 0x51]), // 51 Q
-    (0x000a, 0x00, [0x52, 0x52, 0x52]), // 52 R
-    (0x000a, 0x00, [0x53, 0x53, 0x53]), // 53 S
-    (0x000a, 0x00, [0x54, 0x54, 0x54]), // 54 T
-    (0x000a, 0x00, [0x55, 0x55, 0x55]), // 55 U
-    (0x000a, 0x00, [0x56, 0x56, 0x56]), // 56 V
-    (0x000a, 0x00, [0x57, 0x57, 0x57]), // 57 W
-    (0x000a, 0x00, [0x58, 0x58, 0x58]), // 58 X
-    (0x000a, 0x00, [0x59, 0x59, 0x59]), // 59 Y
-    (0x000a, 0x00, [0x5a, 0x5a, 0x5a]), // 5A Z
-    (0x0880, 0x00, [0x5b, 0x5b, 0x5b]), // 5B [
-    (0x00c0, 0x00, [0x5c, 0x5c, 0x5c]), // 5C \
-    (0x0490, 0x00, [0x5d, 0x5d, 0x5d]), // 5D ]
-    (0x0080, 0x00, [0x5e, 0x5e, 0x5e]), // 5E ^
-    (0x00a0, 0x00, [0x5f, 0x5f, 0x5f]), // 5F _
-    (0x0080, 0x00, [0x60, 0x60, 0x60]), // 60 `
-    (0x0006, 0x00, [0x61, 0x61, 0x61]), // 61 a
-    (0x0006, 0x00, [0x62, 0x62, 0x62]), // 62 b
-    (0x0006, 0x00, [0x63, 0x63, 0x63]), // 63 c
-    (0x0006, 0x00, [0x64, 0x64, 0x64]), // 64 d
-    (0x0006, 0x00, [0x65, 0x65, 0x65]), // 65 e
-    (0x0006, 0x00, [0x66, 0x66, 0x66]), // 66 f
-    (0x0006, 0x00, [0x67, 0x67, 0x67]), // 67 g
-    (0x0006, 0x00, [0x68, 0x68, 0x68]), // 68 h
-    (0x0006, 0x00, [0x69, 0x69, 0x69]), // 69 i
-    (0x0006, 0x00, [0x6a, 0x6a, 0x6a]), // 6A j
-    (0x0006, 0x00, [0x6b, 0x6b, 0x6b]), // 6B k
-    (0x0006, 0x00, [0x6c, 0x6c, 0x6c]), // 6C l
-    (0x0006, 0x00, [0x6d, 0x6d, 0x6d]), // 6D m
-    (0x0006, 0x00, [0x6e, 0x6e, 0x6e]), // 6E n
-    (0x0006, 0x00, [0x6f, 0x6f, 0x6f]), // 6F o
-    (0x0006, 0x00, [0x70, 0x70, 0x70]), // 70 p
-    (0x0006, 0x00, [0x71, 0x71, 0x71]), // 71 q
-    (0x0006, 0x00, [0x72, 0x72, 0x72]), // 72 r
-    (0x0006, 0x00, [0x73, 0x73, 0x73]), // 73 s
-    (0x0006, 0x00, [0x74, 0x74, 0x74]), // 74 t
-    (0x0006, 0x00, [0x75, 0x75, 0x75]), // 75 u
-    (0x0006, 0x00, [0x76, 0x76, 0x76]), // 76 v
-    (0x0006, 0x00, [0x77, 0x77, 0x77]), // 77 w
-    (0x0006, 0x00, [0x78, 0x78, 0x78]), // 78 x
-    (0x0006, 0x00, [0x79, 0x79, 0x79]), // 79 y
-    (0x0006, 0x00, [0x7a, 0x7a, 0x7a]), // 7A z
-    (0x0880, 0x00, [0x7b, 0x7b, 0x7b]), // 7B {
-    (0x00c0, 0x00, [0x7c, 0x7c, 0x7c]), // 7C |
-    (0x0490, 0x00, [0x7d, 0x7d, 0x7d]), // 7D }
-    (0x00a0, 0x00, [0x7e, 0x7e, 0x7e]), // 7E ~
-    (0x0000, 0x20, [0x44, 0x44, 0x44]), // 7F code page 437 byte 7F
-    (0x000a, 0x20, [0x43, 0x80, 0x80]), // 80 code page 437 byte 80
-    (0x0006, 0x20, [0x75, 0x81, 0x81]), // 81 code page 437 byte 81
-    (0x0006, 0x20, [0x65, 0x82, 0x82]), // 82 code page 437 byte 82
-    (0x0006, 0x20, [0x61, 0x83, 0x83]), // 83 code page 437 byte 83
-    (0x0006, 0x20, [0x61, 0x84, 0x84]), // 84 code page 437 byte 84
-    (0x0006, 0x20, [0x61, 0x85, 0x85]), // 85 code page 437 byte 85
-    (0x0006, 0x20, [0x61, 0x86, 0x86]), // 86 code page 437 byte 86
-    (0x0006, 0x20, [0x63, 0x87, 0x87]), // 87 code page 437 byte 87
-    (0x0006, 0x20, [0x65, 0x88, 0x88]), // 88 code page 437 byte 88
-    (0x0006, 0x20, [0x65, 0x89, 0x89]), // 89 code page 437 byte 89
-    (0x0006, 0x20, [0x65, 0x8a, 0x8a]), // 8A code page 437 byte 8A
-    (0x0006, 0x20, [0x69, 0x8b, 0x8b]), // 8B code page 437 byte 8B
-    (0x0006, 0x20, [0x69, 0x8c, 0x8c]), // 8C code page 437 byte 8C
-    (0x0006, 0x20, [0x69, 0x8d, 0x8d]), // 8D code page 437 byte 8D
-    (0x000a, 0x20, [0x41, 0x8e, 0x8e]), // 8E code page 437 byte 8E
-    (0x000a, 0x20, [0x41, 0x8f, 0x8f]), // 8F code page 437 byte 8F
-    (0x000a, 0x20, [0x45, 0x90, 0x90]), // 90 code page 437 byte 90
-    (0x0000, 0x20, [0x61, 0x61, 0x91]), // 91 code page 437 byte 91
-    (0x0000, 0x20, [0x41, 0x41, 0x92]), // 92 code page 437 byte 92
-    (0x0006, 0x20, [0x6f, 0x93, 0x93]), // 93 code page 437 byte 93
-    (0x0006, 0x20, [0x6f, 0x94, 0x94]), // 94 code page 437 byte 94
-    (0x0006, 0x20, [0x6f, 0x95, 0x95]), // 95 code page 437 byte 95
-    (0x0006, 0x20, [0x75, 0x96, 0x96]), // 96 code page 437 byte 96
-    (0x0006, 0x20, [0x75, 0x97, 0x97]), // 97 code page 437 byte 97
-    (0x0006, 0x20, [0x79, 0x98, 0x98]), // 98 code page 437 byte 98
-    (0x000a, 0x20, [0x4f, 0x99, 0x99]), // 99 code page 437 byte 99
-    (0x000a, 0x20, [0x55, 0x9a, 0x9a]), // 9A code page 437 byte 9A
-    (0x0000, 0x20, [0x63, 0x63, 0x9b]), // 9B code page 437 byte 9B
-    (0x0000, 0x20, [0x4c, 0x4c, 0x9c]), // 9C code page 437 byte 9C
-    (0x0000, 0x20, [0x59, 0x59, 0x9d]), // 9D code page 437 byte 9D
-    (0x0000, 0x20, [0x50, 0x50, 0x9e]), // 9E code page 437 byte 9E
-    (0x0000, 0x20, [0x66, 0x66, 0x9f]), // 9F code page 437 byte 9F
-    (0x0006, 0x20, [0x61, 0xa0, 0xa0]), // A0 code page 437 byte A0
-    (0x0006, 0x20, [0x69, 0xa1, 0xa1]), // A1 code page 437 byte A1
-    (0x0006, 0x20, [0x6f, 0xa2, 0xa2]), // A2 code page 437 byte A2
-    (0x0006, 0x20, [0x75, 0xa3, 0xa3]), // A3 code page 437 byte A3
-    (0x0006, 0x20, [0x6e, 0xa4, 0xa4]), // A4 code page 437 byte A4
-    (0x000a, 0x20, [0x4e, 0xa5, 0xa5]), // A5 code page 437 byte A5
-    (0x0000, 0x20, [0x61, 0x61, 0xa6]), // A6 code page 437 byte A6
-    (0x0000, 0x20, [0x6f, 0x6f, 0xa7]), // A7 code page 437 byte A7
-    (0x0000, 0x00, [0x3f, 0x3f, 0xa8]), // A8 code page 437 byte A8
-    (0x0060, 0x14, [0x2b, 0x2b, 0xa9]), // A9 code page 437 byte A9
-    (0x0060, 0x14, [0x2b, 0x2b, 0xaa]), // AA code page 437 byte AA
-    (0x0000, 0x00, [0x3f, 0x3f, 0xab]), // AB code page 437 byte AB
-    (0x0000, 0x00, [0x3f, 0x3f, 0xac]), // AC code page 437 byte AC
-    (0x0000, 0x00, [0x21, 0x21, 0xad]), // AD code page 437 byte AD
-    (0x0000, 0x00, [0x5b, 0x5b, 0xae]), // AE code page 437 byte AE
-    (0x0000, 0x00, [0x5d, 0x5d, 0xaf]), // AF code page 437 byte AF
-    (0x0060, 0x14, [0x2b, 0x2b, 0xb0]), // B0 code page 437 byte B0
-    (0x0060, 0x14, [0x2b, 0x2b, 0xb1]), // B1 code page 437 byte B1
-    (0x0060, 0x14, [0x2b, 0x2b, 0xb2]), // B2 code page 437 byte B2
-    (0x0040, 0x04, [0x7c, 0x7c, 0xb3]), // B3 code page 437 byte B3
-    (0x0060, 0x14, [0x2b, 0x2b, 0xb4]), // B4 code page 437 byte B4
-    (0x0060, 0x14, [0x2b, 0x2b, 0xb5]), // B5 code page 437 byte B5
-    (0x0060, 0x14, [0x2b, 0x2b, 0xb6]), // B6 code page 437 byte B6
-    (0x0060, 0x14, [0x2b, 0x2b, 0xb7]), // B7 code page 437 byte B7
-    (0x0060, 0x14, [0x2b, 0x2b, 0xb8]), // B8 code page 437 byte B8
-    (0x0060, 0x14, [0x2b, 0x2b, 0xb9]), // B9 code page 437 byte B9
-    (0x0040, 0x04, [0x7c, 0x7c, 0xba]), // BA code page 437 byte BA
-    (0x0060, 0x14, [0x2b, 0x2b, 0xbb]), // BB code page 437 byte BB
-    (0x0060, 0x14, [0x2b, 0x2b, 0xbc]), // BC code page 437 byte BC
-    (0x0060, 0x14, [0x2b, 0x2b, 0xbd]), // BD code page 437 byte BD
-    (0x0060, 0x14, [0x2b, 0x2b, 0xbe]), // BE code page 437 byte BE
-    (0x0060, 0x14, [0x2b, 0x2b, 0xbf]), // BF code page 437 byte BF
-    (0x0060, 0x14, [0x2b, 0x2b, 0xc0]), // C0 code page 437 byte C0
-    (0x0060, 0x14, [0x2b, 0x2b, 0xc1]), // C1 code page 437 byte C1
-    (0x0060, 0x14, [0x2b, 0x2b, 0xc2]), // C2 code page 437 byte C2
-    (0x0060, 0x14, [0x2b, 0x2b, 0xc3]), // C3 code page 437 byte C3
-    (0x0020, 0x10, [0x3d, 0x3d, 0xc4]), // C4 code page 437 byte C4
-    (0x0060, 0x14, [0x2b, 0x2b, 0xc5]), // C5 code page 437 byte C5
-    (0x0060, 0x14, [0x2b, 0x2b, 0xc6]), // C6 code page 437 byte C6
-    (0x0060, 0x14, [0x2b, 0x2b, 0xc7]), // C7 code page 437 byte C7
-    (0x0060, 0x14, [0x2b, 0x2b, 0xc8]), // C8 code page 437 byte C8
-    (0x0060, 0x14, [0x2b, 0x2b, 0xc9]), // C9 code page 437 byte C9
-    (0x0060, 0x14, [0x2b, 0x2b, 0xca]), // CA code page 437 byte CA
-    (0x0060, 0x14, [0x2b, 0x2b, 0xcb]), // CB code page 437 byte CB
-    (0x0060, 0x14, [0x2b, 0x2b, 0xcc]), // CC code page 437 byte CC
-    (0x0020, 0x10, [0x3d, 0x3d, 0xcd]), // CD code page 437 byte CD
-    (0x0060, 0x14, [0x2b, 0x2b, 0xce]), // CE code page 437 byte CE
-    (0x0060, 0x14, [0x2b, 0x2b, 0xcf]), // CF code page 437 byte CF
-    (0x0060, 0x14, [0x2b, 0x2b, 0xd0]), // D0 code page 437 byte D0
-    (0x0060, 0x14, [0x2b, 0x2b, 0xd1]), // D1 code page 437 byte D1
-    (0x0060, 0x14, [0x2b, 0x2b, 0xd2]), // D2 code page 437 byte D2
-    (0x0060, 0x14, [0x2b, 0x2b, 0xd3]), // D3 code page 437 byte D3
-    (0x0060, 0x14, [0x2b, 0x2b, 0xd4]), // D4 code page 437 byte D4
-    (0x0060, 0x14, [0x2b, 0x2b, 0xd5]), // D5 code page 437 byte D5
-    (0x0060, 0x14, [0x2b, 0x2b, 0xd6]), // D6 code page 437 byte D6
-    (0x0060, 0x14, [0x2b, 0x2b, 0xd7]), // D7 code page 437 byte D7
-    (0x0060, 0x14, [0x2b, 0x2b, 0xd8]), // D8 code page 437 byte D8
-    (0x0060, 0x14, [0x2b, 0x2b, 0xd9]), // D9 code page 437 byte D9
-    (0x0060, 0x14, [0x2b, 0x2b, 0xda]), // DA code page 437 byte DA
-    (0x0060, 0x14, [0x2b, 0x2b, 0xdb]), // DB code page 437 byte DB
-    (0x0060, 0x14, [0x2b, 0x2b, 0xdc]), // DC code page 437 byte DC
-    (0x0040, 0x04, [0x7c, 0x7c, 0xdd]), // DD code page 437 byte DD
-    (0x0040, 0x04, [0x7c, 0x7c, 0xde]), // DE code page 437 byte DE
-    (0x0020, 0x10, [0x3d, 0x3d, 0xdf]), // DF code page 437 byte DF
-    (0x0000, 0x20, [0x61, 0x61, 0xe0]), // E0 code page 437 byte E0
-    (0x0000, 0x20, [0x62, 0x62, 0xe1]), // E1 code page 437 byte E1
-    (0x0000, 0x20, [0x67, 0x67, 0xe2]), // E2 code page 437 byte E2
-    (0x0000, 0x20, [0x70, 0x70, 0xe3]), // E3 code page 437 byte E3
-    (0x0000, 0x20, [0x53, 0x53, 0xe4]), // E4 code page 437 byte E4
-    (0x0000, 0x20, [0x73, 0x73, 0xe5]), // E5 code page 437 byte E5
-    (0x0000, 0x20, [0x6d, 0x6d, 0xe6]), // E6 code page 437 byte E6
-    (0x0000, 0x20, [0x74, 0x74, 0xe7]), // E7 code page 437 byte E7
-    (0x0000, 0x20, [0x46, 0x46, 0xe8]), // E8 code page 437 byte E8
-    (0x0000, 0x20, [0x3f, 0x3f, 0xe9]), // E9 code page 437 byte E9
-    (0x0000, 0x20, [0x57, 0x57, 0xea]), // EA code page 437 byte EA
-    (0x0000, 0x20, [0x64, 0x64, 0xeb]), // EB code page 437 byte EB
-    (0x0000, 0x00, [0x3f, 0x3f, 0xec]), // EC code page 437 byte EC
-    (0x0000, 0x20, [0x66, 0x66, 0xed]), // ED code page 437 byte ED
-    (0x0000, 0x20, [0x65, 0x65, 0xee]), // EE code page 437 byte EE
-    (0x0000, 0x00, [0x3f, 0x3f, 0xef]), // EF code page 437 byte EF
-    (0x0000, 0x00, [0x3f, 0x3f, 0xf0]), // F0 code page 437 byte F0
-    (0x0000, 0x00, [0x3f, 0x3f, 0xf1]), // F1 code page 437 byte F1
-    (0x0000, 0x00, [0x3f, 0x3f, 0xf2]), // F2 code page 437 byte F2
-    (0x0000, 0x00, [0x3f, 0x3f, 0xf3]), // F3 code page 437 byte F3
-    (0x0000, 0x00, [0x3f, 0x3f, 0xf4]), // F4 code page 437 byte F4
-    (0x0000, 0x00, [0x3f, 0x3f, 0xf5]), // F5 code page 437 byte F5
-    (0x0000, 0x00, [0x3f, 0x3f, 0xf6]), // F6 code page 437 byte F6
-    (0x0020, 0x00, [0x3d, 0x3d, 0xf7]), // F7 code page 437 byte F7
-    (0x0060, 0x00, [0x2a, 0xf8, 0xf8]), // F8 code page 437 byte F8
-    (0x0060, 0x00, [0x2e, 0x2e, 0xf9]), // F9 code page 437 byte F9
-    (0x0060, 0x00, [0x2e, 0x2e, 0xfa]), // FA code page 437 byte FA
-    (0x0000, 0x00, [0x3f, 0x3f, 0xfb]), // FB code page 437 byte FB
-    (0x0000, 0x00, [0x3f, 0x3f, 0xfc]), // FC code page 437 byte FC
-    (0x0000, 0x00, [0x3f, 0x3f, 0xfd]), // FD code page 437 byte FD
-    (0x0000, 0x00, [0x3f, 0x3f, 0xfe]), // FE code page 437 byte FE
-    (0x0000, 0x00, [0x3f, 0x3f, 0xff]), // FF code page 437 byte FF
+const CLASSES: [u16; 128] = [
+    0, 0, 0, 0, 0, 0, 0, 0, // 00
+    0, 0, 0, 0, 0, 0, 0, 0, // 08
+    0, 0, 0, 0, 0, 0, 0, 0, // 10
+    0, 0, 0, 0, 0, 0, 0, 0, // 18
+    0, 0x0750, 0x0c10, 0x05e0, 0x0100, 0x0700, 0, 0, // 20
+    0x0840, 0x0750, 0x0cf0, 0x0ce0, 0x0700, 0x0c20, 0x0570, 0x0200, // 28
+    0x0001, 0x0001, 0x0001, 0x0001, 0x0001, 0x0001, 0x0001, 0x0001, // 30
+    0x0001, 0x0001, 0x0730, 0x0700, 0x0080, 0x00a0, 0x0080, 0x0710, // 38
+    0x0080, 0x000a, 0x000a, 0x000a, 0x000a, 0x000a, 0x000a, 0x000a, // 40
+    0x000a, 0x000a, 0x000a, 0x000a, 0x000a, 0x000a, 0x000a, 0x000a, // 48
+    0x000a, 0x000a, 0x000a, 0x000a, 0x000a, 0x000a, 0x000a, 0x000a, // 50
+    0x000a, 0x000a, 0x000a, 0x0880, 0x00c0, 0x0490, 0x0080, 0x00a0, // 58
+    0x0080, 0x0006, 0x0006, 0x0006, 0x0006, 0x0006, 0x0006, 0x0006, // 60
+    0x0006, 0x0006, 0x0006, 0x0006, 0x0006, 0x0006, 0x0006, 0x0006, // 68
+    0x0006, 0x0006, 0x0006, 0x0006, 0x0006, 0x0006, 0x0006, 0x0006, // 70
+    0x0006, 0x0006, 0x0006, 0x0880, 0x00c0, 0x0490, 0x00a0, 0, // 78
 ];
 
-fn class(b: u8) -> u32 {
-    CHARS[b as usize].0 as u32
+/// The class flags of any character. BrailleCraft's own above U+007F: the original reads U+0080 to U+00FF as code page
+/// 437 bytes, so it loses most accented letters, and tests only the low byte of the characters above them.
+fn class(c: u32) -> u32 {
+    if let Some(&k) = CLASSES.get(c as usize) {
+        return k as u32;
+    }
+    match char::from_u32(c) {
+        Some('\u{201c}' | '\u{2018}' | '\u{ab}' | '\u{a1}' | '\u{bf}' | '\u{300c}' | '\u{300e}' | '\u{ff08}') => 0x800,
+        Some('\u{201d}' | '\u{2019}' | '\u{bb}' | '\u{2026}' | '\u{3002}' | '\u{ff01}' | '\u{ff1f}' | '\u{300d}' | '\u{300f}' | '\u{ff09}') => 0x410,
+        Some(c) if c.is_uppercase() => 0xa,
+        Some(c) if c.is_alphabetic() => 6,
+        Some(c) if c.is_numeric() => 1,
+        _ => 0,
+    }
+}
+
+/// A box drawing or block character as the sign that stands for it and its rule attributes: 0x10 part of a horizontal
+/// rule, 0x04 part of a vertical one.
+fn rule_sign(c: i32) -> Option<(u32, u32)> {
+    Some(match c {
+        0x2500 | 0x2501 | 0x2504 | 0x2505 | 0x2508 | 0x2509 | 0x254c | 0x254d | 0x2550 | 0x2574 | 0x2576 | 0x2578 | 0x257a | 0x257c | 0x257e | 0x2580 => ('=' as u32, 0x10),
+        0x2502 | 0x2503 | 0x2506 | 0x2507 | 0x250a | 0x250b | 0x254e | 0x254f | 0x2551 | 0x2575 | 0x2577 | 0x2579 | 0x257b | 0x257d | 0x257f | 0x258c | 0x2590 => ('|' as u32, 4),
+        0x2500..=0x2593 => ('+' as u32, 0x14),
+        _ => return None,
+    })
 }
 
 /// Trailing byte counts and offsets for the UTF-8 decoder (no validation: a lone trailing byte is itself, a lead
@@ -659,7 +432,6 @@ struct Engine<'a> {
     /// Input factors (g) and output factors (b).
     g: [i32; 100],
     b: [i32; 100],
-    set: usize,
     lang: usize,
     /// Output line width: 0.
     out_width: i32,
@@ -675,7 +447,7 @@ struct Engine<'a> {
     // different character struck over, 0x20 accented letter, 0x10 and 0x04 horizontal and vertical rule) and output
     // marks (1 underline starts, 2 double underline starts, 4 underline ends inside a word, 8 rule cell at a line
     // edge, 0x10 accent prefix, 0x20 single quote to write as a backquote).
-    chars: Vec<[u16; COLS]>,
+    chars: Vec<[u32; COLS]>,
     attrs: Vec<[u32; COLS]>,
     marks: Vec<[u32; COLS]>,
     depth: i32,
@@ -701,28 +473,21 @@ struct Engine<'a> {
 
 /// Turns a formatted text file into running text with style codes (UTF-8, one line feed after each line).
 ///
-/// `set` is the substitution set for U+0080 to U+00FF (0 accents dropped, 1 code page 437 accented letters kept, 2
-/// every byte kept); below 0 it is taken from input factor 36, and outside 0 to 2 it becomes 0. The caller
-/// passes the code page its file typing guessed (0 Windows, 1 DOS, 2 Macintosh, -1 not known).
-pub fn pimbri(input: &[u8], set: i32, factors: &Factors) -> Vec<u8> {
-    let mut e = Engine::new(input, set, factors);
-    while e.at < e.input.len() {
+pub fn pimbri(input: &[u8], factors: &Factors) -> Vec<u8> {
+    let mut e = Engine::new(input, factors);
+    // The word reader is one word ahead: a last page of one word is still to be written when the input is read.
+    while e.at < e.input.len() || e.word_pos < e.word_len {
         e.page();
     }
     e.out
 }
 
 impl<'a> Engine<'a> {
-    fn new(input: &'a [u8], set: i32, f: &Factors) -> Engine<'a> {
-        let mut set = if set < 0 { f.genl[36] } else { set };
-        if !(0..=2).contains(&set) {
-            set = 0;
-        }
+    fn new(input: &'a [u8], f: &Factors) -> Engine<'a> {
         let lang = if (0..=2).contains(&f.book[10]) { f.book[10] as usize } else { 0 };
         Engine {
             g: f.genl,
             b: f.book,
-            set: set as usize,
             lang,
             out_width: 0,
             input,
@@ -760,7 +525,7 @@ impl<'a> Engine<'a> {
         (0..ROWS as i32).contains(&r) && (0..COLS as i32).contains(&c)
     }
 
-    fn ch(&self, r: i32, c: i32) -> u16 {
+    fn ch(&self, r: i32, c: i32) -> u32 {
         if Self::ok(r, c) {
             self.chars[r as usize][c as usize]
         } else {
@@ -768,9 +533,9 @@ impl<'a> Engine<'a> {
         }
     }
 
-    /// The low byte of a cell, which most tests look at (so U+2014 counts as a blank).
+    /// A cell as most tests look at it: a character above U+007F is ink of no kind (0xFF).
     fn lo(&self, r: i32, c: i32) -> u8 {
-        self.ch(r, c) as u8
+        u8::try_from(self.ch(r, c)).ok().filter(u8::is_ascii).unwrap_or(0xff)
     }
 
     fn attr(&self, r: i32, c: i32) -> u32 {
@@ -807,23 +572,14 @@ impl<'a> Engine<'a> {
         }
     }
 
-    /// Class flags of a cell whose whole value is below 0x100 (0 otherwise).
+    /// Class flags of a cell.
     fn class_full(&self, r: i32, c: i32) -> u32 {
-        let v = self.ch(r, c);
-        if v < 0x100 {
-            class(v as u8)
-        } else {
-            0
-        }
+        class(self.ch(r, c))
     }
 
-    /// Class flags of a cell whose low byte is below 0x80, whatever the high byte (0 otherwise).
+    /// Class flags of a cell as `lo` gives it (0 above U+007F).
     fn class_low(b: u8) -> u32 {
-        if b < 0x80 {
-            class(b)
-        } else {
-            0
-        }
+        CLASSES.get(b as usize).map_or(0, |&k| k as u32)
     }
 
     fn bx(&self, i: usize) -> Bx {
@@ -972,27 +728,13 @@ impl<'a> Engine<'a> {
                     if cell == 0 {
                         self.chars[row][c] = 0x20;
                     }
-                } else if !(0..=0x100).contains(&t) {
-                    ink[row] = true;
-                    self.chars[row][c] = t as u16;
-                    self.attrs[row][c] = 0;
                 } else {
                     ink[row] = true;
-                    // The stored value, the value compared with for "the same character again" (a
-                    // replacement of 0x80 or more never compares equal), and the attributes.
-                    let (stored, same, at) = if t == 0x100 {
-                        // One entry past the end of the 256-entry table is asked for here; it has no defined
-                        // attributes or replacement, so U+0100 is kept.
-                        (0x100u16, 0x100i32, 0u32)
-                    } else {
-                        let (_, a, rep) = CHARS[t as usize];
-                        let r = rep[self.set] as i8;
-                        (r as i16 as u16, r as i32, a as u32)
-                    };
+                    let (stored, at) = rule_sign(t).unwrap_or((t as u32, 0));
                     if cell == 0 || cell == 0x20 {
                         self.chars[row][c] = stored;
                         self.attrs[row][c] = at;
-                    } else if cell as i32 == same {
+                    } else if cell == stored {
                         self.attrs[row][c] |= 1;
                     } else {
                         self.attrs[row][c] |= 2;
@@ -1303,7 +1045,7 @@ impl<'a> Engine<'a> {
         while c >= b.left {
             let x = self.lo(r, c);
             if x > 0x20 {
-                return class(x) & 0x10 != 0;
+                return self.class_full(r, c) & 0x10 != 0;
             }
             c -= 1;
         }
@@ -2166,7 +1908,7 @@ impl<'a> Engine<'a> {
         }
     }
 
-    /// Rule cells at the edges of each line are left out; accented letters get "%" when output factor 11 is 0; a
+    /// Rule cells at the edges of each line are left out; a
     /// single quote at a word start paired with one at a word end are both written as backquotes.
     fn other_marks(&mut self, i: usize) {
         let b = self.bx(i);
@@ -2181,13 +1923,6 @@ impl<'a> Engine<'a> {
                 while c >= b.left && self.attr(r, c) & 4 != 0 {
                     self.add_mark(r, c, 8);
                     c -= 1;
-                }
-            }
-            if self.b[11] == 0 {
-                for c in b.left..=b.right {
-                    if self.attr(r, c) & 0x20 != 0 {
-                        self.add_mark(r, c, 0x10);
-                    }
                 }
             }
         }
@@ -2226,19 +1961,9 @@ impl<'a> Engine<'a> {
 
     // ----- Output -----
 
-    fn put_char(&mut self, v: u16) {
-        // UTF-8 of the 16-bit value; surrogate values are written as three bytes like any other.
-        let v = v as u32;
-        if v < 0x80 {
-            self.out.push(v as u8);
-        } else if v < 0x800 {
-            self.out.push(0xc0 | (v >> 6) as u8);
-            self.out.push(0x80 | (v & 0x3f) as u8);
-        } else {
-            self.out.push(0xe0 | (v >> 12) as u8);
-            self.out.push(0x80 | ((v >> 6) & 0x3f) as u8);
-            self.out.push(0x80 | (v & 0x3f) as u8);
-        }
+    fn put_char(&mut self, v: u32) {
+        let c = char::from_u32(v).unwrap_or('\u{fffd}');
+        self.out.extend_from_slice(c.encode_utf8(&mut [0; 4]).as_bytes());
     }
 
     /// One output line: the prefix, the text of a row from `left` to `right` (none when `row` is below 0), the
@@ -2275,9 +2000,6 @@ impl<'a> Engine<'a> {
                         if m & 4 != 0 {
                             self.out.extend_from_slice(b"&@");
                         }
-                        if m & 0x10 != 0 {
-                            self.out.push(b'%');
-                        }
                         if m & 8 != 0 {
                             v = 0x20;
                         } else if m & 0x20 != 0 {
@@ -2294,8 +2016,7 @@ impl<'a> Engine<'a> {
                 }
                 if self.ch(r, end) == 0x2d && suffix.is_empty() {
                     let real = dash == 1 || !self.hyphenated || end <= start || {
-                        let p = self.lo(r, end - 1);
-                        p == b'-' || Self::class_low(p) & 2 == 0
+                        self.lo(r, end - 1) == b'-' || self.class_full(r, end - 1) & 2 == 0
                     };
                     if real {
                         self.out.push(b'-');
@@ -2640,8 +2361,7 @@ impl<'a> Engine<'a> {
         if self.width <= 0 || self.depth <= 0 {
             return;
         }
-        // A page whose cells are all blank by their low byte (for instance only U+2014)
-        // gives nothing.
+        // A page whose cells are all blank gives nothing.
         let any = (0..self.depth).any(|r| (0..self.width).any(|c| self.lo(r, c) > 0x20));
         if !any {
             return;
@@ -2680,14 +2400,14 @@ mod tests {
     }
 
     /// Runs the importer on lines joined with CR LF (and a final CR LF), as they would come from a
-    /// Windows text file, with the substitution set the input factors give.
+    /// Windows text file, with the shipped factors.
     fn run(lines: &[&str]) -> String {
         let mut text = String::new();
         for l in lines {
             text.push_str(l);
             text.push_str("\r\n");
         }
-        String::from_utf8_lossy(&pimbri(text.as_bytes(), -1, &factors())).into_owned()
+        String::from_utf8_lossy(&pimbri(text.as_bytes(), &factors())).into_owned()
     }
 
     /// The expected output: each line followed by a line feed.
@@ -2850,11 +2570,11 @@ mod tests {
         // Underscores overprinted after a carriage return underline the letters above them: "_" before the first
         // underlined letter of a word, "&@" before a letter that is not underlined right after one that is.
         let text = format!("This is important and unhappy news.\r{}{}{}__\r\n", " ".repeat(8), "_".repeat(9), " ".repeat(5));
-        let out = String::from_utf8_lossy(&pimbri(text.as_bytes(), -1, &factors())).into_owned();
+        let out = String::from_utf8_lossy(&pimbri(text.as_bytes(), &factors())).into_owned();
         assert_eq!(out, lines(&["$es~para.", "This is _important and _un&@happy news.", "$ee~para."]));
         // Four underlined words in a row: "__" before the first, "_" before the last, nothing between.
         let text = format!("One two three four five six.\r{}{}\r\n", " ".repeat(4), "_".repeat(19));
-        let out = String::from_utf8_lossy(&pimbri(text.as_bytes(), -1, &factors())).into_owned();
+        let out = String::from_utf8_lossy(&pimbri(text.as_bytes(), &factors())).into_owned();
         assert_eq!(out, lines(&["$es~para.", "One __two three four _five six.", "$ee~para."]));
     }
 
@@ -2950,13 +2670,12 @@ mod tests {
     }
 
     #[test]
-    fn a_last_page_of_one_word_is_lost() {
-        // The word reader reads one word ahead; when the input ends inside that read-ahead, the page loop stops
-        // and the word is never written. With a second word the last page is read.
+    fn a_last_page_of_one_word_is_read() {
+        // BrailleCraft's own: the original stops when the input ends inside the word reader's read-ahead.
         let f = factors();
-        let out = String::from_utf8_lossy(&pimbri(b"first page\x0csecond", -1, &f)).into_owned();
-        assert_eq!(out, lines(&["$es~poem.", "first page $l", "$ee~poem."]));
-        let out = String::from_utf8_lossy(&pimbri(b"first page\x0csecond page", -1, &f)).into_owned();
+        let out = String::from_utf8_lossy(&pimbri(b"first page\x0csecond", &f)).into_owned();
+        assert_eq!(out, lines(&["$es~poem.", "first page $l", "$ee~poem.", "$es~poem.", "second $l", "$ee~poem."]));
+        let out = String::from_utf8_lossy(&pimbri(b"first page\x0csecond page", &f)).into_owned();
         assert_eq!(out, lines(&["$es~poem.", "first page $l", "$ee~poem.", "$es~poem.", "second page $l", "$ee~poem."]));
     }
 
@@ -2992,8 +2711,7 @@ mod tests {
                     f.book[k] = ((next() >> 8) % 6) as i32 - 1;
                 }
             }
-            let set = round % 5 - 1;
-            let _ = pimbri(&input, set, &f);
+            let _ = pimbri(&input, &f);
         }
     }
 }

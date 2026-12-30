@@ -44,14 +44,14 @@ pub fn is_fb2(bytes: &[u8]) -> bool {
     crate::mathml::first_element(bytes).as_deref() == Some("FictionBook")
 }
 
-/// The file's text: UTF-16 by its byte order mark, UTF-8, or the encoding its XML declaration names.
+/// The file's text: UTF-16 by its byte order mark, UTF-8, the encoding its XML declaration names, or Windows Western.
 pub(crate) fn decoded(bytes: &[u8]) -> String {
     if bytes.starts_with(&[0xff, 0xfe]) || bytes.starts_with(&[0xfe, 0xff]) || std::str::from_utf8(bytes).is_ok() {
         return epub::text_of(bytes);
     }
     let head = String::from_utf8_lossy(&bytes[..bytes.len().min(200)]).into_owned();
     let name = head.split("?>").next().and_then(|d| d.split_once("encoding")).and_then(|(_, r)| r.split(['"', '\'']).nth(1)).unwrap_or("");
-    let encoding = encoding_rs::Encoding::for_label(name.as_bytes()).unwrap_or(encoding_rs::UTF_8);
+    let encoding = encoding_rs::Encoding::for_label(name.as_bytes()).unwrap_or(encoding_rs::WINDOWS_1252);
     encoding.decode(bytes).0.into_owned()
 }
 

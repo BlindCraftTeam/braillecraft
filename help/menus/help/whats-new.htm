@@ -18,7 +18,14 @@ so its dots do not meet braille on the other side. On a ViewPlus embosser, the t
 line the page gives it.</li>
 <li><strong>Linux and Windows</strong>: text an input method is composing is shown at the caret with a line under it,
 as on the Mac.</li>
-<li><strong>Chinese</strong>: the first Chinese word typed or pasted is written out at once.</li>
+<li><strong>Text files</strong>: letters with accents, Greek, Cyrillic and other letters come in as they are, from files
+in UTF-8, UTF-16 or the code page chosen when the file is opened. Chinese characters are written out as in other files. In a
+file with one long line for each paragraph, each stays a paragraph of its own. A last page of one word comes in. Markdown files and web pages that do not say their code page
+are read as Western European when they are not in UTF-8.</li>
+<li><strong>Chinese, Japanese and Korean</strong>: the first Chinese word typed or pasted is written out at once. In a
+file, a paragraph that begins with a Chinese word begins in the same cell as the others. A Japanese text's kanji are no
+longer read as Chinese, and a Korean text's Chinese characters are read in Korean, also with a template of another
+language.</li>
 <li><strong>Korean, Greek and other letters</strong>: Korean, Greek with breathings and accents, full-width letters and
 braille patterns typed or pasted into a print document go in as they do when a file with them is opened. On the
 desktop, in the web page and through the automation server. A Korean syllable is one character to the arrow keys,

@@ -522,18 +522,19 @@ pub fn is_unicode_braille(bytes: &[u8]) -> bool {
 }
 
 /// A coded text, coded braille, formatted braille or Orbit file through its import chain (the files from
-/// `import_file_names` handed in first). `kind` is the kind as `detect_file` names it; `code_page` and `unknown` (0 "*", 1
-/// nothing, 2 "{U+XXXX}") are for coded text; formatted braille comes in North American braille ASCII with
+/// `import_file_names` handed in first). `kind` is the kind as `detect_file` names it; `options` (as import_docx takes
+/// them), `code_page` and `unknown` (0 "*", 1 nothing, 2 "{U+XXXX}") are for text; formatted braille comes in North American braille ASCII with
 /// `braide` = odd and even main page corners, odd and even reference page corners, header, footer, lines, cells and
 /// 1 to keep its formatting.
 #[wasm_bindgen]
-pub fn import_file(bytes: &[u8], kind: &str, code_page: &str, unknown: u8, braide: Vec<i32>) -> Result<Imported, JsError> {
+pub fn import_file(bytes: &[u8], kind: &str, options: &str, code_page: &str, unknown: u8, braide: Vec<i32>) -> Result<Imported, JsError> {
     use bc_core::filekind::FileKind;
     use bc_core::import_chain::Recipe;
     let kind = FileKind::filters().iter().find(|f| format!("{:?}", f.0) == kind).map(|f| f.0);
+    let options = || serde_json::from_str(options).map_err(error);
     let recipe = match kind {
-        Some(FileKind::CodedText) => Recipe::CodedText(code_page.to_string(), unknown),
-        Some(FileKind::FormattedText) => Recipe::FormattedText(unknown),
+        Some(FileKind::CodedText) => Recipe::CodedText(options()?, code_page.to_string(), unknown),
+        Some(FileKind::FormattedText) => Recipe::FormattedText(options()?, code_page.to_string(), unknown),
         Some(FileKind::CodedBraille) => Recipe::CodedBraille,
         Some(FileKind::Orbit) => Recipe::Orbit,
         Some(FileKind::PreUebBraille) => Recipe::PreUeb,

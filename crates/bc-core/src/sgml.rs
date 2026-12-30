@@ -55,7 +55,7 @@ pub fn submethod(bytes: &[u8]) -> u32 {
 }
 
 /// The code page the sample names: the first "charset" (in any case) followed by spaces and "=", then spaces, an
-/// optional double quote and spaces; the name is at most 39 bytes, up to a double quote or ">", looked up in the
+/// optional quote and spaces; the name is at most 39 bytes, up to a quote, ">", a space, ";" or "/", looked up in the
 /// character set table without regard to case. 0 when there is none or the name is not in the table.
 pub fn charset(sample: &[u8]) -> u32 {
     let s = as_text(sample);
@@ -76,13 +76,13 @@ pub fn charset(sample: &[u8]) -> u32 {
     while at(p) == b' ' {
         p += 1;
     }
-    if at(p) == b'"' {
+    if matches!(at(p), b'"' | b'\'') {
         p += 1;
     }
     while at(p) == b' ' {
         p += 1;
     }
-    let name: Vec<u8> = s[p.min(s.len())..].iter().take(39).take_while(|&&b| b != b'"' && b != b'>').copied().collect();
+    let name: Vec<u8> = s[p.min(s.len())..].iter().take(39).take_while(|&&b| !matches!(b, b'"' | b'\'' | b'>' | b' ' | b';' | b'/')).copied().collect();
     code_page(&name)
 }
 
@@ -125,6 +125,16 @@ pub fn charset_step(bytes: &[u8], submethod: u32) -> Vec<u8> {
     }
     text.push_str(&crate::codepages::decode(page, bytes));
     text.into_bytes()
+}
+
+/// A markup file's text in UTF-8: read in the encoding its charset= names, in UTF-16, as it is when it is UTF-8, or in
+/// the encoding its XML declaration names, Windows Western when it names none.
+pub fn in_utf8(bytes: &[u8]) -> std::borrow::Cow<'_, [u8]> {
+    match submethod(bytes) {
+        0 if std::str::from_utf8(bytes).is_ok() => bytes.into(),
+        0 => crate::fb2::decoded(bytes).into_bytes().into(),
+        n => charset_step(bytes, n).into(),
+    }
 }
 
 /// A code point as the scanner writes a numeric reference: up to six bytes in the UTF-8 pattern, a value of
@@ -675,6 +685,10 @@ mod tests {
         assert_eq!(charset(b"<meta charset=\"x-unknown\">"), 0);
         assert_eq!(charset(b"no character set"), 0);
         // A named code page is read in that page (BrailleCraft's own): "Привет" in windows-1251, and in KOI8-R.
+        assert_eq!(submethod(b"<meta charset='windows-1251'><p>"), 1251);
+        assert_eq!(submethod(b"<meta charset=windows-1251 /><p>"), 1251);
+        assert_eq!(&in_utf8(b"<p>caf\xe9</p>")[..], "<p>café</p>".as_bytes());
+        assert_eq!(&in_utf8(b"<?xml version='1.0' encoding='iso-8859-2'?><p>\xe8</p>")[..], "<?xml version='1.0' encoding='iso-8859-2'?><p>č</p>".as_bytes());
         assert_eq!(charset_step(b"\xcf\xf0\xe8\xe2\xe5\xf2", 1251), "Привет".as_bytes());
         assert_eq!(charset_step(b"\xf0\xd2\xc9\xd7\xc5\xd4", 20866), "Привет".as_bytes());
         assert_eq!(charset_step(b"caf\xe9", 28591), "café".as_bytes());

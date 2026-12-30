@@ -4487,7 +4487,7 @@ async function readImport(bytes, choice) {
   if (CHAIN_KINDS.includes(choice.kind)) {
     let imported;
     try {
-      imported = await importChain(bytes, choice);
+      imported = await importChain(bytes, choice, template);
     } catch (err) {
       await message(String(err.message ?? err));
       return null;
@@ -4612,10 +4612,12 @@ function braideArray() {
 }
 
 // A file through the import chain of its kind, the chain's tables fetched once.
-async function importChain(bytes, choice) {
+async function importChain(bytes, choice, template) {
   await importFiles();
+  const source = await textOfTemplate(template);
+  const options = JSON.stringify(wordOptions(forwardTableOf(source), styleNamesOf(source)));
   const input = ["FormattedBraille", "PreUebBraille"].includes(choice.kind) ? await northAmerican(bytes, choice.encoding) : bytes;
-  return core.import_file(input, choice.kind, choice.codePage, unknownCharacters(), braideArray());
+  return core.import_file(input, choice.kind, options, choice.codePage, unknownCharacters(), braideArray());
 }
 
 // ------------------------------------------------------------------ commands

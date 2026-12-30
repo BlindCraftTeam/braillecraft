@@ -23,9 +23,11 @@ dashes</strong>: not checked at first.</li>
 <li><strong>Unknown characters</strong>: what happens to a character the import does not know: Mark with
 asterisk (*), Ignore, or Output Unicode value. This also applies to coded and formatted text files and to PDF files.</li>
 <li><strong>Choose Han (Chinese) script based on template selected for import</strong>: the language of Han
-characters comes from the document's translation table. Checked at first.</li>
+characters comes from the document's translation table; with a table of another language, a text that also has
+kana is read as Japanese and one with more Hangul than Chinese characters as Korean. Checked at first.</li>
 <li><strong>Default language for Han (Chinese) script</strong>: Pinyin (Mandarin), Cantonese (Yue), Japanese,
-Korean or Zhuyin (Mandarin).</li>
+Korean or Zhuyin (Mandarin). Japanese keeps the kana; BrailleCraft has no readings for kanji, so they are unknown
+characters, and a message says so.</li>
 </ul>
 <p>Chinese characters typed or pasted into a print document are written out the same way, by these two settings:
 with a Chinese Mandarin template, 你好 goes in as nǐhǎo. The first of them takes a few seconds.</p>

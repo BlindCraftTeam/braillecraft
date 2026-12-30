@@ -1956,7 +1956,7 @@ fn read_import(bytes: &[u8], choice: &ImportChoice) -> Option<ReadImport> {
             }
         }
         // Coded and formatted text, coded and formatted braille and Orbit braille go through the import chain of their
-        // kind. (Formatted text is read as UTF-8 whatever the code page box says.)
+        // kind.
         FileKind::CodedText | FileKind::FormattedText | FileKind::CodedBraille | FileKind::FormattedBraille | FileKind::PreUebBraille | FileKind::Orbit => {
             let files = match translation::import_files() {
                 Ok(f) => f,
@@ -1965,11 +1965,12 @@ fn read_import(bytes: &[u8], choice: &ImportChoice) -> Option<ReadImport> {
                     return None;
                 }
             };
+            let options = || word_options(&choice.template.clone().unwrap_or_else(translation::default_template));
             let (input, recipe) = match choice.kind {
                 FileKind::CodedText => {
-                    (bytes.to_vec(), Recipe::CodedText(choice.code_page.clone(), settings_store::load_unknown_characters()))
+                    (bytes.to_vec(), Recipe::CodedText(options(), choice.code_page.clone(), settings_store::load_unknown_characters()))
                 }
-                FileKind::FormattedText => (bytes.to_vec(), Recipe::FormattedText(settings_store::load_unknown_characters())),
+                FileKind::FormattedText => (bytes.to_vec(), Recipe::FormattedText(options(), choice.code_page.clone(), settings_store::load_unknown_characters())),
                 FileKind::CodedBraille => (bytes.to_vec(), Recipe::CodedBraille),
                 FileKind::Orbit => (bytes.to_vec(), Recipe::Orbit),
                 FileKind::PreUebBraille => (north_american(bytes, encodings::find(&choice.encoding)), Recipe::PreUeb),
