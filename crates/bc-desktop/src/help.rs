@@ -136,6 +136,7 @@ impl PageView {
             if cfg!(target_os = "linux") {
                 web.add_user_script(FOCUS_HEADING, WebViewUserScriptInjectionTime::AtDocumentEnd);
             }
+            unsafe { ffi::wxd_HelpPage_OnKeys(web.handle_ptr(), Some(on_page_key), std::ptr::null_mut()) };
             PageView::Web(web)
         } else {
             PageView::Html(HtmlPage(unsafe { ffi::wxd_HtmlPage_Create(parent.handle_ptr()) }))
@@ -245,7 +246,7 @@ struct Viewer {
     hide: Button,
     hidden: Cell<bool>,
     zoom: Cell<usize>,
-    /// Set while Locate chooses a contents entry, so choosing it does not load its page again.
+    /// Set while the program, not the user, chooses a contents entry: that entry's page is not loaded.
     locating: Cell<bool>,
     tabs: Notebook,
     page: PageView,
@@ -289,16 +290,20 @@ pub fn show(page: &str, tab: Tab) {
             v
         }
     };
+    // Windows' tree chooses its first entry when the focus first comes to it, which is not to show that entry's page.
+    v.locating.set(true);
     v.tabs.set_selection(tab as usize);
     v.page.load(page);
     v.frame.show(true);
     // Asked from a dialog that is shown modally, which turned the other windows off when it opened.
     v.frame.enable(true);
+    unsafe { ffi::wxd_Window_OverModal(v.frame.handle_ptr()) };
     v.frame.raise();
     match tab {
         Tab::Contents => v.contents.tree.set_focus(),
         Tab::Favorites => v.favorites_list.set_focus(),
     }
+    v.locating.set(false);
 }
 
 /// Help for menu command or heading `id` (F1 on a highlighted menu item, Help on the command's own dialog).
@@ -384,16 +389,33 @@ pub fn on_help_key(window: &dyn WxWidget, handler: impl Fn(i32) + 'static) {
     unsafe { ffi::wxd_Window_OnHelp(window.handle_ptr(), Some(on_help), data, Some(free_help)) };
 }
 
+/// The focus goes to the tab shown.
+fn focus_tab(v: &Viewer) {
+    match v.tabs.selection() {
+        1 => v.index_find.set_focus(),
+        2 => v.search_text.set_focus(),
+        3 => v.favorites_list.set_focus(),
+        _ => v.contents.tree.set_focus(),
+    }
+}
+
+/// One of the window's keys pressed in the page, which the browser engine kept (Windows and macOS).
+extern "C" fn on_page_key(_data: *mut c_void, key: c_int) {
+    match key {
+        WXK_F6 => with(focus_tab),
+        WXK_ESCAPE => with(|v| {
+            v.frame.show(false);
+        }),
+        KEY_E => emboss_page(false),
+        _ => with(|v| v.page.load(help_map::HOME)),
+    }
+}
+
 extern "C" fn on_f6(_data: *mut c_void, _id: c_int) {
     if let Some(v) = viewer() {
         let in_page = unsafe { ffi::wxd_Window_HasFocusWithin(v.page.widget().handle_ptr()) };
         if in_page {
-            match v.tabs.selection() {
-                1 => v.index_find.set_focus(),
-                2 => v.search_text.set_focus(),
-                3 => v.favorites_list.set_focus(),
-                _ => v.contents.tree.set_focus(),
-            }
+            focus_tab(&v);
         } else {
             v.page.widget().set_focus();
             if let (PageView::Web(w), true) = (&v.page, cfg!(target_os = "linux")) {

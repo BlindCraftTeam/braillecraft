@@ -26,6 +26,15 @@ WXD_EXPORTED void wxd_Window_OnCtrlKey(wxd_Window_t* window, int key, wxd_Help_F
 // the bus does not answer within half a second.
 WXD_EXPORTED bool wxd_ScreenReaderRunning(void);
 
+// The keys of the help window (F1, F6, Escape, Ctrl+E) pressed in its page `page`, a browser control: WebView2 and
+// WKWebView keep the keys to themselves, so the page's own script hands them on. `fn` gets the key's code.
+WXD_EXPORTED void wxd_HelpPage_OnKeys(wxd_Window_t* page, wxd_Help_Fn fn, void* data);
+
+// GTK: `window`, about to be shown while a modal dialog may be open, takes the keys and the mouse itself (the dialog
+// holds those of every window of its group), and its close button works. macOS: it stands over that dialog, and whole on
+// its screen.
+WXD_EXPORTED void wxd_Window_OverModal(wxd_Window_t* window);
+
 // wxWidgets' own debugging messages no longer written (a program with a console or a file for its messages would get
 // them among its own); its errors and warnings still are.
 WXD_EXPORTED void wxd_Log_NoDebug(void);

@@ -8,6 +8,9 @@
 #include <wx/html/htmprint.h>
 #include <wx/html/htmlfilt.h>
 #include <wx/sysopt.h>
+#if wxUSE_WEBVIEW
+#include <wx/webview.h>
+#endif
 #include <cstring>
 #include "../include/wxdragon.h"
 
@@ -58,6 +61,7 @@ static gboolean menu_key(GtkWidget* menu, GdkEventKey* key, gpointer watch) {
 
 #ifdef __WXOSX__
 bool wxd_osx_voiceover_running();
+void wxd_osx_over_modal(void* window);
 // help_osx.mm: while `open` is nonzero, F1 with no modifier ends the menu tracking and calls `f1(watch)`.
 void wxd_osx_watch_menu_f1(const int* open, void (*f1)(void*), void* watch);
 static void osx_f1(void* watch) {
@@ -117,7 +121,46 @@ static void f1_once(wxd_Help_Fn fn, void* data) {
     ended = wxGetUTCTimeMillis();
 }
 
+#ifdef __WXGTK__
+struct PlainF1 {
+    wxd_Help_Fn fn;
+    void* data;
+};
+// F1 in a window where no control has the focus (the main window with no document), which wxWidgets hears nothing of. The
+// window's "event" signal, as wxWidgets' own handler takes every key-press-event.
+static gboolean window_f1(GtkWidget* top, GdkEvent* event, gpointer f1) {
+    if (event->type != GDK_KEY_PRESS) return FALSE;
+    const GdkEventKey* key = &event->key;
+    const guint mods = GDK_CONTROL_MASK | GDK_SHIFT_MASK | GDK_MOD1_MASK | GDK_META_MASK | GDK_SUPER_MASK;
+    if (key->keyval != GDK_KEY_F1 || (key->state & mods) || gtk_window_get_focus(GTK_WINDOW(top))) return FALSE;
+    const PlainF1* f = static_cast<PlainF1*>(f1);
+    f1_once(f->fn, f->data);
+    return TRUE;
+}
+#endif
+
 extern "C" {
+
+void wxd_Window_OverModal(wxd_Window_t* window) {
+#ifdef __WXGTK__
+    wxWindow* w = reinterpret_cast<wxWindow*>(window);
+    if (!w || !GTK_IS_WINDOW(w->GetHandle())) return;
+    w->SetExtraStyle(w->GetExtraStyle() | wxTOPLEVEL_EX_DIALOG);
+    GtkWindow* top = GTK_WINDOW(w->GetHandle());
+    if (gtk_window_has_group(top)) gtk_window_group_remove_window(gtk_window_get_group(top), top);
+    if (gtk_grab_get_current()) {
+        GtkWindowGroup* own = gtk_window_group_new();
+        gtk_window_group_add_window(own, top);
+        g_object_unref(own);
+    }
+#elif defined(__WXOSX__)
+    wxWindow* w = reinterpret_cast<wxWindow*>(window);
+    wxNonOwnedWindow* top = wxDynamicCast(w, wxNonOwnedWindow);
+    if (top) wxd_osx_over_modal(top->GetWXWindow());
+#else
+    (void)window;
+#endif
+}
 
 void wxd_Window_OnHelp(wxd_Window_t* window, wxd_Help_Fn fn, void* data, wxd_Help_Free_Fn free_fn) {
     wxWindow* w = reinterpret_cast<wxWindow*>(window);
@@ -139,12 +182,41 @@ void wxd_Window_OnHelp(wxd_Window_t* window, wxd_Help_Fn fn, void* data, wxd_Hel
 #if defined(__WXGTK__) || defined(__WXOSX__)
     if (w->IsTopLevel()) watch_menus(w, fn, data);
 #endif
+#ifdef __WXGTK__
+    if (GTK_IS_WINDOW(w->GetHandle())) {
+        g_signal_connect_data(w->GetHandle(), "event", G_CALLBACK(window_f1), new PlainF1{fn, data},
+            [](gpointer f1, GClosure*) { delete static_cast<PlainF1*>(f1); }, GConnectFlags(0));
+    }
+#endif
     if (free_fn) {
         w->Bind(wxEVT_DESTROY, [w, free_fn, data](wxWindowDestroyEvent& e) {
             e.Skip();
             if (e.GetEventObject() == w) free_fn(data);
         });
     }
+}
+
+void wxd_HelpPage_OnKeys(wxd_Window_t* page, wxd_Help_Fn fn, void* data) {
+#if wxUSE_WEBVIEW
+    wxWebView* web = wxDynamicCast(reinterpret_cast<wxWindow*>(page), wxWebView);
+    if (!web || !fn) return;
+    web->Bind(wxEVT_WEBVIEW_SCRIPT_MESSAGE_RECEIVED, [fn, data](wxWebViewEvent& e) {
+        const wxString key = e.GetString();
+        const int code = key == "F1" ? WXK_F1 : key == "F6" ? WXK_F6 : key == "Escape" ? WXK_ESCAPE : key == "e" ? 'E' : 0;
+        if (code) fn(data, code);
+    });
+    web->AddScriptMessageHandler("bcKeys");
+    web->AddUserScript("addEventListener('keydown', (e) => {"
+        " if (e.altKey || e.metaKey || e.shiftKey) return;"
+        " const key = e.ctrlKey ? (e.key.toLowerCase() === 'e' ? 'e' : '') : ['F1', 'F6', 'Escape'].includes(e.key) ? e.key : '';"
+        " if (!key) return;"
+        " e.preventDefault();"
+        " e.stopPropagation();"
+        " if (!e.repeat) window.bcKeys.postMessage(key);"
+        "}, true);");
+#else
+    (void)page; (void)fn; (void)data;
+#endif
 }
 
 void wxd_Window_OnPlainKey(wxd_Window_t* window, int key, wxd_Help_Fn fn, void* data) {

@@ -28,6 +28,20 @@ void wxd_osx_watch_menu_f1(const int* open, void (*f1)(void*), void* watch) {
     monitors[watch] = m;
 }
 
+// The window is shown at the level of the modal dialog while one is open, else under it, and whole on its screen.
+void wxd_osx_over_modal(void* window) {
+    NSWindow* w = (__bridge NSWindow*)window;
+    [w setLevel:[NSApp modalWindow] ? [[NSApp modalWindow] level] : NSNormalWindowLevel];
+    NSScreen* screen = [w screen] ?: [NSScreen mainScreen];
+    const NSRect room = [screen visibleFrame];
+    NSRect f = [w frame];
+    f.size.width = MIN(f.size.width, room.size.width);
+    f.size.height = MIN(f.size.height, room.size.height);
+    f.origin.x = MAX(room.origin.x, MIN(f.origin.x, NSMaxX(room) - f.size.width));
+    f.origin.y = MAX(room.origin.y, MIN(f.origin.y, NSMaxY(room) - f.size.height));
+    if (!NSEqualRects(f, [w frame])) [w setFrame:f display:YES];
+}
+
 bool wxd_osx_voiceover_running() {
     return [[NSWorkspace sharedWorkspace] isVoiceOverEnabled];
 }
