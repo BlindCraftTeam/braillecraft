@@ -110,6 +110,7 @@ fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync + 'static>> {
 
     patch_wayland_seat(&wxwidgets_dir)?;
     patch_box_title(&wxwidgets_dir)?;
+    patch_open_extension(&wxwidgets_dir)?;
 
     // --- 1. Generate FFI Bindings ---
     println!("info: Generating FFI bindings...");
@@ -1416,10 +1417,20 @@ fn patch_box_title(wx: &std::path::Path) -> std::io::Result<()> {
     )
 }
 
+/// Windows: a name typed in an Open dialog without its ending, where no such file is, is looked for with the ending of the
+/// type chosen in the dialog, or .doc when that is every file.
+fn patch_open_extension(wx: &std::path::Path) -> std::io::Result<()> {
+    replace_in(
+        &wx.join("src/msw/filedlg.cpp"),
+        "        if ( !defExt.empty() && defExt != wxS(\"*\") )\n",
+        "        if ( HasFlag(wxFD_OPEN) && (defExt.empty() || defExt == wxS(\"*\")) )\n            defExt = wxS(\"doc\");\n        if ( !defExt.empty() && defExt != wxS(\"*\") )\n",
+    )
+}
+
 /// Puts `new` in place of `old` in a file that has it; a file already changed stays as it is.
 fn replace_in(file: &std::path::Path, old: &str, new: &str) -> std::io::Result<()> {
     match std::fs::read_to_string(file) {
-        Ok(text) if text.contains(old) => std::fs::write(file, text.replace(old, new)),
+        Ok(text) if text.contains(old) && !text.contains(new) => std::fs::write(file, text.replace(old, new)),
         _ => Ok(()),
     }
 }

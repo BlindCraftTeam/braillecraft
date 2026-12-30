@@ -4405,7 +4405,7 @@ async function importDialog(detected) {
   const pages = core.code_pages();
   const encs = await encodings();
   const encodingLabels = encs.map((e) => e.name);
-  const codePage = store.get("CodePage") ?? core.default_import_code_page();
+  const codePage = store.get("CodePage") ?? core.default_import_code_page(/^Win/.test(navigator.userAgentData?.platform ?? navigator.platform ?? ""), navigator.language ?? "");
   // The braille encoding last chosen here, else the one braille is shown in.
   const importEncoding = encs.find((e) => e.id === store.get("ImportBrailleEncoding"))?.id ?? encodingNow().id;
   const encodingAt = encs.findIndex((e) => e.id === importEncoding);

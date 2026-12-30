@@ -247,6 +247,22 @@ pub fn default_import(system: Option<&str>) -> &'static str {
     }
 }
 
+/// The code page Windows has for a language (a tag as "pl-PL"): Windows-1250 for the languages of Central Europe,
+/// Windows-1252 for those of Western Europe, the Americas and most of Africa; None for one with another code page.
+pub fn windows_page_of(language: &str) -> Option<&'static str> {
+    let tag = language.to_ascii_lowercase().replace('_', "-");
+    let mut parts = tag.split('-');
+    let name = parts.next().unwrap_or("");
+    let cyrillic = parts.any(|p| p == "cyrl");
+    match name {
+        "sr" | "bs" if tag.contains("latn") || (name == "bs" && !cyrillic) => Some("WINDOWS-1250"),
+        "cs" | "hr" | "hu" | "pl" | "ro" | "sk" | "sl" | "sq" => Some("WINDOWS-1250"),
+        "af" | "br" | "ca" | "co" | "cy" | "da" | "de" | "en" | "es" | "eu" | "fi" | "fil" | "fo" | "fr" | "fy" | "ga" | "gd" | "gl" | "id" | "is" | "it"
+        | "lb" | "ms" | "nb" | "nl" | "nn" | "no" | "oc" | "pt" | "rm" | "sv" | "sw" | "zu" => Some("WINDOWS-1252"),
+        _ => None,
+    }
+}
+
 /// Bytes read through a Windows code page: a two-byte sequence the page reads, else one byte; a byte the page does not
 /// read is the character of the same number.
 fn read_windows(page: &WindowsPage, bytes: &[u8]) -> String {
@@ -389,6 +405,13 @@ pub fn encode(name: &str, text: &str) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_code_page_of_a_language_in_windows() {
+        for (language, page) in [("en-US", "WINDOWS-1252"), ("pl", "WINDOWS-1250"), ("bs-Cyrl-BA", "ISO-8859-1"), ("sr-Latn-RS", "WINDOWS-1250"), ("ru-RU", "ISO-8859-1"), ("ja", "ISO-8859-1"), ("", "ISO-8859-1")] {
+            assert_eq!(default_import(windows_page_of(language)), page, "{language}");
+        }
+    }
 
     #[test]
     fn every_listed_code_page_has_its_table() {

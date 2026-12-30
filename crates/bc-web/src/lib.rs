@@ -337,11 +337,12 @@ pub fn import_filters() -> String {
         .join("\n")
 }
 
-/// The code page a text file is imported in when none has been chosen: ISO-8859-1, as for a system that is not
-/// one of the four named systems.
+/// The code page a text file is imported in when none has been chosen: on Windows the one Windows has for the browser's
+/// `language`, when it is one the desktop program takes from the system, else ISO-8859-1.
 #[wasm_bindgen]
-pub fn default_import_code_page() -> String {
-    bc_core::codepages::default_import(None).to_string()
+pub fn default_import_code_page(windows: bool, language: &str) -> String {
+    let system = windows.then(|| bc_core::codepages::windows_page_of(language)).flatten();
+    bc_core::codepages::default_import(system).to_string()
 }
 
 /// The kind of a file from its name and its first bytes, as File, Open finds it ("Document", "Pef", "CodedText",
