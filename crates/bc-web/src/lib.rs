@@ -3900,19 +3900,22 @@ impl Embossers {
     /// A Tiger setup (not in Legacy Mode) whose output is a printer is driven through the system's printer driver,
     /// which embosses what is drawn (spec 06 section 9.6), as the desktop program draws it: JSON {"pages": [[x, y,
     /// ...] for each side, in hundredths of a millimetre from the printable area's top left], "dot": the dot's
-    /// width, "ink": the print of each side, on a Tiger that prints it}, which the page draws and prints through the
+    /// width, "ink": the print of each side, on a Tiger that prints it, "face" and "size" its font and tenths of a
+    /// point}, with the Tiger's settings that no dialog shows (`own`, an object of texts), which the page draws and prints through the
     /// browser; empty for any other setup.
     #[allow(clippy::too_many_arguments)]
-    pub fn tiger_job(&self, setup: &str, layout: &str, text: &str, braille: bool, cells: u32, lines: u32, copies: u32, pages: Vec<i32>, encoding: Vec<u8>, pass_sides: u8, _month: u32, ink: &str) -> Result<String, JsError> {
+    pub fn tiger_job(&self, setup: &str, layout: &str, text: &str, braille: bool, cells: u32, lines: u32, copies: u32, pages: Vec<i32>, encoding: Vec<u8>, pass_sides: u8, _month: u32, ink: &str, own: &str) -> Result<String, JsError> {
         let (s, l) = parse(setup, layout)?;
         let model = find_model(&self.0, &s.model).ok_or_else(|| JsError::new("Embosser not found."))?;
+        let own: std::collections::HashMap<String, String> = serde_json::from_str(own).unwrap_or_default();
+        let own = bc_core::emboss::TigerOwn::read(|k| own.get(k).cloned());
         if s.driver(model) != bc_core::emboss_setup::TIGER_DRIVER || !matches!(s.output, bc_core::emboss_setup::Output::Printer(_)) {
             return Ok(String::new());
         }
         let (options, sides, _) = self.job_input(setup, layout, text, braille, (cells, lines, copies), pages, encoding, pass_sides, ink)?;
         // With a banner page the copies are drawn, as it goes before the first alone.
         let drawn = if options.banner.is_some() { copies.max(1) } else { 1 };
-        let (pages, prints) = bc_core::emboss::tiger_job(&options, &bc_core::emboss_setup::tiger_sheet(model, &l), &sides, drawn);
+        let (pages, prints) = bc_core::emboss::tiger_job(&options, &bc_core::emboss_setup::tiger_sheet(model, &l, &own), &sides, drawn);
         let pages: Vec<Vec<u32>> = pages.into_iter().map(|p| p.into_iter().flat_map(|(x, y)| [x, y]).collect()).collect();
         // The print, on a Tiger that prints ink, in twips.
         let ink: Vec<Vec<serde_json::Value>> = prints
@@ -3920,7 +3923,7 @@ impl Embossers {
             .map(|side| side.into_iter().map(|i| serde_json::json!({ "x": i.x, "top": i.top, "bottom": i.bottom, "width": i.width, "text": i.text })).collect())
             .collect();
         // INFERENCE: 1.5 mm dots, as the desktop program draws them; the driver turns what is drawn into its own dots.
-        Ok(serde_json::json!({ "pages": pages, "ink": ink, "dot": 150, "copies": copies.max(1) / drawn }).to_string())
+        Ok(serde_json::json!({ "pages": pages, "ink": ink, "face": own.face, "size": own.size, "dot": 150, "copies": copies.max(1) / drawn }).to_string())
     }
 
     /// The same job as `job`, in the pieces it is sent in a page at a time (the progress window shows each page and
@@ -4132,6 +4135,13 @@ impl Embossers {
         let Some(model) = find_model(&self.0, &s.model) else { return Ok(false) };
         let options = bc_core::emboss_setup::job_options(&s, model, &l, 0, 0, 1, None);
         Ok(model.flag("ManualInterpoint") && options.interpoint)
+    }
+
+    /// The byte a setup's embosser sends over a serial port when a new sheet is in, waited for before each page; none
+    /// where the message asks for the sheet.
+    pub fn sheet_byte(&self, setup: &str) -> Option<u8> {
+        let s: Setup = serde_json::from_str(setup).ok()?;
+        s.sheet_byte(find_model(&self.0, &s.model)?)
     }
 
     /// Embosser Setup's page block corrected to a setup (an empty `setup` for "(No Target Embosser)") as the

@@ -49,6 +49,19 @@ line and page ends; most embossers print that.
 `crates/bc-core/src/emboss.rs` makes what is sent. An embosser with its own commands for the page size or the number of
 copies needs its part there, or an `InitSequence` line when the commands never change.
 
+## Settings no dialog shows
+
+A few values are read from the settings alone: from `settings.ini` in the settings folder on Linux and macOS, from the
+registry under `HKEY_CURRENT_USER\Software\BrailleCraft\BrailleCraft` on Windows. Close BrailleCraft before changing them.
+
+| Section | Key | What it changes |
+|---|---|---|
+| `Embosser\Tiger` | `extra_binding`, `extra_top` | how far a page on a Tiger is moved in from the binding edge and down, in hundredths of an inch (0) |
+| `Embosser\Tiger` | `ink_font_name`, `ink_font_size` | the font of the print beside the braille, its size in tenths of a point (Times New Roman, 120) |
+| `Embosser\Tiger` | `ink_vshift` | how far below the top of its line that print starts, in hundredths of an inch (10) |
+| `Embosser\TranSend\Small`, `LargeInterline`, `LargeOverlapped` | `ink_font_size`, `ink_vshift` | the ink pass's font size in tenths of a point and the step between its lines, in twips |
+| none | `SuppressFeedPrompts` | 1 to emboss without the messages that ask for paper |
+
 ## Check it
 
 1. Start BrailleCraft and choose the model in Global, Embosser Setup.

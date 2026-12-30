@@ -3485,13 +3485,13 @@ async function printerSetup(global) {
 // and writing stops after XOFF (0x13) until XON (0x11) comes; RTS and DTR are on. With no handshaking RTS and DTR
 // are off. The job goes a page at a time (`job`: the page numbers and the pieces, start codes first and end codes
 // last), the progress window showing each page; a job cancelled there stops at the next page with "Cancelling...".
-async function sendSerial(setup, job, progress) {
+async function sendSerial(setup, job, progress, sheetByte) {
   const port = await navigator.serial.requestPort();
   // The braille keyboard is the Typewriter embosser too: its reader lets the port go for the job.
   const keyboard = brailleKeyboard.port === port;
   if (keyboard) await stopBrailleKeyboard();
   try {
-    await sendSerialTo(port, setup, job, progress);
+    await sendSerialTo(port, setup, job, progress, sheetByte);
   } finally {
     if (keyboard) startBrailleKeyboard(port);
   }
@@ -3504,7 +3504,8 @@ async function nextSheet(setup) {
   return okCancel("Please insert the next braille sheet.");
 }
 
-async function sendSerialTo(port, setup, job, progress) {
+// `sheetByte`: the byte the embosser sends when a new sheet is in, waited for before each page in place of the message.
+async function sendSerialTo(port, setup, job, progress, sheetByte) {
   const options = { baudRate: setup.baud, dataBits: setup.data_bits, stopBits: setup.stop_bits };
   const software = setup.serial_init && setup.handshaking === 1;
   if (setup.serial_init) {
@@ -3522,13 +3523,16 @@ async function sendSerialTo(port, setup, job, progress) {
     // XON/XOFF: `paused` is set by XOFF and cleared by XON; `resume` wakes the writer waiting on it.
     let paused = false;
     let resume = null;
-    if (software && port.readable) {
+    let sheets = 0;
+    if ((software || sheetByte !== undefined) && port.readable) {
       reader = port.readable.getReader();
       reading = (async () => {
         for (;;) {
           const { value, done } = await reader.read();
           if (done) return;
           for (const b of value ?? []) {
+            if ((b & 0x7f) === sheetByte) sheets++;
+            if (!software) continue;
             if (b === 0x13) paused = true;
             else if (b === 0x11) {
               paused = false;
@@ -3538,6 +3542,13 @@ async function sendSerialTo(port, setup, job, progress) {
         }
       })().catch(() => {});
     }
+    const newSheet = async () => {
+      if (sheetByte === undefined) return nextSheet(setup);
+      while (sheets === 0 && !progress.cancelled) await new Promise((r) => setTimeout(r, 50));
+      if (progress.cancelled) return false;
+      sheets--;
+      return true;
+    };
     const writer = port.writable.getWriter();
     // One character at a time: each byte by itself, then the setup's wait for a text or a control byte
     // (core emboss_out::Slow).
@@ -3564,11 +3575,14 @@ async function sendSerialTo(port, setup, job, progress) {
       const last = pieces.length - 1;
       await write(pieces[0]);
       for (let k = 1; k < last; k++) {
-        if (progress.cancelled || !(await nextSheet(setup))) {
+        // The page is named before its sheet is waited for, and after the message that asks for one.
+        const named = () => progress.status(28002, job.pages[k - 1] ?? k, job.labels?.[k - 1]);
+        if (sheetByte !== undefined) named();
+        if (progress.cancelled || !(await newSheet())) {
           progress.status(28004, 0);
           break;
         }
-        progress.status(28002, job.pages[k - 1] ?? k, job.labels?.[k - 1]);
+        named();
         await write(pieces[k]);
       }
       if (last > 0) await write(pieces[last]);
@@ -3850,7 +3864,7 @@ async function emboss() {
   cat.set_banner(doc.name, now.getFullYear(), now.getMonth() + 1, now.getDate(), now.getHours(), now.getMinutes());
   // A Tiger (not in Legacy Mode) to a printer is driven through the system's printer driver, which embosses what is
   // drawn (spec 06 section 9.6): its sides are drawn and go through the browser's print dialog.
-  const tiger = cat.tiger_job(setupJson, layoutJson, text, braille, doc.cells, doc.lines, job.copies, Int32Array.from(job.pages), codes, 0, new Date().getMonth(), ink);
+  const tiger = cat.tiger_job(setupJson, layoutJson, text, braille, doc.cells, doc.lines, job.copies, Int32Array.from(job.pages), codes, 0, new Date().getMonth(), ink, tigerOwn());
   if (tiger) {
     printTiger(JSON.parse(tiger));
     return;
@@ -3870,7 +3884,7 @@ async function emboss() {
         progress.status(28000, 0);
         const pieces = JSON.parse(cat.job_pieces(...args));
         try {
-          if (serial) await sendSerial(bluetooth ? { ...setup, serial_init: false } : setup, pieces, progress);
+          if (serial) await sendSerial(bluetooth ? { ...setup, serial_init: false } : setup, pieces, progress, cat.sheet_byte(setupJson));
           else await sendUsb(setup, target, pieces, progress);
         } catch (err) {
           if (err?.name === "NotFoundError") return; // no port or device was chosen
@@ -3998,6 +4012,16 @@ async function ownInk(cat, setupJson, layoutJson, text, braille, job) {
   return JSON.stringify(sides);
 }
 
+// The Tiger's settings that no dialog shows, under the desktop program's section name (core emboss::TigerOwn).
+function tigerOwn() {
+  const own = {};
+  for (const k of ["extra_binding", "extra_top", "ink_font_name", "ink_font_size", "ink_vshift"]) {
+    const v = store.get(`Embosser\\Tiger.${k}`);
+    if (v != null) own[k] = String(v);
+  }
+  return JSON.stringify(own);
+}
+
 // A Tiger job through the browser's print dialog, where the Tiger's printer is chosen: each side's dots (hundredths of
 // a millimetre from the printable area's top left, core tiger_job) as filled circles on a canvas at 12 pixels a
 // millimetre, printed at their size, as many times as the core says, as the desktop program draws them on the printer.
@@ -4026,14 +4050,14 @@ function printTiger(tiger) {
         }
       }
       page.append(c);
-      // The print, on a Tiger that prints ink: 12 point Times New Roman, dots and ink each in the black the Tiger's
+      // The print, on a Tiger that prints ink: 12 point Times New Roman unless the settings say another, dots and ink each in the black the Tiger's
       // driver knows them by (the desktop program's print.rs).
       const pt = (twips) => `${twips / 20}pt`;
       for (const it of tiger.ink[n] ?? []) {
         page.classList.add("ink-page");
         const box = document.createElement("div");
         box.className = "printed-ink-run";
-        Object.assign(box.style, { left: pt(it.x), top: pt(it.top), height: pt(it.bottom - it.top), width: pt(it.width), fontFamily: '"Times New Roman", serif', fontSize: "12pt", color: "#050607" });
+        Object.assign(box.style, { left: pt(it.x), top: pt(it.top), height: pt(it.bottom - it.top), width: pt(it.width), fontFamily: `${JSON.stringify(tiger.face)}, serif`, fontSize: `${tiger.size / 10}pt`, color: "#050607" });
         box.textContent = it.text;
         page.append(box);
       }

@@ -167,6 +167,12 @@ impl Setup {
     pub fn driver<'a>(&self, model: &'a Model) -> &'a str {
         driver_for(model, self.tiger_legacy)
     }
+
+    /// The byte `model` sends over a serial port when a new sheet is in, where Prompt for new sheet is on: it is waited
+    /// for in place of the message (FUN_1003d050).
+    pub fn sheet_byte(&self, model: &Model) -> Option<u8> {
+        model.number("PlateLoadByte").filter(|_| self.prompt_new_sheet).and_then(|b| u8::try_from(b).ok())
+    }
 }
 
 /// The interline print font a new setup takes (spec 25 14.1).
@@ -931,7 +937,7 @@ fn own_driver(s: &Setup, model: &Model, form: Option<&crate::embossers::Form>, i
 }
 
 /// The sheet a Tiger job is drawn for (emboss::tiger_pages): the layout's form, or the model's first.
-pub fn tiger_sheet(model: &Model, layout: &Layout) -> crate::emboss::TigerSheet {
+pub fn tiger_sheet(model: &Model, layout: &Layout, own: &crate::emboss::TigerOwn) -> crate::emboss::TigerSheet {
     let form = model.forms.iter().find(|f| f.id.eq_ignore_ascii_case(&layout.form)).or(model.forms.first());
     let named = |part: &str| model.names.iter().any(|n| n.name.contains(part));
     crate::emboss::TigerSheet {
@@ -939,6 +945,9 @@ pub fn tiger_sheet(model: &Model, layout: &Layout) -> crate::emboss::TigerSheet 
         length: form.map_or(110, |f| f.length),
         cells: form.map_or(34, |f| f.maximum.0),
         top_edge: named("Columbia") || named("BrailleTrac"),
+        extra_binding: own.binding * 254 / 10,
+        extra_top: own.top * 254 / 10,
+        ink_shift: own.ink_shift * 254 / 10,
     }
 }
 

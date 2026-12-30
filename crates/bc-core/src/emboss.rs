@@ -980,6 +980,41 @@ pub struct TigerSheet {
     /// A Columbia or BrailleTrac, which cannot emboss at the top edge: with no top margin its first line stands half
     /// an inch down, with a margin of one line a quarter of an inch.
     pub top_edge: bool,
+    /// The Tiger's own settings that no dialog shows (TigerOwn), in hundredths of a millimetre: how far each page is moved
+    /// in from the binding edge and down, and how far below the top of its line the print starts.
+    pub extra_binding: u32,
+    pub extra_top: u32,
+    pub ink_shift: i32,
+}
+
+/// The settings a Tiger job takes that no dialog shows (FUN_10042010): extra_binding, extra_top and ink_vshift in
+/// hundredths of an inch, ink_font_name, and ink_font_size in tenths of a point. The original's braille_font_name and
+/// braille_font_size have no counterpart, as the dots are drawn without a font.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TigerOwn {
+    pub binding: u32,
+    pub top: u32,
+    pub ink_shift: i32,
+    pub face: String,
+    pub size: i32,
+}
+
+impl TigerOwn {
+    /// The section of the settings they are in.
+    pub const SECTION: &str = "Embosser\\Tiger";
+
+    /// They are read by `setting`; one that is not set, or no number, is as usual.
+    pub fn read(setting: impl Fn(&str) -> Option<String>) -> TigerOwn {
+        let number = |key: &str| setting(key).and_then(|v| v.trim().parse::<i32>().ok());
+        let extra = |key: &str| number(key).and_then(|n| u32::try_from(n).ok()).unwrap_or(0).min(10_000);
+        TigerOwn {
+            binding: extra("extra_binding"),
+            top: extra("extra_top"),
+            ink_shift: number("ink_vshift").unwrap_or(10).clamp(-10_000, 10_000),
+            face: setting("ink_font_name").filter(|f| !f.trim().is_empty()).unwrap_or_else(|| "Times New Roman".into()),
+            size: number("ink_font_size").unwrap_or(120).clamp(1, 10_000),
+        }
+    }
 }
 
 impl TigerSheet {
@@ -989,8 +1024,8 @@ impl TigerSheet {
     /// whose box starts a tenth of an inch down and ends as much below the line.
     const DOT: (u32, u32) = (127, 254);
 
-    /// The place of the first dot of a front and of a back, and of the first line.
-    fn place(&self, o: &Options) -> (u32, u32, u32) {
+    /// The place of the first dot of a front and of a back, and of the first line; and how far down every line is moved.
+    fn place(&self, o: &Options) -> (u32, u32, u32, u32) {
         // On a back the binding margin is what the page leaves of the form's width.
         let mirrored = (self.cells + o.device_left).saturating_sub(o.cells + o.binding) * Self::CELL;
         let edge = match o.top_margin {
@@ -998,7 +1033,12 @@ impl TigerSheet {
             1 if self.top_edge => 635,
             _ => 0,
         };
-        (o.binding.saturating_sub(o.device_left) * Self::CELL + Self::DOT.0, mirrored + Self::DOT.0, o.top_margin.saturating_sub(o.device_top) * Self::LINE + edge + Self::DOT.1)
+        (
+            o.binding.saturating_sub(o.device_left) * Self::CELL + Self::DOT.0 + self.extra_binding,
+            (mirrored + Self::DOT.0).saturating_sub(self.extra_binding),
+            o.top_margin.saturating_sub(o.device_top) * Self::LINE + Self::DOT.1,
+            edge.max(self.extra_top),
+        )
     }
 }
 
@@ -1014,12 +1054,14 @@ fn tiger_geometry(mode: u8) -> (u32, u32, u32) {
 }
 
 /// The print of a Tiger job's sides (Options::ink), in twips, for a Tiger that prints ink (FUN_10042a00): each run from
-/// its cell, against the bottom of a box a line high that starts a tenth of an inch below the top of its line. No
+/// its cell, against the bottom of a box a line high that starts a tenth of an inch (ink_shift) below the top of its line. No
 /// Tiger that prints ink takes folded sheets; those get none.
 pub fn tiger_prints(o: &Options, sheet: &TigerSheet, pages: &[Option<Vec<String>>]) -> Vec<Vec<crate::ink::Item>> {
     let Some(ink) = o.ink.as_ref().filter(|_| !o.booklet) else { return Vec::new() };
     let twips = |v: u32| (i64::from(v) * 1440 / 2540) as i32;
-    let (binding, mirrored, top) = sheet.place(o);
+    let (binding, mirrored, top, down) = sheet.place(o);
+    let top = top + down;
+    let shift = (i64::from(sheet.ink_shift - TigerSheet::DOT.1 as i32) * 1440 / 2540) as i32;
     pages
         .iter()
         .enumerate()
@@ -1033,10 +1075,10 @@ pub fn tiger_prints(o: &Options, sheet: &TigerSheet, pages: &[Option<Vec<String>
                     y = top + (y - top).next_multiple_of(TigerSheet::LINE);
                 }
                 for (at, text) in ink.sides.get(n).and_then(|s| s.get(i)).into_iter().flatten() {
-                    // The first dot's height, a tenth of an inch below the top of the line, is the top of the box.
-                    let top = twips(y);
+                    // y is the first dot's height.
+                    let top = twips(y) + shift;
                     items.push(crate::ink::Item {
-                        x: twips(left - TigerSheet::DOT.0 + *at as u32 * TigerSheet::CELL),
+                        x: twips(left.saturating_sub(TigerSheet::DOT.0) + *at as u32 * TigerSheet::CELL),
                         top,
                         bottom: top + twips(TigerSheet::LINE),
                         width: sheet.width as i32 * 144,
@@ -1084,7 +1126,8 @@ pub fn tiger_job(o: &Options, sheet: &TigerSheet, pages: &[Option<Vec<String>>],
 pub fn tiger_pages(o: &Options, sheet: &TigerSheet, pages: &[Option<Vec<String>>]) -> Vec<Vec<(u32, u32)>> {
     const CELL: u32 = TigerSheet::CELL;
     const LINE: u32 = TigerSheet::LINE;
-    let (binding, mirrored, top) = sheet.place(o);
+    let (binding, mirrored, from_top, down) = sheet.place(o);
+    let top = from_top + down;
     let dots = |n: usize| {
         let lines: &[String] = n.checked_sub(1).and_then(|n| pages.get(n)).and_then(|p| p.as_deref()).unwrap_or(&[]);
         dots_of(o.cells, lines, &tiger_geometry, true)
@@ -1112,7 +1155,7 @@ pub fn tiger_pages(o: &Options, sheet: &TigerSheet, pages: &[Option<Vec<String>>
                 for (x, y) in dots(n) {
                     if o.interpoint {
                         let x = ((o.cells.max(1) - 1) * CELL + 254).saturating_sub(x);
-                        let y = (sheet.length * 254 + 508 + 2 * TigerSheet::DOT.1).saturating_sub(y + top + LINE);
+                        let y = (sheet.length * 254 + 508 + 2 * TigerSheet::DOT.1).saturating_sub(y + from_top + LINE) + down;
                         back.push((x + mirrored + at, y));
                     } else {
                         back.push((x + binding + (half - at), y + top));
@@ -1591,7 +1634,7 @@ mod tests {
 
     #[test]
     fn tiger_sides() {
-        let sheet = TigerSheet { width: 85, length: 110, cells: 34, top_edge: false };
+        let sheet = TigerSheet { width: 85, length: 110, cells: 34, top_edge: false, extra_binding: 0, extra_top: 0, ink_shift: 254 };
         let o = Options { cells: 30, binding: 1, booklet: false, interpoint: false, make_up_sides: true, ..Options::default() };
         let pages = |n: usize| vec![Some(vec!["a".to_string(), "l".into()]); n];
         // The picture's rows, then the text: a cell to the left of it as binding margin.
@@ -1615,7 +1658,16 @@ mod tests {
         assert_eq!(tiger_pages(&o, &columbia, &pages(1))[0][0], (762, 1524));
         assert_eq!(tiger_pages(&Options { top_margin: 1, ..o.clone() }, &columbia, &pages(1))[0][0], (762, 1905));
         // A folded sheet, 32 cells a page: 4 and 1 on the front; 2 and 3 on the back, half a turn round.
-        let folded = TigerSheet { width: 170, length: 110, cells: 32, top_edge: false };
+        // The settings no dialog shows: a tenth of an inch in from the binding, on fronts and backs, and down.
+        let own = TigerOwn::read(|k| Some(match k { "extra_binding" | "extra_top" => "10", "ink_vshift" => "20", _ => "x" }.to_string()));
+        assert_eq!((own.binding, own.top, own.ink_shift, own.size), (10, 10, 20, 120));
+        assert_eq!(TigerOwn::read(|_| Some("-1".into())).binding, 0);
+        let moved = TigerSheet { extra_binding: 254, extra_top: 254, ..sheet };
+        let both = Options { interpoint: true, ..o.clone() };
+        let at = |s: &TigerSheet, n: usize| tiger_pages(&both, s, &pages(2))[n][0];
+        assert_eq!((at(&moved, 0).0 - at(&sheet, 0).0, at(&moved, 0).1 - at(&sheet, 0).1), (254, 254));
+        assert_eq!((at(&sheet, 1).0 - at(&moved, 1).0, at(&moved, 1).1 - at(&sheet, 1).1), (254, 254));
+        let folded = TigerSheet { width: 170, cells: 32, ..sheet };
         let named: Vec<Option<Vec<String>>> = (1..=4).map(|n| Some(vec![" ".repeat(n) + "a"])).collect();
         let f = tiger_pages(&Options { booklet: true, interpoint: true, ..o.clone() }, &folded, &named);
         let half = 170 * 254 / 2;

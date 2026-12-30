@@ -396,6 +396,7 @@ pub fn target(s: &Setup, model: &Model) -> Option<bc_core::emboss_out::Target> {
                 control: s.control_delay,
                 has_controls: !["Emb_PumaEmbosserDriver", "Emb_ElekulEmbosserDriver"].contains(&s.driver(model)),
             }),
+            plate: s.sheet_byte(model).filter(|_| bc_core::emboss_out::is_serial(p)),
         },
     })
 }

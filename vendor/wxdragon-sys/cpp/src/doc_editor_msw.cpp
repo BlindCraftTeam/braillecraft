@@ -6,7 +6,7 @@
 // page lines or the coded rows, each followed by a line feed), with text ranges by character, word (ending at white
 // space), line and paragraph (one row), page (one formatted page) and document; it raises Text_TextChanged and
 // Text_TextSelectionChanged when the window is refreshed and the caret moves; all of it only while Global,
-// Internationalization, Support UI Automation is on. GetVisibleRanges is not offered and
+// Internationalization, Support UI Automation is on. It has the Scroll pattern too. GetVisibleRanges is not offered and
 // ScrollIntoView does nothing. The system caret the window keeps (wxCaret, the Win32 caret)
 // gives screen readers and magnifiers the caret through MSAA as well.
 //
@@ -30,12 +30,16 @@ namespace {
 // Global, Internationalization, Support UI Automation.
 bool g_support = true;
 
+// The percentage that says a way cannot be scrolled (UIA_ScrollPatternNoScroll, which MinGW's header lacks).
+constexpr double kNoScroll = -1.0;
+
 class TextRange;
 
 class Provider : public IRawElementProviderSimple,
                  public IRawElementProviderFragment,
                  public IRawElementProviderFragmentRoot,
-                 public ITextProvider {
+                 public ITextProvider,
+                 public IScrollProvider {
 public:
     explicit Provider(DocEditor* editor) : m_editor(editor) {}
 
@@ -62,6 +66,8 @@ public:
             *out = static_cast<IRawElementProviderFragmentRoot*>(this);
         else if (riid == __uuidof(ITextProvider))
             *out = static_cast<ITextProvider*>(this);
+        else if (riid == __uuidof(IScrollProvider))
+            *out = static_cast<IScrollProvider*>(this);
         else
             return E_NOINTERFACE;
         AddRef();
@@ -82,6 +88,9 @@ public:
         if (!m_editor) return UIA_E_ELEMENTNOTAVAILABLE;
         if (id == UIA_TextPatternId) {
             *out = static_cast<ITextProvider*>(this);
+            AddRef();
+        } else if (id == UIA_ScrollPatternId) {
+            *out = static_cast<IScrollProvider*>(this);
             AddRef();
         }
         return S_OK;
@@ -140,6 +149,7 @@ public:
             out->boolVal = wxWindow::FindFocus() == m_editor ? VARIANT_TRUE : VARIANT_FALSE;
             break;
         case UIA_IsTextPatternAvailablePropertyId:
+        case UIA_IsScrollPatternAvailablePropertyId:
             out->vt = VT_BOOL;
             out->boolVal = VARIANT_TRUE;
             break;
@@ -238,8 +248,106 @@ public:
         return S_OK;
     }
 
+    // IScrollProvider: how far the window is scrolled and how much of the text it shows, in hundredths of the whole. The
+    // window is scrolled for the client too, which the original refuses.
+    HRESULT STDMETHODCALLTYPE Scroll(ScrollAmount across, ScrollAmount down) override
+    {
+        if (!m_editor) return UIA_E_ELEMENTNOTAVAILABLE;
+        if ((across != ScrollAmount_NoAmount && Most(wxHORIZONTAL) == 0) || (down != ScrollAmount_NoAmount && Most(wxVERTICAL) == 0))
+            return UIA_E_INVALIDOPERATION;
+        return MoveTo(Stepped(wxHORIZONTAL, across), Stepped(wxVERTICAL, down));
+    }
+    HRESULT STDMETHODCALLTYPE SetScrollPercent(double across, double down) override
+    {
+        if (!m_editor) return UIA_E_ELEMENTNOTAVAILABLE;
+        int to[2] = {0, 0};
+        const wxOrientation ways[2] = {wxHORIZONTAL, wxVERTICAL};
+        const double asked[2] = {across, down};
+        for (int k = 0; k < 2; ++k) {
+            if (asked[k] == kNoScroll) {
+                to[k] = First(ways[k]);
+                continue;
+            }
+            if (!(asked[k] >= 0 && asked[k] <= 100)) return E_INVALIDARG;
+            if (Most(ways[k]) == 0) return UIA_E_INVALIDOPERATION;
+            to[k] = wxRound(Most(ways[k]) * asked[k] / 100);
+        }
+        return MoveTo(to[0], to[1]);
+    }
+    HRESULT STDMETHODCALLTYPE get_HorizontalScrollPercent(double* out) override { return Percent(wxHORIZONTAL, out); }
+    HRESULT STDMETHODCALLTYPE get_VerticalScrollPercent(double* out) override { return Percent(wxVERTICAL, out); }
+    HRESULT STDMETHODCALLTYPE get_HorizontalViewSize(double* out) override { return ViewSize(wxHORIZONTAL, out); }
+    HRESULT STDMETHODCALLTYPE get_VerticalViewSize(double* out) override { return ViewSize(wxVERTICAL, out); }
+    HRESULT STDMETHODCALLTYPE get_HorizontallyScrollable(BOOL* out) override { return Scrollable(wxHORIZONTAL, out); }
+    HRESULT STDMETHODCALLTYPE get_VerticallyScrollable(BOOL* out) override { return Scrollable(wxVERTICAL, out); }
+
 private:
     ~Provider() = default;
+
+    // The rows (or columns) of the text, how many the window shows and the first one shown. A scroll bar that is not shown
+    // does not say.
+    static int Of(const wxSize& size, wxOrientation way) { return way == wxHORIZONTAL ? size.x : size.y; }
+    int Unit(wxOrientation way) const
+    {
+        int x = 0, y = 0;
+        m_editor->GetScrollPixelsPerUnit(&x, &y);
+        return wxMax(Of(wxSize(x, y), way), 1);
+    }
+    int All(wxOrientation way) const { return (Of(m_editor->GetVirtualSize(), way) + Unit(way) - 1) / Unit(way); }
+    int Shown(wxOrientation way) const { return Of(m_editor->GetClientSize(), way) / Unit(way); }
+    int First(wxOrientation way) const
+    {
+        int x = 0, y = 0;
+        m_editor->GetViewStart(&x, &y);
+        return way == wxHORIZONTAL ? x : y;
+    }
+    // The last place it is scrolled to; 0 where all of the text is shown.
+    int Most(wxOrientation way) const
+    {
+        const bool whole = Of(m_editor->GetVirtualSize(), way) <= Of(m_editor->GetClientSize(), way);
+        return whole ? 0 : wxMax(All(way) - Shown(way), 0);
+    }
+    int Stepped(wxOrientation way, ScrollAmount by) const
+    {
+        const int page = wxMax(Shown(way) - 1, 1);
+        const int at = First(way);
+        switch (by) {
+        case ScrollAmount_LargeDecrement: return at - page;
+        case ScrollAmount_SmallDecrement: return at - 1;
+        case ScrollAmount_LargeIncrement: return at + page;
+        case ScrollAmount_SmallIncrement: return at + 1;
+        default: return at;
+        }
+    }
+    HRESULT MoveTo(int across, int down)
+    {
+        m_editor->Scroll(wxClip(across, 0, Most(wxHORIZONTAL)), wxClip(down, 0, Most(wxVERTICAL)));
+        m_editor->PlaceCaret();
+        return S_OK;
+    }
+    HRESULT Percent(wxOrientation way, double* out) const
+    {
+        if (!out) return E_INVALIDARG;
+        if (!m_editor) return UIA_E_ELEMENTNOTAVAILABLE;
+        const int most = Most(way);
+        *out = most > 0 ? wxClip(100.0 * First(way) / most, 0.0, 100.0) : kNoScroll;
+        return S_OK;
+    }
+    HRESULT ViewSize(wxOrientation way, double* out) const
+    {
+        if (!out) return E_INVALIDARG;
+        if (!m_editor) return UIA_E_ELEMENTNOTAVAILABLE;
+        *out = Most(way) > 0 ? 100.0 * Shown(way) / All(way) : 100.0;
+        return S_OK;
+    }
+    HRESULT Scrollable(wxOrientation way, BOOL* out) const
+    {
+        if (!out) return E_INVALIDARG;
+        if (!m_editor) return UIA_E_ELEMENTNOTAVAILABLE;
+        *out = Most(way) > 0;
+        return S_OK;
+    }
+
     LONG m_refs = 1;
     DocEditor* m_editor;
 };

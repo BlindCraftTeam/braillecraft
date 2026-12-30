@@ -3,7 +3,7 @@
 //! would get. How ports and printer queues are reached on Linux and
 //! macOS is BrailleCraft's own choice (spec 25 section 6).
 
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 #[cfg(not(windows))]
 use std::process::{Command, Stdio};
@@ -181,7 +181,9 @@ pub enum Target {
     File(PathBuf),
     /// A port by the name the setup lists (lpt1, com1, usb); serial settings for a com port when the setup
     /// initializes it.
-    Port { name: String, serial: Option<Serial>, slow: Option<Slow> },
+    /// `plate`: the byte the embosser sends when a new sheet is in (the model's PlateLoadByte), waited for before
+    /// each page.
+    Port { name: String, serial: Option<Serial>, slow: Option<Slow>, plate: Option<u8> },
     /// A printer queue by name; empty for the system's default printer.
     Printer(String),
     /// An embosser on the network by its name or address, and its TCP port (emboss_net).
@@ -228,8 +230,8 @@ const STALL: std::time::Duration = std::time::Duration::from_secs(60);
 pub fn send(target: &Target, title: &str, bytes: &[u8]) -> Result<(), Failure> {
     match target {
         Target::File(path) => std::fs::write(path, bytes).map_err(|_| Failure::File),
-        Target::Port { name, serial, slow } => {
-            let mut f = open_port(name, serial.as_ref())?;
+        Target::Port { name, serial, slow, .. } => {
+            let mut f = open_port(name, serial.as_ref(), false)?;
             if let Some(s) = slow {
                 return s.write(&mut f, bytes, &mut || true);
             }
@@ -257,7 +259,7 @@ pub fn send(target: &Target, title: &str, bytes: &[u8]) -> Result<(), Failure> {
 /// `keep` whether to go on (emboss_net). Joined, the pieces go out as `send` would send them.
 pub enum Output {
     File(std::fs::File),
-    Port(std::fs::File, Option<Slow>),
+    Port { port: std::fs::File, slow: Option<Slow>, plate: Option<u8> },
     Printer { name: String, title: String, bytes: Vec<u8> },
     Network(Connection),
 }
@@ -267,8 +269,8 @@ impl Output {
     pub fn open_with(target: &Target, title: &str, keep: Keep) -> Result<Output, Failure> {
         match target {
             Target::File(path) => std::fs::File::create(path).map(Output::File).map_err(|_| Failure::File),
-            Target::Port { name, serial, slow } => {
-                open_port(name, serial.as_ref()).map(|f| Output::Port(f, *slow))
+            Target::Port { name, serial, slow, plate } => {
+                open_port(name, serial.as_ref(), plate.is_some()).map(|port| Output::Port { port, slow: *slow, plate: *plate })
             }
             Target::Printer(name) => {
                 Ok(Output::Printer { name: name.clone(), title: title.to_string(), bytes: Vec::new() })
@@ -281,8 +283,8 @@ impl Output {
     pub fn write_with(&mut self, piece: &[u8], keep: Keep) -> Result<(), Failure> {
         match self {
             Output::File(f) => f.write_all(piece).map_err(|_| Failure::File),
-            Output::Port(f, Some(slow)) => slow.write(f, piece, keep),
-            Output::Port(f, None) => f.write_all(piece).and_then(|_| f.flush()).map_err(|_| Failure::Port),
+            Output::Port { port, slow: Some(slow), .. } => slow.write(port, piece, keep),
+            Output::Port { port: f, .. } => f.write_all(piece).and_then(|_| f.flush()).map_err(|_| Failure::Port),
             Output::Printer { bytes, .. } => {
                 bytes.extend_from_slice(piece);
                 Ok(())
@@ -291,25 +293,65 @@ impl Output {
         }
     }
 
+    /// Waits until the embosser says that a new sheet is in, where its port was opened for that; `keep` is asked
+    /// whether to go on waiting (FUN_10020ef0 and the port's thread: the byte is compared without its high bit).
+    pub fn wait_sheet(&mut self, keep: Keep) -> Result<(), Failure> {
+        match self {
+            Output::Port { port, plate: Some(byte), .. } => wait_byte(port, *byte, keep),
+            _ => Ok(()),
+        }
+    }
+
     /// Ends the job: a file or port is flushed, a printer queue gets the whole job.
     pub fn finish_with(self, keep: Keep) -> Result<(), Failure> {
         match self {
             Output::File(mut f) => f.flush().map_err(|_| Failure::File),
-            Output::Port(mut f, _) => f.flush().map_err(|_| Failure::Port),
+            Output::Port { port: mut f, .. } => f.flush().map_err(|_| Failure::Port),
             Output::Printer { name, title, bytes } => send_to_printer(&name, &title, &bytes),
             Output::Network(c) => c.finish(keep),
         }
     }
 }
 
-/// Opens a port for writing, a serial port with the setup's settings when it initializes it. A Bluetooth port has no
+/// Reads `from`, whose reads come back empty after a short while, until `byte` comes.
+fn wait_byte(from: &mut dyn Read, byte: u8, keep: Keep) -> Result<(), Failure> {
+    let mut b = [0];
+    while keep() {
+        match from.read(&mut b) {
+            Ok(1) if b[0] & 0x7f == byte => return Ok(()),
+            Ok(_) => {}
+            Err(e) if matches!(e.kind(), std::io::ErrorKind::Interrupted | std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {}
+            Err(_) => return Err(Failure::Port),
+        }
+    }
+    Err(Failure::Cancelled)
+}
+
+/// Makes reads from an open serial port give up after a tenth of a second with nothing, so that a wait on it can be
+/// cancelled.
+#[cfg(windows)]
+fn short_reads(port: &std::fs::File, _device: &Path) -> bool {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Devices::Communication::{COMMTIMEOUTS, SetCommTimeouts};
+    let times = COMMTIMEOUTS { ReadIntervalTimeout: 0, ReadTotalTimeoutMultiplier: 0, ReadTotalTimeoutConstant: 100, WriteTotalTimeoutMultiplier: 0, WriteTotalTimeoutConstant: 0 };
+    unsafe { SetCommTimeouts(port.as_raw_handle(), &times) != 0 }
+}
+
+#[cfg(not(windows))]
+fn short_reads(_port: &std::fs::File, device: &Path) -> bool {
+    let flag = if cfg!(target_os = "macos") { "-f" } else { "-F" };
+    let set = ["-icanon", "-icrnl", "-echo", "min", "0", "time", "1"];
+    Command::new("stty").arg(flag).arg(device).args(set).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
+}
+
+/// Opens a port for writing, and for reading when `answers`, a serial port with the setup's settings when it initializes it. A Bluetooth port has no
 /// line of its own to set up: only the terminal's own changes to the bytes are turned off, once it is open.
-fn open_port(name: &str, serial: Option<&Serial>) -> Result<std::fs::File, Failure> {
+fn open_port(name: &str, serial: Option<&Serial>, answers: bool) -> Result<std::fs::File, Failure> {
     let device = port_device(name).ok_or(Failure::Port)?;
     if let Some(s) = serial.filter(|_| is_com(name)) {
         set_serial(&device, s)?;
     }
-    let file = std::fs::OpenOptions::new().write(true).open(&device).map_err(|_| Failure::Port)?;
+    let file = std::fs::OpenOptions::new().read(answers).write(true).open(&device).map_err(|_| Failure::Port)?;
     #[cfg(not(windows))]
     if bluetooth_device(name).is_some() {
         let flag = if cfg!(target_os = "macos") { "-f" } else { "-F" };
@@ -317,6 +359,9 @@ fn open_port(name: &str, serial: Option<&Serial>) -> Result<std::fs::File, Failu
         if !raw.is_ok_and(|s| s.success()) {
             return Err(Failure::Port);
         }
+    }
+    if answers && !short_reads(&file, &device) {
+        return Err(Failure::Port);
     }
     Ok(file)
 }
@@ -330,6 +375,11 @@ fn bluetooth_device(name: &str) -> Option<&str> {
     let at = name.len().checked_sub(BLUETOOTH.len())?;
     let device = name.get(..at).filter(|d| !d.is_empty() && !d.contains(['/', '\\']))?;
     name.get(at..)?.eq_ignore_ascii_case(BLUETOOTH).then_some(device)
+}
+
+/// Whether `name` is a serial port, of its own or over Bluetooth.
+pub fn is_serial(name: &str) -> bool {
+    is_com(name) || bluetooth_device(name).is_some()
 }
 
 /// Whether `name` is a serial port the setup's serial settings are for: comN, but not over Bluetooth.
@@ -760,7 +810,33 @@ mod tests {
         assert_eq!(port_device("rfcomm0 (Bluetooth)"), Some(PathBuf::from("/dev/rfcomm0")));
         assert_eq!(port_device("../etc/x (Bluetooth)"), None);
         assert!(is_com("COM3") && !is_com("com12 (Bluetooth)") && !is_com("rfcomm0 (Bluetooth)"));
-        assert_eq!(send(&Target::Port { name: "lpt9".into(), serial: None, slow: None }, "t", b"a"), Err(Failure::Port));
+        assert_eq!(send(&Target::Port { name: "lpt9".into(), serial: None, slow: None, plate: None }, "t", b"a"), Err(Failure::Port));
+    }
+
+    #[test]
+    fn a_new_sheet_is_waited_for() {
+        /// Reads what is there, a None a read that gave up with nothing.
+        struct Port(Vec<Option<u8>>);
+        impl Read for Port {
+            fn read(&mut self, to: &mut [u8]) -> std::io::Result<usize> {
+                if self.0.is_empty() {
+                    return Ok(0);
+                }
+                Ok(self.0.remove(0).map_or(0, |b| {
+                    to[0] = b;
+                    1
+                }))
+            }
+        }
+        let mut port = Port(vec![None, Some(0x11), None, Some(0x8d), Some(13)]);
+        assert_eq!(wait_byte(&mut port, 13, &mut || true), Ok(()));
+        assert_eq!(port.0, [Some(13)]);
+        let mut asked = 0;
+        let mut keep = || {
+            asked += 1;
+            asked < 5
+        };
+        assert_eq!(wait_byte(&mut Port(vec![Some(1)]), 13, &mut keep), Err(Failure::Cancelled));
     }
 
     #[test]

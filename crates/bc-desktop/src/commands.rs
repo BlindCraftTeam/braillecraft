@@ -3729,14 +3729,15 @@ pub fn emboss_with(skip: Option<u32>) {
     if let (bc_core::emboss_setup::TIGER_DRIVER, bc_core::emboss_setup::Output::Printer(printer)) = (setup.driver(&model), &setup.output) {
         // Hundredths of a millimetre to twips (1440 to the inch, 2540 hundredths).
         let twips = |v: u32| (i64::from(v) * 1440 / 2540) as i32;
-        let sheet = bc_core::emboss_setup::tiger_sheet(&model, &layout);
+        let own = bc_core::emboss::TigerOwn::read(|k| crate::settings_store::get(bc_core::emboss::TigerOwn::SECTION, k));
+        let sheet = bc_core::emboss_setup::tiger_sheet(&model, &layout, &own);
         // With a banner page the copies are drawn, as the printer would make the banner with each.
         let (drawn, copies) = if options.banner.is_some() { (copies, 1) } else { (1, copies) };
-        // The print, on a Tiger that prints ink: 12 point Times New Roman (FUN_10042010).
+        // The print, on a Tiger that prints ink: 12 point Times New Roman unless the settings say another (FUN_10042010).
         let (dots, ink_pages) = bc_core::emboss::tiger_job(&options, &sheet, &sides, drawn);
         let dots = dots.into_iter().map(|p| p.into_iter().map(|(x, y)| (twips(x), twips(y))).collect()).collect::<Vec<_>>();
         // INFERENCE: 1.5 mm dots; the driver turns what is drawn into its own dots.
-        let job = crate::print::InkJob { title: name.clone(), pages: ink_pages, face: String::new(), height: 240, dots, dot: twips(150) };
+        let job = crate::print::InkJob { title: name.clone(), pages: ink_pages, face: own.face, height: own.size * 2, dots, dot: twips(150) };
         // The driver's own Single Side / Interpoint setting follows the job; where it cannot be set, that is said and
         // the job goes on.
         #[cfg(windows)]
@@ -3759,9 +3760,9 @@ pub fn emboss_with(skip: Option<u32>) {
     // Escape cancel; the job stops at the next page.
     let progress = EmbossProgress::open(&name);
     // Advanced, Prompt for new sheet: message 3783 before each page; Cancel ends the job (FUN_1003d050).
-    // PORT CHOICE: a PED-30 (PlateLoadByte) tells over its port when a plate is in, which the reference waits for in
-    // place of the message; BrailleCraft gives the message for it too.
-    let prompt = setup.prompt_new_sheet && !suppressed;
+    // A PED-30 on a serial port tells that a sheet is in, which is waited for in place of the message.
+    let tells = matches!(&target, bc_core::emboss_out::Target::Port { name, plate: Some(_), .. } if !crate::ftdi::is_device(name));
+    let prompt = setup.prompt_new_sheet && !suppressed && !tells;
     let mut failed = false;
     for (n, &which) in passes.iter().enumerate() {
         if n > 0 && !suppressed && !ok_cancel("Please re-insert the stack of embossed sheets to emboss the second side.") {
@@ -3903,7 +3904,7 @@ fn send_by_page(
         Some(d) => Sink::Device(crate::ftdi::Device::open(d)?),
         None => Sink::Out(Output::open_with(target, title, &mut || !progress.cancelled())?),
     };
-    let mut write = |bytes: &[u8]| match &mut sink {
+    let write = |sink: &mut Sink, bytes: &[u8]| match sink {
         // Once cancelled between pages, the job's end is still given a few seconds to go.
         Sink::Out(o) => {
             let was = progress.cancelled();
@@ -3912,7 +3913,7 @@ fn send_by_page(
         }
         Sink::Device(d) => crate::ftdi::send_piece(d, bytes),
     };
-    write(&job.start)?;
+    write(&mut sink, &job.start)?;
     for (page, bytes) in &job.sides {
         if progress.cancelled() || (prompt && !ok_cancel(bc_core::mark!("Please insert the next braille sheet."))) {
             progress.cancel();
@@ -3921,9 +3922,18 @@ fn send_by_page(
         // The page by its own number (p2, III), as the reference's window names it; a blank side has none.
         let label = page.checked_sub(1).and_then(|k| labels.get(k)).and_then(|l| l.as_deref());
         progress.status_of(28002, *page, label);
-        write(bytes)?;
+        if let Sink::Out(o) = &mut sink {
+            match o.wait_sheet(&mut || !progress.cancelled()) {
+                Err(bc_core::emboss_out::Failure::Cancelled) => {
+                    progress.cancel();
+                    break;
+                }
+                done => done?,
+            }
+        }
+        write(&mut sink, bytes)?;
     }
-    write(&job.end)?;
+    write(&mut sink, &job.end)?;
     match sink {
         Sink::Out(o) => o.finish_with(&mut || !progress.cancelled()),
         Sink::Device(_) => Ok(()),
