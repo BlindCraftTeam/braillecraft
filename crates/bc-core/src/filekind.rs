@@ -394,6 +394,10 @@ pub fn detect(name: &str, bytes: &[u8]) -> FileKind {
     if crate::sgml::is_markup(bytes) || is_web_page(&ext, bytes) {
         return FileKind::Sgml;
     }
+    // Before TeX: the text of an RTF file may hold a formula's source.
+    if starts(b"{\\rtf1") {
+        return FileKind::Rtf;
+    }
     // TeX (spec B28 2): "\document" or "\begin" in the first 2048 bytes before a NUL, for a file whose sample
     // reads as text.
     let tex = &bytes[..bytes.len().min(2048)];
@@ -401,9 +405,6 @@ pub fn detect(name: &str, bytes: &[u8]) -> FileKind {
     let has_tex = |s: &[u8]| tex.windows(s.len()).any(|w| w == s);
     if (has_tex(b"\\document") || has_tex(b"\\begin")) && text_stats(head).is_some() {
         return FileKind::Tex;
-    }
-    if starts(b"{\\rtf1") {
-        return FileKind::Rtf;
     }
     let Some(s) = text_stats(head) else { return FileKind::Unsupported };
     kind_of_text(&s)

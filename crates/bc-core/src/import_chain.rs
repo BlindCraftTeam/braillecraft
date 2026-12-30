@@ -339,11 +339,13 @@ fn run_steps(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut dy
                 out.errors.push(e);
                 String::new()
             });
-            let read = if matches!(recipe, Recipe::Rtf(..)) { crate::doc_import::import_rtf(bytes, &map_text, opt) } else { crate::doc_import::import(bytes, &map_text, opt) };
+            let mut formulas = crate::latex::Text::default();
+            let read = if matches!(recipe, Recipe::Rtf(..)) { crate::doc_import::import_rtf(bytes, &map_text, opt, &mut formulas) } else { crate::doc_import::import(bytes, &map_text, opt, &mut formulas) };
             match read {
                 Ok(text) => {
                     progress("doc reader", text.len());
                     word_tail(text, opt, *unknown, false, files, &mut out, progress);
+                    formulas_step(&formulas, opt, files, &mut out, progress);
                 }
                 Err(e) => out.errors.push(e),
             }
@@ -359,7 +361,7 @@ fn run_steps(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut dy
                 read = crate::latex::Text::marked(&text);
                 crate::xml_import::daisy(&text, &mut read)
             } else {
-                crate::xml_import::opendocument(bytes)
+                crate::xml_import::opendocument(bytes, &mut read)
             };
             let mut tree = match tree {
                 Ok(t) => t,
@@ -1047,6 +1049,7 @@ fn docx(bytes: &[u8], opt: &crate::word::Options, map: &str, unknown: u8, files:
         script(name, &mut text, &mut out.errors, progress);
     }
     word_tail(text, opt, unknown, true, files, out, progress);
+    formulas_step(&processed.formulas, opt, files, out, progress);
 }
 
 /// The Word recipes from the character map on (imp-docx, and imp-doc without the kana script, spec B20.1).

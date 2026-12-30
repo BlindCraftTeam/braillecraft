@@ -27,7 +27,7 @@ pub struct Parts {
 }
 
 /// One token of the file: an opening or closing brace, a control word with its number, or anything else.
-enum Token<'a> {
+pub(crate) enum Token<'a> {
     Open,
     Close,
     Star,
@@ -36,7 +36,7 @@ enum Token<'a> {
 }
 
 /// The token at `i` and where the next one begins.
-fn token(bytes: &[u8], i: usize) -> (Token<'_>, usize) {
+pub(crate) fn token(bytes: &[u8], i: usize) -> (Token<'_>, usize) {
     match bytes[i] {
         b'{' => (Token::Open, i + 1),
         b'}' => (Token::Close, i + 1),
@@ -64,7 +64,7 @@ fn token(bytes: &[u8], i: usize) -> (Token<'_>, usize) {
 }
 
 /// The end of the group that opens at `open`, after its closing brace.
-fn group_end(bytes: &[u8], open: usize) -> usize {
+pub(crate) fn group_end(bytes: &[u8], open: usize) -> usize {
     let (mut depth, mut i) = (0usize, open);
     while i < bytes.len() {
         let (t, next) = token(bytes, i);
@@ -82,7 +82,7 @@ fn group_end(bytes: &[u8], open: usize) -> usize {
 }
 
 /// The word a group that opens at `open` begins with, and where its contents go on.
-fn first_word(bytes: &[u8], open: usize) -> Option<(&str, usize)> {
+pub(crate) fn first_word(bytes: &[u8], open: usize) -> Option<(&str, usize)> {
     let mut i = open + 1;
     while i < bytes.len() {
         let (t, next) = token(bytes, i);
@@ -267,7 +267,13 @@ pub fn without_deleted(blocks: &mut [Arc<Block>]) {
                     let _ = p.delete(r.start, r.end);
                 }
             }
-            Block::Table(t) => t.rows.iter_mut().flat_map(|r| &mut r.cells).for_each(|c| without_deleted(&mut c.blocks)),
+            Block::Table(t) => t.rows.iter_mut().flat_map(|r| &mut r.cells).for_each(|c| {
+                without_deleted(&mut c.blocks);
+                // Some programs end the last paragraph of a cell before the cell, which leaves an empty one after it.
+                while c.blocks.len() > 1 && c.blocks.last().and_then(|b| b.as_para()).is_some_and(|p| p.text.is_empty()) {
+                    c.blocks.pop();
+                }
+            }),
         }
     }
 }

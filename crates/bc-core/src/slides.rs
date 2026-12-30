@@ -11,7 +11,7 @@
 //!   a list item, nested by its level; any other paragraph is a paragraph. Bold, italic and underline come through,
 //!   and links to web addresses.
 //! - A table comes in as a table (a cell hidden under a merge left out); a picture, chart or other object as its alt
-//!   text, unless it is marked decorative; a SmartArt graphic as a list of its text.
+//!   text, unless it is marked decorative; a SmartArt graphic as a list of its text; a formula as a formula.
 //! - The speaker notes, when asked for, follow the slide's content as a block quote.
 
 use crate::web_page::Kind;
@@ -105,12 +105,20 @@ impl Writer<'_> {
                 return;
             }
             ShapeKind::Shape | ShapeKind::Connector { .. } => {}
+            // An equation of Equation Editor or MathType that can be read.
+            ShapeKind::Opaque { xml, parts, .. } if xml.contains("\"Equation.") => {
+                let data = parts.iter().filter_map(|(_, _, id)| self.deck.media.iter().find(|m| m.id == *id));
+                match data.map(|m| &m.data).find_map(|d| crate::doc_import::embedded_equation(d)) {
+                    Some(latex) => {
+                        let _ = writeln!(self.out, "<p>{}</p>", formula(&latex));
+                    }
+                    None => self.said(shape),
+                }
+                return;
+            }
             // A picture, chart, media clip, ink, 3-D model or other object: its alt text.
             _ => {
-                let alt = if shape.descr.trim().is_empty() { shape.title.trim() } else { shape.descr.trim() };
-                if !shape.decorative && !alt.is_empty() {
-                    let _ = writeln!(self.out, "<p>{}</p>", escape(alt));
-                }
+                self.said(shape);
                 return;
             }
         }
@@ -136,6 +144,14 @@ impl Writer<'_> {
                 }
                 self.body(body, &styles);
             }
+        }
+    }
+
+    /// A shape's alt text.
+    fn said(&mut self, shape: &Shape) {
+        let alt = if shape.descr.trim().is_empty() { shape.title.trim() } else { shape.descr.trim() };
+        if !shape.decorative && !alt.is_empty() {
+            let _ = writeln!(self.out, "<p>{}</p>", escape(alt));
         }
     }
 
@@ -255,6 +271,18 @@ fn runs(p: &Paragraph) -> String {
             out.push_str("<br/>");
             continue;
         }
+        if let RunKind::Math { omml } = &run.kind {
+            let math = crate::docx::read_xml(omml).ok().map(|e| {
+                let mut found = Vec::new();
+                e.find_all(&|e| e.name == "m:oMath", &mut found);
+                let all = if e.name == "m:oMath" { vec![&e] } else { found };
+                all.into_iter().filter_map(|m| crate::mathml::latex(&crate::mathml::from_word(m)).ok()).map(|l| formula(&l)).collect::<String>()
+            });
+            if let Some(math) = math.filter(|m| !m.is_empty()) {
+                out.push_str(&math);
+                continue;
+            }
+        }
         if run.text.is_empty() {
             continue;
         }
@@ -281,6 +309,11 @@ fn runs(p: &Paragraph) -> String {
         }
     }
     out
+}
+
+/// A formula as the page reader takes it.
+fn formula(latex: &str) -> String {
+    format!("<math alttext=\"{}\"></math>", escape(latex))
 }
 
 fn escape(s: &str) -> String {
@@ -362,6 +395,14 @@ mod tests {
         assert_eq!(counted("alphaLcParenBoth", 3), "ol type=\"a\" bc:form=\"(%)\" start=\"3\"");
         assert_eq!(counted("romanUcParenR", 1), "ol type=\"I\" bc:form=\"%)\"");
         assert_eq!(counted("circleNumDbPlain", 2), "ol bc:form=\"%\" start=\"2\"");
+    }
+
+    #[test]
+    fn formulas_stay_formulas() {
+        let omml = r#"<m:oMath xmlns:m="m"><m:f><m:num><m:r><m:t>a</m:t></m:r></m:num><m:den><m:r><m:t>b</m:t></m:r></m:den></m:f></m:oMath>"#;
+        let run = |omml: &str| craft_pptx::text::Run { text: "a/b".into(), kind: RunKind::Math { omml: omml.into() }, props: Default::default() };
+        let got = runs(&Paragraph { runs: vec![run(omml), run("<broken")], ..Default::default() });
+        assert_eq!(got, "<math alttext=\"\\frac{a}{b}\"></math>a/b");
     }
 
     #[test]

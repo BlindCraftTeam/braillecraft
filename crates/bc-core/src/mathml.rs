@@ -149,7 +149,9 @@ pub fn latex(math: &Element) -> Result<String, String> {
     // A table that is the whole formula is rows of formulas, unless its columns are a matrix's.
     if let [table] = items[..] {
         if local(&table.name) == "mtable" {
-            let align = attr(table, "columnalign");
+            // The sides of the columns: said of the table, its rows or its cells.
+            let cells = table.element_children().flat_map(|r| std::iter::once(r).chain(r.element_children()));
+            let align = std::iter::once(table).chain(cells).map(|e| attr(e, "columnalign")).collect::<Vec<_>>().join(" ");
             let rows = rows(table);
             let columns = rows.iter().map(Vec::len).max().unwrap_or(0);
             if columns == 1 || (align.contains("right") && align.contains("left")) {
@@ -192,6 +194,8 @@ fn flatten<'a>(e: &'a Element, out: &mut Vec<&'a Element>) {
     ];
     match local(&e.name) {
         "mphantom" | "annotation" | "annotation-xml" | "brl" => {}
+        // LibreOffice's sign for a place that nothing was put in.
+        "mi" | "mo" | "mtext" if ["❑", "⬚"].contains(&e.text().trim()) => {}
         // What is shown first is what is shown.
         "semantics" | "maction" => {
             if let Some(first) = e.element_children().next() {
@@ -205,7 +209,9 @@ fn flatten<'a>(e: &'a Element, out: &mut Vec<&'a Element>) {
 }
 
 fn is_mo(e: &Element) -> Option<String> {
-    (local(&e.name) == "mo").then(|| e.text().trim().to_string())
+    let text = e.text();
+    // LibreOffice writes an upright bar as a letter.
+    (local(&e.name) == "mo" || (local(&e.name) == "mi" && ["|", "∣", "∥", "‖"].contains(&text.trim()))).then(|| text.trim().to_string())
 }
 
 /// The bracket after \left or \right.
@@ -280,6 +286,8 @@ fn argument(e: &Element) -> String {
 
 /// What a script stands at: braces round more than one sign.
 fn base(b: &str) -> String {
+    // Room after it says nothing.
+    let b = b.strip_suffix("\\ ").filter(|b| !b.ends_with('\\')).unwrap_or(b).trim_end();
     let mut chars = b.chars();
     let one = match chars.next() {
         None => return "{}".into(),
@@ -295,7 +303,8 @@ fn rows(table: &Element) -> Vec<Vec<String>> {
     }
     let mut out = Vec::new();
     for r in table.element_children() {
-        let mut cells: Vec<String> = r.element_children().map(argument).collect();
+        // LibreOffice writes the mark that lines the rows up as a sign of the formula.
+        let mut cells: Vec<String> = r.element_children().map(|c| argument(c).replace("\\&=", "=").replace("\\& =", "=")).collect();
         // A numbered row's number comes first in the file and last on the page.
         if local(&r.name) == "mlabeledtr" && !cells.is_empty() {
             let label = cells.remove(0);
@@ -511,6 +520,8 @@ fn written(e: &Element, out: &mut String) {
                 characters(text, variant, out);
             }
         }
+        // A sign of the formula written as text is still one.
+        "mtext" if !e.text().trim().is_empty() && e.text().trim().chars().all(|c| "=≠<>≤≥≈≡∼+−±×÷∈→←⇒⇔".contains(c)) => characters(e.text().trim(), "", out),
         "mtext" => words(&e.text(), out),
         "ms" => words(&format!("“{}”", e.text()), out),
         "mglyph" => words(attr(e, "alt"), out),
@@ -533,7 +544,9 @@ fn written(e: &Element, out: &mut String) {
         }
         "msub" => {
             let [b, s] = parts(e);
-            out.push_str(&format!("{}{}", base(&b), script("_", &s)));
+            // What stands under lim, written beside it with nothing before it.
+            let under = b.is_empty() && ["lim", "max", "min", "sup", "inf"].iter().any(|f| out.trim_end().ends_with(&format!("\\{f}")));
+            out.push_str(&if under { script("_", &s) } else { format!("{}{}", base(&b), script("_", &s)) });
         }
         "msup" | "msubsup" => {
             let both = local(&e.name) == "msubsup";
@@ -647,6 +660,190 @@ fn written(e: &Element, out: &mut String) {
     }
 }
 
+// ------------------------------------------------------------------------------------------------ Word's formulas
+
+/// A formula of a Word document (m:oMath) as MathML.
+pub(crate) fn from_word(math: &Element) -> Element {
+    node("math", word_parts(math, Run::default()))
+}
+
+/// Where a run of a Word formula stands.
+#[derive(Clone, Copy, Default)]
+struct Run {
+    /// The name of a function, whose letters are one word.
+    name: bool,
+    /// A row of an equation array, where & lines the rows up and # stands before the equation's number.
+    aligned: bool,
+}
+
+fn word_parts(e: &Element, run: Run) -> Vec<Element> {
+    let mut out = Vec::new();
+    for c in e.element_children() {
+        word_part(c, run, &mut out);
+    }
+    out
+}
+
+fn word_part(e: &Element, run: Run, out: &mut Vec<Element>) {
+    // The setting `name` of the part's properties, and whether it is on.
+    let properties = e.element_children().find(|c| c.name.ends_with("Pr"));
+    let setting = |name: &str| properties.and_then(|p| p.element(name));
+    let value = |name: &str| setting(name).and_then(|s| s.attr("m:val"));
+    let on = |name: &str| setting(name).is_some_and(|s| !matches!(s.attr("m:val"), Some("0" | "off" | "false")));
+    let part = |name: &str| e.element(name).map(|p| word_parts(p, run)).unwrap_or_default();
+    let group = |name: &str| node("mrow", part(name));
+    match e.name.as_str() {
+        "m:r" => word_run(e, run, out),
+        "m:sSup" => out.push(node("msup", vec![group("m:e"), group("m:sup")])),
+        "m:sSub" => out.push(node("msub", vec![group("m:e"), group("m:sub")])),
+        "m:sSubSup" => out.push(node("msubsup", vec![group("m:e"), group("m:sub"), group("m:sup")])),
+        "m:sPre" => out.push(node("mmultiscripts", vec![group("m:e"), node("mprescripts", Vec::new()), group("m:sub"), group("m:sup")])),
+        "m:f" => match value("m:type") {
+            Some("noBar") => out.push(with_attr(node("mfrac", vec![group("m:num"), group("m:den")]), "linethickness", "0")),
+            Some("lin") => {
+                out.extend(part("m:num"));
+                out.push(leaf("mo", "/"));
+                out.extend(part("m:den"));
+            }
+            _ => out.push(node("mfrac", vec![group("m:num"), group("m:den")])),
+        },
+        "m:rad" => {
+            let degree = group("m:deg");
+            out.push(if matches!(degree.text().trim(), "" | "2") { node("msqrt", part("m:e")) } else { node("mroot", vec![group("m:e"), degree]) });
+        }
+        "m:nary" => {
+            let sign = value("m:chr").unwrap_or("∫");
+            let shown = |name: &str, hide: &str| Some(group(name)).filter(|l| !l.children.is_empty() && !on(hide));
+            let (sub, sup) = (shown("m:sub", "m:subHide"), shown("m:sup", "m:supHide"));
+            let over = value("m:limLoc").map_or(!('∫'..='∳').contains(&sign.chars().next().unwrap_or('∫')), |l| l == "undOvr");
+            let names = if over { ["munder", "mover", "munderover"] } else { ["msub", "msup", "msubsup"] };
+            let sign = leaf("mo", sign);
+            out.push(match (sub, sup) {
+                (None, None) => sign,
+                (Some(sub), None) => node(names[0], vec![sign, sub]),
+                (None, Some(sup)) => node(names[1], vec![sign, sup]),
+                (Some(sub), Some(sup)) => node(names[2], vec![sign, sub, sup]),
+            });
+            out.extend(part("m:e"));
+        }
+        "m:func" => {
+            out.extend(e.elements("m:fName").flat_map(|n| word_parts(n, Run { name: true, ..run })));
+            out.extend(part("m:e"));
+        }
+        "m:limLow" => out.push(node("munder", vec![group("m:e"), group("m:lim")])),
+        "m:limUpp" => out.push(node("mover", vec![group("m:e"), group("m:lim")])),
+        // A brace under the part, unless the file says another sign or the other side.
+        "m:groupChr" => {
+            let side = if value("m:pos") == Some("top") { "mover" } else { "munder" };
+            out.push(node(side, vec![group("m:e"), leaf("mo", value("m:chr").unwrap_or("⏟"))]));
+        }
+        "m:bar" => {
+            let (side, sign) = if value("m:pos") == Some("top") { ("mover", "¯") } else { ("munder", "_") };
+            out.push(node(side, vec![group("m:e"), leaf("mo", sign)]));
+        }
+        "m:acc" => {
+            let sign = match value("m:chr").unwrap_or("\u{302}") {
+                "\u{300}" => "`",
+                "\u{301}" => "´",
+                "\u{30a}" => "∘",
+                "\u{20d6}" => "←",
+                "\u{20d1}" => "⇀",
+                "\u{20d0}" => "↼",
+                "\u{20db}" => "⋅⋅⋅",
+                "\u{20e1}" => "↔",
+                sign => sign,
+            };
+            out.push(node("mover", vec![group("m:e"), leaf("mo", sign)]));
+        }
+        "m:d" => {
+            let sign = |name: &str, usual: &'static str| Some(setting(name).map_or(usual, |s| s.attr("m:val").unwrap_or(""))).filter(|s| !s.is_empty()).map(|s| leaf("mo", s));
+            out.extend(sign("m:begChr", "("));
+            for (k, inner) in e.elements("m:e").enumerate() {
+                if k > 0 {
+                    out.extend(sign("m:sepChr", "|"));
+                }
+                out.extend(word_parts(inner, run));
+            }
+            out.extend(sign("m:endChr", ")"));
+        }
+        "m:m" => {
+            let row = |r: &Element| node("mtr", r.elements("m:e").map(|c| node("mtd", word_parts(c, run))).collect());
+            out.push(node("mtable", e.elements("m:mr").map(row).collect()));
+        }
+        "m:eqArr" => {
+            let row = |r: &Element| node("mtr", vec![node("mtd", word_parts(r, Run { aligned: true, ..run }))]);
+            out.push(node("mtable", e.elements("m:e").map(row).collect()));
+        }
+        // Only the room it takes.
+        "m:phant" if setting("m:show").is_some() && !on("m:show") => {}
+        // What tracked changes took out, and settings.
+        "w:del" | "w:moveFrom" => {}
+        name if name.ends_with("Pr") => {}
+        _ => out.extend(word_parts(e, run)),
+    }
+}
+
+/// Whether a word is the name of a function.
+pub(crate) fn is_function(word: &str) -> bool {
+    FUNCTIONS.contains(&word)
+}
+
+/// The numbers, letters and signs of plain text.
+pub(crate) fn signs(text: &str) -> Vec<Element> {
+    let mut out = Vec::new();
+    word_run(&Element { name: "m:r".into(), attrs: Vec::new(), children: vec![Node::Element(leaf("m:t", text))] }, Run::default(), &mut out);
+    out
+}
+
+/// The text of a run of a Word formula: its numbers, letters and signs.
+fn word_run(e: &Element, run: Run, out: &mut Vec<Element>) {
+    let settings = e.element("m:rPr");
+    let value = |name: &str| settings.and_then(|p| p.element(name)).map(|s| s.attr("m:val").unwrap_or(""));
+    let style = value("m:sty").unwrap_or("i");
+    let upright = run.name || style == "p";
+    let variant = match value("m:scr") {
+        Some(script) if script != "roman" => script,
+        _ if style.starts_with('b') => "bold",
+        _ => "",
+    };
+    for c in e.element_children() {
+        let text = match c.name.as_str() {
+            "m:t" | "w:t" => c.text(),
+            "w:tab" => " ".to_string(),
+            "w:br" | "w:cr" => {
+                out.push(with_attr(node("mspace", Vec::new()), "linebreak", "newline"));
+                continue;
+            }
+            _ => continue,
+        };
+        let text = if run.aligned { text.replace('&', "").replace('#', "  ") } else { text };
+        if value("m:nor").is_some_and(|v| !matches!(v, "0" | "off" | "false")) {
+            out.push(leaf("mtext", &text));
+            continue;
+        }
+        let mut rest = text.as_str();
+        while let Some(first) = rest.chars().next() {
+            let while_ = |is: &dyn Fn(char) -> bool| rest.find(|c| !is(c)).unwrap_or(rest.len());
+            let (name, len) = if first.is_ascii_digit() {
+                let digits = while_(&|c| c.is_ascii_digit());
+                let part = rest[digits..].strip_prefix('.').map_or(0, |r| r.len() - r.trim_start_matches(|c: char| c.is_ascii_digit()).len());
+                ("mn", digits + if part > 0 { part + 1 } else { 0 })
+            } else if first.is_whitespace() {
+                ("mspace", while_(&char::is_whitespace))
+            } else if first.is_alphabetic() {
+                let word = while_(&char::is_alphabetic);
+                let whole = upright || (word > 2 || &rest[..word] == "ln") && FUNCTIONS.contains(&&rest[..word]);
+                ("mi", if whole { word } else { first.len_utf8() })
+            } else {
+                ("mo", first.len_utf8())
+            };
+            let token = if name == "mspace" { with_attr(node(name, Vec::new()), "width", "0.5em") } else { leaf(name, &rest[..len]) };
+            out.push(if variant.is_empty() || name == "mspace" { token } else { with_attr(token, "mathvariant", variant) });
+            rest = &rest[len..];
+        }
+    }
+}
+
 // ------------------------------------------------------------------------------------------------ AsciiMath to MathML
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -715,15 +912,15 @@ fn names() -> &'static [(&'static str, Kind, &'static str)] {
     })
 }
 
-fn node(name: &str, children: Vec<Element>) -> Element {
+pub(crate) fn node(name: &str, children: Vec<Element>) -> Element {
     Element { name: name.into(), attrs: Vec::new(), children: children.into_iter().map(Node::Element).collect() }
 }
 
-fn leaf(name: &str, text: &str) -> Element {
+pub(crate) fn leaf(name: &str, text: &str) -> Element {
     Element { name: name.into(), attrs: Vec::new(), children: vec![Node::Text(text.into())] }
 }
 
-fn with_attr(mut e: Element, name: &str, value: &str) -> Element {
+pub(crate) fn with_attr(mut e: Element, name: &str, value: &str) -> Element {
     e.attrs.push((name.into(), value.into()));
     e
 }

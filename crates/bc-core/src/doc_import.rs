@@ -10,6 +10,7 @@
 //! are read from the file's ObjectPool (the `ole` module below). Each rule that had to be guessed is marked
 //! INFERENCE.
 
+use crate::latex::Text;
 use crate::rtf_lists::Items;
 use std::collections::HashMap;
 
@@ -156,32 +157,35 @@ struct Writer<'a> {
     equation: bool,
     /// The fields written out as start, result and end that are open: whether each is a table of contents.
     fields: Vec<bool>,
+    /// The formulas, whose placeholders stand in the text.
+    formulas: &'a mut Text,
 }
 
 /// The internal text of a .doc file (UTF-8, codes as 0x1C name 0x1F), with the style map's text form.
-pub fn import(bytes: &[u8], map_text: &str, opt: &Options) -> Result<Vec<u8>, String> {
+pub fn import(bytes: &[u8], map_text: &str, opt: &Options, formulas: &mut Text) -> Result<Vec<u8>, String> {
     if wordcraft_docbin::is_encrypted(bytes) {
         return Err(crate::mark!("This Word document is encrypted (password protected) and cannot be imported.").into());
     }
     let doc = wordcraft_docbin::read(bytes).map_err(|e| crate::tr!("Cannot read this Word file: {e}", e))?;
     let map = if map_text.is_empty() { HashMap::new() } else { read_map(map_text)? };
-    Ok(write(&doc, map, opt, ole::Objects::read(bytes), ole::Numbers::read(bytes), Items::default()).into_bytes())
+    *formulas = Text::marked(&String::from_utf8_lossy(bytes));
+    Ok(write(&doc, map, opt, ole::Objects::read(bytes), ole::Numbers::read(bytes), Items::default(), formulas).into_bytes())
 }
 
 /// The internal text of an RTF file (plan line D7, BrailleCraft's own addition: the original refuses RTF): the file
 /// read by WordCraft's RTF reader into the document model a .doc file is read into, then written as a .doc file's
 /// model is. The RTF reader leaves out headers, footers and notes, which `rtf_notes` puts in, and embedded objects.
-pub fn import_rtf(bytes: &[u8], map_text: &str, opt: &Options) -> Result<Vec<u8>, String> {
-    let (bytes, parts) = crate::rtf_notes::take(bytes);
+pub fn import_rtf(bytes: &[u8], map_text: &str, opt: &Options, formulas: &mut Text) -> Result<Vec<u8>, String> {
+    let (bytes, parts) = crate::rtf_notes::take(&crate::rtf_math::take(bytes, formulas));
     let (bytes, items) = crate::rtf_lists::mark(&bytes);
     let mut doc = wordcraft_formats::rtf::import(&bytes).map_err(|e| crate::tr!("Cannot read this RTF file: {e}", e))?;
     crate::rtf_notes::without_deleted(&mut doc.body);
     parts.put(&mut doc);
     let map = if map_text.is_empty() { HashMap::new() } else { read_map(map_text)? };
-    Ok(write(&doc, map, opt, ole::Objects::default(), rtf_numbers(&doc, &parts), items).into_bytes())
+    Ok(write(&doc, map, opt, ole::Objects::default(), rtf_numbers(&doc, &parts), items, formulas).into_bytes())
 }
 
-fn write(doc: &Document, map: HashMap<String, Entry>, opt: &Options, ole: ole::Objects, numbers: ole::Numbers, items: Items) -> String {
+fn write(doc: &Document, map: HashMap<String, Entry>, opt: &Options, ole: ole::Objects, numbers: ole::Numbers, items: Items, formulas: &mut Text) -> String {
     let mut w = Writer {
         doc,
         map,
@@ -204,6 +208,7 @@ fn write(doc: &Document, map: HashMap<String, Entry>, opt: &Options, ole: ole::O
         story: 0,
         equation: false,
         fields: Vec::new(),
+        formulas,
     };
     // The sections in order: each paragraph that ends one carries its properties, the last section's are the
     // document's.
@@ -434,6 +439,11 @@ impl Writer<'_> {
         self.pending = Some(para);
     }
 
+    /// The placeholder of the formula an EQ field's code writes; nothing for another field.
+    fn written_formula(&mut self, instruction: &str) -> String {
+        crate::eq_field::latex(instruction).map(|source| self.formulas.put(&source, false)).unwrap_or_default()
+    }
+
     /// The waiting paragraph written (spec B20.2 step 7).
     fn flush(&mut self) {
         let Some(p) = self.pending.take() else { return };
@@ -603,7 +613,10 @@ impl Writer<'_> {
                         }
                     }
                     // A table of contents' tabs are read as such in all its paragraphs.
-                    Some(InlineObject::FieldStart { instr, .. }) => self.fields.push(instr.trim_start().starts_with("TOC")),
+                    Some(InlineObject::FieldStart { instr, .. }) => {
+                        self.fields.push(instr.trim_start().starts_with("TOC"));
+                        out.push_str(&self.written_formula(instr));
+                    }
                     Some(InlineObject::FieldEnd) => {
                         self.fields.pop();
                     }
@@ -612,22 +625,21 @@ impl Writer<'_> {
                         // matched to the EMBED fields by their order in the story; the reader takes the object's
                         // storage from the field's own character properties, which the model does not keep.
                         let object = if instr.trim_start().starts_with("EMBED") { self.ole.next(self.story) } else { None };
-                        if instr.contains("EMBED Equation") {
+                        // LibreOffice writes the field with no program's name; its object says what it is.
+                        let unnamed = instr.trim() == "EMBED" && object.is_some_and(|id| self.ole.equation(id, false).is_some());
+                        if unnamed || instr.contains("EMBED Equation") {
                             // Spec B20.4 (O FUN_00e0a3b0 L2147203-2147220): the object converted, or the message.
-                            // BrailleCraft's own: the message stands for an object that cannot be read, too.
-                            self.equation |= object.is_some();
-                            match object.and_then(|id| self.ole.equation(id, !instr.contains('.'))) {
-                                Some(eq) => {
-                                    // A paragraph with text before the equation gets a line code first.
-                                    if !out.is_empty() {
-                                        out.push_str(&code("l"));
-                                    }
-                                    out.push_str(&code("ts"));
-                                    out.push_str(&eq);
-                                    out.push_str(&code("te"));
+                            // BrailleCraft's own: the message stands for an object that cannot be read, too, and the
+                            // equation stays in its line, where the original begins a new one.
+                            match object.and_then(|id| self.ole.equation(id, !unnamed && !instr.contains('.'))) {
+                                Some(source) => out.push_str(&self.formulas.put(&source, false)),
+                                None => {
+                                    self.equation |= object.is_some();
+                                    out.push_str(EQUATION_MISSING);
                                 }
-                                None => out.push_str(EQUATION_MISSING),
                             }
+                        } else if let Some(formula) = Some(self.written_formula(instr)).filter(|f| !f.is_empty()) {
+                            out.push_str(&formula);
                         } else if !instr.trim_start().starts_with("FILENAME") {
                             out.push_str(result);
                         }
@@ -974,31 +986,27 @@ mod ole {
             self.stories.get_mut(story)?.pop_front()
         }
 
-        /// The equation in storage ObjectPool/_N converted to codes: "Equation Native" (an instruction with a '.',
-        /// as Equation.3 and Equation.DSMT4) or "\x01Ole10Native" (FUN_00e0ddd0). The specified reader first hands the
-        /// object to MathType's own translator (+0x1b, always set) and uses this walker when that fails and the
-        /// EqnEditor setting (default 1, FUN_008209a0 L980741) is on. BrailleCraft has no MathType translator: the
-        /// walker always runs (INFERENCE: as the specified reader does on a machine without MathType, whose
-        /// "[MathType Conversion Error: ...]" message is left out). `None` when the object cannot be read
-        /// (spec B20.12: nothing is written then).
+        /// The LaTeX source of the equation in storage ObjectPool/_N: "Equation Native" (an instruction with a '.', as
+        /// Equation.3 and Equation.DSMT4) or "\x01Ole10Native" (FUN_00e0ddd0). BrailleCraft's own: the original hands
+        /// the object to MathType, and without that to a reader that leaves out sums, limits and matrices. `None` when
+        /// the object cannot be read.
         pub(super) fn equation(&mut self, id: u32, ole10: bool) -> Option<String> {
             let file = self.file.as_mut()?;
             let name = if ole10 { "\u{1}Ole10Native" } else { "Equation Native" };
             let data = stream(file, &format!("/ObjectPool/_{id}/{name}"))?;
             let mtef = native(&data, ole10)?;
-            Some(walk_equation(mtef))
+            crate::mtef::latex(mtef)
         }
     }
 
-    /// The codes of an equation object kept as a file of its own (the word/embeddings parts of a .docx file); `None` when
+    /// The LaTeX source of an equation object kept as a file of its own (the word/embeddings parts of a .docx file); `None` when
     /// it cannot be read.
     pub(crate) fn embedded_equation(object: &[u8]) -> Option<String> {
         let mut file = cfb::CompoundFile::open(Cursor::new(object.to_vec())).ok()?;
-        let codes = match stream(&mut file, "/Equation Native") {
-            Some(data) => walk_equation(native(&data, false)?),
-            None => walk_equation(native(&stream(&mut file, "/\u{1}Ole10Native")?, true)?),
-        };
-        Some(codes).filter(|c| !c.is_empty())
+        match stream(&mut file, "/Equation Native") {
+            Some(data) => crate::mtef::latex(native(&data, false)?),
+            None => crate::mtef::latex(native(&stream(&mut file, "/\u{1}Ole10Native")?, true)?),
+        }
     }
 
     /// The MTEF bytes of a native stream (FUN_00e0ea80): after the 28-byte header with its size at 8, or after an
@@ -1078,279 +1086,6 @@ mod ole {
         }
         out
     }
-
-    const O: char = '\x1c';
-    const C: char = '\x1f';
-
-    fn code(out: &mut String, name: &str) {
-        out.push(O);
-        out.push_str(name);
-        out.push(C);
-    }
-
-    /// An MTEF equation's codes (FUN_00e0ece0): the header skipped by the MTEF version, then records walked until
-    /// the end.
-    pub(super) fn walk_equation(d: &[u8]) -> String {
-        let ver = *d.first().unwrap_or(&0) as i8;
-        let mut p = match ver {
-            1 | 0x65 => 1,
-            2..=4 => 5,
-            _ => {
-                let key = d.get(5..).unwrap_or_default().iter().position(|&b| b == 0).unwrap_or(d.len());
-                5 + (key + 2).min(d.len().saturating_sub(5))
-            }
-        };
-        let mut out = String::new();
-        while p < d.len() {
-            walk(&mut out, ver, d, &mut p, 0);
-        }
-        out
-    }
-
-    fn byte(d: &[u8], p: usize) -> u8 {
-        *d.get(p).unwrap_or(&0)
-    }
-
-    /// A record's options (FUN_00e0e8a0): MTEF 2-4 the tag's own high bits, MTEF 5 the next byte; a nudge (8) is
-    /// skipped (2 bytes, or 6 after 0x80 0x80).
-    fn options(d: &[u8], p: &mut usize, ver: i8) -> i32 {
-        let o = if ver < 5 {
-            byte(d, p.wrapping_sub(1)) as i8
-        } else {
-            *p += 1;
-            byte(d, *p - 1) as i8
-        };
-        if o & 8 != 0 {
-            if d.len() <= *p + 2 {
-                return 0;
-            }
-            *p += if byte(d, *p) == 0x80 && byte(d, *p + 1) == 0x80 { 6 } else { 2 };
-        }
-        *p = (*p).min(d.len());
-        i32::from(o)
-    }
-
-    /// A template's selector and variation (FUN_00e0e960); MTEF 2-4 selectors 13, 14, 15 are read as 10 (root),
-    /// 11 (fraction) and 27-29 (subscript, superscript, both by the variation).
-    fn template(d: &[u8], p: &mut usize, ver: i8) -> (i32, u32) {
-        if d.len() <= *p + 2 {
-            return (-1, 0);
-        }
-        let mut sel = i32::from(byte(d, *p));
-        let mut var = u32::from(byte(d, *p + 1));
-        *p += 2;
-        if var > 0x7f {
-            var &= 0x7f;
-            *p += 1;
-        }
-        if ver <= 4 {
-            match sel {
-                0xd => sel = 10,
-                0xe => sel = 0xb,
-                0xf => {
-                    sel = match var {
-                        1 => 0x1c,
-                        2 => 0x1d,
-                        _ => 0x1b,
-                    };
-                    var = 0;
-                }
-                _ => {}
-            }
-        }
-        *p += 1;
-        (sel, var)
-    }
-
-    /// Records from `p` until the END that closes a line opened here (FUN_00e0dfe0): characters, and the codes of
-    /// parentheses, roots, fractions, sub- and superscripts and matrices; other records are passed over.
-    /// The nesting is cut at 64 (BrailleCraft's guard against a hostile file; spec B20.12 has none).
-    fn walk(out: &mut String, ver: i8, d: &[u8], p: &mut usize, nest: u32) {
-        if nest > 64 {
-            *p = d.len();
-            return;
-        }
-        let mut depth = 0i32;
-        let ch = |out: &mut String, c: u32| out.extend(char::from_u32(c));
-        while *p < d.len() {
-            let b = byte(d, *p);
-            *p += 1;
-            let tag = if ver < 5 { b & 0xf } else { b };
-            if tag >= 100 {
-                *p += byte(d, *p + 1) as usize;
-                continue;
-            }
-            match tag {
-                0 => {
-                    depth -= 1;
-                    if depth == 0 {
-                        return;
-                    }
-                }
-                1 => {
-                    options(d, p, ver);
-                    depth += 1;
-                }
-                2 => {
-                    let o = options(d, p, ver);
-                    *p += 1;
-                    if ver < 5 {
-                        ch(out, u32::from(byte(d, *p)));
-                        *p += 1;
-                    } else {
-                        if o & 0x20 == 0 {
-                            let c = u16_at(d, *p);
-                            *p += 2;
-                            // Typefaces 0x96 and 0x98 (the embellishment and space faces) give no character.
-                            if !matches!(byte(d, *p - 3), 0x96 | 0x98) {
-                                ch(out, c);
-                            }
-                        }
-                        if o & 4 != 0 {
-                            *p += 1;
-                        }
-                        if o & 0x10 != 0 {
-                            *p += 2;
-                        }
-                    }
-                }
-                3 => {
-                    options(d, p, ver);
-                    let (sel, var) = template(d, p, ver);
-                    match sel {
-                        1 => {
-                            out.push('(');
-                            walk(out, ver, d, p, nest + 1);
-                            out.push(')');
-                            walk(out, ver, d, p, nest + 1);
-                        }
-                        4 => return,
-                        10 if var == 0 => {
-                            code(out, "sqrts");
-                            walk(out, ver, d, p, nest + 1);
-                            code(out, "sqrte");
-                            *p += 1;
-                        }
-                        10 => {
-                            // The radicand is read first and put after the index: [ixrts] index [ixrtd] radicand
-                            // [ixrte] (spec B20.12: it is written, stepped back over and the index written there).
-                            code(out, "ixrts");
-                            let at = out.len();
-                            walk(out, ver, d, p, nest + 1);
-                            let radicand = out.split_off(at);
-                            walk(out, ver, d, p, nest + 1);
-                            code(out, "ixrtd");
-                            out.push_str(&radicand);
-                            code(out, "ixrte");
-                            *p += 1;
-                        }
-                        // INFERENCE: with a variation the specified walker advances its pointer variable itself (a slip
-                        // in the code), which changes nothing here.
-                        0xb | 0x29 => {
-                            code(out, "fs");
-                            walk(out, ver, d, p, nest + 1);
-                            code(out, "fl");
-                            walk(out, ver, d, p, nest + 1);
-                            code(out, "fe");
-                            *p += 1;
-                        }
-                        0x1b => {
-                            code(out, "bs");
-                            walk(out, ver, d, p, nest + 1);
-                            code(out, "be");
-                        }
-                        0x1c => {
-                            code(out, "ps");
-                            walk(out, ver, d, p, nest + 1);
-                            code(out, "pe");
-                        }
-                        _ => {}
-                    }
-                }
-                5 => {
-                    let first = byte(d, *p);
-                    *p += 1;
-                    if first == 1 {
-                        let (rows, cols) = (byte(d, *p + 2) as i8, byte(d, *p + 3) as i8);
-                        *p += 6;
-                        for _ in 0..rows {
-                            for c in 0..cols {
-                                walk(out, ver, d, p, nest + 1);
-                                if c < cols - 1 {
-                                    code(out, ">");
-                                }
-                            }
-                            code(out, "l");
-                        }
-                        *p += 0xd;
-                    }
-                }
-                6 => {
-                    options(d, p, ver);
-                    *p += 1;
-                }
-                0x11 => {
-                    *p += 1;
-                    skip_string(d, p);
-                }
-                0x12 => {
-                    *p += 1;
-                    skip_nibbles(d, p);
-                    skip_nibbles(d, p);
-                    skip_pairs(d, p);
-                }
-                0x13 => skip_string(d, p),
-                _ => {}
-            }
-        }
-    }
-
-    /// FUN_00e0e750: past the next NUL.
-    fn skip_string(d: &[u8], p: &mut usize) {
-        while *p < d.len() && d[*p] != 0 {
-            *p += 1;
-        }
-        *p += 1;
-    }
-
-    /// FUN_00e0e790: a count, then nibbles until that many 0xF nibbles were seen.
-    fn skip_nibbles(d: &[u8], p: &mut usize) {
-        if *p >= d.len() {
-            return;
-        }
-        let mut n = i32::from(d[*p]);
-        loop {
-            *p += 1;
-            if n <= 0 || *p >= d.len() {
-                break;
-            }
-            if d[*p] & 0xf0 == 0xf0 {
-                n -= 1;
-            }
-            if d[*p] & 0x0f == 0x0f {
-                n -= 1;
-            }
-        }
-    }
-
-    /// FUN_00e0e820: a count, then that many entries of one byte, two when the byte after it is not 0.
-    fn skip_pairs(d: &[u8], p: &mut usize) {
-        if *p >= d.len() {
-            return;
-        }
-        let mut n = i32::from(d[*p]);
-        loop {
-            let prev = *p;
-            *p += 1;
-            if n < 1 || *p >= d.len() {
-                break;
-            }
-            n -= 1;
-            if d[*p] != 0 {
-                *p = prev + 2;
-            }
-        }
-    }
 }
 
 #[cfg(test)]
@@ -1366,13 +1101,13 @@ mod tests {
     #[test]
     fn doc_import_reads_a_word_97_file() {
         let opt = Options { hard_pages: true, ..Options::default() };
-        let got = String::from_utf8(import(&sample("word-97.doc"), MAP, &opt).unwrap()).unwrap().replace(O, "[").replace(C, "]");
+        let got = String::from_utf8(import(&sample("word-97.doc"), MAP, &opt, &mut Default::default()).unwrap()).unwrap().replace(O, "[").replace(C, "]");
         assert_eq!(got, "[es~para.]First paragraph[ee~para.][es~para.]Tab[>]here[l]and a line[ee~para.][pg]");
     }
 
     #[test]
     fn doc_import_writes_a_line_code_before_a_table_paragraph_that_ends_at_a_paragraph_mark() {
-        let got = String::from_utf8(import(&sample("word-97-table.doc"), MAP, &Options::default()).unwrap()).unwrap().replace(O, "[").replace(C, "]");
+        let got = String::from_utf8(import(&sample("word-97-table.doc"), MAP, &Options::default(), &mut Default::default()).unwrap()).unwrap().replace(O, "[").replace(C, "]");
         assert_eq!(got, "[es~para.]Before[ee~para.][l][htbs]One[<]Two[>]Three[l][<]A[<]B[>]C[htbe][es~para.]After[ee~para.]");
     }
 
@@ -1381,7 +1116,7 @@ mod tests {
     /// runs on.
     #[test]
     fn doc_import_keeps_the_list_number_in_every_table_cell() {
-        let got = String::from_utf8(import(&sample("word-97-list-cells.doc"), MAP, &Options::default()).unwrap()).unwrap().replace(O, "[").replace(C, "]");
+        let got = String::from_utf8(import(&sample("word-97-list-cells.doc"), MAP, &Options::default(), &mut Default::default()).unwrap()).unwrap().replace(O, "[").replace(C, "]");
         assert_eq!(got, "[es~para.]Before[ee~para.][htbs]A[>]1. Item one[<]2. Item two[>][l]3. Item three[<]4. Item four[htbe][es~list.][hl1]5. After the table[ee~list.]");
     }
 
@@ -1407,14 +1142,14 @@ mod tests {
         doc.parts.insert(900, wordcraft_doc::Part { kind: wordcraft_doc::PartKind::Footnote, blocks: vec![std::sync::Arc::new(Block::Para(note))], body: Default::default() });
         doc.body = vec![std::sync::Arc::new(Block::Para(h)), std::sync::Arc::new(Block::Para(p))];
         doc.last_section = SectionProps::default();
-        let got = write(&doc, read_map(MAP).unwrap(), &Options::default(), ole::Objects::default(), ole::Numbers::default(), Items::default()).replace(O, "[").replace(C, "]");
+        let got = write(&doc, read_map(MAP).unwrap(), &Options::default(), ole::Objects::default(), ole::Numbers::default(), Items::default(), &mut Text::default()).replace(O, "[").replace(C, "]");
         assert_eq!(got, "[es~h1.]Title[ee~h1.][es~para.]a [fts~b]bold[fte~b]1 word[ee~para.][es~note.]1 The note[ee~note.]");
     }
 
     #[test]
     fn rtf_notes_headers_and_deleted_text() {
         let file = br"{\rtf1\ansi{\fonttbl{\f0 Arial;}}{\stylesheet{\s0 Normal;}}\aftnnrlc\sectd{\header\pard Top\par}{\footerr\pard The foot\par}\pard One{\super\chftn{\footnote\pard\plain{\super\chftn} First {\b note}.\par}} and{\deleted gone} two{\super\chftn{\*\footnote\ftnalt \chftn\tab Last.}}, star{\super *{\footnote * Typed.}}.\par\sect\sectd{\header\pard Second\par}\pard End.\par}";
-        let got = String::from_utf8(import_rtf(file, MAP, &Options::default()).unwrap()).unwrap().replace(O, "[").replace(C, "]");
+        let got = String::from_utf8(import_rtf(file, MAP, &Options::default(), &mut Default::default()).unwrap()).unwrap().replace(O, "[").replace(C, "]");
         assert_eq!(
             got,
             "[tls]Top[tle][rfs]The foot[rfe][es~para.]One1 and twoi, star*.[ee~para.][es~note.]1 First [fts~b]note[fte~b].[ee~note.][es~note.]* Typed.[ee~note.]\
@@ -1446,7 +1181,7 @@ mod tests {
         ];
         doc.last_section = SectionProps::default();
         let opt = Options { hard_pages: true, ignore_lang: false, ..Options::default() };
-        let got = write(&doc, read_map(MAP).unwrap(), &opt, ole::Objects::default(), ole::Numbers::default(), Items::default()).replace(O, "[").replace(C, "]");
+        let got = write(&doc, read_map(MAP).unwrap(), &opt, ole::Objects::default(), ole::Numbers::default(), Items::default(), &mut Text::default()).replace(O, "[").replace(C, "]");
         assert_eq!(
             got,
             "[es~para.]1. One[fr;p~\".]3[ee~para.][es~para.]2. Two[fr;p~\".]5[ee~para.][es~para.]x*y[ee~para.][es~note.]* A note[ee~note.][pg]\
@@ -1469,7 +1204,7 @@ mod tests {
         doc.body = vec![std::sync::Arc::new(Block::Para(p))];
         doc.last_section = SectionProps::default();
         // The first equation field has an object that cannot be read here, the second none: the message for both.
-        let got = write(&doc, read_map(MAP).unwrap(), &Options::default(), ole::Objects::queued(&[7]), ole::Numbers::default(), Items::default()).replace(O, "[").replace(C, "]");
+        let got = write(&doc, read_map(MAP).unwrap(), &Options::default(), ole::Objects::queued(&[7]), ole::Numbers::default(), Items::default(), &mut Text::default()).replace(O, "[").replace(C, "]");
         assert_eq!(got, "[tcs][es~para.]See [es~note.]A map[ee~note.] and [MathType-Related Error: Math object missing or invalid][MathType-Related Error: Math object missing or invalid][ee~para.][tce]");
     }
 
@@ -1489,14 +1224,7 @@ mod tests {
 
     #[test]
     fn doc_import_reads_mathtype_equations() {
-        assert_eq!(embedded_equation(&equation_file()).unwrap().replace(O, "[").replace(C, "]"), "[fs]x[fl]y[fe]");
-        let mut d = vec![5, 1, 0, 6, 9];
-        d.extend(b"DSMT6\0\x01");
-        d.extend([1, 0, 3, 0, 11, 0, 0, 1, 0, 2, 0, 0x81, b'x', 0, 0, 1, 0, 2, 0, 0x81, b'y', 0, 0, 0]);
-        d.extend([3, 0, 10, 0, 0, 1, 0, 2, 0, 0x81, b'2', 0, 0, 0]);
-        d.extend([3, 0, 10, 1, 0, 1, 0, 2, 0, 0x81, b'a', 0, 0, 1, 0, 2, 0, 0x81, b'3', 0, 0, 0, 0]);
-        let got = ole::walk_equation(&d).replace(O, "[").replace(C, "]");
-        assert_eq!(got, "[fs]x[fl]y[fe][sqrts]2[sqrte][ixrts]3[ixrtd]a[ixrte]");
+        assert_eq!(embedded_equation(&equation_file()).unwrap(), "\\frac{x}{y}");
         // The native stream's header: the MTEF after 28 bytes, its size at 8; an Ole10Native's trailing 0xFF dropped.
         let mut native = vec![0u8; 28];
         native[8] = 3;
@@ -1562,7 +1290,7 @@ mod tests {
         doc.last_section = SectionProps::default();
         let numbers = ole::Numbers { pages: vec![ole::numbers(&word, &table).pages[1]], ..Default::default() };
         let opt = Options { print_pages: PrintPages::Internal, ..Options::default() };
-        let got = write(&doc, read_map(MAP).unwrap(), &opt, ole::Objects::default(), numbers, Items::default()).replace(O, "[").replace(C, "]");
+        let got = write(&doc, read_map(MAP).unwrap(), &opt, ole::Objects::default(), numbers, Items::default(), &mut Text::default()).replace(O, "[").replace(C, "]");
         assert!(got.contains("[lea]II "), "{got}");
     }
 }

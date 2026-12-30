@@ -340,8 +340,8 @@ impl Page<'_> {
         let closed = if html.ends_with("/>") || find_ci(html, "</", 0).is_some() { Cow::Borrowed(html) } else { Cow::Owned(format!("{html}</{name}>")) };
         let read = crate::docx::read_xml(&crate::mathml::named_characters(&closed)).and_then(|e| crate::mathml::latex(&e));
         match read {
-            Ok(latex) => self.formula(&latex, display),
-            Err(_) => {
+            Ok(latex) if !latex.trim().is_empty() => self.formula(&latex, display),
+            _ => {
                 // Its LaTeX source, when the page gives one, else its text.
                 let source = find_ci(html, "<annotation", 0)
                     .filter(|&k| tag_attr(&html[k..tag_end(html, k)], "encoding").is_some_and(|e| e.contains("tex")))

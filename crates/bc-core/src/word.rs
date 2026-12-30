@@ -415,15 +415,43 @@ fn without_deleted(mut e: Element) -> Element {
     e
 }
 
+/// Puts the part's name before each relationship its elements name.
+fn rename_links(e: &mut Element, part: &str) {
+    e.attrs.iter_mut().filter(|(k, _)| k == "r:id").for_each(|(_, id)| *id = format!("{part}:{id}"));
+    for c in &mut e.children {
+        if let Node::Element(c) = c {
+            rename_links(c, part);
+        }
+    }
+}
+
 impl Package {
     pub fn open(bytes: &[u8]) -> Result<Package, String> {
         let parts = docx::parts(bytes)?;
         let text = |name: &str| docx::xml_part(&parts, name).map(|p| p.map(without_deleted));
         let document = text("word/document.xml")?.ok_or(crate::mark!("This is not a Word document (no word/document.xml)."))?;
+        let mut rels = docx::xml_part(&parts, "word/_rels/document.xml.rels")?;
+        // The notes name their links and objects in lists of their own: joined to the document's under names of their own.
+        let mut notes = |name: &str| -> Result<Option<Element>, String> {
+            let mut part = text(&format!("word/{name}.xml"))?;
+            if let (Some(part), Some(own)) = (&mut part, docx::xml_part(&parts, &format!("word/_rels/{name}.xml.rels"))?) {
+                rename_links(part, name);
+                let all = rels.get_or_insert_with(Element::default);
+                all.children.extend(own.children.into_iter().map(|c| match c {
+                    Node::Element(mut rel) => {
+                        rel.attrs.iter_mut().filter(|(k, _)| k == "Id").for_each(|(_, id)| *id = format!("{name}:{id}"));
+                        Node::Element(rel)
+                    }
+                    other => other,
+                }));
+            }
+            Ok(part)
+        };
+        let (footnotes, endnotes) = (notes("footnotes")?, notes("endnotes")?);
         Ok(Package {
-            rels: docx::xml_part(&parts, "word/_rels/document.xml.rels")?,
-            footnotes: text("word/footnotes.xml")?,
-            endnotes: text("word/endnotes.xml")?,
+            rels,
+            footnotes,
+            endnotes,
             comments: docx::xml_part(&parts, "word/comments.xml")?,
             styles: docx::xml_part(&parts, "word/styles.xml")?,
             numbering: docx::xml_part(&parts, "word/numbering.xml")?,
@@ -602,7 +630,7 @@ impl<'a> Transform<'a> {
                 out.children.push(Node::Element(e));
             }
         }
-        let has_math = body.elements("w:p").any(|p| p.element("m:oMathPara").is_some() || p.element("m:oMath").is_some() || Self::has_equation(p));
+        let has_math = body.elements("w:p").any(Self::has_equation);
         if has_math {
             out.children.push(Node::Element(el("bc:tcs")));
         }
@@ -674,7 +702,7 @@ impl<'a> Transform<'a> {
         match e.name.as_str() {
             "w:p" => self.paragraph(e, siblings, k, out),
             "w:r" => self.run(e, out),
-            "w:t" | "m:t" => {
+            "w:t" => {
                 let text = e.text();
                 self.leading.set(self.leading.get() && text.is_empty());
                 out.children.push(Node::Text(text));
@@ -809,120 +837,11 @@ impl<'a> Transform<'a> {
                 self.apply_children(e, out);
                 self.in_cell.set(outer);
             }
-            "m:oMathPara" => {
-                let math = e.element("m:oMath").is_some();
-                if !math {
-                    out.children.push(Node::Element(el("bc:ts")));
-                }
-                self.apply_children(e, out);
-                if !math {
-                    out.children.push(Node::Element(el("bc:te")));
-                }
-            }
-            "m:oMath" => {
-                out.children.push(Node::Text(" ".to_string()));
-                out.children.push(Node::Element(el("bc:ts")));
-                self.apply_children(e, out);
-                out.children.push(Node::Element(el("bc:te")));
-            }
-            "m:d" => {
-                let beg = e.at(&["m:dPr", "m:begChr"]).and_then(|c| c.attr("m:val")).unwrap_or("(");
-                let end = e.at(&["m:dPr", "m:endChr"]).and_then(|c| c.attr("m:val")).unwrap_or(")");
-                out.children.push(Node::Text(beg.to_string()));
-                self.apply_children(e, out);
-                out.children.push(Node::Text(end.to_string()));
-            }
-            "m:acc" => {
-                let chr = e.at(&["m:accPr", "m:chr"]).and_then(|c| c.attr("m:val"));
-                if chr == Some("\u{0305}") {
-                    out.children.push(Node::Element(el("bc:e")));
-                    self.apply_children(e, out);
-                    out.children.push(Node::Element(el("bc:bar")));
-                } else {
-                    out.children.push(Node::Element(el("bc:e")));
-                    self.apply_children(e, out);
-                    out.children.push(Node::Element(el("bc:os")));
-                    let text = match chr {
-                        Some("\u{030c}") => "\u{02c7}",
-                        Some("\u{20e1}") => "\u{2192}",
-                        Some("\u{20d6}") => "\u{2190}",
-                        Some("\u{20d7}") => "\u{2194}",
-                        Some("\u{0301}") => "\u{00b4}",
-                        Some("\u{0300}") => "\u{0060}",
-                        Some("\u{0303}") => "\u{007e}",
-                        Some("\u{0306}") => "\u{02d8}",
-                        Some(c) => c,
-                        None => "^",
-                    };
-                    out.children.push(Node::Text(text.to_string()));
-                    out.children.push(Node::Element(el("bc:oe")));
-                }
-            }
-            "m:bar" => {
-                out.children.push(Node::Element(el("bc:e")));
-                self.apply_children(e, out);
-                out.children.push(Node::Element(el("bc:bar")));
-            }
-            "m:sup" => {
-                out.children.push(Node::Element(el("bc:ps")));
-                self.apply_children(e, out);
-                out.children.push(Node::Element(el("bc:pe")));
-            }
-            "m:sub" => {
-                out.children.push(Node::Element(el("bc:bs")));
-                self.apply_children(e, out);
-                out.children.push(Node::Element(el("bc:be")));
-            }
-            "m:rad" => {
-                let indexed = e.element("m:deg").and_then(|d| d.element("m:r")).and_then(|r| r.element("m:t")).is_some_and(|t| t.text() != "2");
-                out.children.push(Node::Element(el(if indexed { "bc:ixrts" } else { "bc:sqrts" })));
-                self.apply_children(e, out);
-                out.children.push(Node::Element(el(if indexed { "bc:ixrte" } else { "bc:sqrte" })));
-            }
-            "m:deg" => {
-                if e.element("m:r").and_then(|r| r.element("m:t")).is_some_and(|t| t.text() != "2") {
-                    self.apply_children(e, out);
-                    out.children.push(Node::Element(el("bc:ixrtd")));
-                }
-            }
-            "m:func" => {
-                for name in ["m:fName", "m:arg", "m:e"] {
-                    if name == "m:arg" {
-                        out.children.push(Node::Element(el("bc:DX_CHSPH")));
-                    }
-                    for c in e.elements(name) {
-                        self.apply_children(c, out);
-                    }
-                }
-            }
-            "m:f" => {
-                out.children.push(Node::Element(el("bc:fs")));
-                for c in e.elements("m:num") {
-                    self.apply_children(c, out);
-                }
-                out.children.push(Node::Element(el("bc:fl")));
-                for c in e.elements("m:den") {
-                    self.apply_children(c, out);
-                }
-                out.children.push(Node::Element(el("bc:fe")));
-            }
             "o:OLEObject" if is_equation(e) => {
-                let object = e.attr("r:id").and_then(|id| self.pkg.rel(id)).and_then(|(target, _)| docx::part(&self.pkg.parts, &docx::target_name("word/", target)));
                 let alt = siblings.iter().find(|s| s.name == "v:shape").and_then(|s| s.attr("alt")).filter(|a| !a.trim().is_empty());
-                match (object.and_then(crate::doc_import::embedded_equation), alt) {
-                    (Some(codes), _) => {
-                        // Its codes as code instructions, as control characters in the text are taken out.
-                        for piece in format!("{O}ts{C}{codes}{O}te{C}").split_inclusive([O, C]) {
-                            match piece.strip_suffix(C) {
-                                Some(code) => out.children.push(Node::Pi(format!("${code}`"))),
-                                None => out.children.push(Node::Text(piece.trim_end_matches(O).to_string())),
-                            }
-                        }
-                    }
-                    // An equation that cannot be read gives its shape's alt text, else the message.
-                    (None, Some(alt)) => out.children.push(Node::Text(alt.to_string())),
-                    (None, None) => out.children.push(Node::Text(crate::doc_import::EQUATION_MISSING.to_string())),
-                }
+                // The equations that can be read were taken out before (`take_equations`). This one gives its shape's alt
+                // text, else the message.
+                out.children.push(Node::Text(alt.unwrap_or(crate::doc_import::EQUATION_MISSING).to_string()));
             }
             "w:checkBox" => {
                 let mut cb = el("bc:checkbox");
@@ -1018,9 +937,7 @@ impl<'a> Transform<'a> {
         let has_text = p.elements("w:r").any(|r| r.element("w:t").is_some())
             || p.element_children().any(|c| c.elements("w:r").any(|r| r.element("w:t").is_some()))
             || p.element("w:smartTag").is_some()
-            || Self::has_equation(p)
-            || p.element("m:oMath").is_some()
-            || p.element("m:oMathPara").is_some();
+            || Self::has_equation(p);
         if self.in_cell.get() {
             // A cell's paragraphs have no style: a line code stands between them. BrailleCraft's own addition: the
             // number of a list item stays.
@@ -1051,7 +968,7 @@ impl<'a> Transform<'a> {
                 self.deferred_footnotes(p, out);
             }
         } else if p.element("w:sectPr").is_some() {
-        } else if Self::has_equation(p) || p.elements("w:r").any(|r| r.at(&["w:pict", "v:shape", "v:textbox"]).is_some() || r.at(&["mc:AlternateContent", "mc:Fallback", "w:pict", "v:shape", "v:textbox"]).is_some() || r.element("w:drawing").is_some()) || p.element("m:oMath").is_some() {
+        } else if Self::has_equation(p) || p.elements("w:r").any(|r| r.at(&["w:pict", "v:shape", "v:textbox"]).is_some() || r.at(&["mc:AlternateContent", "mc:Fallback", "w:pict", "v:shape", "v:textbox"]).is_some() || r.element("w:drawing").is_some()) {
             if Self::has_equation(p) {
                 let mut pe = el("p");
                 self.apply_children(p, &mut pe);
@@ -1512,11 +1429,10 @@ pub struct MapEntry {
     pub level: i64,
     pub despace: bool,
     pub no_center: bool,
-    /// The entry's aggregation field (the one field at +0x10): the text form starts it at the entry's
-    /// kind, 1 and 2 for a BuiltIn block's paragraph and any-element entries, 3 and 4 for a User block's, 0 for the
-    /// alt text entries; the AggregationStyle key then overwrites the paragraph entry's value (None 0, SingleLevel
-    /// 1, MultiLevel 2, Paragraphs 3), and at the block's end a 0 with a forward or backward flag becomes 1 (level
-    /// below 1) or 2. The XML form sets 2 for aggregate. The scrub rules are written by this value.
+    /// The entry's aggregation field: 0, so that each paragraph stays one, unless the AggregationStyle key gives the
+    /// paragraph entry's value (None 0, SingleLevel 1, MultiLevel 2, Paragraphs 3); at the block's end a 0 with a
+    /// forward or backward flag becomes 1 (level below 1) or 2. The XML form sets 2 for aggregate. The scrub rules are
+    /// written by this value.
     pub aggregate: i64,
     /// The text form's AggregateForward and AggregateBackward flags (the paragraph entry only).
     pub forward: bool,
@@ -1579,13 +1495,8 @@ impl StyleMap {
                 return Err(format!("style map: unknown block {kind}"));
             }
             let name = rest.trim().trim_matches('"').to_string();
-            let (kind_p, kind_any) = match kind {
-                "BuiltIn" => (1, 2),
-                "User" => (3, 4),
-                _ => (0, 0),
-            };
-            let mut p = MapEntry { element: "p".into(), class: name.clone(), aggregate: kind_p, ..MapEntry::default() };
-            let mut any = MapEntry { class: name.clone(), aggregate: kind_any, ..MapEntry::default() };
+            let mut p = MapEntry { element: "p".into(), class: name.clone(), ..MapEntry::default() };
+            let mut any = MapEntry { class: name.clone(), ..MapEntry::default() };
             if kind == "AltText" {
                 // The block's keys go to the two alt text entries already in the list.
                 p = map.entries[0].clone();
@@ -1726,7 +1637,7 @@ impl StyleMap {
                             out.push_str(&format!("{codes}~{codes}~\n"));
                         }
                     }
-                    // Paragraphs (a User block's paragraph entry as read): the end followed by the start becomes a
+                    // Paragraphs: the end followed by the start becomes a
                     // paragraph code.
                     3 => out.push_str(&format!("{O}ee|~{s}{C}{O}es|~{s}{C}~{O}p{C}~\n")),
                     _ => {}
@@ -2337,6 +2248,83 @@ impl<'a> Processor<'a> {
 pub struct Processed {
     pub text: String,
     pub scrub_rules: String,
+    /// The formulas, whose placeholders stand in the text.
+    pub formulas: crate::latex::Text,
+}
+
+fn plain_run(text: String) -> Element {
+    let mut words = el("w:t");
+    words.children.push(Node::Text(text));
+    let mut run = el("w:r");
+    run.children.push(Node::Element(words));
+    run
+}
+
+/// Puts a run with a placeholder after each EQ field among the children of `e`: a formula written as the field's code.
+fn written_formulas(e: &mut Element, text: &mut crate::latex::Text) {
+    let mut found = Vec::new();
+    // The code of the field being read, how many fields are open, and whether its result has begun.
+    let (mut code, mut open, mut result) = (String::new(), 0usize, false);
+    for (k, c) in e.children.iter().enumerate() {
+        let Node::Element(run) = c else { continue };
+        if run.name == "w:fldSimple" {
+            found.extend(run.attr("w:instr").and_then(crate::eq_field::latex).map(|source| (k, source)));
+        }
+        for part in run.element_children().filter(|_| run.name == "w:r") {
+            match (part.name.as_str(), part.attr("w:fldCharType")) {
+                ("w:fldChar", Some("begin")) => {
+                    if open == 0 {
+                        (code, result) = (String::new(), false);
+                    }
+                    open += 1;
+                }
+                ("w:fldChar", Some("separate")) if open == 1 => result = true,
+                ("w:fldChar", Some("end")) if open > 0 => {
+                    open -= 1;
+                    if open == 0 {
+                        found.extend(crate::eq_field::latex(&code).map(|source| (k, source)));
+                    }
+                }
+                ("w:instrText", _) if !result => code.push_str(&part.text()),
+                _ => {}
+            }
+        }
+    }
+    for (k, source) in found.into_iter().rev() {
+        e.children.insert(k + 1, Node::Element(plain_run(text.put(&source, false))));
+    }
+}
+
+/// Puts a run with a placeholder where each formula (m:oMath) stands, the formula apart in `text`: it goes the way of
+/// a LaTeX file's, so its codes are the same. BrailleCraft's own: the original's stylesheet left out the signs of sums
+/// and integrals, the rows of a matrix and what is under or over a part.
+fn take_formulas(e: &mut Element, display: bool, text: &mut crate::latex::Text) {
+    written_formulas(e, text);
+    for c in &mut e.children {
+        let Node::Element(k) = c else { continue };
+        if k.name == "m:oMath" {
+            let place = crate::mathml::latex(&crate::mathml::from_word(k)).map(|source| text.put(&source, display));
+            *k = plain_run(place.unwrap_or_else(|_| k.text()));
+        } else {
+            take_formulas(k, display || k.name == "m:oMathPara", text);
+        }
+    }
+}
+
+/// Puts a placeholder where each equation object stands that can be read, the equation in `text`.
+fn take_equations(e: &mut Element, sources: &dyn Fn(&str) -> Option<String>, text: &mut crate::latex::Text) {
+    for c in &mut e.children {
+        let Node::Element(k) = c else { continue };
+        if k.name != "w:object" {
+            take_equations(k, sources, text);
+            continue;
+        }
+        let mut found = Vec::new();
+        k.find_all(&is_equation, &mut found);
+        if let Some(source) = found.first().and_then(|o| o.attr("r:id")).and_then(sources) {
+            *k = Element { name: "w:t".into(), attrs: Vec::new(), children: vec![Node::Text(text.put(&source, false))] };
+        }
+    }
 }
 
 /// The stylesheet's output for a package, the page-break fix and the run combining applied, as the tree the tag
@@ -2365,7 +2353,17 @@ pub fn transform(pkg: &Package, opt: &Options) -> Element {
 /// combining, the style map (`map_text`, the text form of a shipped map, unless the document carries its own XML
 /// map in docProps/custom.xml) and the tag processor.
 pub fn import(bytes: &[u8], map_text: &str, opt: &Options) -> Result<Processed, String> {
-    let pkg = Package::open(bytes)?;
+    let mut pkg = Package::open(bytes)?;
+    let mut formulas = crate::latex::Text::marked(&pkg.document.text());
+    for part in [Some(&mut pkg.document), pkg.footnotes.as_mut(), pkg.endnotes.as_mut()].into_iter().flatten() {
+        take_formulas(part, false, &mut formulas);
+    }
+    let (mut document, mut footnotes, mut endnotes) = (std::mem::take(&mut pkg.document), pkg.footnotes.take(), pkg.endnotes.take());
+    let source = |id: &str| pkg.rel(id).and_then(|(target, _)| docx::part(&pkg.parts, &docx::target_name("word/", target))).and_then(crate::doc_import::embedded_equation);
+    for part in [Some(&mut document), footnotes.as_mut(), endnotes.as_mut()].into_iter().flatten() {
+        take_equations(part, &source, &mut formulas);
+    }
+    (pkg.document, pkg.footnotes, pkg.endnotes) = (document, footnotes, endnotes);
     let own_map = docx::xml_part(&pkg.parts, "docProps/custom.xml")?.and_then(|custom| {
         custom.elements("property").find_map(|p| {
             let value = p.element("vt:lpwstr")?.text();
@@ -2379,7 +2377,7 @@ pub fn import(bytes: &[u8], map_text: &str, opt: &Options) -> Result<Processed, 
     };
     let mut tree = transform(&pkg, opt);
     strip_controls(&mut tree);
-    Ok(process_in(&tree, &map, Some(&pkg), opt))
+    Ok(Processed { formulas, ..process_in(&tree, &map, Some(&pkg), opt) })
 }
 
 /// The tag processor over a stylesheet's output tree (its text already escaped as the serialised output would be)
@@ -2424,7 +2422,7 @@ fn process_in(tree: &Element, map: &StyleMap, pkg: Option<&Package>, opt: &Optio
         }
     }
     let text = if pkg.is_some() { join_emphasis(&p.out) } else { p.out };
-    Processed { text, scrub_rules: map.scrub_rules() }
+    Processed { text, scrub_rules: map.scrub_rules(), formulas: Default::default() }
 }
 
 /// Takes out an emphasis end directly followed by the same emphasis's start, which runs of two styles leave.
@@ -2555,9 +2553,8 @@ mod tests {
         let out = import(&docx(doc), MAP, &Options::default()).unwrap();
         // The heading's style carries bold, so its run is bold; the second paragraph's bold run is marked.
         assert_eq!(out.text, "\x1ces~h1.\x1f\x1cfts~b\x1fTitle\x1cfte~b\x1f\x1cee~h1.\x1f\x1ces~para.\x1fPlain \x1cfts~b\x1fbold\x1cfte~b\x1f end\x1cee~para.\x1f");
-        // The text form's rules end with the last block's any-element line rule (its mapped name was written with
-        // the dot, so both entries carry it); the run-lea rule is the XML form's.
-        assert!(out.scrub_rules.ends_with("\x1cee|~h1.\x1f\x1ces|~h1.\x1f~\x1cl\x1f~\n"), "{:?}", out.scrub_rules);
+        // No block joins its paragraphs, so there is no rule; the run-lea rule is the XML form's.
+        assert_eq!(out.scrub_rules, "");
     }
 
     #[test]
@@ -2674,14 +2671,33 @@ mod tests {
     }
 
     #[test]
+    fn links_and_equations_in_notes_are_their_own() {
+        let rels = |target: &str, more: &str| format!(r#"<Relationships><Relationship Id="rId1" Target="{target}"{more}/></Relationships>"#);
+        let notes = r#"<w:footnotes><w:footnote w:id="2"><w:p><w:hyperlink r:id="rId1"><w:r><w:t>site</w:t></w:r></w:hyperlink></w:p></w:footnote></w:footnotes>"#;
+        let ends = r#"<w:endnotes><w:endnote w:id="2"><w:p><w:r><w:object><o:OLEObject ProgID="Equation.3" r:id="rId1"/></w:object></w:r></w:p></w:endnote></w:endnotes>"#;
+        let (data, external) = (crate::doc_import::equation_file(), r#" TargetMode="External""#);
+        let (own, note, end) = (rels("https://wrong.example/", external), rels("https://right.example/", external), rels("embeddings/oleObject1.bin", ""));
+        let parts: [(&str, &[u8]); 6] = [
+            ("word/_rels/document.xml.rels", own.as_bytes()),
+            ("word/footnotes.xml", notes.as_bytes()),
+            ("word/_rels/footnotes.xml.rels", note.as_bytes()),
+            ("word/endnotes.xml", ends.as_bytes()),
+            ("word/_rels/endnotes.xml.rels", end.as_bytes()),
+            ("word/embeddings/oleObject1.bin", &data),
+        ];
+        let body = r#"<w:p><w:r><w:t>a</w:t></w:r><w:r><w:footnoteReference w:id="2"/></w:r><w:r><w:endnoteReference w:id="2"/></w:r></w:p>"#;
+        let got = whole(body, &parts, MAP, &Options::default());
+        assert!(got.contains("https://right.example/") && !got.contains("wrong") && got.contains("zqfz0q"), "{got}");
+    }
+
+    #[test]
     fn equation_objects_are_read_or_said() {
         let object = |prog: &str, alt: &str| format!(r#"<w:p><w:r><w:t xml:space="preserve">Solve </w:t></w:r><w:r><w:object><v:shape{alt}/><o:OLEObject ProgID="{prog}" r:id="rId4"/></w:object></w:r><w:r><w:t xml:space="preserve"> now</w:t></w:r></w:p>"#);
         let rels = br#"<Relationships><Relationship Id="rId4" Target="embeddings/oleObject1.bin"/></Relationships>"#;
         let data = crate::doc_import::equation_file();
         let parts: [(&str, &[u8]); 2] = [("word/_rels/document.xml.rels", rels), ("word/embeddings/oleObject1.bin", &data)];
         let got = whole(&object("Equation.DSMT4", r#" alt="x over y""#), &parts, MAP, &Options::default());
-        let codes = crate::doc_import::embedded_equation(&data).unwrap().replace(O, "[").replace(C, "]");
-        assert!(!codes.is_empty() && got.contains(&format!("Solve [ts]{codes}[te] now")) && !got.contains("x over y"), "{got}");
+        assert!(got.contains("Solve zqfz0q now") && !got.contains("x over y"), "{got}");
         assert!(whole(&object("Equation.3", r#" alt="x over y""#), &parts[..1], MAP, &Options::default()).contains("Solve x over y now"));
         assert!(whole(&object("Equation.3", ""), &[], MAP, &Options::default()).contains("Math object missing or invalid"));
     }
@@ -2696,21 +2712,52 @@ mod tests {
     }
 
     #[test]
+    fn formulas_go_apart_with_all_their_parts() {
+        let run = |t: &str| format!("<m:r><m:t>{t}</m:t></m:r>");
+        let part = |name: &str, inner: &str| format!("<m:{name}>{inner}</m:{name}>");
+        let sum = part("nary", &format!(r#"<m:naryPr><m:chr m:val="∑"/><m:limLoc m:val="undOvr"/></m:naryPr>{}{}{}"#, part("sub", &run("i=1")), part("sup", &run("n")), part("e", &run("i"))));
+        let row = |a: &str, b: &str| part("mr", &(part("e", &run(a)) + &part("e", &run(b))));
+        let matrix = part("d", &format!(r#"<m:dPr><m:begChr m:val="["/><m:endChr m:val="]"/></m:dPr>{}"#, part("e", &part("m", &(row("a", "b") + &row("c", "d"))))));
+        let limit = part("func", &(part("fName", &part("limLow", &(part("e", &run("lim")) + &part("lim", &run("x→0"))))) + &part("e", &run("f(x)"))));
+        let binomial = part("d", &part("e", &part("f", &format!(r#"<m:fPr><m:type m:val="noBar"/></m:fPr>{}{}"#, part("num", &run("n")), part("den", &run("k"))))));
+        let vector = part("acc", &format!(r#"<m:accPr><m:chr m:val="&#x20d7;"/></m:accPr>{}"#, part("e", &run("v"))));
+        let cases = part("d", &format!(r#"<m:dPr><m:begChr m:val="{{"/><m:endChr m:val=""/></m:dPr>{}"#, part("e", &part("eqArr", &(part("e", &run("&amp;x=1")) + &part("e", &run("&amp;y=2")))))));
+        let field = r#"<w:p><w:r><w:t>eq </w:t></w:r><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> EQ \f(1</w:instrText></w:r><w:r><w:instrText>,2) </w:instrText></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r><w:r><w:t> on</w:t></w:r></w:p>"#;
+        let all: String = [&sum, &matrix, &limit, &binomial, &vector, &cases].iter().map(|m| format!("<w:p><w:r><w:t>x</w:t></w:r><m:oMath>{m}</m:oMath></w:p>")).collect();
+        let doc = format!("<w:document><w:body>{all}<w:p><m:oMathPara><m:oMath>{}</m:oMath></m:oMathPara></w:p>{field}</w:body></w:document>", run("a+2.5"));
+        let out = import(&docx(&doc), MAP, &Options::default()).unwrap();
+        let got: Vec<(String, bool)> = out.formulas.formulas.iter().map(|f| (f.rows.join("|").trim_matches(['\\', '(', ')']).to_string(), f.display)).collect();
+        let want = [
+            ("sum_{i=1}^{n}i", false),
+            ("left[\\begin{array}{cc}a & b\\\\ c & d\\end{array}\\right]", false),
+            ("lim_{x→0}f(x", false),
+            ("binom{n}{k}", false),
+            ("vec {v}", false),
+            ("left\\{ \\begin{array}{c}x=1\\\\ y=2\\end{array}\\right.", false),
+            ("a+2.5", true),
+            ("frac{1}{2}", false),
+        ];
+        assert_eq!(got.iter().map(|(s, d)| (s.as_str(), *d)).collect::<Vec<_>>(), want);
+        let text = (0..8).fold(out.text, |t, n| t.replace(&out.formulas.placeholder(n), &format!("({n})"))).replace(O, "[").replace(C, "]");
+        assert!(text.starts_with("[es~para.]x(0)[ee~para.][es~para.]x(1)[ee~para.]") && text.ends_with("[es~para.](6)[ee~para.][es~para.]eq (7) on[ee~para.]"), "{text}");
+    }
+
+    #[test]
     fn the_text_form_style_map_reads_as_specified() {
         let m = StyleMap::from_text("# a comment\nUser \"Quote\"\n{\n  MappedName = \"quote\"\n  AggregateForward = Always\n  Level = 2\n  IgnoreContents = Always\n}\nBuiltIn \"heading 1\"\n{\n  MappedName = \"h1.\"\n}\n").unwrap();
-        // The alt text defaults come first; a User block's paragraph entry keeps its kind 3 as its aggregation.
+        // The alt text defaults come first; a level with a forward flag aggregates by level.
         assert_eq!((m.entries[0].element.as_str(), m.entries[0].style.as_str(), m.entries[1].style.as_str()), ("bc:alttext", "note.", "note"));
         let p = &m.entries[2];
         assert_eq!((p.element.as_str(), p.class.as_str(), p.style.as_str(), p.level, p.mode), ("p", "Quote", "quote.", 2, 2));
-        assert!(p.forward && !p.backward && p.aggregate == 3);
+        assert!(p.forward && !p.backward && p.aggregate == 2);
         // The any-element entry keeps the name without the dot and the ignored contents.
-        assert_eq!((m.entries[3].element.as_str(), m.entries[3].style.as_str(), m.entries[3].mode, m.entries[3].aggregate), ("", "quote", 2, 4));
+        assert_eq!((m.entries[3].element.as_str(), m.entries[3].style.as_str(), m.entries[3].mode, m.entries[3].aggregate), ("", "quote", 2, 0));
         let rules = m.scrub_rules();
-        assert!(rules.contains("\x1cee|~quote.\x1f\x1ces|~quote.\x1f~\x1cp\x1f~\n"), "{rules:?}");
         assert!(rules.contains("\x1ces|~quote\x1f~\x1ces|~quote\x1f~1~-1~\n"), "{rules:?}");
-        // A BuiltIn block writes the line code rule for both of its entries (the same text when the mapped name was
-        // written with its dot).
-        assert_eq!(rules.matches("\x1cee|~h1.\x1f\x1ces|~h1.\x1f~\x1cl\x1f~\n").count(), 2, "{rules:?}");
+        // A block that says nothing of it keeps its paragraphs apart; one with both flags joins them with a line code.
+        assert!(!rules.contains("h1"), "{rules:?}");
+        let joined = StyleMap::from_text("BuiltIn \"heading 1\"\n{\n  MappedName = \"h1.\"\n  AggregateForward = IfSameName\n  AggregateBackward = IfSameName\n}\n").unwrap();
+        assert_eq!(joined.scrub_rules(), "\x1cee|~h1.\x1f\x1ces|~h1.\x1f~\x1cl\x1f~\n");
     }
 
     #[test]

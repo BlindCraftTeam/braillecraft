@@ -58,10 +58,6 @@ fn empty(name: &str) -> Node {
     Node::Element(el(name))
 }
 
-fn element_nodes(e: &Element) -> Vec<&Node> {
-    e.children.iter().filter(|c| matches!(c, Node::Element(_))).collect()
-}
-
 /// Every text of the tree in the escaped form the stylesheet's serialised output has (&, < and > as entities), as
 /// the tag processor reads it.
 pub fn escape_text(e: &mut Element) {
@@ -74,96 +70,6 @@ pub fn escape_text(e: &mut Element) {
             }
             Node::Element(child) => escape_text(child),
             _ => {}
-        }
-    }
-}
-
-// ------------------------------------------------------------------ mathml.xsl
-
-/// mathml.xsl, included by od.xsl and daisy.xsl: the template of a MathML element; `apply` runs the templates on a
-/// node.
-fn mathml(local: &str, e: &Element, out: &mut Vec<Node>, apply: &mut dyn FnMut(&Node, &mut Vec<Node>)) {
-    let kids = element_nodes(e);
-    let mut nth = |k: usize, out: &mut Vec<Node>| {
-        if let Some(n) = kids.get(k) {
-            apply(n, out);
-        }
-    };
-    let code = |name: &str, out: &mut Vec<Node>| out.push(empty(&format!("bc:{name}")));
-    match local {
-        "math" => {
-            // Written as a code of the text's own, which leaves the space before it.
-            out.push(empty("bcml:tcs"));
-            for c in &e.children {
-                apply(c, out);
-            }
-            out.push(empty("bcml:tce"));
-        }
-        "msup" => {
-            nth(0, out);
-            code("ps", out);
-            nth(1, out);
-            code("pe", out);
-        }
-        "msubsup" => {
-            nth(0, out);
-            code("bs", out);
-            nth(1, out);
-            code("be", out);
-            code("ps", out);
-            nth(2, out);
-            code("pe", out);
-        }
-        "msub" => {
-            nth(0, out);
-            code("bs", out);
-            nth(1, out);
-            code("be", out);
-        }
-        "mover" | "munder" | "munderover" => {
-            code("e", out);
-            nth(0, out);
-            if local == "mover" {
-                code("os", out);
-                nth(1, out);
-                code("oe", out);
-            } else {
-                code("us", out);
-                nth(1, out);
-                code("ue", out);
-                if local == "munderover" {
-                    code("os", out);
-                    nth(2, out);
-                    code("oe", out);
-                }
-            }
-        }
-        "mfrac" => {
-            code("fs", out);
-            nth(0, out);
-            code("fl", out);
-            nth(1, out);
-            code("fe", out);
-        }
-        "msqrt" => {
-            code("ixrts", out);
-            for c in &e.children {
-                apply(c, out);
-            }
-            code("ixrte", out);
-        }
-        "mroot" => {
-            code("ixrts", out);
-            nth(0, out);
-            code("ixrtd", out);
-            nth(1, out);
-            code("ixrte", out);
-        }
-        "annotation" => {}
-        _ => {
-            for c in &e.children {
-                apply(c, out);
-            }
         }
     }
 }
@@ -181,6 +87,8 @@ struct Item {
 
 struct Od<'a> {
     parts: &'a [docx::Part],
+    /// The document's formulas.
+    text: &'a mut Text,
     /// styles.xml's office:styles list styles, which come first for a list style name.
     list_styles: Vec<Element>,
     /// The document's office:automatic-styles (content.xml).
@@ -215,15 +123,23 @@ struct Numbering {
     ended: std::collections::HashMap<String, Vec<i64>>,
 }
 
-/// The OpenDocument stylesheet (od.xsl with mathml.xsl, spec B21.2) over content.xml of the package: the tree the
-/// tag processor reads, under an unnamed root.
-pub fn opendocument(bytes: &[u8]) -> Result<Element, String> {
+/// The level of a list style: its own, or where the style has none, that of the nearest level above it.
+fn list_level(style: &Element, level: usize) -> Option<&Element> {
+    let of = |d: &Element| d.attr("text:level").and_then(|l| l.parse::<usize>().ok()).filter(|&l| l <= level);
+    style.element_children().filter(|d| of(d).is_some()).max_by_key(|d| of(d))
+}
+
+/// The OpenDocument stylesheet (od.xsl, spec B21.2) over content.xml of the package: the tree the tag processor
+/// reads, under an unnamed root. BrailleCraft's own: its formulas stand apart in `text`, as a web page's do (the
+/// original's mathml.xsl left out tables and brackets and took a root's degree for what is under it).
+pub fn opendocument(bytes: &[u8], text: &mut Text) -> Result<Element, String> {
     let parts = docx::parts(bytes)?;
     let content = docx::xml_part(&parts, "content.xml")?.ok_or("content.xml was not found in the OpenDocument file.")?;
+    *text = Text::marked(&content.text());
     let styles = docx::xml_part(&parts, "styles.xml")?.and_then(|s| s.at(&["office:styles"]).cloned()).unwrap_or_default();
     let list_styles = styles.elements("text:list-style").cloned().collect();
     let outline = Numbering { styles: styles.element("text:outline-style").map(|s| Some(s.clone())).into_iter().collect(), ..Numbering::default() };
-    let mut od = Od { parts: &parts, list_styles, automatic: None, ns: Ns::default(), frames: Vec::new(), lists: 0, item: None, depth: 0, numbering: Numbering::default(), outline, in_list: false, notes: Vec::new() };
+    let mut od = Od { parts: &parts, text, list_styles, automatic: None, ns: Ns::default(), frames: Vec::new(), lists: 0, item: None, depth: 0, numbering: Numbering::default(), outline, in_list: false, notes: Vec::new() };
     let mut root = Element::default();
     od.document(&content, &mut root.children);
     Ok(root)
@@ -406,10 +322,7 @@ impl Od<'_> {
     /// The number or sign of the item just begun at `level`, by the paragraph's list style or the list's.
     fn label(&mut self, level: usize, start: Option<&str>, own: Option<&Element>) -> String {
         let style = own.or_else(|| self.numbering.styles.last().and_then(Option::as_ref));
-        let at = |level: usize| {
-            let level = level.to_string();
-            style.and_then(|s| s.element_children().find(|d| d.attr("text:level") == Some(level.as_str())))
-        };
+        let at = |level: usize| style.and_then(|s| list_level(s, level));
         let first = |level: usize| at(level).and_then(|d| d.attr("text:start-value")).and_then(|v| v.trim().parse().ok()).unwrap_or(1i64);
         let counts = &mut self.numbering.counts;
         counts.truncate(level);
@@ -479,9 +392,8 @@ impl Od<'_> {
         let uri = uri.to_string();
         match (uri.as_str(), local) {
             (MATHML, _) => {
-                let mut kids = Vec::new();
-                mathml(local, e, &mut kids, &mut |n, o| self.node(n, o));
-                out.extend(kids);
+                let place = crate::mathml::latex(e).map(|source| self.text.put(&source, false));
+                out.push(Node::Text(place.unwrap_or_else(|_| e.text())));
             }
             (OFFICE, "body") => {
                 let mut body = el("body");
@@ -566,7 +478,7 @@ impl Od<'_> {
                 // document(href + "/content.xml"): an object in the package (the href's spaces written %20 are
                 // spaces again in the part name).
                 let href = e.attr("xlink:href").unwrap_or("");
-                let name = format!("{}/content.xml", href.trim_start_matches("./"));
+                let name = format!("{}/content.xml", href.trim_start_matches("./").trim_end_matches('/'));
                 if self.depth < 8 {
                     if let Ok(Some(root)) = docx::xml_part(self.parts, &name) {
                         self.depth += 1;
@@ -577,16 +489,25 @@ impl Od<'_> {
                     }
                 }
             }
+            // An equation of Equation Editor or MathType, as an old Word file kept it.
+            (DRAW, "object-ole") => {
+                let name = e.attr("xlink:href").unwrap_or("").trim_start_matches("./");
+                if let Some(source) = docx::part(self.parts, name).and_then(crate::doc_import::embedded_equation) {
+                    let place = self.text.put(&source, false);
+                    out.push(Node::Text(place));
+                }
+            }
             (DRAW, "frame") => {
                 let class = e.attr("presentation:class");
                 if let Some(c) = class {
                     self.frames.push(c.to_string());
                 }
                 let mut within = Vec::new();
+                let formulas = self.text.formulas.len();
                 for c in &e.children {
                     // The words for a formula's picture: the formula itself is there.
                     let words = matches!(c, Node::Element(c) if matches!(self::local(&c.name), "title" | "desc"));
-                    if !(words && within.iter().any(|n| matches!(n, Node::Element(m) if m.name == "bcml:tcs"))) {
+                    if !(words && self.text.formulas.len() > formulas) {
                         self.node(c, &mut within);
                     }
                 }
@@ -636,7 +557,7 @@ impl Od<'_> {
         if numbered {
             let lvl = self.lists;
             let listdef = self.list_style(def.attr("style:list-style-name").unwrap_or(""));
-            let at_level = |kind: &str| listdef.as_ref().and_then(|l| l.elements(kind).find(|d| d.attr("text:level") == Some(lvl.to_string().as_str())).cloned());
+            let at_level = |kind: &str| listdef.as_ref().and_then(|l| list_level(l, lvl)).filter(|d| d.name == kind).cloned();
             if let Some(lvldef) = at_level("text:list-level-style-number") {
                 let mut num = el("bc:num");
                 let a = |n: &str| lvldef.attr(n).unwrap_or("").to_string();
@@ -1450,7 +1371,7 @@ mod tests {
     #[test]
     fn opendocument_keeps_tabs() {
         let content = r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><office:body><office:text><text:p>Name<text:tab/>Age<text:s/>of</text:p></office:text></office:body></office:document-content>"#;
-        let tree = opendocument(&docx::stored_zip(&[("content.xml", content.as_bytes())])).unwrap();
+        let tree = opendocument(&docx::stored_zip(&[("content.xml", content.as_bytes())]), &mut Text::default()).unwrap();
         assert_eq!(text_of(&tree), "Name\tAge of");
     }
 
