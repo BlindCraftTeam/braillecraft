@@ -103,6 +103,9 @@ fn commands_text_translation_and_pages() {
     let v: Value = serde_json::from_str(&text).unwrap();
     assert_eq!(v["braille"], ",! cat sat4", "{text}");
     assert_eq!(v["unicode"].as_str().unwrap().chars().next().map(|c| c as u32), Some(0x2820));
+    // The hard hyphen an underscore ends with is a cell too.
+    let (_, text) = tool(&mut s, "translate", json!({"text": "a_b"}));
+    assert_eq!(serde_json::from_str::<Value>(&text).unwrap()["unicode"], "\u{2801}\u{2828}\u{2824}\u{2803}");
     let (err, text) = tool(&mut s, "execute", json!({"command": 1109}));
     assert!(!err, "{text}");
     let v: Value = serde_json::from_str(&text).unwrap();

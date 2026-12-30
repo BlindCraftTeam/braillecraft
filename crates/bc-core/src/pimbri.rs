@@ -443,10 +443,9 @@ struct Engine<'a> {
     word_pos: i32,
     word_delim: i32,
     word_next: i32,
-    // The page: characters, attributes from reading (bit 1 underlined or the same character struck over, bit 2 a
-    // different character struck over, 0x20 accented letter, 0x10 and 0x04 horizontal and vertical rule) and output
-    // marks (1 underline starts, 2 double underline starts, 4 underline ends inside a word, 8 rule cell at a line
-    // edge, 0x10 accent prefix, 0x20 single quote to write as a backquote).
+    // The page: characters, attributes from reading (bit 1 underlined or the same character struck over, which
+    // sets 0x40 too, bit 2 a different character struck over, 0x20 accented letter, 0x10 and 0x04 horizontal and vertical rule) and output
+    // marks (1 underline starts, 2 ends after it, 0x40 bold starts, 4 ends after it, 8 rule cell at a line edge, 0x10 accent prefix, 0x20 single quote to write as a backquote).
     chars: Vec<[u32; COLS]>,
     attrs: Vec<[u32; COLS]>,
     marks: Vec<[u32; COLS]>,
@@ -480,6 +479,27 @@ pub fn pimbri(input: &[u8], factors: &Factors) -> Vec<u8> {
         e.page();
     }
     e.out
+}
+
+/// A text whose lines are whole paragraphs as running text with style codes, as `pimbri` writes it: each line that is not
+/// empty a paragraph of the "para." style, "$" doubled where it does not begin a sum.
+pub fn paragraph_lines(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + text.len() / 16);
+    for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
+        out.push_str("$es~para.\n");
+        let mut rest = line.chars().peekable();
+        while let Some(c) = rest.next() {
+            out.push(c);
+            if c == '$' && !rest.peek().is_some_and(|n| matches!(n, '0'..='9' | '.' | ',')) {
+                out.push('$');
+            }
+        }
+        if line.ends_with('-') {
+            out.push('-');
+        }
+        out.push_str("\n$ee~para.\n");
+    }
+    out
 }
 
 impl<'a> Engine<'a> {
@@ -557,12 +577,6 @@ impl<'a> Engine<'a> {
     fn add_mark(&mut self, r: i32, c: i32, bits: u32) {
         if Self::ok(r, c) {
             self.marks[r as usize][c as usize] |= bits;
-        }
-    }
-
-    fn set_mark(&mut self, r: i32, c: i32, v: u32) {
-        if Self::ok(r, c) {
-            self.marks[r as usize][c as usize] = v;
         }
     }
 
@@ -688,11 +702,15 @@ impl<'a> Engine<'a> {
         self.width = 0;
         let mut ink = [false; ROWS];
         self.clear_row(0);
+        // The rows typed over: something printed after a carriage return or a backspace.
+        let mut over = [false; ROWS];
+        let mut back = false;
         let mut row = 0usize;
         let mut col: i32 = 0;
         loop {
             let t = self.token(COLS as i32 - col);
             if t < 0x20 {
+                back = matches!(t, 13 | 8) && (back || col != 0);
                 match t {
                     13 => col = 0,
                     10 => {
@@ -716,10 +734,11 @@ impl<'a> Engine<'a> {
                 continue;
             }
             if col < COLS as i32 {
+                over[row] |= back;
                 let c = col as usize;
                 let cell = self.chars[row][c];
                 if t == 0x5f {
-                    // An underscore is never stored: it underlines the cell.
+                    // An underscore underlines the cell.
                     self.attrs[row][c] |= 1;
                     if cell == 0 {
                         self.chars[row][c] = 0x20;
@@ -735,7 +754,7 @@ impl<'a> Engine<'a> {
                         self.chars[row][c] = stored;
                         self.attrs[row][c] = at;
                     } else if cell == stored {
-                        self.attrs[row][c] |= 1;
+                        self.attrs[row][c] |= 0x41;
                     } else {
                         self.attrs[row][c] |= 2;
                     }
@@ -744,6 +763,16 @@ impl<'a> Engine<'a> {
             }
             if self.width < col {
                 self.width = col;
+            }
+        }
+        // BrailleCraft's own: on a line that is not typed over an underscore is itself (the original takes it for the
+        // underlining of a space, and an address or the room for an answer loses it).
+        for r in (0..=row).filter(|&r| !over[r]) {
+            for (cell, at) in self.chars[r].iter_mut().zip(&mut self.attrs[r]) {
+                if *at & 1 != 0 && *cell == 0x20 {
+                    (*cell, *at) = (0x5f, 0);
+                    ink[r] = true;
+                }
             }
         }
         let mut depth = row as i32;
@@ -819,7 +848,7 @@ impl<'a> Engine<'a> {
         for r in 0..self.depth {
             for c in 0..self.width {
                 let b = self.lo(r, c);
-                if Self::class_low(b) & 0x20 != 0 && self.attr(r, c) & 0x10 == 0 {
+                if b != b'_' && Self::class_low(b) & 0x20 != 0 && self.attr(r, c) & 0x10 == 0 {
                     let pats: &[Pattern] = match b {
                         b'+' => &HORIZONTAL_PLUS,
                         b'.' => &HORIZONTAL_DOT,
@@ -1862,49 +1891,33 @@ impl<'a> Engine<'a> {
 
     // ----- Output marks -----
 
-    /// Underline marks: "_" before the first underlined letter of each word, "&@" before a letter that is not
-    /// underlined right after one that is; with four or more underlined words in a row "__" before the first, "_"
-    /// before the last and nothing between.
-    fn underline_marks(&mut self, i: usize) {
+    /// Underlined letters and digits, and those struck over with themselves (bold), get marks where they start and end,
+    /// over the spaces and punctuation between them. BrailleCraft's own: the original writes "_" before each such word,
+    /// which its scan leaves in the text.
+    fn emphasis_marks(&mut self, i: usize) {
         let b = self.bx(i);
-        let mut run = 0usize;
-        let mut slots = [(0i32, 0i32); 3];
+        // The style of the run (0 none, 1 underlined, 0x40 bold) and its last letter.
+        let mut run = (0, (0, 0));
         for r in b.top..=b.bottom {
-            let mut inside = false;
-            let mut prev_letter = false;
             for c in b.left..=b.right {
-                let letter = self.class_full(r, c) & 2 != 0;
-                if letter {
-                    if self.attr(r, c) & 1 == 0 {
-                        if inside {
-                            self.add_mark(r, c, 4);
-                            inside = false;
-                        }
-                        run = 0;
-                    } else if !inside {
-                        self.add_mark(r, c, 1);
-                        inside = true;
-                        if !prev_letter {
-                            if run < 3 {
-                                slots[run] = (r, c);
-                                run += 1;
-                            } else if run == 3 {
-                                self.add_mark(slots[0].0, slots[0].1, 2);
-                                self.set_mark(slots[1].0, slots[1].1, 0);
-                                self.set_mark(slots[2].0, slots[2].1, 0);
-                                slots[2] = (r, c);
-                                run = 4;
-                            } else {
-                                self.set_mark(slots[2].0, slots[2].1, 0);
-                                slots[2] = (r, c);
-                            }
-                        }
-                    }
-                } else {
-                    inside = false;
+                if self.class_full(r, c) & 3 == 0 {
+                    continue;
                 }
-                prev_letter = letter;
+                let at = self.attr(r, c);
+                let style = if at & 0x40 != 0 { 0x40 } else { at & 1 };
+                if style != run.0 {
+                    self.end_emphasis(run);
+                    self.add_mark(r, c, style);
+                }
+                run = (style, (r, c));
             }
+        }
+        self.end_emphasis(run);
+    }
+
+    fn end_emphasis(&mut self, (style, (r, c)): (u32, (i32, i32))) {
+        if style != 0 {
+            self.add_mark(r, c, if style == 1 { 2 } else { 4 });
         }
     }
 
@@ -1992,13 +2005,11 @@ impl<'a> Engine<'a> {
                     let mut v = self.ch(r, c);
                     let m = self.mark(r, c);
                     if m != 0 {
-                        if m & 2 != 0 {
-                            self.out.extend_from_slice(b"__");
-                        } else if m & 1 != 0 {
-                            self.out.push(b'_');
+                        if m & 1 != 0 {
+                            self.out.extend_from_slice(b"$fts~u`");
                         }
-                        if m & 4 != 0 {
-                            self.out.extend_from_slice(b"&@");
+                        if m & 0x40 != 0 {
+                            self.out.extend_from_slice(b"$fts~b`");
                         }
                         if m & 8 != 0 {
                             v = 0x20;
@@ -2013,6 +2024,12 @@ impl<'a> Engine<'a> {
                         }
                     }
                     self.put_char(v);
+                    if m & 2 != 0 {
+                        self.out.extend_from_slice(b"$fte~u`");
+                    }
+                    if m & 4 != 0 {
+                        self.out.extend_from_slice(b"$fte~b`");
+                    }
                 }
                 if self.ch(r, end) == 0x2d && suffix.is_empty() {
                     let real = dash == 1 || !self.hyphenated || end <= start || {
@@ -2061,7 +2078,7 @@ impl<'a> Engine<'a> {
     fn write_other(&mut self, i: usize) {
         let first = self.bx(i).first;
         if first < 0 {
-            self.underline_marks(i);
+            self.emphasis_marks(i);
             self.other_marks(i);
             self.rows(i, 0);
             self.last_kind = 0;
@@ -2080,7 +2097,7 @@ impl<'a> Engine<'a> {
         let first = self.bx(i).first;
         let mut kept = false;
         if first < 0 {
-            self.underline_marks(i);
+            self.emphasis_marks(i);
             self.other_marks(i);
             self.rows(i, 0);
             self.last_kind = 0;
@@ -2104,7 +2121,7 @@ impl<'a> Engine<'a> {
     /// "$es~para." (not when continued), the lines, "$ee~para."; a line indented two or more past the least indented
     /// line starts a new paragraph.
     fn write_paragraph(&mut self, i: usize) {
-        self.underline_marks(i);
+        self.emphasis_marks(i);
         self.other_marks(i);
         let b = self.bx(i);
         let least = (b.top..=b.bottom).map(|r| self.first_ink(i, r)).min().unwrap_or(0);
@@ -2124,7 +2141,7 @@ impl<'a> Engine<'a> {
 
     /// Blocked text as a poem ("$es~poem.", each line followed by " $l", "$ee~poem."), or an outline.
     fn write_block(&mut self, i: usize) {
-        self.underline_marks(i);
+        self.emphasis_marks(i);
         self.other_marks(i);
         let b = self.bx(i);
         if b.flag == 1 {
@@ -2219,7 +2236,7 @@ impl<'a> Engine<'a> {
     /// last, then a skipped line. A skipped line also goes before it when a running head has been written and the
     /// last box did not end with one.
     fn write_centred(&mut self, i: usize) {
-        self.underline_marks(i);
+        self.emphasis_marks(i);
         self.other_marks(i);
         if self.b[7] == 1 && self.last_kind != 1 && self.last_kind != 2 && self.running_head_seen {
             self.code(CODE_SKIP[self.lang]);
@@ -2240,7 +2257,7 @@ impl<'a> Engine<'a> {
 
     /// A left heading: "$l $cpN" (keep N lines together), a skipped line, "$ind5", the lines, "$ind1".
     fn write_left_heading(&mut self, i: usize) {
-        self.underline_marks(i);
+        self.emphasis_marks(i);
         self.other_marks(i);
         let b = self.bx(i);
         let mut d = self.out_width.wrapping_sub(self.b[5]).wrapping_add(1);
@@ -2262,7 +2279,7 @@ impl<'a> Engine<'a> {
 
     /// A complimentary close as a poem block (blank lines left out).
     fn write_close(&mut self, i: usize) {
-        self.underline_marks(i);
+        self.emphasis_marks(i);
         self.other_marks(i);
         let b = self.bx(i);
         self.code("$es~poem.");
@@ -2276,7 +2293,7 @@ impl<'a> Engine<'a> {
     }
 
     fn write_salutation(&mut self, i: usize) {
-        self.underline_marks(i);
+        self.emphasis_marks(i);
         self.other_marks(i);
         let b = self.bx(i);
         self.code("$es~poem.");
@@ -2567,15 +2584,21 @@ mod tests {
 
     #[test]
     fn underline_marks() {
-        // Underscores overprinted after a carriage return underline the letters above them: "_" before the first
-        // underlined letter of a word, "&@" before a letter that is not underlined right after one that is.
+        // Underscores overprinted after a carriage return underline the letters above them.
         let text = format!("This is important and unhappy news.\r{}{}{}__\r\n", " ".repeat(8), "_".repeat(9), " ".repeat(5));
         let out = String::from_utf8_lossy(&pimbri(text.as_bytes(), &factors())).into_owned();
-        assert_eq!(out, lines(&["$es~para.", "This is _important and _un&@happy news.", "$ee~para."]));
-        // Four underlined words in a row: "__" before the first, "_" before the last, nothing between.
+        assert_eq!(out, lines(&["$es~para.", "This is $fts~u`important$fte~u` and $fts~u`un$fte~u`happy news.", "$ee~para."]));
+        // Underlined words in a row are one run; a word struck twice is bold.
         let text = format!("One two three four five six.\r{}{}\r\n", " ".repeat(4), "_".repeat(19));
         let out = String::from_utf8_lossy(&pimbri(text.as_bytes(), &factors())).into_owned();
-        assert_eq!(out, lines(&["$es~para.", "One __two three four _five six.", "$ee~para."]));
+        assert_eq!(out, lines(&["$es~para.", "One $fts~u`two three four five$fte~u` six.", "$ee~para."]));
+        let text = "Not so many words here, or so.\r            words\r\n";
+        let out = String::from_utf8_lossy(&pimbri(text.as_bytes(), &factors())).into_owned();
+        assert_eq!(out, lines(&["$es~para.", "Not so many $fts~b`words$fte~b` here, or so.", "$ee~para."]));
+        // An underscore that nothing is typed over is itself.
+        let text = "Write to a_b@example.com and give your name: ____ now.\r\n";
+        let out = String::from_utf8_lossy(&pimbri(text.as_bytes(), &factors())).into_owned();
+        assert_eq!(out, lines(&["$es~para.", "Write to a_b@example.com and give your name: ____ now.", "$ee~para."]));
     }
 
     #[test]

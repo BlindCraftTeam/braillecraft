@@ -155,6 +155,8 @@ h1 { font-size: 1rem; font-weight: normal; margin: 0 0 0.25rem; }
 #over-field span, #over-field canvas { position: absolute; }
 /* The end of a page. */
 #over-field div { position: absolute; left: 0; right: 0; border-top: 2px solid var(--fg); }
+/* The selected text while the keyboard is elsewhere. */
+#over-field div.held { right: auto; border: 0; outline: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 25%, transparent); }
 #editor.braille { font-family: "BrailleCraft Braille", monospace; }
 #translated {
   margin: 0;

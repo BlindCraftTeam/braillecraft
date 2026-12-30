@@ -615,6 +615,7 @@ fn run_steps(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut dy
         }
         _ => {}
     }
+    let mut line_paragraphs = false;
     let mut text = match recipe {
         // Coded text is decoded straight from the file's bytes.
         Recipe::CodedText(opt, page, unknown) => {
@@ -622,8 +623,9 @@ fn run_steps(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut dy
             coded_text_bytes(text.as_bytes(), "UTF-8", *unknown)
         }
         Recipe::FormattedText(opt, page, _) => {
-            let text = paragraphs_apart(crate::pdf_import::compose(&crate::codepages::decode_file(page, bytes)));
-            han_lines(text, files, opt, &mut out.errors).into_bytes()
+            let text = crate::pdf_import::compose(&crate::codepages::decode_file(page, bytes));
+            line_paragraphs = lines_are_paragraphs(&text);
+            han_lines(if line_paragraphs { text } else { paragraphs_apart(text) }, files, opt, &mut out.errors).into_bytes()
         }
         _ => bytes.to_vec(),
     };
@@ -678,6 +680,7 @@ fn run_steps(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut dy
         }
         Recipe::FormattedText(_, _, unknown) => {
             match crate::pimbri::Factors::shipped() {
+                _ if line_paragraphs => text = crate::pimbri::paragraph_lines(&String::from_utf8_lossy(&text)).into_bytes(),
                 Ok(f) => text = crate::pimbri::pimbri(&text, &f),
                 Err(e) => out.errors.push(format!("text factors: {e}")),
             }
@@ -1278,8 +1281,23 @@ fn without_first_spaces(text: &[u8]) -> Vec<u8> {
     out
 }
 
-/// A text file whose paragraphs are one line each, with a blank line between them. It is one when a line is longer than
-/// the 200 cells of the page the text importer reads into; each line of more than 100 characters is then a paragraph
+/// Whether each line of a text file is a whole paragraph: half of its text or more stands in lines of over 100 characters
+/// with no wide gap in them, as the lines of a table have. BrailleCraft's own (the numbers too): the original takes
+/// every text file for typed pages, and joins such lines, or the paragraphs of a whole page, into one paragraph.
+fn lines_are_paragraphs(text: &str) -> bool {
+    let (mut long, mut all) = (0, 0);
+    for line in text.lines().map(str::trim) {
+        let n = line.chars().count();
+        all += n;
+        if n > 100 && !line.contains("   ") {
+            long += n;
+        }
+    }
+    long > 0 && long * 2 >= all
+}
+
+/// Typed pages with some paragraphs of one line each: a line is longer than the 200 cells of the page the text importer
+/// reads into. Each line of more than 100 characters is then a paragraph, with a blank line put between it and the next
 /// (both numbers are BrailleCraft's own: the original joins such lines into one paragraph).
 fn paragraphs_apart(text: String) -> String {
     let long = |l: &str, n: usize| l.trim_end().chars().nth(n).is_some();
@@ -1533,6 +1551,12 @@ pub(crate) mod tests {
         assert!(page("WINDOWS-1251", b"\xcf\xf0\xe8 \xcf\xf0\xe8.\r\n").contains("\u{41f}\u{440}\u{438} \u{41f}"));
         let long = format!("A {}\nB {}\n", "word ".repeat(60), "word ".repeat(60));
         assert_eq!(page("WINDOWS-1252", long.as_bytes()).matches("es~para").count(), 2);
+        // A blank line between, over more than one page of the text importer.
+        let many: String = (1..=120).map(|i| format!("Number {i} {}ends.\n\n", "of the lines ".repeat(1 + i * 7 % 12))).collect();
+        let text = page("WINDOWS-1252", many.as_bytes());
+        for i in 1..=120 {
+            assert!(text.contains(&format!("\u{1c}es~para.\u{1f}Number {i} ")), "{i} {text:?}");
+        }
     }
 
     /// The space the Han script puts before a word is left out at the start of a paragraph, an item or a line.

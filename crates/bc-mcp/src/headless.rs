@@ -27,9 +27,10 @@ type PagesExport = fn(&bc_core::page_draw::Job, &bc_core::printer_setup::Printer
 /// North American ASCII braille: the character at index p shows the cell with dots p (dot 1 = 1 ... dot 6 = 32).
 pub const NABCC: &str = " a1b'k2l@cif/msp\"e3h9o6r^djg>ntq,*5<-u8v.%[$+x!&;:4\\0z7(_?w]#y)=";
 
-/// The dots of a North American ASCII braille character (upper case as lower), 0 for a character outside the set.
+/// The dots of a North American ASCII braille character (upper case as lower, the hard hyphen the tables write as the
+/// hyphen), 0 for a character outside the set.
 pub fn dots_of(c: char) -> u8 {
-    let c = c.to_ascii_lowercase();
+    let c = if c == '\u{2011}' { '-' } else { c.to_ascii_lowercase() };
     NABCC.find(c).map_or(0, |p| p as u8)
 }
 

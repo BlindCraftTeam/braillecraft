@@ -948,6 +948,7 @@ function fullPageSize(face) {
 function applyView() {
   const v = doc.view;
   let [face, size] = faceOf(v.font);
+  const inSight = caretInSight();
   // Fitted with Full-Page on: the print font only outside the coded view, the braille fonts in either view.
   if (v.full_page && (v.font !== "print" || !v.codes)) size = fullPageSize(face);
   editor.style.fontFamily = face;
@@ -962,6 +963,7 @@ function applyView() {
   refreshMenus();
   lastLine = null;
   showStatus();
+  if (inSight) keepCaretSeen();
   showTranslatedLine();
 }
 
@@ -7272,7 +7274,12 @@ function showCaret() {
   if (y < editor.scrollTop || y + h > editor.scrollTop + editor.clientHeight) editor.scrollTop = y - (editor.clientHeight - h) / 2;
   if (x < editor.scrollLeft || x + h > editor.scrollLeft + editor.clientWidth) editor.scrollLeft = x - editor.clientWidth / 2;
 }
-// After a key: the caret is brought in sight by the least scrolling.
+function caretInSight() {
+  if (!area.on || area.fresh) return false;
+  const y = rowOf(area.at[1]) * rowHeight() - editorField.scrollTop;
+  return y >= 0 && y < editorField.clientHeight;
+}
+// After a key, or a change of font with the caret in sight: the caret is brought in sight by the least scrolling.
 function keepCaretSeen() {
   if (!area.on) return;
   showArea();
@@ -8448,9 +8455,10 @@ function caretRect() {
   return { x: r.left + editor.clientLeft + m.x - editor.scrollLeft, y: r.top + editor.clientTop + m.y + (m.h - h) / 2 - editor.scrollTop, h };
 }
 
-// Over the field: a line between one page and the next, the pictures of the document, and beside a braille document, when Global, View Preferences
-// shows them, the number of each page line that holds some of the document, at both sides. They are a picture only
-// (hidden from screen readers; the status line tells the page and line).
+// Over the field: a line between one page and the next, the pictures of the document, and beside a braille document,
+// when Global, View Preferences shows them, the number of each page line that holds some of the document, at both
+// sides; and the selected text while the keyboard is in a dialog or a menu, where a browser stops showing it. They are
+// a picture only (hidden from screen readers; the status line tells the page and line).
 let overAsked = false;
 // The canvases of the pictures drawn last, by what they show.
 let picturesDrawn = new Map();
@@ -8484,6 +8492,29 @@ function areaPictures(first, last, h, top) {
   picturesDrawn = drawn;
   return out;
 }
+// The selected text on the field's rows `first` to `last`, a box on each row.
+function heldSelection(first, last, h, top) {
+  const [from, to] = area.at;
+  const f = editorField;
+  const out = [];
+  let at = from;
+  for (let row = rowOf(from); at < to && row <= last; row++) {
+    const lineEnd = f.value.indexOf("\n", at);
+    const end = Math.min(to, lineEnd < 0 ? f.value.length : lineEnd);
+    if (row >= first) {
+      const box = document.createElement("div");
+      box.className = "held";
+      const x = placeInField(at).x;
+      box.style.left = `${x - f.scrollLeft}px`;
+      box.style.width = `${Math.max(placeInField(end).x - x, 4)}px`;
+      box.style.top = `${row * h - top}px`;
+      box.style.height = `${h}px`;
+      out.push(box);
+    }
+    at = end + 1;
+  }
+  return out;
+}
 function drawOverField() {
   if (overAsked) return;
   overAsked = true;
@@ -8493,8 +8524,9 @@ function drawOverField() {
     const shown = area.on && active >= 0 && !doc.view.codes;
     const numbers = shown && doc.kind === "braille" && settings.lineNumbers;
     $("editor-box").classList.toggle("numbered", numbers);
-    layer.hidden = !shown;
-    if (!shown) return;
+    const held = area.on && active >= 0 && document.activeElement !== editorField && area.at[0] !== area.at[1];
+    layer.hidden = !shown && !held;
+    if (layer.hidden) return;
     showArea();
     const f = editorField;
     const h = rowHeight();
@@ -8502,14 +8534,14 @@ function drawOverField() {
     const first = Math.max(0, Math.floor(top / h));
     const last = Math.ceil((top + f.clientHeight) / h);
     Object.assign(layer.style, { left: `${f.offsetLeft + f.clientLeft}px`, top: `${f.offsetTop + f.clientTop}px`, width: `${f.clientWidth}px`, height: `${f.clientHeight}px` });
-    const drawn = [];
-    for (const row of core.area_page_lines()) {
+    const drawn = held ? heldSelection(first, last, h, top) : [];
+    for (const row of shown ? core.area_page_lines() : []) {
       if (row < first || row > last) continue;
       const line = document.createElement("div");
       line.style.top = `${row * h - top}px`;
       drawn.push(line);
     }
-    drawn.push(...areaPictures(first, last, h, top));
+    if (shown) drawn.push(...areaPictures(first, last, h, top));
     const lines = numbers ? core.area_line_numbers(first, last) : [];
     lines.forEach((number, k) => {
       if (!number) return;
@@ -8525,7 +8557,7 @@ function drawOverField() {
     layer.replaceChildren(...drawn);
   });
 }
-editor.addEventListener("scroll", drawOverField);
+for (const event of ["scroll", "focus", "blur"]) editor.addEventListener(event, drawOverField);
 new ResizeObserver(drawOverField).observe(editorField);
 
 // The Cursor Locator: around a square one line high at the caret, rectangles from four line heights out closing in
