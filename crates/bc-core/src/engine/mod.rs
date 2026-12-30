@@ -621,6 +621,22 @@ mod tests {
         assert_eq!(Chitab::builtin(), Chitab::read_folder(std::path::Path::new(&f)));
     }
 
+    /// Mandarin: an apostrophe that parts two syllables takes no cell, and a word's final r is an r.
+    #[test]
+    fn shipped_mandarin_table() {
+        let forward = shipped("chinese-mandarin-basic-forward.bmt");
+        for (text, braille) in [
+            ("fāng'àn", "f8v"),
+            ("fāng’àn", "f8v"),
+            ("xī'ān", "hiv"),
+            ("nǚ'ér lǚxíng", "n+r l+h*"),
+            ("huār, nǎr rén", "h=r\" n9r j0"),
+            ("‘ài’", "^^[^^"),
+        ] {
+            assert_eq!(forward.translate(text).unwrap(), braille, "{text}");
+        }
+    }
+
     #[test]
     fn shipped_english_tables() {
         let forward = shipped("en-ueb-g2-forward.bmt");

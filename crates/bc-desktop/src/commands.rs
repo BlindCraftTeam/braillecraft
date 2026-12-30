@@ -591,7 +591,7 @@ mod kept_tests {
 /// A Global option dialog whose settings are kept between runs: its controls are set from the
 /// kept settings (over the dialog memory, which keeps the other controls while the program runs) and written back
 /// on OK (spec 18 section 18.6).
-fn kept_settings_dialog(id: i32, kept: &[Kept], setup: impl FnOnce(&Dlg)) {
+fn kept_settings_dialog(id: i32, kept: &[Kept], setup: impl FnOnce(&Dlg), restored: impl FnOnce(&Dlg)) {
     let d = open_dialog(id, None);
     setup(&d);
     if let Some(v) = app::with(|a| a.memory.get(id, "").cloned()) {
@@ -600,6 +600,7 @@ fn kept_settings_dialog(id: i32, kept: &[Kept], setup: impl FnOnce(&Dlg)) {
     for k in kept {
         k.restore(&d);
     }
+    restored(&d);
     if d.show() == 1 {
         for k in kept {
             k.save(&d);
@@ -608,6 +609,32 @@ fn kept_settings_dialog(id: i32, kept: &[Kept], setup: impl FnOnce(&Dlg)) {
         app::with(|a| a.memory.put(id, "", values));
     }
     d.destroy();
+}
+
+/// The samples of Global, Import Options (1037): a link in a page (11, its text not the address; the dialog's 16, its
+/// text the address) and what each is written as (13, 18) with the action chosen (7) and Remove Duplicates (8), which
+/// counts only with both the text and the address.
+fn hyperlink_samples(d: &Dlg) {
+    const ADDRESS: &str = "www.example.com";
+    let text = tr("our site");
+    d.set_text(11, &format!("<a href=\"{ADDRESS}\">{text}</a>"));
+    let dialog = d.dialog;
+    let update = move || {
+        let d = Dlg { id: 1037, dialog, page: None };
+        let action = d.chosen_in(7, HYPERLINK_ITEMS).unwrap_or(2);
+        d.enable(8, action == 2);
+        let written = |text: &str, one: bool| match action {
+            0 => ADDRESS.to_string(),
+            1 => text.to_string(),
+            _ if one => ADDRESS.to_string(),
+            _ => format!("{text} ({ADDRESS})"),
+        };
+        d.set_text(13, &written(&text, false));
+        d.set_text(18, &written(ADDRESS, d.checked(8)));
+    };
+    update();
+    d.on_select(7, update.clone());
+    d.on_check(8, update);
 }
 
 /// Global, File Locations (1060), a kept settings dialog with its own enabling: the autosave controls (11 to 14)
@@ -1136,9 +1163,9 @@ pub fn run(id: i32, checked: bool) {
             kept_settings_dialog(1037, KEPT_IMPORT_OPTIONS, |d| {
                 d.set_own_items(7, HYPERLINK_ITEMS, Some(2));
                 d.set_own_items(23, UNKNOWN_ITEMS, Some(0));
-            });
+            }, hyperlink_samples);
         }
-        3114 => kept_settings_dialog(1035, KEPT_WORDPERFECT, indent_unit),
+        3114 => kept_settings_dialog(1035, KEPT_WORDPERFECT, indent_unit, |_| ()),
         3115 => {
             kept_settings_dialog(1036, KEPT_WORD, |d| {
                 d.set_own_items(10, PRINT_PAGE_ITEMS, Some(0));
@@ -1149,7 +1176,7 @@ pub fn run(id: i32, checked: bool) {
                         c.on_selection_changed(move |_| typeform_enabling(&here, combo));
                     }
                 }
-            });
+            }, |_| ());
         }
         3110 => crate::python_options::dialog(),
         id if (crate::macros::FIRST_ID + 1..=crate::macros::LAST_ID).contains(&id) => crate::macros::run(id),
@@ -2205,6 +2232,14 @@ fn han_settings(o: &mut bc_core::word::Options) {
         .map_or(o.han_language, |n| n as u8);
 }
 
+/// The language of the Han script for text typed or pasted into a document: its table and the kept settings.
+pub(crate) fn han_options(d: &crate::app::Doc) -> bc_core::word::Options {
+    let mut o = bc_core::word::Options::default();
+    han_settings(&mut o);
+    o.forward_table = d.tables[0].clone();
+    o
+}
+
 /// Text typed or pasted into the print document `d` at its selection, with its Chinese
 /// characters written out as a file's are when it is opened (bc_core::import_chain::han_written): by the table when
 /// Global, Word Importer says so, else in that dialog's language. The rule script is read at the first Chinese
@@ -2214,22 +2249,21 @@ pub(crate) fn han_written(text: &str, d: &crate::app::Doc) -> String {
     thread_local! {
         static SCRIPT: std::cell::RefCell<Option<bc_core::rule_script::RuleScript>> = const { std::cell::RefCell::new(None) };
     }
-    if !import_chain::has_han(text) {
+    if text.is_ascii() {
         return text.to_string();
     }
-    let mut o = bc_core::word::Options::default();
-    han_settings(&mut o);
-    o.forward_table = d.tables[0].clone();
-    // The place the text goes in: after a space, at a line's start or at the document's, the word needs no space.
-    let from = d.selection().0;
-    let after_break = from == 0 || d.ed.doc.text.chars().nth(from - 1).is_none_or(|c| c == ' ' || c == '\n');
+    let o = han_options(d);
+    if !import_chain::is_written_out(text, &o) {
+        return text.to_string();
+    }
+    let before = d.ed.doc.char_before(d.selection().0);
     SCRIPT.with(|s| {
         let mut s = s.borrow_mut();
         if s.is_none() {
             *s = translation::import_files().ok().and_then(|f| f.rule_script(import_chain::HAN_SCRIPT).ok());
         }
         match s.as_mut() {
-            Some(script) => import_chain::han_written(text, &o, script, after_break),
+            Some(script) => import_chain::han_written(text, &o, script, before),
             None => text.to_string(),
         }
     })

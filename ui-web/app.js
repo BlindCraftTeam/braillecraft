@@ -1332,7 +1332,7 @@ editor.addEventListener("beforeinput", (e) => {
   if (!core || e.isComposing) return;
   // Any of these edits ends Highlight.
   doc.highlight = null;
-  if (e.inputType === "insertText" && e.data && doc.kind !== "braille" && typedFiles(e.data).length) {
+  if (e.inputType === "insertText" && e.data && doc.kind !== "braille" && typedWaits(e.data)) {
     e.preventDefault();
     typeText(e.data);
     return;
@@ -1390,19 +1390,23 @@ function deleteSelection(key = "") {
 // document has a code for (Korean syllables, Greek vowels with their marks) go into a print document written out, as
 // when a file with them is opened.
 const typedLoaded = new Set();
-const typedFiles = (text) => (importFilesLoaded ? [] : core.typed_file_names(text).filter((name) => !typedLoaded.has(name)));
+const typedFiles = (text, table) => (importFilesLoaded ? [] : core.typed_file_names(text, table).filter((name) => !typedLoaded.has(name)));
+// Whether typed `text` waits for its files or is written out. A document whose table is not read yet may be a Chinese one.
+const typedWaits = (text) => {
+  const table = doc.file ? (doc.file.tables?.[0] ?? "") : "zhmpcp";
+  return typedFiles(text, table).length > 0 || core.written_out(text, table);
+};
 // `text` with its Chinese characters written out as it goes in at `from` of a print document's text; the files it needs
 // are fetched first.
 async function hanText(text, from) {
   if (!core || doc.kind === "braille") return text;
   try {
-    for (const name of typedFiles(text)) {
+    const table = (await documentFile())?.tables?.[0] ?? "";
+    for (const name of typedFiles(text, table)) {
       core.import_add_file(name, await fetchBytes(`tables/${name}`));
       typedLoaded.add(name);
     }
-    const before = editorText()[from - 1];
-    const table = (await documentFile())?.tables?.[0] ?? "";
-    return core.han_text(text, JSON.stringify(wordOptions(table)), from === 0 || before === " " || before === "\n");
+    return core.han_text(text, JSON.stringify(wordOptions(table)), from);
   } catch {
     return text;
   }
@@ -2148,6 +2152,25 @@ function fileLocationsEnabling(d) {
   update();
   d.get(10)?.addEventListener("change", update);
   d.get(14)?.addEventListener("input", update);
+}
+
+// The samples of Global, Import Options (1037): a link in a page (11, its text not the address; the dialog's 16, its
+// text the address) and what each is written as (13, 18) with the action chosen (7) and Remove Duplicates (8), which
+// counts only with both the text and the address.
+function hyperlinkSamples(d) {
+  const address = "www.example.com";
+  const text = tr("our site");
+  d.setText(11, `<a href="${address}">${text}</a>`);
+  const update = () => {
+    const action = d.get(7)?.selectedIndex ?? 2;
+    d.enable(8, action === 2);
+    const written = (text, one) => (action === 0 ? address : action === 1 ? text : one ? address : `${text} (${address})`);
+    d.setText(13, written(text, false));
+    d.setText(18, written(address, d.checked(8)));
+  };
+  update();
+  d.get(7)?.addEventListener("change", update);
+  d.get(8)?.addEventListener("change", update);
 }
 
 // The dialog's controls set from the kept settings, or their defaults.
@@ -9136,6 +9159,7 @@ const COMMANDS = {
         d.setItems(7, [mark("URLs Only"), mark("Text Only"), mark("Both Text and URLs"), mark("Structured Hyperlinks")], 2);
         d.setItems(23, [mark("Mark with asterisk (*)"), mark("Ignore"), mark("Output Unicode value")], 0);
       },
+      after: hyperlinkSamples,
     }),
   // The indent (16): a unit typed after the number chooses Centimeters ("c") or Inches ("i" or a double quote).
   3114: () =>

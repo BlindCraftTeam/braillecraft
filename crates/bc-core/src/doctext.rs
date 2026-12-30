@@ -102,6 +102,21 @@ pub struct Shown {
 }
 
 impl Shown {
+    /// The character text put in at `at` goes in after, across a code for a font or a raised or lowered part; None at the
+    /// start of a line or of the document, and after a code that begins something of its own.
+    pub fn char_before(&self, at: usize) -> Option<char> {
+        let mut at = at;
+        let chars: Vec<char> = self.text.chars().take(at).collect();
+        while let Some(&(from, to)) = self.codes.iter().find(|c| c.1 == at) {
+            let name: String = chars.get(from + 1..to.saturating_sub(1))?.iter().collect();
+            if !crate::han_marks::goes_on(&name) {
+                return None;
+            }
+            at = from;
+        }
+        at.checked_sub(1).and_then(|i| chars.get(i).copied()).filter(|c| *c != '\n')
+    }
+
     /// Text with no codes.
     pub fn plain(text: &str) -> Shown {
         Shown { text: text.to_string(), ..Shown::default() }

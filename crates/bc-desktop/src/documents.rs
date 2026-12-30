@@ -741,8 +741,8 @@ pub fn area_char(key: u64, unicode: i32, _mods: i32) {
         if let Some(i) = a.index_of(key) {
             // In a braille document a capital is its cell's letter.
             let c = if a.docs[i].kind == DocKind::Braille { bc_core::edit_rules::cell_character(c, &a.encoding().cell_chars()) } else { c };
-            // Chinese characters in a print document wait for the rest of what the input method hands over.
-            if a.docs[i].kind != DocKind::Braille && bc_core::import_chain::has_han(&c.to_string()) {
+            // Chinese characters and marks in a print document wait for the rest of what the input method hands over.
+            if a.docs[i].kind != DocKind::Braille && !c.is_ascii() && bc_core::import_chain::is_written_out(&c.to_string(), &crate::commands::han_options(&a.docs[i])) {
                 if HAN_TYPED.with(|h| h.borrow().0 != key) {
                     type_han_in(a);
                 }
@@ -786,7 +786,7 @@ fn type_han_in(a: &mut app::App) {
     }
     if let Some(i) = a.index_of(key) {
         let text = crate::commands::han_written(&text, &a.docs[i]);
-        let put = crate::commands::with_letter_map(&text, |map| Shown::marked(&bc_core::edit_rules::letters(&text, map)));
+        let put = crate::commands::with_letter_map(&text, |map| bc_core::edit_rules::letters(&text, map));
         type_in(a, i, &put);
     }
 }

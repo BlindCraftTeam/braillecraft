@@ -47,6 +47,17 @@ pub enum Value {
 thread_local! {
     /// The items of list boxes shown in the interface language: the English one by the box and the text shown.
     static OWN_ITEMS: RefCell<HashMap<(usize, String), String>> = RefCell::default();
+    /// The texts of each filled list in the order they were given, by the box: a box that sorts shows another order.
+    static GIVEN_ITEMS: RefCell<HashMap<usize, Vec<String>>> = RefCell::default();
+}
+
+/// Where the item at `index` of the items a box was filled with stands in the box, which may have sorted them.
+fn place_in_box(box_: usize, index: u32, count: u32, text: impl Fn(u32) -> Option<String>) -> u32 {
+    let given = GIVEN_ITEMS.with_borrow(|given| given.get(&box_)?.get(index as usize).cloned());
+    match given {
+        Some(t) if text(index).as_ref() != Some(&t) => (0..count).find(|n| text(*n).as_ref() == Some(&t)).unwrap_or(index),
+        _ => index,
+    }
 }
 
 /// The program's own first items of lists that otherwise hold names (setups, embosser models, styles).
@@ -796,6 +807,7 @@ impl Dlg {
             own.retain(|(b, _), _| *b != box_);
             own.extend(shown.iter().zip(english).filter(|(s, e)| s != *e).map(|(s, e)| ((box_, s.clone()), e.to_string())));
         });
+        GIVEN_ITEMS.with_borrow_mut(|given| given.insert(box_, shown.clone()));
         let items: Vec<&str> = shown.iter().map(String::as_str).collect();
         let chosen = selected.and_then(|s| items.get(s as usize));
         if let Some(w) = self.win(cid) {
@@ -827,19 +839,29 @@ impl Dlg {
         items.iter().position(|i| *i == t)
     }
 
+    /// The place of the chosen item in the items the box was filled with (a box may sort them), else in the box.
     pub fn selection(&self, cid: i32) -> Option<u32> {
         let w = self.win(cid)?;
-        if let Some(l) = w.as_widget::<ListBox>() {
-            l.get_selection()
+        let (at, text) = if let Some(l) = w.as_widget::<ListBox>() {
+            (l.get_selection()?, l.get_string_selection())
         } else {
-            w.as_widget::<Choice>()?.get_selection()
-        }
+            let c = w.as_widget::<Choice>()?;
+            (c.get_selection()?, c.get_string_selection())
+        };
+        let given = GIVEN_ITEMS.with_borrow(|given| {
+            let items = given.get(&(w.handle_ptr() as usize))?;
+            let text = text?;
+            // Two items may have the same text: where nothing was sorted, the place in the box is the one given.
+            if items.get(at as usize) == Some(&text) { None } else { items.iter().position(|i| *i == text) }
+        });
+        Some(given.map_or(at, |i| i as u32))
     }
 
     /// Whether item `index` of a list that takes several choices is chosen.
     pub fn is_selected(&self, cid: i32, index: u32) -> bool {
         let Some(l) = self.win(cid).and_then(|w| w.as_widget::<ListBox>()) else { return false };
-        unsafe { wxdragon_sys::wxd_ListBox_IsSelected(l.handle_ptr().cast(), index as i32) }
+        let place = place_in_box(l.handle_ptr() as usize, index, l.get_count(), |n| l.get_string(n));
+        unsafe { wxdragon_sys::wxd_ListBox_IsSelected(l.handle_ptr().cast(), place as i32) }
     }
 
     /// The chosen item's text; None when nothing is chosen (wxWidgets answers an empty text then).
@@ -871,13 +893,14 @@ impl Dlg {
         }
     }
 
+    /// Chooses the item at `index` of the items the box was filled with (a box may sort them).
     pub fn select(&self, cid: i32, index: u32) {
-        if let Some(w) = self.win(cid) {
-            if let Some(l) = w.as_widget::<ListBox>() {
-                l.set_selection(index, true);
-            } else if let Some(c) = w.as_widget::<Choice>() {
-                c.set_selection(index);
-            }
+        let Some(w) = self.win(cid) else { return };
+        let box_ = w.handle_ptr() as usize;
+        if let Some(l) = w.as_widget::<ListBox>() {
+            l.set_selection(place_in_box(box_, index, l.get_count(), |n| l.get_string(n)), true);
+        } else if let Some(c) = w.as_widget::<Choice>() {
+            c.set_selection(place_in_box(box_, index, c.get_count(), |n| c.get_string(n)));
         }
     }
 
@@ -1081,6 +1104,9 @@ impl Dlg {
     }
 
     pub fn destroy(self) {
+        let boxes: Vec<usize> = self.controls().iter().filter_map(|(c, _)| Some(self.win(*c)?.handle_ptr() as usize)).collect();
+        OWN_ITEMS.with_borrow_mut(|own| own.retain(|(b, _), _| !boxes.contains(b)));
+        GIVEN_ITEMS.with_borrow_mut(|given| given.retain(|b, _| !boxes.contains(b)));
         self.dialog.destroy();
     }
 }

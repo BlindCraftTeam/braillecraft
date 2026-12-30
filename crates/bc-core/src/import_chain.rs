@@ -21,6 +21,7 @@
 //! text as it was.
 
 use crate::braide;
+use crate::edit_rules::SYLLABLE;
 use crate::rule_script::RuleScript;
 
 /// What the chain reads by name: the import scan tables (tables/scan) and the rule scripts (tables/rule-scripts).
@@ -435,7 +436,7 @@ fn run_steps(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut dy
             for name in ["word-tags.rules", "word-entities.rules", "word-chars.rules", "word-elements.rules", "sgml-spaces.rules", "word-emphasis.rules", "word-codes.rules"] {
                 run_script(files, name, &mut text, &mut out.errors, progress);
             }
-            text = unimap(text, *unknown, files, &mut out.errors, progress);
+            text = unimap(marks_written(text, opt), *unknown, files, &mut out.errors, progress);
             han_script(files, &mut text, &mut out.errors, opt, progress);
             text = quotes_to_internal(&text, None, *unknown);
             progress("utf8dusci", text.len());
@@ -465,7 +466,7 @@ fn run_steps(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut dy
             match crate::hwp::import(bytes, &opt.styles) {
                 Ok(text) => {
                     progress("hwp", text.len());
-                    let mut text = unimap(text, *unknown, files, &mut out.errors, progress);
+                    let mut text = unimap(marks_written(text, opt), *unknown, files, &mut out.errors, progress);
                     han_script(files, &mut text, &mut out.errors, opt, progress);
                     text = quotes_to_internal(&text, None, *unknown);
                     progress("utf8dusci", text.len());
@@ -619,13 +620,13 @@ fn run_steps(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut dy
     let mut text = match recipe {
         // Coded text is decoded straight from the file's bytes.
         Recipe::CodedText(opt, page, unknown) => {
-            let text = han_lines(crate::codepages::decode_file(page, bytes), files, opt, &mut out.errors);
+            let text = han_lines(crate::codepages::decode_file(page, bytes), files, opt, &mut out.errors).replace(SYLLABLE, WORD_SYLLABLE);
             coded_text_bytes(text.as_bytes(), "UTF-8", *unknown)
         }
         Recipe::FormattedText(opt, page, _) => {
             let text = crate::pdf_import::compose(&crate::codepages::decode_file(page, bytes));
             line_paragraphs = lines_are_paragraphs(&text);
-            han_lines(if line_paragraphs { text } else { paragraphs_apart(text) }, files, opt, &mut out.errors).into_bytes()
+            han_lines(if line_paragraphs { text } else { paragraphs_apart(text) }, files, opt, &mut out.errors).replace(SYLLABLE, WORD_SYLLABLE).into_bytes()
         }
         _ => bytes.to_vec(),
     };
@@ -691,7 +692,7 @@ fn run_steps(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut dy
             scan(PRINT_SCAN, &mut text, &mut out.errors, progress);
         }
         Recipe::Pdf(opt, unknown) => {
-            text = unimap(text, *unknown, files, &mut out.errors, progress);
+            text = unimap(marks_written(text, opt), *unknown, files, &mut out.errors, progress);
             han_script(files, &mut text, &mut out.errors, opt, progress);
             text = crate::pdf_import::compose(&String::from_utf8_lossy(&text)).into_bytes();
             progress("composed letters", text.len());
@@ -753,6 +754,10 @@ fn run_steps(bytes: &[u8], recipe: &Recipe, files: &dyn Files, progress: &mut dy
     }
     if matches!(recipe, Recipe::FormattedBraille(_)) {
         nemeth(files, &mut text, &mut out.errors, false, progress);
+    }
+    // The steps above leave codes out of a plain text, so the syllables' code comes in after them.
+    if matches!(recipe, Recipe::CodedText(..) | Recipe::FormattedText(..)) {
+        text = with_syllable_codes(text);
     }
     out.text = text;
     out
@@ -994,7 +999,7 @@ fn sgml_tail(
     for name in scripts {
         run_script(files, name, &mut text, &mut out.errors, progress);
     }
-    text = unimap(text, unknown, files, &mut out.errors, progress);
+    text = unimap(marks_written(text, opt), unknown, files, &mut out.errors, progress);
     han_script(files, &mut text, &mut out.errors, opt, progress);
     // utf8dusci: the quotes classed by their neighbours, with the recipe's apostrophe override if any.
     text = quotes_to_internal(&text, apostrophe, unknown);
@@ -1053,7 +1058,7 @@ fn docx(bytes: &[u8], opt: &crate::word::Options, map: &str, unknown: u8, files:
 /// The Word recipes from the character map on (imp-docx, and imp-doc without the kana script, spec B20.1).
 fn word_tail(text: Vec<u8>, opt: &crate::word::Options, unknown: u8, kana: bool, files: &dyn Files, out: &mut Imported, progress: &mut dyn FnMut(&str, usize)) {
     let script = |name: &str, text: &mut Vec<u8>, errors: &mut Vec<String>, progress: &mut dyn FnMut(&str, usize)| run_script(files, name, text, errors, progress);
-    let mut text = unimap(text, unknown, files, &mut out.errors, progress);
+    let mut text = unimap(marks_written(text, opt), unknown, files, &mut out.errors, progress);
     han_script(files, &mut text, &mut out.errors, opt, progress);
     if kana {
         script("word-kana.rules", &mut text, &mut out.errors, progress);
@@ -1164,9 +1169,11 @@ fn math_tail(mut text: Vec<u8>, opt: &crate::word::Options, ref_pages: bool, fil
 /// Korean 3, Zhuyin 6, any other value 4.
 pub fn han_start_state(text: &[u8], opt: &crate::word::Options) -> i32 {
     let all = String::from_utf8_lossy(text);
-    if !has_han(&all) {
-        return 1;
-    }
+    if has_han(&all) { han_language(&all, opt) } else { 1 }
+}
+
+/// The state for the language of a text, with or without Chinese characters (`han_start_state`).
+fn han_language(all: &str, opt: &crate::word::Options) -> i32 {
     let mut language = opt.han_language;
     if opt.han_auto {
         // BrailleCraft's own: a text with kana among its characters is Japanese and one with more Hangul than Chinese
@@ -1191,6 +1198,15 @@ pub fn han_start_state(text: &[u8], opt: &crate::word::Options) -> i32 {
         3 => 3,
         4 => 6,
         _ => 4,
+    }
+}
+
+/// The text with its full-width marks written as the ones a braille table knows (han_marks::marks), before the character
+/// map, which knows no language.
+fn marks_written(text: Vec<u8>, opt: &crate::word::Options) -> Vec<u8> {
+    match std::str::from_utf8(&text) {
+        Ok(t) if t.contains(|c| matches!(c, '\u{3000}'..='\u{301f}')) => crate::han_marks::marks(t, han_language(t, opt), None).into_bytes(),
+        _ => text,
     }
 }
 
@@ -1223,12 +1239,48 @@ fn han_script(
 const JAPANESE: i32 = 2;
 const KOREAN: i32 = 3;
 
+/// The code before a Cantonese syllable as the rules write it, the way a Word document holds a code typed in its text.
+const WORD_SYLLABLE: &str = "[[*skn0*]]";
+
+fn with_syllable_codes(text: Vec<u8>) -> Vec<u8> {
+    let mark = WORD_SYLLABLE.as_bytes();
+    if !text.windows(mark.len()).any(|w| w == mark) {
+        return text;
+    }
+    let mut out = Vec::with_capacity(text.len());
+    let mut rest = text.as_slice();
+    while let Some(b) = rest.first() {
+        if rest.starts_with(mark) {
+            out.extend_from_slice(SYLLABLE.as_bytes());
+            rest = &rest[mark.len()..];
+            // The character map has made the raised number of the tone a power by now.
+            let letters = rest.iter().take_while(|b| b.is_ascii_lowercase()).count();
+            if let [0x1c, b'p', b's', 0x1f, tone @ b'1'..=b'6', 0x1c, b'p', b'e', 0x1f, ..] = &rest[letters..] {
+                out.extend_from_slice(&rest[..letters]);
+                let raised = ['\u{b9}', '\u{b2}', '\u{b3}', '\u{2074}', '\u{2075}', '\u{2076}'][usize::from(tone - b'1')];
+                out.extend(crate::internal::encode_lossy(&raised.to_string(), b'*'));
+                rest = &rest[letters + 9..];
+            }
+        } else {
+            out.push(*b);
+            rest = &rest[1..];
+        }
+    }
+    out
+}
+
 /// The Han script over `text` from `state`. A Korean text's characters are first written with the readings the script
 /// gives them, one reading each and no spaces inside a word (hanja.rs); `before` is the character the text goes in
 /// after, if it is known.
 fn han_run(text: &[u8], before: Option<char>, state: i32, script: &mut RuleScript) -> Result<Vec<u8>, crate::rule_script::ScriptError> {
+    script.only_state(state);
     if state != KOREAN {
-        return script.run_from(text, state);
+        // The Cantonese rules put a code before each syllable, as a Word document holds one typed in its text: a code in
+        // every kind of file, and whatever is chosen for the codes a document's writer typed.
+        let words = matches!(state, 4 | 6);
+        let ready = if words { crate::han_marks::with_word_spaces(&String::from_utf8_lossy(text), before).into_bytes() } else { text.to_vec() };
+        let written = script.run_from(&ready, state)?;
+        return Ok(if words { crate::han_marks::without_joined(&String::from_utf8_lossy(&written)).into_bytes() } else { with_syllable_codes(written) });
     }
     let text = String::from_utf8_lossy(text);
     let mut each: Vec<char> = text.chars().filter(|c| crate::hanja::is_hanja(*c)).collect();
@@ -1319,7 +1371,7 @@ fn paragraphs_apart(text: String) -> String {
 /// A text file's Chinese characters written out as those of the other files are, each line with the room it begins
 /// with. BrailleCraft's own: the original puts "*" for each.
 fn han_lines(text: String, files: &dyn Files, opt: &crate::word::Options, errors: &mut Vec<String>) -> String {
-    if !has_han(&text) {
+    if !is_written_out(&text, opt) {
         return text;
     }
     let mut script = match files.rule_script(HAN_SCRIPT) {
@@ -1329,13 +1381,13 @@ fn han_lines(text: String, files: &dyn Files, opt: &crate::word::Options, errors
             return text;
         }
     };
-    let state = han_start_state(text.as_bytes(), opt);
+    let state = han_language(&text, opt);
     let mut out = String::with_capacity(text.len() * 2);
     for line in text.split_inclusive('\n') {
         let words = line.trim_start();
         // The space the wide characters take has no other sign.
         out.push_str(&line[..line.len() - words.len()].replace('\u{3000}', "  "));
-        out.push_str(&han_from(words, state, &mut script, true));
+        out.push_str(&han_from(words, state, &mut script, None));
     }
     if state == JAPANESE {
         kanji_notice(&out, errors);
@@ -1351,23 +1403,30 @@ pub fn has_han(text: &str) -> bool {
     text.chars().any(|c| ('\u{3400}'..='\u{9fff}').contains(&c))
 }
 
-/// Typed or pasted text with its Chinese characters written as an imported file's are: the Han script (`script`,
-/// the rule script `HAN_SCRIPT`, which the caller keeps loaded: reading it takes part of a second) from the state
-/// `han_start_state` gives, so Pinyin for Mandarin. The script puts a space before each word; the one that would
-/// stand after a space or at a line's start is left out, as the import's space rules do, and so is the one at the
-/// text's own start when `after_break` says the text goes in after a space, at a line's start or at the document's.
-/// Text with none of these characters, and text the script fails on, comes back as it is. (The owner's choice of
-/// 2026-12-28; the reference puts "*" for each.)
-pub fn han_written(text: &str, opt: &crate::word::Options, script: &mut RuleScript, after_break: bool) -> String {
-    han_from(text, han_start_state(text.as_bytes(), opt), script, after_break)
+/// Whether typed or pasted text, or a text file's, has something `han_written` writes out.
+pub fn is_written_out(text: &str, opt: &crate::word::Options) -> bool {
+    text.chars().any(|c| crate::han_marks::is_written_out(c, if opt.han_auto { &opt.forward_table } else { "" }))
 }
 
-fn han_from(text: &str, state: i32, script: &mut RuleScript, after_break: bool) -> String {
-    if !has_han(text) {
+/// Typed or pasted text with its Chinese characters written as an imported file's are: the Han script (`script`,
+/// the rule script `HAN_SCRIPT`, which the caller keeps loaded: reading it takes part of a second) from the state
+/// `han_start_state` gives, so Pinyin for Mandarin, and full-width marks as `han_marks::marks` gives them. `before` is
+/// the character the text goes in after, None at a line's start. The script puts a space before each word; the one that
+/// would stand after a space, after an opening mark or at a line's start is left out.
+/// Text with none of these characters, and text the script fails on, comes back as it is. (The owner's choice of
+/// 2026-12-28; the reference puts "*" for each.)
+pub fn han_written(text: &str, opt: &crate::word::Options, script: &mut RuleScript, before: Option<char>) -> String {
+    if !is_written_out(text, opt) {
         return text.to_string();
     }
-    // Text put in after a character that is not a space goes on with that word.
-    let before = (!after_break).then_some('\u{ac00}');
+    han_from(text, han_language(text, opt), script, before)
+}
+
+fn han_from(text: &str, state: i32, script: &mut RuleScript, before: Option<char>) -> String {
+    let text = &crate::han_marks::marks(text, state, before);
+    if !has_han(text) {
+        return if matches!(state, 4 | 6) { crate::han_marks::with_word_spaces(text, before) } else { text.to_string() };
+    }
     let mut out = match han_run(text.as_bytes(), before, state, script).map(String::from_utf8) {
         Ok(Ok(t)) => t,
         _ => return text.to_string(),
@@ -1378,7 +1437,7 @@ fn han_from(text: &str, state: i32, script: &mut RuleScript, after_break: bool) 
     if !text.contains("\n ") {
         out = out.replace("\n ", "\n");
     }
-    if after_break && !text.starts_with(' ') && out.starts_with(' ') {
+    if crate::han_marks::begins_word(before) && !text.starts_with(' ') && out.starts_with(' ') {
         out.remove(0);
     }
     out
@@ -1601,24 +1660,54 @@ pub(crate) mod tests {
         let mut script = Shipped.rule_script(HAN_SCRIPT).unwrap();
         // The loaded script serves call after call.
         for _ in 0..2 {
-            assert_eq!(han_written("\u{4f60}\u{597d}", &mandarin, &mut script, false), " n\u{1d0}h\u{1ce}o");
-            assert_eq!(han_written("\u{4f60}\u{597d}", &mandarin, &mut script, true), "n\u{1d0}h\u{1ce}o");
-            assert_eq!(han_written("ab\u{4f60}\u{597d}\u{4e2d}\u{6587} cd", &mandarin, &mut script, false), "ab n\u{1d0}h\u{1ce}o zh\u{14d}ngw\u{e9}n cd");
-            assert_eq!(han_written("ab \u{4f60}\u{597d}", &mandarin, &mut script, false), "ab n\u{1d0}h\u{1ce}o");
-            assert_eq!(han_written("x\n\u{4e2d}\ny", &mandarin, &mut script, false), "x\nzh\u{f2}ng\ny");
+            assert_eq!(han_written("\u{4f60}\u{597d}", &mandarin, &mut script, Some('a')), " n\u{1d0}h\u{1ce}o");
+            assert_eq!(han_written("\u{4f60}\u{597d}", &mandarin, &mut script, None), "n\u{1d0}h\u{1ce}o");
+            assert_eq!(han_written("ab\u{4f60}\u{597d}\u{4e2d}\u{6587} cd", &mandarin, &mut script, Some('a')), "ab n\u{1d0}h\u{1ce}o zh\u{14d}ngw\u{e9}n cd");
+            assert_eq!(han_written("ab \u{4f60}\u{597d}", &mandarin, &mut script, Some('a')), "ab n\u{1d0}h\u{1ce}o");
+            assert_eq!(han_written("x\n\u{4e2d}\ny", &mandarin, &mut script, Some('a')), "x\nzh\u{14d}ng\ny");
         }
         let at = std::time::Instant::now();
-        han_written("\u{4e2d}", &mandarin, &mut script, false);
+        han_written("\u{4e2d}", &mandarin, &mut script, Some('a'));
         assert!(at.elapsed().as_millis() < 200, "{:?}", at.elapsed());
-        assert_eq!(han_written("abc", &mandarin, &mut script, true), "abc");
+        assert_eq!(han_written("abc", &mandarin, &mut script, None), "abc");
+        // The common reading of a character by itself, \u{fc} kept after n and l, and an apostrophe before a syllable
+        // that starts with a vowel.
+        for (han, pinyin) in [
+            ("他说中国人都好。", "tā shuō zhōngguórén dōu hǎo."),
+            ("女儿旅行", "nǚ'ér lǚxíng"),
+            ("绿色法律", "lǜsè fǎlǜ"),
+            ("方案", "fāng'àn"),
+            ("花儿", "huār"),
+        ] {
+            assert_eq!(han_written(han, &mandarin, &mut script, None), pinyin);
+        }
+        let taiwan = crate::word::Options { han_auto: true, forward_table: "zhtwcp".into(), ..mandarin.clone() };
+        assert_eq!(han_written("女儿", &taiwan, &mut script, None), "ㄋㄩˇㄦˊ");
         // Every character of the Pinyin is one a document holds.
-        assert!(han_written("\u{4f60}\u{597d}\u{4e2d}\u{6587}", &mandarin, &mut script, false).chars().all(|c| crate::internal::code_of(c).is_some()));
+        assert!(han_written("\u{4f60}\u{597d}\u{4e2d}\u{6587}", &mandarin, &mut script, Some('a')).chars().all(|c| crate::internal::code_of(c).is_some()));
         // Korean words stay whole, each character with one reading.
         let korean = crate::word::Options { han_language: 3, ..mandarin.clone() };
-        assert_eq!(han_written("\u{9ede}\u{5b57}", &korean, &mut script, false), "\u{110c}\u{1165}\u{11b7}\u{110c}\u{1161}");
-        assert_eq!(han_written("\u{4e0d}\u{53ef}\u{80fd}", &korean, &mut script, true), "\u{1107}\u{116e}\u{11af}\u{1100}\u{1161}\u{1102}\u{1173}\u{11bc}");
-        let cantonese = crate::word::Options { han_language: 1, ..mandarin };
-        assert_ne!(han_written("\u{4e2d}", &cantonese, &mut script, false), "\u{4e2d}");
+        assert_eq!(han_written("\u{9ede}\u{5b57}", &korean, &mut script, Some('a')), "\u{110c}\u{1165}\u{11b7}\u{110c}\u{1161}");
+        assert_eq!(han_written("\u{4e0d}\u{53ef}\u{80fd}", &korean, &mut script, None), "\u{1107}\u{116e}\u{11af}\u{1100}\u{1161}\u{1102}\u{1173}\u{11bc}");
+        // A character with no reading stays, whatever language was read before.
+        let read = |language: u8, text: &str, script: &mut RuleScript| {
+            han_written(text, &crate::word::Options { han_language: language, ..mandarin.clone() }, script, None)
+        };
+        assert_eq!(read(3, "\u{4f60}\u{597d}", &mut script), "\u{4f60}\u{1112}\u{1169}");
+        assert_eq!(read(2, "\u{4f60}\u{597d}", &mut script), "\u{4f60}\u{597d}");
+        // Cantonese: a code before each syllable, in what is typed and in every kind of file.
+        let cantonese = read(1, "\u{4f60}\u{597d} a", &mut script);
+        assert_eq!(cantonese, "\u{1c}skn0\u{1f}nei\u{2075}\u{1c}skn0\u{1f}hou\u{b2} a");
+        for put in [crate::edit_rules::letters(&cantonese, None), crate::edit_rules::pasted(&cantonese, None, None)] {
+            assert_eq!((put.text.as_str(), put.codes.len()), ("[skn0]nei\u{2075}[skn0]hou\u{b2} a", 2));
+        }
+        assert_eq!(read(0, "\u{4f60}\u{597d}", &mut script), "n\u{1d0}h\u{1ce}o");
+        let opt = crate::word::Options { han_auto: false, han_language: 1, codes: false, ..crate::word::Options::default() };
+        let page = "<html><body><p>\u{4f60}\u{597d} a</p></body></html>";
+        for (file, recipe) in [("\u{4f60}\u{597d} a", Recipe::FormattedText(opt.clone(), "UTF-8".into(), 0)), ("\u{4f60}\u{597d} a", Recipe::CodedText(opt.clone(), "UTF-8".into(), 0)), (page, Recipe::Html(opt.clone(), 0))] {
+            let text = crate::internal::decode(&run(file.as_bytes(), &recipe, &Shipped).text);
+            assert!(text.contains("\u{1c}skn0\u{1f}nei") && !text.contains("[["), "{text:?}");
+        }
     }
 
     /// Every sample Word document (BC_DOCX_SAMPLES) goes through the whole recipe with the default map and every

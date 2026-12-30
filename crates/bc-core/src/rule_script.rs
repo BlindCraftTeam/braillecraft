@@ -42,6 +42,8 @@ struct Rule {
     mark: u8,
     /// A start-of-input or end-of-input rule.
     special: bool,
+    /// The state whose file gave it (1 to 10), or 0.
+    file: i32,
 }
 
 /// What one line of a script holds.
@@ -161,6 +163,7 @@ fn parse_line(line: &[u8], default_state: i32, default_next: i32) -> Result<Pars
             next,
             mark,
             special,
+            file: 0,
         })
     };
     Ok(Parsed { line: parsed, line_in, line_out })
@@ -196,6 +199,8 @@ pub struct RuleScript {
     lists: Vec<Vec<Rule>>,
     /// Files of further rules waiting for their state (1 to 10).
     waiting: [Option<(String, i32, i32)>; 10],
+    /// Those that were read, their state having come.
+    read: [Option<(String, i32, i32)>; 10],
     line_in: bool,
     line_out: bool,
     folder: Option<PathBuf>,
@@ -218,6 +223,7 @@ impl RuleScript {
         let mut s = RuleScript {
             lists: vec![Vec::new(); 258],
             waiting: Default::default(),
+            read: Default::default(),
             line_in: false,
             line_out: false,
             folder: folder.map(Path::to_path_buf),
@@ -296,10 +302,24 @@ impl RuleScript {
             if let Some((name, s, n)) = self.waiting[(state - 1) as usize].take() {
                 let mut rules = Vec::new();
                 self.load_file(&name, s, n, &mut rules)?;
+                rules.iter_mut().for_each(|r| r.file = state);
                 self.place(rules);
+                self.read[(state - 1) as usize] = Some((name, s, n));
             }
         }
         Ok(())
+    }
+
+    /// Puts back the files read for other states than `state`, so a script kept for run after run gives what a new one
+    /// gives: a file may hold rules for every state (the Pinyin one does).
+    pub fn only_state(&mut self, state: i32) {
+        for n in (1..=10).filter(|n| *n != state) {
+            let slot = (n - 1) as usize;
+            if let Some(file) = self.read[slot].take() {
+                self.waiting[slot] = Some(file);
+                self.lists.iter_mut().for_each(|l| l.retain(|r| r.file != n));
+            }
+        }
     }
 
     /// Runs the script over `input` (spec 20, "Run"), starting in state 1.

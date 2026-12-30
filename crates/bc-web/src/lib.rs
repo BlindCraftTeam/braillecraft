@@ -1271,9 +1271,9 @@ pub fn editor_paste(text: &str, cells: &str) -> String {
 /// `import_add_file` first (they are among `import_file_names`): the Chinese rule files `han_text` reads, and the
 /// character map for characters no saved document has a code for.
 #[wasm_bindgen]
-pub fn typed_file_names(text: &str) -> Vec<String> {
+pub fn typed_file_names(text: &str, table: &str) -> Vec<String> {
     let mut names = Vec::new();
-    if bc_core::import_chain::has_han(text) {
+    if written_out(text, table) {
         let scripts = ["han-japanese.rules", "han-korean.rules", "han-pinyin.rules", "han-cantonese.rules", "han-zhuyin.rules"];
         names.extend(scripts.iter().chain([&bc_core::import_chain::HAN_SCRIPT]).map(|n| format!("rule-scripts/{n}")));
     }
@@ -1303,24 +1303,36 @@ thread_local! {
     static LETTER_MAP: std::cell::RefCell<Option<bc_core::unimap::UniMap>> = const { std::cell::RefCell::new(None) };
 }
 
+/// Whether text typed into a print document has something `han_text` writes out, by the document's print-to-braille
+/// `table`.
+#[wasm_bindgen]
+pub fn written_out(text: &str, table: &str) -> bool {
+    let opt = bc_core::word::Options { forward_table: table.to_string(), ..bc_core::word::Options::default() };
+    bc_core::import_chain::is_written_out(text, &opt)
+}
+
 /// Text typed or pasted into a print document with its Chinese characters written out as a file's are when it is
 /// opened (bc_core::import_chain::han_written): `options` is the Word importer's settings as JSON (the Han script's
-/// two settings and the document's print-to-braille table are read), `after_break` says the text goes in after a
-/// space, at a line's start or at the document's. The text as it is while the rule files are not there.
+/// two settings and the document's print-to-braille table are read), `at` is the UTF-16 place in the editor's text it goes
+/// in at. The text as it is while the rule files are not there.
 #[wasm_bindgen]
-pub fn han_text(text: &str, options: &str, after_break: bool) -> String {
+pub fn han_text(text: &str, options: &str, at: u32) -> String {
     use bc_core::import_chain::{self, Files};
     let Ok(opt) = serde_json::from_str::<bc_core::word::Options>(options) else { return text.to_string() };
-    if !import_chain::has_han(text) {
+    if !import_chain::is_written_out(text, &opt) {
         return text.to_string();
     }
+    let before = EDITOR.with(|e| {
+        let doc = &e.borrow().shown;
+        doc.char_before(char_pos(&doc.text, at))
+    });
     HAN_SCRIPT.with(|s| {
         let mut s = s.borrow_mut();
         if s.is_none() {
             *s = Fetched.rule_script(import_chain::HAN_SCRIPT).ok();
         }
         match s.as_mut() {
-            Some(script) => import_chain::han_written(text, &opt, script, after_break),
+            Some(script) => import_chain::han_written(text, &opt, script, before),
             None => text.to_string(),
         }
     })
@@ -1334,10 +1346,9 @@ pub fn han_text(text: &str, options: &str, after_break: bool) -> String {
 pub fn cell_text(text: &str, cells: &str) -> String {
     match cell_chars(cells) {
         Some(cells) => text.chars().map(|c| bc_core::internal::held(bc_core::edit_rules::cell_character(c, &cells))).collect(),
-        None if !bc_core::edit_rules::needs_map(text) => text.to_string(),
+        None if !bc_core::edit_rules::needs_map(text) && !text.contains(bc_core::edit_rules::SYLLABLE) => text.to_string(),
         None => {
-            let mut put = Shown::default();
-            with_letter_map(|map| text.chars().for_each(|c| put.push(&bc_core::edit_rules::letter(c, map))));
+            let put = with_letter_map(|map| bc_core::edit_rules::letters(text, map));
             let shown = put.text.clone();
             EDITOR.with(|e| remember(&mut e.borrow_mut(), put));
             shown

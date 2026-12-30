@@ -85,6 +85,8 @@ set x4 = "\xb2" "1" | "\xa0" | "\xb3" "~" | "\xb2" "3" | "\x85" | "\xb2" "C" | "
 set x5 = "\xb5" | @x4 | c07 @x4 | c07 c07 @x4 | c07 c07 c07 @x4 | " " "d" "e" " "
 set x6 = "\xb2" "C" | "\x82" | "\xb2" "K" | "\xb2" "E" | "\x8a" | "e"
 set x7 = @x6 "n" | @x6 "r" | @x6 "i"
+# An apostrophe that parts two syllables of a word (xi'an) stands before one of these and takes no cell.
+set syllable = "\xb2" "1" | "\xa0" | "\xb3" "~" | "\xb2" "3" | "\x85" | "a" | "\xb2" "C" | "\x82" | "\xb2" "K" | "\xb2" "E" | "\x8a" | "e" | "\xb2" "}" | "\xa2" | "\xb3" "\x82" | "\xb2" "\x7f" | "\x95" | "o"
 
 result 1
 result 2 when !s1 !s10 !s27 then set s1 clear s2
@@ -284,6 +286,7 @@ result 195
 result 196
 result 197
 result 198
+result 199 when s2 !s10 then clear s1 set s2 clear s5
 
 char "\x01" default "," rules 1 then clear s1 clear s2
 char "\x02" default "^" rules 4
@@ -303,7 +306,7 @@ char "#" default "#" rules 74 then clear s2
 char "$" default "$" rules 75 then clear s1 clear s2
 char "%" default "%" rules 76 then clear s1 clear s2
 char "&" default "&" rules 77 then clear s1 clear s2
-char "'" default "'" rules 78 then clear s1 clear s2
+char "'" default "'" rules 1400 then clear s1 clear s2
 char "(" default "(" rules 79 then clear s1 clear s2
 char ")" default ")" rules 81 then clear s1 clear s2
 char "*" default "*" rules 82 then clear s1 clear s2
@@ -909,7 +912,7 @@ node 461 "" none result 20 consume 3 -> "j" level 1
 node 462 "\xb3\x80" none result 22 consume 3 -> "j'" next 464
 node 463 "\x80" none result 20 consume 3 -> "j" level 1
 node 464 "i" none result 22 consume 2 -> "j" next 465
-node 465 "" none result 26 consume 1 -> "j" next 466
+node 465 "" short-set @x1 result 26 consume 1 -> "j" next 466
 node 466 "" none result 32 consume 1 -> "r" end
 node 467 "" short-set @x5 result 10 consume 0 -> "" next 468
 node 468 "" none result 11 consume 1 -> "s" next 469
@@ -1820,7 +1823,7 @@ node 1372 "@" none result 36 consume 2 -> "-" next 1373
 node 1373 "A" none result 36 consume 2 -> "-" next 1374
 node 1374 "C" none result 36 consume 2 -> "--" next 1375
 node 1375 "D" none result 36 consume 2 -> "--" next 1376
-node 1376 "H " none result 36 consume 3 -> " ^^" next 1378
+node 1376 "H " none result 36 consume 3 -> " ^^" next 1401
 node 1377 "" none result 36 consume 2 -> "^^" level 1
 node 1378 "I" none result 36 consume 2 -> "^^" next 1379
 node 1379 "L " none result 36 consume 3 -> " ^" next 1381
@@ -1844,6 +1847,9 @@ node 1396 "" none result 36 consume 1 -> "9==9" end
 node 1397 "" none result 36 consume 1 -> "9==9" end
 node 1398 "" none result 36 consume 1 -> "9==9" end
 node 1399 "" none result 36 consume 1 -> "9==9" end
+node 1400 "" short-set @syllable result 199 consume 1 -> "" next 78
+node 1401 "I" short-set @syllable result 199 consume 2 -> "" next 1379
+node 1402 "" none result 36 consume 2 -> "^^" level 1
 
 scan input-mode 0
 scan trailing-blanks 1

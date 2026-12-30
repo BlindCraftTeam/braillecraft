@@ -657,7 +657,7 @@ fn dispatch(method: &str, p: &Value) -> Result<Value, String> {
                     braille_in(a, &bc_core::internal::held_text(&ascii_braille(text)))
                 } else {
                     let text = crate::commands::han_written(text, &a.docs[i]);
-                    crate::commands::with_letter_map(&text, |map| Shown::marked(&bc_core::edit_rules::letters(&text, map)))
+                    crate::commands::with_letter_map(&text, |map| Shown::marked(&bc_core::edit_rules::letters(&text, map).text))
                 };
                 documents::type_in(a, i, &put);
             });

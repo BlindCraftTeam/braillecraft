@@ -223,19 +223,19 @@ impl Headless {
     /// Text put in a print document with its Chinese characters written out as a file's are when it is opened
     /// (import_chain::han_written), by the document's print-to-braille table.
     fn han_written(&self, text: &str) -> String {
-        if !import_chain::has_han(text) {
+        let opt = bc_core::word::Options { forward_table: self.doc.tables[0].clone(), ..bc_core::word::Options::default() };
+        if !import_chain::is_written_out(text, &opt) {
             return text.to_string();
         }
-        let opt = bc_core::word::Options { forward_table: self.doc.tables[0].clone(), ..bc_core::word::Options::default() };
         let from = self.doc.caret.min(self.doc.anchor);
-        let after_break = from == 0 || self.doc.shown.text.chars().nth(from - 1).is_none_or(|c| c == ' ' || c == '\n');
+        let before = self.doc.shown.char_before(from);
         HAN_SCRIPT.with(|s| {
             let mut s = s.borrow_mut();
             if s.is_none() {
                 *s = self.files().rule_script(import_chain::HAN_SCRIPT).ok();
             }
             match s.as_mut() {
-                Some(script) => import_chain::han_written(text, &opt, script, after_break),
+                Some(script) => import_chain::han_written(text, &opt, script, before),
                 None => text.to_string(),
             }
         })
@@ -246,14 +246,14 @@ impl Headless {
     fn written(&self, text: &str) -> String {
         let text = self.han_written(text);
         if !bc_core::edit_rules::needs_map(&text) {
-            return text;
+            return bc_core::edit_rules::letters(&text, None).text;
         }
         LETTER_MAP.with(|m| {
             let mut m = m.borrow_mut();
             if m.is_none() {
                 *m = self.files().letter_map().ok();
             }
-            bc_core::edit_rules::letters(&text, m.as_ref())
+            bc_core::edit_rules::letters(&text, m.as_ref()).text
         })
     }
 

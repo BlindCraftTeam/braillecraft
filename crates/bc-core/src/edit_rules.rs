@@ -221,8 +221,18 @@ pub fn plain_copy(part: &Shown) -> String {
 /// code; other control characters are left out. A closing curly quote with no opening one before it, or between letters,
 /// is an apostrophe. In a braille document (`cells`: its 64 cell characters, by dots) a braille pattern becomes its cell
 /// and a character the one of its cell. A character that has no code in a saved document is written by `map` in a print
-/// document (`letter`), else "*".
+/// document (`letter`), else "*". `SYLLABLE` in it is that code.
 pub fn pasted(text: &str, cells: Option<&[char; 64]>, map: Option<&UniMap>) -> Shown {
+    if text.contains(SYLLABLE) {
+        let mut out = Shown::default();
+        for (n, part) in text.split(SYLLABLE).enumerate() {
+            if n > 0 {
+                out.push(&Shown::from_running(SYLLABLE));
+            }
+            out.push(&pasted(part, cells, map));
+        }
+        return out;
+    }
     let chars: Vec<char> = text.replace("\r\n", "\n").replace('\r', "\n").chars().collect();
     let mut out = Shown::default();
     let mut run = String::new();
@@ -263,6 +273,10 @@ pub fn pasted(text: &str, cells: Option<&[char; 64]>, map: Option<&UniMap>) -> S
     out
 }
 
+/// The code before each Cantonese syllable written for a Chinese character, in running form: the syllables stand in a word
+/// with no spaces between them (import_chain::han_written).
+pub const SYLLABLE: &str = "\u{1c}skn0\u{1f}";
+
 /// Whether typed or pasted text has a character with no code in a saved document, which `letter` needs the character map
 /// for.
 pub fn needs_map(text: &str) -> bool {
@@ -282,9 +296,23 @@ pub fn letter(c: char, map: Option<&UniMap>) -> Shown {
     Shown::from_running(&crate::internal::held_text(&String::from_utf8_lossy(&written)))
 }
 
-/// Text with each character as `letter` gives it, codes in brackets.
-pub fn letters(text: &str, map: Option<&UniMap>) -> String {
-    text.chars().map(|c| letter(c, map).text).collect()
+/// Text with each character as `letter` gives it; `SYLLABLE` in it is that code.
+pub fn letters(text: &str, map: Option<&UniMap>) -> Shown {
+    let mut out = Shown::default();
+    let mut rest = text;
+    while let Some(c) = rest.chars().next() {
+        rest = match rest.strip_prefix(SYLLABLE) {
+            Some(rest) => {
+                out.push(&Shown::from_running(SYLLABLE));
+                rest
+            }
+            None => {
+                out.push(&letter(c, map));
+                &rest[c.len_utf8()..]
+            }
+        };
+    }
+    out
 }
 
 /// The character a braille document gets for a typed or pasted one: a braille pattern's cell (dots 7 and 8 left out), a
