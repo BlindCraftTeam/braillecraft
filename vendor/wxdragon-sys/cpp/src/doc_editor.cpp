@@ -845,9 +845,13 @@ void DocEditor::OnDragTick()
     if (p.y >= 0 && p.y < GetClientSize().y) return;
     int x = 0, y = 0;
     CalcUnscrolledPosition(p.x, p.y, &x, &y);
-    const int row = DragRow(p.y, 0);
-    const int col = ClickColumn(wxMin(row, m_rowCount - 1), x);
-    if (m_mouse) m_mouse(m_data, 1, row, col, m_dragMods);
+    // One row on; past the rows with no place for the caret (a page's break, the empty rows a page ends with) to the
+    // next one that has it, so the selection does not stop at a page's end.
+    const int from = m_caretRow;
+    const int step = p.y < 0 ? -1 : 1;
+    for (int row = DragRow(p.y, 0); row >= 0 && row < m_rowCount && m_caretRow == from && m_mouse; row += step) {
+        m_mouse(m_data, 1, row, ClickColumn(row, x), m_dragMods);
+    }
 }
 
 void DocEditor::OnMouse(wxMouseEvent& e)

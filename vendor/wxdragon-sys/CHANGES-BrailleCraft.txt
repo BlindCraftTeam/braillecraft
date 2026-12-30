@@ -201,3 +201,7 @@ before a menu key and when the keyboard goes elsewhere (cpp/src/doc_editor.cpp, 
 
 Changed in cpp/src/window_tabs_osx.mm (wxd_WindowTabs_ShowTabBar): the page is laid out again after the tab bar took its
 height from it, so its last line stays in the window.
+
+Changed in cpp/src/doc_editor.cpp (OnDragTick) and cpp/src/doc_editor_internal.h (SendAutoScrollEvents): while the mouse
+is held above or below the window only the editor's own timer moves the selection, one row at each step; wxWidgets'
+own scrolling had added to it. Rows with no place for the caret at a page's end are passed.

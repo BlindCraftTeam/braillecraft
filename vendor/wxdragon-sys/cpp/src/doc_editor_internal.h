@@ -228,6 +228,12 @@ private:
     int m_dragMods = 0;
     int DragRow(int clientY, int row);
     void OnDragTick();
+    // wxWidgets scrolls a window too while the mouse is held outside it, and sends a mouse move after each step: with
+    // OnDragTick the selection went on two to three rows at a time.
+    bool SendAutoScrollEvents(wxScrollWinEvent& e) const override
+    {
+        return e.GetOrientation() == wxHORIZONTAL && wxScrolledCanvas::SendAutoScrollEvents(e);
+    }
 
     // The composing text.
     wxString m_composing;
