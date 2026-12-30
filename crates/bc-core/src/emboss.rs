@@ -156,19 +156,22 @@ pub fn dot_geometry(mode: u8) -> (u32, u32, u32) {
 /// (cells - 1) * 6.0 mm + 2.5 mm (the Index dot mode, FUN_1003eda0).
 /// INFERENCE: the point order (x, y) inside FUN_1003eda0 (spec 39 STILL UNKNOWN 7).
 pub fn side_dots(cells: u32, lines: &[String]) -> Vec<(u32, u32)> {
-    dots_of(cells, lines, &dot_geometry)
+    dots_of(cells, lines, &dot_geometry, false)
 }
 
 /// side_dots with the dot distance, character width and row height that `geometry` gives for each graphics mode (1
-/// text).
-fn dots_of(cells: u32, lines: &[String], geometry: &dyn Fn(u8) -> (u32, u32, u32)) -> Vec<(u32, u32)> {
-    let (pitch, cell, _) = geometry(1);
+/// text). With `whole_lines` the text after a picture starts on a whole line, the first below it.
+fn dots_of(cells: u32, lines: &[String], geometry: &dyn Fn(u8) -> (u32, u32, u32), whole_lines: bool) -> Vec<(u32, u32)> {
+    let (pitch, cell, line_height) = geometry(1);
     let width = (cells.max(1) - 1) * cell + pitch;
     let mut out = Vec::new();
     let mut y = 0u32;
     for l in lines {
         let (mode, align, row) = crate::picture::read_graphic_line(l).unwrap_or((1, 0, l.as_str()));
         let (pitch, charw, rowh) = geometry(mode);
+        if whole_lines && mode == 1 {
+            y = y.next_multiple_of(line_height);
+        }
         let len = row.chars().count() as u32 * charw;
         let mut x = match align {
             1 => width.saturating_sub(len) / 2,
@@ -1026,6 +1029,10 @@ pub fn tiger_prints(o: &Options, sheet: &TigerSheet, pages: &[Option<Vec<String>
             let mut items = Vec::new();
             let mut y = top;
             for (i, line) in page.as_deref().unwrap_or(&[]).iter().enumerate() {
+                let mode = crate::picture::read_graphic_line(line).map_or(1, |g| g.0);
+                if mode == 1 {
+                    y = top + (y - top).next_multiple_of(TigerSheet::LINE);
+                }
                 for (at, text) in ink.sides.get(n).and_then(|s| s.get(i)).into_iter().flatten() {
                     // The first dot's height, a tenth of an inch below the top of the line, is the top of the box.
                     let top = twips(y);
@@ -1037,7 +1044,7 @@ pub fn tiger_prints(o: &Options, sheet: &TigerSheet, pages: &[Option<Vec<String>
                         text: text.clone(),
                     });
                 }
-                y += tiger_geometry(crate::picture::read_graphic_line(line).map_or(1, |g| g.0)).2;
+                y += tiger_geometry(mode).2;
             }
             items
         })
@@ -1071,7 +1078,8 @@ pub fn tiger_job(o: &Options, sheet: &TigerSheet, pages: &[Option<Vec<String>>],
 /// (FUN_10043d80). A folded sheet takes two pages a side (FUN_10043010): the last page beside the first, and on the
 /// back, turned over the short edge and so drawn half a turn round, the second beside the last but one.
 /// INFERENCE: the dots of a cell and of a picture on a grid of a tenth of an inch (the driver this follows draws text
-/// in its braille font and the picture's characters 20 by 30 device units apart; spec 39 STILL UNKNOWN 8).
+/// in its braille font and the picture's characters 20 by 30 device units apart; spec 39 STILL UNKNOWN 8). The text after
+/// a picture starts on a whole line (FUN_100433d0), the line the page's layout gives it.
 /// PORT CHOICE: a one-sided job on folded sheets puts its pages side by side too, all upright; the driver this
 /// follows draws them over each other.
 pub fn tiger_pages(o: &Options, sheet: &TigerSheet, pages: &[Option<Vec<String>>]) -> Vec<Vec<(u32, u32)>> {
@@ -1080,7 +1088,7 @@ pub fn tiger_pages(o: &Options, sheet: &TigerSheet, pages: &[Option<Vec<String>>
     let (binding, mirrored, top) = sheet.place(o);
     let dots = |n: usize| {
         let lines: &[String] = n.checked_sub(1).and_then(|n| pages.get(n)).and_then(|p| p.as_deref()).unwrap_or(&[]);
-        dots_of(o.cells, lines, &tiger_geometry)
+        dots_of(o.cells, lines, &tiger_geometry, true)
     };
     if !o.booklet {
         let blank = o.interpoint && pages.len() % 2 == 1 && o.make_up_sides;
@@ -1589,6 +1597,9 @@ mod tests {
         let pages = |n: usize| vec![Some(vec!["a".to_string(), "l".into()]); n];
         // The picture's rows, then the text: a cell to the left of it as binding margin.
         assert_eq!(tiger_pages(&o, &sheet, &picture_page(&[(2, 0, "a")]))[0][0], (635 + 127, 254));
+        // The text after two rows of a picture, 15.24 mm high, starts on the third line.
+        let after = tiger_pages(&o, &sheet, &picture_page(&[(2, 0, "a"), (2, 0, "a")]));
+        assert_eq!(after[0][1..3], [(762, 254 + 762), (762, 254 + 2 * 1016)]);
         // Dot 1 of "a", then dots 1, 2 and 3 of "l" a line lower.
         let one = tiger_pages(&o, &sheet, &pages(2));
         assert_eq!(one[0], [(762, 254), (762, 1270), (762, 1524), (762, 1778)]);
