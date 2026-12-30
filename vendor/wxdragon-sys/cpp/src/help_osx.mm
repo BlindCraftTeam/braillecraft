@@ -1,27 +1,50 @@
 // Added for BrailleCraft: F1 on a highlighted menu item on macOS (help.cpp, wxd_Window_OnHelp). The menus take the
-// keys while they are open, so a local key monitor watches for F1 while the frame says a menu is open, ends the
-// menu tracking and hands the key to help.cpp.
-// INFERENCE: a local monitor sees key-down events during menu tracking; settle by pressing F1 on a highlighted
-// item on a Mac (not compiled or run on the build machine, which has no macOS).
+// keys while they are open, so a local key monitor watches for F1 while the menu bar is being tracked, ends the
+// tracking and hands the key to help.cpp. AppKit's own notifications say when that is: wxWidgets' menu-open event also
+// comes when AppKit or VoiceOver only looks through a menu, with no close event after it.
 #import <AppKit/AppKit.h>
 #import <Carbon/Carbon.h>
 #include <map>
 
 static std::map<void*, id> monitors;
+// The tracking of the menu bar under way, numbered from 1, or 0.
+static unsigned tracking = 0;
 
-void wxd_osx_watch_menu_f1(const int* open, void (*f1)(void*), void* watch) {
+unsigned wxd_osx_menu_tracking() {
+    return tracking;
+}
+
+static void follow_tracking() {
+    static unsigned last = 0;
+    static bool following = false;
+    if (following) return;
+    following = true;
+    NSNotificationCenter* center = [NSNotificationCenter defaultCenter];
+    [center addObserverForName:NSMenuDidBeginTrackingNotification object:nil queue:nil usingBlock:^(NSNotification* n) {
+        if (n.object == [NSApp mainMenu]) tracking = ++last;
+    }];
+    [center addObserverForName:NSMenuDidEndTrackingNotification object:nil queue:nil usingBlock:^(NSNotification* n) {
+        if (n.object == [NSApp mainMenu]) tracking = 0;
+    }];
+}
+
+double wxd_osx_now() {
+    return [[NSProcessInfo processInfo] systemUptime];
+}
+
+void wxd_osx_watch_menu_f1(bool (*f1)(void*, double), void* watch) {
     auto it = monitors.find(watch);
     if (it != monitors.end()) {
         [NSEvent removeMonitor:it->second];
         monitors.erase(it);
     }
-    if (!open || !f1) return;
+    if (!f1) return;
+    follow_tracking();
     const NSEventModifierFlags mods = NSEventModifierFlagCommand | NSEventModifierFlagControl |
         NSEventModifierFlagOption | NSEventModifierFlagShift;
     id m = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown handler:^NSEvent*(NSEvent* e) {
-        if (*open <= 0 || e.keyCode != kVK_F1 || (e.modifierFlags & mods)) return e;
         // The item is taken first: ending the tracking unhighlights it.
-        f1(watch);
+        if (!tracking || e.keyCode != kVK_F1 || (e.modifierFlags & mods) || !f1(watch, e.timestamp)) return e;
         [[NSApp mainMenu] cancelTracking];
         return nil;
     }];

@@ -22,6 +22,12 @@ struct MenuWatch {
     void* data;
     int highlighted = -1;
     int open = 0;
+#ifdef __WXOSX__
+    wxFrame* bar = nullptr;     // the frame, which holds the menu bar
+    unsigned tracking = 0;      // the menu bar's tracking `highlighted` was seen in
+    int before = -1;            // the item highlighted before that, in the same tracking
+    double since = 0;           // when `highlighted` took its place (wxd_osx_now)
+#endif
 };
 
 // F1 in an open menu on item `id`: the item's help once the menu's own event is over (the menus are closed by the
@@ -62,11 +68,19 @@ static gboolean menu_key(GtkWidget* menu, GdkEventKey* key, gpointer watch) {
 #ifdef __WXOSX__
 bool wxd_osx_voiceover_running();
 void wxd_osx_over_modal(void* window);
-// help_osx.mm: while `open` is nonzero, F1 with no modifier ends the menu tracking and calls `f1(watch)`.
-void wxd_osx_watch_menu_f1(const int* open, void (*f1)(void*), void* watch);
-static void osx_f1(void* watch) {
+// help_osx.mm: the number of the menu bar's tracking under way (its menus are open), or 0. During one, F1 with no
+// modifier calls `f1(watch, when it was pressed)`, and when that took it the tracking ends.
+unsigned wxd_osx_menu_tracking();
+double wxd_osx_now();
+void wxd_osx_watch_menu_f1(bool (*f1)(void*, double), void* watch);
+// AppKit takes the highlight off the item before it hands the key over: the item meant is the one highlighted when the
+// key was pressed.
+static bool osx_f1(void* watch, double pressed) {
     MenuWatch* m = static_cast<MenuWatch*>(watch);
-    menu_f1(m, m->highlighted);
+    if (m->bar->GetMenuBar() != wxMenuBar::MacGetInstalledMenuBar()) return false;
+    const int item = m->since > pressed ? m->before : m->highlighted;
+    menu_f1(m, m->tracking == wxd_osx_menu_tracking() ? item : -1);
+    return true;
 }
 #endif
 
@@ -75,6 +89,14 @@ static void watch_menus(wxWindow* w, wxd_Help_Fn fn, void* data) {
     // Kept as long as the frame: freed on its destroy, after which no menu of it can be open.
     MenuWatch* m = new MenuWatch{fn, data};
     w->Bind(wxEVT_MENU_HIGHLIGHT, [m](wxMenuEvent& e) {
+#ifdef __WXOSX__
+        const bool same = m->tracking == wxd_osx_menu_tracking();
+        if (!same || m->highlighted != e.GetMenuId()) {
+            m->before = same ? m->highlighted : -1;
+            m->since = wxd_osx_now();
+        }
+        m->tracking = wxd_osx_menu_tracking();
+#endif
         m->highlighted = e.GetMenuId();
         e.Skip();
     });
@@ -95,13 +117,14 @@ static void watch_menus(wxWindow* w, wxd_Help_Fn fn, void* data) {
         e.Skip();
     });
 #ifdef __WXOSX__
-    wxd_osx_watch_menu_f1(&m->open, osx_f1, m);
+    m->bar = wxDynamicCast(w, wxFrame);
+    if (m->bar) wxd_osx_watch_menu_f1(osx_f1, m);
 #endif
     w->Bind(wxEVT_DESTROY, [w, m](wxWindowDestroyEvent& e) {
         e.Skip();
         if (e.GetEventObject() == w) {
 #ifdef __WXOSX__
-            wxd_osx_watch_menu_f1(nullptr, nullptr, m);
+            wxd_osx_watch_menu_f1(nullptr, m);
 #endif
             delete m;
         }

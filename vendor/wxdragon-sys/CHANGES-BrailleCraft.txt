@@ -132,7 +132,7 @@ cpp/include/wxdragon.h):
   the program with the highlighted menu item's id (Windows sends WM_HELP for a frame's menu items) or -1. On GTK and
   macOS a frame follows its highlighted menu item (wxEVT_MENU_HIGHLIGHT) and takes F1 pressed in its open menus
   (GTK: key-press-event on each wxMenu's GtkMenu, connected at wxEVT_MENU_OPEN; macOS: an NSEvent local key monitor
-  while a menu is open, cpp/src/help_osx.mm), closes the menus and hands over the item's id. A free function given
+  while AppKit tracks the menu bar, cpp/src/help_osx.mm), closes the menus and hands over the item's id. A free function given
   with it is called with the program's data when the window is destroyed.
 - wxd_HtmlPage_Reload and wxd_HtmlPage_SetZoom: the help window's Refresh and Font buttons on the wxHtmlWindow page.
 - wxd_Window_OnCtrlKey: Ctrl (Cmd on macOS) and one key anywhere in a window handed to the program (Ctrl+E, Emboss,

@@ -343,7 +343,7 @@ fn main() {
         }
         control::start_at_launch(cl.control);
 
-        // F1: the page of the highlighted menu item (Windows), else the help's first page with the contents.
+        // F1: the page of the highlighted menu item, else the help's first page with the contents.
         help::on_help_key(&frame, |id| if id > 0 { help::command(id) } else { help::show(bc_core::help_map::HOME, help::Tab::Contents) });
         frame.on_menu(|e| {
             let id = menu::command_id(e.get_id());
