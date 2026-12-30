@@ -20,6 +20,8 @@ pub enum Role {
     Cell,
     /// A picture and its description.
     Figure(String),
+    /// Mathematics (between [ts] and [te], or in the math style), and the signs it is shown with.
+    Formula(String),
 }
 
 #[derive(Debug, Clone)]
@@ -89,6 +91,7 @@ impl Structure {
             b.character(&chars, i);
             i += 1;
         }
+        b.s.formulas(doc, &chars);
         let mut in_code = vec![false; chars.len()];
         for &(start, end) in &doc.codes {
             in_code[start.min(chars.len())..end.min(chars.len())].fill(true);
@@ -98,12 +101,67 @@ impl Structure {
         }
         // A heading with mathematics in it is named with the signs it is shown with.
         for &(e, start, end, _) in b.headings.iter().filter(|h| h.3) {
-            let shown = crate::format::math::written(&doc.slice(start, end));
-            let in_code = |p: usize| shown.codes.iter().any(|c| c.0 <= p && p < c.1);
-            b.s.elements[e].title = shown.text.chars().enumerate().filter(|&(p, _)| !in_code(p)).map(|(_, c)| c).collect();
+            b.s.elements[e].title = signs(doc, start, end);
         }
         b.s
     }
+
+    /// Mathematics becomes an element in the paragraph, heading, item or cell it stands in.
+    fn formulas(&mut self, doc: &Shown, chars: &[char]) {
+        let mut from = None;
+        let mut depth = 0usize;
+        for &(start, end) in &doc.codes {
+            let code: String = chars.get(start + 1..end.saturating_sub(1)).unwrap_or_default().iter().collect::<String>().to_lowercase();
+            if code == "ts" || code == "es~math" {
+                depth += 1;
+                from.get_or_insert(end);
+            } else if (code == "te" || code == "ee~math") && depth > 0 {
+                depth -= 1;
+                if let Some(from) = from.take_if(|_| depth == 0) {
+                    self.formula(doc, chars, from, start);
+                }
+            }
+        }
+    }
+
+    /// The mathematics from place `from` to `to`: one element for each it stands in.
+    fn formula(&mut self, doc: &Shown, chars: &[char], from: usize, to: usize) {
+        let mut at = from;
+        while at < to {
+            let within = self.at[at];
+            let mut end = at + 1;
+            // The last place of it, spaces and codes with no element looked over.
+            let mut last = at;
+            while end < to && (self.at[end] == within || self.at[end] == NONE) {
+                if self.at[end] == within {
+                    last = end;
+                }
+                end += 1;
+            }
+            let is_text = within != NONE && !matches!(self.elements[within as usize].role, Role::Figure(_));
+            if is_text && !chars[at..=last].iter().all(|c| c.is_whitespace()) {
+                let shown = signs(doc, at, end);
+                let words: Vec<&str> = shown.split_whitespace().collect();
+                if !words.is_empty() {
+                    let n = self.elements.len();
+                    self.elements.push(Element { role: Role::Formula(words.join(" ")), children: Vec::new(), title: String::new() });
+                    self.elements[within as usize].children.push(n);
+                    for place in self.at[at..=last].iter_mut().filter(|p| **p == within) {
+                        *place = n as u32;
+                    }
+                }
+            }
+            at = end;
+        }
+    }
+}
+
+/// The text from place `start` to `end` with the signs its mathematics is shown with, its codes left out.
+fn signs(doc: &Shown, start: usize, end: usize) -> String {
+    let shown = crate::format::math::written(&doc.slice(start, end));
+    let in_code = |p: usize| shown.codes.iter().any(|c| c.0 <= p && p < c.1);
+    // The hyphen no line ends at is a hyphen to a reader: braille mathematics is full of them.
+    shown.text.chars().enumerate().filter(|&(p, _)| !in_code(p)).map(|(_, c)| if c == '\u{2011}' { '-' } else { c }).collect()
 }
 
 /// An element still open: the style that opened it (empty for one opened here with no style of its own) and, for a
@@ -367,6 +425,7 @@ mod tests {
                 Role::HeaderCell => "TH".to_string(),
                 Role::Cell => "TD".to_string(),
                 Role::Figure(t) => format!("Figure:{t}"),
+                Role::Formula(t) => format!("Formula:{t}"),
             });
             let text: String = (0..chars.len()).filter(|&i| !inside[i] && s.element(i) == Some(e)).map(|i| chars[i]).collect();
             if !text.trim().is_empty() {
@@ -396,6 +455,19 @@ mod tests {
     fn a_heading_is_named_with_the_signs_of_its_mathematics() {
         let s = Structure::of(&Shown::marked("[es~h1.]Use [fs]1[fl]2[fe] of x[ps]2[pe][ee~h1.]rest"));
         assert_eq!(s.elements[1].title, "Use 1/2 of x\u{b2}");
+    }
+
+    #[test]
+    fn mathematics_becomes_formulas() {
+        assert_eq!(
+            drawn("[es~para.]The area is [ts]A=\u{3c0}r[ps]2[pe][te] here.[ee~para.][es~para.][ts]x=[fs]a[fl]b[fe][te][ee~para.]"),
+            "Root(P=The area is  here.(Formula:A=\u{3c0}r\u{b2}=A=\u{3c0}r2) P(Formula:x=a/b=x=ab))"
+        );
+        assert_eq!(drawn("[es~list.][hl1]1. [es~math]2[ps]3[pe]\u{d7}5[ee~math][l][ee~list.]"), "Root(L(LI=1.(Formula:2\u{b3}\u{d7}5=23\u{d7}5)))");
+        assert_eq!(drawn("[es~h2.]Of [es~math]x[ee~math][ee~h2.][es~para.][es~math][ts]y[te][ee~math][ee~para.]"), "Root(H2=Of(Formula:x=x) P(Formula:y=y))");
+        assert_eq!(drawn("[es~math]a\u{2011}b[ee~math]"), "Root(P(Formula:a-b=a\u{2011}b))");
+        // Not closed: text as it was.
+        assert_eq!(drawn("[es~para.]a [ts]b[ee~para.]"), "Root(P=a b)");
     }
 
     #[test]

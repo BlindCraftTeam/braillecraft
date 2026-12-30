@@ -477,6 +477,7 @@ impl<'j> Tags<'j> {
             Role::HeaderCell => TagGroup::with_children(Tag::TH(TableHeaderScope::Column), nodes),
             Role::Cell => TagGroup::with_children(Tag::TD, nodes),
             Role::Figure(text) => TagGroup::with_children(Tag::Figure(Some(text.clone())), nodes),
+            Role::Formula(text) => TagGroup::with_children(Tag::Formula(Some(text.clone())), nodes),
         }
     }
 
