@@ -886,7 +886,10 @@ void DocEditor::OnFocus(wxFocusEvent& e)
     m_hasFocus = got;
     if (!got) {
         m_blink.Stop();
-#if defined(__WXOSX__) || defined(__WXGTK__) || defined(__WXMSW__)
+#if defined(__WXOSX__)
+        // As in the Mac's own programs the text stays: a Korean syllable has no other sign that it is not in yet.
+        ImeEnd(true);
+#elif defined(__WXGTK__) || defined(__WXMSW__)
         ImeEnd(false);
 #endif
         Refresh();

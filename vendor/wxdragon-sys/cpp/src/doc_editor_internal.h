@@ -77,13 +77,15 @@ public:
     // before they are chosen): not yet in the document, drawn at the caret with a line under it.
     const wxString& ImeText() const { return m_composing; }
     void ImeSet(const wxString& text);
-    // The composing text put into the document as typed (a click elsewhere), or dropped (the focus going). On Linux
+    // The composing text put into the document as typed (a click elsewhere, the focus going). On Linux
     // and Windows the input method itself puts it in or drops it.
     void ImeEnd(bool keep);
 #endif
 #ifdef __WXOSX__
     // The key being handled went to the input method: the program is not given it as a key of its own.
     void ImeKeyTaken();
+    // It passed the key on: it is the program's too.
+    void ImeKeyPassed();
     bool ImeTookKey() const;
 #endif
 

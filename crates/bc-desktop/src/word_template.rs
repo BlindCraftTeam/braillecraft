@@ -90,7 +90,7 @@ pub fn answer_key(file: &str, source_seconds: i64) -> String {
 
 /// Windows: the folder from %APPDATA% (`app_data`), the versions' Templates or Startup values (`overrides`, one per
 /// Office version subkey found, None where the value is not set) and `exists`.
-#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn windows_folder(folder: Folder, app_data: &Path, overrides: &[Option<String>], exists: impl Fn(&Path) -> bool) -> Option<PathBuf> {
     if overrides.is_empty() {
         return None;

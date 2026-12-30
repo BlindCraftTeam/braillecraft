@@ -4908,7 +4908,7 @@ pub fn formatted_text_file(pages: &[Page], code_page: &str) -> Vec<u8> {
 }
 
 /// The text with its Korean initial, medial and final letters (U+1100, U+1161, U+11A8 on) joined into syllables.
-fn korean_syllables(text: &str) -> String {
+pub(crate) fn korean_syllables(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut letters = text.chars().peekable();
     while let Some(c) = letters.next() {

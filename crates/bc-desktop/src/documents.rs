@@ -168,7 +168,11 @@ pub fn new_document(kind: DocKind, name: Option<String>, shown: &Shown) -> u64 {
                 match last_frame {
                     Some((at, size)) => w.set_size_with_pos(at.x, at.y, size.width, size.height),
                     None => {
-                        w.set_size(Size::new(1000, 720));
+                        // No larger than the screen's free part: on a small screen the title bar went under the
+                        // menu bar.
+                        let free = wxdragon::display::Display::all().next().map(|d| d.client_area());
+                        let fit = |size: i32, room: Option<i32>| room.filter(|r| *r > 0).map_or(size, |r| size.min(r));
+                        w.set_size(Size::new(fit(1000, free.map(|r| r.width)), fit(720, free.map(|r| r.height))));
                         w.centre();
                     }
                 }
@@ -600,8 +604,10 @@ pub fn area_key(key: u64, code: i32, _unicode: i32, mods: i32) -> bool {
             return;
         }
         // Alt with a key belongs to the menus (Alt+Left and Alt+Right are Style Level's); in a table Alt+Up and
-        // Alt+Down go to the cell above or below.
-        if alt && !control {
+        // Alt+Down go to the cell above or below. On macOS Option with Left and Right moves by words, as in every Mac
+        // program (Style Level has Option+Command there).
+        let word = cfg!(target_os = "macos") && alt && !control && matches!(code, LEFT | RIGHT | NUMPAD_LEFT | NUMPAD_RIGHT);
+        if alt && !control && !word {
             if matches!(code, UP | DOWN | NUMPAD_UP | NUMPAD_DOWN) {
                 let ed = &mut a.docs[i].ed;
                 let running = ed.doc.to_running();
@@ -632,8 +638,8 @@ pub fn area_key(key: u64, code: i32, _unicode: i32, mods: i32) -> bool {
         let extend = shift || highlight;
         let moved = |m: Move| Some((m, extend));
         let movement = match code {
-            LEFT | NUMPAD_LEFT => moved(if control { Move::WordLeft } else { Move::Left }),
-            RIGHT | NUMPAD_RIGHT => moved(if control { Move::WordRight } else { Move::Right }),
+            LEFT | NUMPAD_LEFT => moved(if control || word { Move::WordLeft } else { Move::Left }),
+            RIGHT | NUMPAD_RIGHT => moved(if control || word { Move::WordRight } else { Move::Right }),
             UP | NUMPAD_UP => moved(if control { Move::ParagraphUp } else { Move::Up }),
             DOWN | NUMPAD_DOWN => moved(if control { Move::ParagraphDown } else { Move::Down }),
             HOME | NUMPAD_HOME => moved(if control { Move::DocStart } else { Move::Home }),

@@ -1200,10 +1200,13 @@ fn han_script(
     progress: &mut dyn FnMut(&str, usize),
 ) {
     match files.rule_script(HAN_SCRIPT) {
-        Ok(mut s) => match s.run_from(text, han_start_state(text, opt)) {
+        Ok(mut s) => match han_run(text, None, han_start_state(text, opt), &mut s) {
             Ok(t) if has_han(&String::from_utf8_lossy(text)) => {
+                let state = han_start_state(text, opt);
                 *text = without_first_spaces(&t);
-                kanji_notice(&String::from_utf8_lossy(text), errors);
+                if state == JAPANESE {
+                    kanji_notice(&String::from_utf8_lossy(text), errors);
+                }
             }
             Ok(t) => *text = t,
             Err(e) => errors.push(format!("{HAN_SCRIPT}: {e}")),
@@ -1211,6 +1214,32 @@ fn han_script(
         Err(e) => errors.push(format!("{HAN_SCRIPT}: {e}")),
     }
     progress(HAN_SCRIPT, text.len());
+}
+
+/// The states of the Han script for a Japanese and for a Korean text.
+const JAPANESE: i32 = 2;
+const KOREAN: i32 = 3;
+
+/// The Han script over `text` from `state`. A Korean text's characters are first written with the readings the script
+/// gives them, one reading each and no spaces inside a word (hanja.rs); `before` is the character the text goes in
+/// after, if it is known.
+fn han_run(text: &[u8], before: Option<char>, state: i32, script: &mut RuleScript) -> Result<Vec<u8>, crate::rule_script::ScriptError> {
+    if state != KOREAN {
+        return script.run_from(text, state);
+    }
+    let text = String::from_utf8_lossy(text);
+    let mut each: Vec<char> = text.chars().filter(|c| crate::hanja::is_hanja(*c)).collect();
+    each.sort_unstable();
+    each.dedup();
+    let lines: String = each.iter().flat_map(|c| [*c, '\n']).collect();
+    let read = script.run_from(lines.as_bytes(), state)?;
+    let readings = each
+        .iter()
+        .zip(crate::format::korean_syllables(&String::from_utf8_lossy(&read)).lines())
+        .map(|(c, line)| (*c, line.split_whitespace().filter_map(|w| w.chars().next()).filter(|r| r != c).collect::<Vec<char>>()))
+        .filter(|(_, r)| !r.is_empty())
+        .collect();
+    script.run_from(crate::hanja::written(&text, before, &readings).as_bytes(), state)
 }
 
 /// The message for a text that keeps Chinese characters after the Han script: Japanese ones, which it has no
@@ -1290,7 +1319,9 @@ fn han_lines(text: String, files: &dyn Files, opt: &crate::word::Options, errors
         out.push_str(&line[..line.len() - words.len()].replace('\u{3000}', "  "));
         out.push_str(&han_from(words, state, &mut script, true));
     }
-    kanji_notice(&out, errors);
+    if state == JAPANESE {
+        kanji_notice(&out, errors);
+    }
     out
 }
 
@@ -1317,7 +1348,9 @@ fn han_from(text: &str, state: i32, script: &mut RuleScript, after_break: bool) 
     if !has_han(text) {
         return text.to_string();
     }
-    let mut out = match script.run_from(text.as_bytes(), state).map(String::from_utf8) {
+    // Text put in after a character that is not a space goes on with that word.
+    let before = (!after_break).then_some('\u{ac00}');
+    let mut out = match han_run(text.as_bytes(), before, state, script).map(String::from_utf8) {
         Ok(Ok(t)) => t,
         _ => return text.to_string(),
     };
@@ -1556,6 +1589,10 @@ pub(crate) mod tests {
         assert_eq!(han_written("abc", &mandarin, &mut script, true), "abc");
         // Every character of the Pinyin is one a document holds.
         assert!(han_written("\u{4f60}\u{597d}\u{4e2d}\u{6587}", &mandarin, &mut script, false).chars().all(|c| crate::internal::code_of(c).is_some()));
+        // Korean words stay whole, each character with one reading.
+        let korean = crate::word::Options { han_language: 3, ..mandarin.clone() };
+        assert_eq!(han_written("\u{9ede}\u{5b57}", &korean, &mut script, false), "\u{110c}\u{1165}\u{11b7}\u{110c}\u{1161}");
+        assert_eq!(han_written("\u{4e0d}\u{53ef}\u{80fd}", &korean, &mut script, true), "\u{1107}\u{116e}\u{11af}\u{1100}\u{1161}\u{1102}\u{1173}\u{11bc}");
         let cantonese = crate::word::Options { han_language: 1, ..mandarin };
         assert_ne!(han_written("\u{4e2d}", &cantonese, &mut script, false), "\u{4e2d}");
     }

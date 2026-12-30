@@ -106,7 +106,11 @@ WXD_EXPORTED bool wxd_WindowTabs_Add(wxd_Window_t* into, wxd_Window_t* frame)
 WXD_EXPORTED void wxd_WindowTabs_ShowTabBar(wxd_Window_t* frame)
 {
     NSWindow* w = WindowOf(frame);
-    if (w && w.tabGroup && ![w.tabGroup isTabBarVisible]) [w toggleTabBar:nil];
+    if (!w || !w.tabGroup || [w.tabGroup isTabBarVisible]) return;
+    [w toggleTabBar:nil];
+    // The bar takes its height from the page, and wxWidgets is not told: without this the page's last line (the
+    // status line) stays below the window's edge.
+    if (wxFrame* f = wxDynamicCast(reinterpret_cast<wxWindow*>(frame), wxFrame)) f->PostSizeEvent();
 }
 
 WXD_EXPORTED void wxd_WindowTabs_Select(wxd_Window_t* frame)

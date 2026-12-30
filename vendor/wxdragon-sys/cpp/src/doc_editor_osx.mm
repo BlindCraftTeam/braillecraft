@@ -42,6 +42,64 @@ static NSRect ScreenRect(DocEditor* e, const wxRect& r)
     return NSMakeRect(p.x, height - p.y - r.height, r.width, r.height);
 }
 
+// What VoiceOver reads is the document's text with the text being composed in it at the caret, as in every Mac text
+// field; so each letter and syllable is spoken as it is typed. Offsets given to and taken from VoiceOver count both.
+// A Korean syllable is given as its letters, which is how the document holds it: when the syllable goes in, nothing
+// changes for VoiceOver, and it does not say the letters again.
+static wxString Composing(DocEditor* e)
+{
+    const wxString& text = e->ImeText();
+    wxString out;
+    for (const wxUniChar c : text) {
+        const unsigned v = c.GetValue();
+        if ((v >= 0xac00 && v <= 0xd7a3) || (v >= 0x3131 && v <= 0x3163)) {
+            out += wxString::FromUTF8([[NS(wxString(c)) decomposedStringWithCompatibilityMapping] UTF8String]);
+        } else {
+            out += c;
+        }
+    }
+    return out;
+}
+
+static int ComposingLength(DocEditor* e)
+{
+    return e->ImeText().empty() ? 0 : (int)Composing(e).length();
+}
+
+static int DocCaret(DocEditor* e)
+{
+    return e->OffsetOf(e->CaretRow(), e->CaretCol());
+}
+
+// An offset of that text as one of the document's: inside the composing text it is the caret.
+static int ToDoc(DocEditor* e, int at)
+{
+    const int n = ComposingLength(e);
+    if (n == 0) return at;
+    const int caret = DocCaret(e);
+    return at <= caret ? at : wxMax(caret, at - n);
+}
+
+static wxString SpokenText(DocEditor* e, int from, int to)
+{
+    const int n = ComposingLength(e);
+    if (n == 0) return e->AccessibleText(from, to);
+    const int caret = DocCaret(e);
+    wxString out;
+    if (from < caret) out += e->AccessibleText(from, wxMin(to, caret));
+    if (to > caret && from < caret + n) {
+        const int a = wxMax(from - caret, 0);
+        out += Composing(e).Mid(a, wxMin(to - caret, n) - a);
+    }
+    if (to > caret + n) out += e->AccessibleText(wxMax(from - n, caret), to - n);
+    return out;
+}
+
+static int SpokenLength(DocEditor* e)
+{
+    return e->AccessibleLength() + ComposingLength(e);
+}
+
 @interface BCDocEditorAccess : NSObject
 @end
 
@@ -71,19 +129,20 @@ static NSRect ScreenRect(DocEditor* e, const wxRect& r)
 - (id)accessibilityValue
 {
     DocEditor* e = EditorOf(self);
-    return e ? NS(e->AccessibleText(0, e->AccessibleLength())) : @"";
+    return e ? NS(SpokenText(e, 0, SpokenLength(e))) : @"";
 }
 
 - (NSInteger)accessibilityNumberOfCharacters
 {
     DocEditor* e = EditorOf(self);
-    return e ? (NSInteger)e->AccessibleLength() : 0;
+    return e ? (NSInteger)SpokenLength(e) : 0;
 }
 
 - (NSRange)accessibilitySelectedTextRange
 {
     DocEditor* e = EditorOf(self);
     if (!e) return NSMakeRange(0, 0);
+    if (const int n = ComposingLength(e)) return NSMakeRange((NSUInteger)(DocCaret(e) + n), 0);
     const int a = e->OffsetOf(e->AnchorRow(), e->AnchorCol());
     const int c = e->OffsetOf(e->CaretRow(), e->CaretCol());
     return NSMakeRange((NSUInteger)wxMin(a, c), (NSUInteger)abs(a - c));
@@ -94,8 +153,8 @@ static NSRect ScreenRect(DocEditor* e, const wxRect& r)
     DocEditor* e = EditorOf(self);
     if (!e) return;
     int r1 = 0, c1 = 0, r2 = 0, c2 = 0;
-    e->PlaceOf((int)range.location, &r1, &c1);
-    e->PlaceOf((int)(range.location + range.length), &r2, &c2);
+    e->PlaceOf(ToDoc(e, (int)range.location), &r1, &c1);
+    e->PlaceOf(ToDoc(e, (int)(range.location + range.length)), &r2, &c2);
     e->Click(0, r1, c1);
     if (range.length > 0) {
         e->Click(1, r2, c2);
@@ -106,7 +165,7 @@ static NSRect ScreenRect(DocEditor* e, const wxRect& r)
 - (NSString*)accessibilitySelectedText
 {
     DocEditor* e = EditorOf(self);
-    if (!e) return @"";
+    if (!e || ComposingLength(e) > 0) return @"";
     const int a = e->OffsetOf(e->AnchorRow(), e->AnchorCol());
     const int c = e->OffsetOf(e->CaretRow(), e->CaretCol());
     return NS(e->AccessibleText(wxMin(a, c), wxMax(a, c)));
@@ -119,7 +178,7 @@ static NSRect ScreenRect(DocEditor* e, const wxRect& r)
     const int top = e->GetTopRow();
     const int first = e->OffsetOf(top, 0);
     const int last = e->OffsetOf(top + e->GetVisibleRows(), 0);
-    return NSMakeRange((NSUInteger)first, (NSUInteger)wxMax(last - first, 0));
+    return NSMakeRange((NSUInteger)first, (NSUInteger)(wxMax(last - first, 0) + ComposingLength(e)));
 }
 
 - (NSInteger)accessibilityInsertionPointLineNumber
@@ -131,7 +190,7 @@ static NSRect ScreenRect(DocEditor* e, const wxRect& r)
 - (NSInteger)accessibilityLineForIndex:(NSInteger)index
 {
     DocEditor* e = EditorOf(self);
-    return e ? e->LineOfOffset((int)index) : 0;
+    return e ? e->LineOfOffset(ToDoc(e, (int)index)) : 0;
 }
 
 - (NSRange)accessibilityRangeForLine:(NSInteger)line
@@ -141,15 +200,35 @@ static NSRect ScreenRect(DocEditor* e, const wxRect& r)
     const int n = e->AccessibleLength();
     const int row = e->RowOfLine((int)line);
     if (row >= e->RowCount()) return NSMakeRange((NSUInteger)n, 0);
-    const int start = e->OffsetOf(row, 0);
-    const int end = wxMin(start + e->RowLength(row) + 1, n);
+    int start = e->OffsetOf(row, 0);
+    int end = wxMin(start + e->RowLength(row) + 1, n);
+    if (row > e->CaretRow()) start += ComposingLength(e);
+    if (row >= e->CaretRow()) end += ComposingLength(e);
     return NSMakeRange((NSUInteger)start, (NSUInteger)(end - start));
 }
 
 - (NSString*)accessibilityStringForRange:(NSRange)range
 {
     DocEditor* e = EditorOf(self);
-    return e ? NS(e->AccessibleText((int)range.location, (int)(range.location + range.length))) : @"";
+    return e ? NS(SpokenText(e, (int)range.location, (int)(range.location + range.length))) : @"";
+}
+
+// VoiceOver reads the character or word the caret goes to in this form.
+- (NSAttributedString*)accessibilityAttributedStringForRange:(NSRange)range
+{
+    return [[NSAttributedString alloc] initWithString:[(id)self accessibilityStringForRange:range]];
+}
+
+- (NSRange)accessibilityRangeForIndex:(NSInteger)index
+{
+    DocEditor* e = EditorOf(self);
+    return NSMakeRange((NSUInteger)index, e && index < SpokenLength(e) ? 1 : 0);
+}
+
+- (NSRange)accessibilityStyleRangeForIndex:(NSInteger)index
+{
+    DocEditor* e = EditorOf(self);
+    return NSMakeRange(0, e ? (NSUInteger)SpokenLength(e) : 0);
 }
 
 - (NSRect)accessibilityFrameForRange:(NSRange)range
@@ -157,8 +236,8 @@ static NSRect ScreenRect(DocEditor* e, const wxRect& r)
     DocEditor* e = EditorOf(self);
     if (!e) return NSZeroRect;
     int r1 = 0, c1 = 0, r2 = 0, c2 = 0;
-    e->PlaceOf((int)range.location, &r1, &c1);
-    e->PlaceOf((int)(range.location + range.length), &r2, &c2);
+    e->PlaceOf(ToDoc(e, (int)range.location), &r1, &c1);
+    e->PlaceOf(ToDoc(e, (int)(range.location + range.length)), &r2, &c2);
     if (r2 != r1) c2 = e->RowLength(r1);
     return ScreenRect(e, e->RowRect(r1, c1, wxMax(c2, c1 + 1)));
 }
@@ -170,10 +249,7 @@ static NSRect ScreenRect(DocEditor* e, const wxRect& r)
     DocEditor* e = EditorOf(self);
     if (!e) return NSZeroRect;
     if (actual) *actual = range;
-    const NSRange sel = [(id)self accessibilitySelectedTextRange];
-    int r = 0, c = 0;
-    e->PlaceOf((int)(sel.location + sel.length), &r, &c);
-    return ScreenRect(e, e->RowRect(r, c, c + 1));
+    return ScreenRect(e, e->RowRect(e->CaretRow(), e->CaretCol(), e->CaretCol() + 1));
 }
 
 // Text an input method is composing: kept by the window and drawn at the caret (wxWidgets keeps none, so nothing of
@@ -240,11 +316,13 @@ static NSView* ViewOf(DocEditor* e)
     return view;
 }
 
-// The subclass answers -class and -superclass as its base class does. wxWidgets passes an event it does not handle
-// on through [self superclass]; answered by the subclass itself that is wxWidgets' own class, whose handler would
-// call itself without end. The answers are taken from the subclass itself, wherever it is in the object's class
-// chain: the system can put a class of its own above it (key-value observing does), and counting from the object's
-// class would then answer wxWidgets' class, which is the same endless call (a click moving focus off the editor).
+// The subclass answers -superclass as its base class does. wxWidgets passes an event it does not handle on through
+// [self superclass]; answered by the subclass itself that is wxWidgets' own class, whose handler would call itself
+// without end. The answer is taken from the subclass itself, wherever it is in the object's class chain: the system
+// can put a class of its own above it (key-value observing does), and counting from the object's class would then
+// answer wxWidgets' class, which is the same endless call (a click moving focus off the editor).
+// -class is left alone: AppKit asks the class it names which accessibility methods it adds, and with wxWidgets' class
+// named VoiceOver got none of them (no name, no typed or passed character, no line).
 static Class OwnSubclass(id self)
 {
     for (Class c = object_getClass(self); c; c = class_getSuperclass(c)) {
@@ -268,9 +346,24 @@ static void InsertChosenText(id self, SEL cmd, id text, NSRange replacement)
     if (base) base(self, cmd, text, replacement);
 }
 
-static Class ClassAsBase(id self, SEL)
+// A key the input method passes on after it ended its text (Return and the arrow keys, for Korean) is the document's
+// key as well: Return ends the syllable and starts a new line.
+static void PassKeyOn(id self, SEL cmd, SEL command)
 {
-    return class_getSuperclass(OwnSubclass(self));
+    if (DocEditor* e = EditorOf(self)) e->ImeKeyPassed();
+    typedef void (*Fn)(id, SEL, SEL);
+    Fn base = (Fn)[class_getSuperclass(OwnSubclass(self)) instanceMethodForSelector:cmd];
+    if (base) base(self, cmd, command);
+}
+
+// A menu key pressed while text is being composed: the text goes into the document first, so Save has it.
+static BOOL MenuKeyEndsText(id self, SEL cmd, NSEvent* event)
+{
+    DocEditor* e = EditorOf(self);
+    if (e && ([event modifierFlags] & NSEventModifierFlagCommand)) e->ImeEnd(true);
+    typedef BOOL (*Fn)(id, SEL, NSEvent*);
+    Fn base = (Fn)[class_getSuperclass(OwnSubclass(self)) instanceMethodForSelector:cmd];
+    return base ? base(self, cmd, event) : NO;
 }
 
 static Class SuperclassAsBase(id self, SEL)
@@ -301,6 +394,9 @@ static Class SubclassOf(Class base)
         @selector(accessibilityLineForIndex:),
         @selector(accessibilityRangeForLine:),
         @selector(accessibilityStringForRange:),
+        @selector(accessibilityAttributedStringForRange:),
+        @selector(accessibilityRangeForIndex:),
+        @selector(accessibilityStyleRangeForIndex:),
         @selector(accessibilityFrameForRange:),
         @selector(accessibilityRangeForPosition:),
         @selector(isAccessibilityFocused),
@@ -318,7 +414,12 @@ static Class SubclassOf(Class base)
     if (Method m = class_getInstanceMethod(base, @selector(insertText:replacementRange:))) {
         class_addMethod(c, @selector(insertText:replacementRange:), (IMP)InsertChosenText, method_getTypeEncoding(m));
     }
-    class_addMethod(c, @selector(class), (IMP)ClassAsBase, "#@:");
+    if (Method m = class_getInstanceMethod(base, @selector(doCommandBySelector:))) {
+        class_addMethod(c, @selector(doCommandBySelector:), (IMP)PassKeyOn, method_getTypeEncoding(m));
+    }
+    if (Method m = class_getInstanceMethod(base, @selector(performKeyEquivalent:))) {
+        class_addMethod(c, @selector(performKeyEquivalent:), (IMP)MenuKeyEndsText, method_getTypeEncoding(m));
+    }
     class_addMethod(c, @selector(superclass), (IMP)SuperclassAsBase, "#@:");
     objc_registerClassPair(c);
     return c;
@@ -346,7 +447,6 @@ static void KeepKeyboardOffClipViews(NSView* view)
             c = objc_allocateClassPair(base, [name UTF8String], 0);
             if (!c) continue;
             class_addMethod(c, @selector(acceptsFirstResponder), (IMP)TakesNoKeyboard, "c@:");
-            class_addMethod(c, @selector(class), (IMP)ClassAsBase, "#@:");
             class_addMethod(c, @selector(superclass), (IMP)SuperclassAsBase, "#@:");
             objc_registerClassPair(c);
         }
@@ -386,11 +486,18 @@ void DocEditor::ImeSet(const wxString& text)
     if (text == m_composing) return;
     m_composing = text;
     Refresh();
+    AccessibleTextChanged(0, wxString(), wxString());
+    AccessibleCaretMoved();
 }
 
 void DocEditor::ImeKeyTaken()
 {
     m_imeKeyTime = KeyTimeNow();
+}
+
+void DocEditor::ImeKeyPassed()
+{
+    m_imeKeyTime = -1;
 }
 
 bool DocEditor::ImeTookKey() const

@@ -192,3 +192,12 @@ after the ones before it, so that Backspace and the arrow keys name them. What i
 Changed in cpp/src/doc_editor_msw.cpp: on Windows too the text an input method is composing is drawn at the caret with
 a line under it, not in a box in the screen's corner, and the window with the words to choose from opens beside it.
 The letters a Korean syllable is held as are drawn as the syllable there (cpp/src/doc_editor.cpp, Drawn).
+
+Changed in cpp/src/doc_editor_osx.mm: the editing view's own class no longer answers -class with wxWidgets' class, for
+which AppKit gave VoiceOver none of the text methods; the text and range at a place are given with their attributes.
+The text being composed is part of what VoiceOver reads (a Korean syllable as its letters, as the document holds it),
+a key the input method passes on after it ended its text is the document's too, and the text goes into the document
+before a menu key and when the keyboard goes elsewhere (cpp/src/doc_editor.cpp, OnFocus).
+
+Changed in cpp/src/window_tabs_osx.mm (wxd_WindowTabs_ShowTabBar): the page is laid out again after the tab bar took its
+height from it, so its last line stays in the window.
