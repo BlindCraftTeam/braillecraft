@@ -4154,8 +4154,7 @@ async function sendUsb(setup, target, job, progress) {
 // The kinds read through an import chain (kinds as the core names them).
 const CHAIN_KINDS = ["CodedText", "FormattedText", "CodedBraille", "FormattedBraille", "PreUebBraille", "Orbit"];
 
-// What the desktop program says for a kind it cannot import: the core's refusal (an unsupported file), else that of
-// an unsupported file.
+// What the desktop program says for an unsupported file, by its kind.
 function importRefusal({ kind }) {
   return core.import_refusal(kind) || core.import_refusal("Unsupported");
 }
@@ -4714,7 +4713,7 @@ async function readScannedPages(bytes, pages) {
 // A file as the import dialog's choice says to read it: { braille, running } (text with codes) or { braille, plain },
 // with the template chosen; null after saying why it cannot be read. A PDF becomes print with codes, its styles named
 // as the template names them; coded and formatted text, coded and formatted braille and Orbit braille go through the
-// import chain of their kind; the kinds BrailleCraft cannot import say so.
+// import chain of their kind; an unsupported file is refused with its message.
 async function readImport(bytes, choice) {
   const template = choice.template;
   await sayWork("Importing the document...", bytes.length);

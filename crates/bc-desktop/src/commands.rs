@@ -1953,9 +1953,6 @@ fn global_setup_allowed((key, text): (&str, &str)) -> bool {
     !app::with(|a| a.doc().is_some()) || once_notice(key, text)
 }
 
-/// A file's text as `choice` says to read it: text kinds in the chosen code page; braille kinds in the chosen braille
-/// encoding, shown in the display encoding (a form feed between pages becomes a line break). The kinds BrailleCraft
-/// cannot import say so.
 /// The imported text as the editor shows it, with the kind the file asked for (import_chain::forced_kind).
 fn shown_of(imported: &bc_core::import_chain::Imported) -> ReadImport {
     let mut running = bc_core::internal::decode(&imported.text);
@@ -1981,7 +1978,9 @@ fn with_parts(path: &Path, kind: FileKind, bytes: Vec<u8>) -> Vec<u8> {
     whole
 }
 
-/// The file through its import chain (see `ReadImport`).
+/// The file through its import chain (see `ReadImport`), as `choice` says to read it: text kinds in the chosen code page;
+/// braille kinds in the chosen braille encoding, shown in the display encoding (a form feed between pages becomes a line
+/// break).
 fn read_import(bytes: &[u8], choice: &ImportChoice) -> Option<ReadImport> {
     // An unsupported file is refused with its message.
     if let Some(text) = bc_core::filekind::refusal(choice.kind) {
@@ -2173,10 +2172,8 @@ fn read_import(bytes: &[u8], choice: &ImportChoice) -> Option<ReadImport> {
             }
             Some(shown_of(&imported))
         }
-        kind => {
-            message(&bc_core::filekind::not_yet(kind));
-            None
-        }
+        // Refused above, or opened before (Document, Pef and MusicXml come in finished).
+        FileKind::Unsupported | FileKind::Music | FileKind::Document | FileKind::Pef | FileKind::MusicXml => None,
     }
 }
 

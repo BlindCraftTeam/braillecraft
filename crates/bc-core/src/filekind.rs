@@ -540,19 +540,13 @@ pub fn old_excel(bytes: &[u8]) -> bool {
     compound_names(bytes).iter().any(|n| n.eq_ignore_ascii_case("Workbook"))
 }
 
-/// The message for a file the import refuses, by its kind: an unsupported file (also music files). None for a kind that has an importer, or that BrailleCraft does not import
-/// yet (not_yet).
+/// The message for a file the import refuses, by its kind: an unsupported file (also music files). None for every other kind:
+/// each has an importer.
 pub fn refusal(kind: FileKind) -> Option<String> {
     match kind {
         FileKind::Unsupported | FileKind::Music => Some(UNSUPPORTED.to_string()),
         _ => None,
     }
-}
-
-/// The message for a kind BrailleCraft has no importer for yet (BrailleCraft's own wording).
-pub fn not_yet(kind: FileKind) -> String {
-    let name = FileKind::filters().iter().find(|f| f.0 == kind).map_or("", |f| f.1);
-    crate::tr!("BrailleCraft cannot import {name} files yet.", name)
 }
 
 pub const UNSUPPORTED: &str = crate::mark!("This document cannot be imported into BrailleCraft.  It appears to be in an unsupported file format.");

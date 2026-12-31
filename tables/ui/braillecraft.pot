@@ -3855,10 +3855,6 @@ msgid "Unsupported file format"
 msgstr ""
 
 #: crates/bc-core/src/filekind.rs
-msgid "BrailleCraft cannot import {name} files yet."
-msgstr ""
-
-#: crates/bc-core/src/filekind.rs
 #: ui-web/app.js
 msgid "This document cannot be imported into BrailleCraft.  It appears to be in an unsupported file format."
 msgstr ""
