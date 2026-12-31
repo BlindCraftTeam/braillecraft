@@ -17,6 +17,8 @@ const TEXT: &str = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
 const TABLE: &str = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
 const DRAW: &str = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
 const SHEET: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+/// The same in a workbook saved as Strict Open XML.
+const STRICT_SHEET: &str = "http://purl.oclc.org/ooxml/spreadsheetml/main";
 
 /// The namespaces in force while a tree is walked: (prefix, URI), innermost last.
 #[derive(Default)]
@@ -693,7 +695,7 @@ impl Book<'_> {
     fn walk(&mut self, e: &Element, out: &mut Vec<Node>) {
         let pushed = self.ns.push(e);
         let (uri, l) = self.ns.of(&e.name);
-        match (uri == SHEET, l) {
+        match (uri == SHEET || uri == STRICT_SHEET, l) {
             (true, "sheets") => {
                 let mut body = el("body");
                 let sheets: Vec<&Element> = e.element_children().collect();
@@ -749,7 +751,10 @@ impl Book<'_> {
                     out.push(Node::Element(cell));
                 }
             }
-            _ => self.children(e, out),
+            (true, "workbook" | "worksheet" | "row") => self.children(e, out),
+            // The page's header and footer, conditions, rules for what may be typed: no cells. (The importer this follows
+            // copies their codes into the text.)
+            _ => {}
         }
         self.ns.pop(pushed);
     }
@@ -1165,7 +1170,7 @@ mod tests {
         let ns = r#"xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main""#;
         let workbook = format!(r#"<workbook {ns} xmlns:r="r"><sheets><sheet name="A" r:id="rId1"/></sheets></workbook>"#);
         let styles = format!(r#"<styleSheet {ns}><cellXfs><xf numFmtId="0"/><xf numFmtId="9"/><xf numFmtId="4"/></cellXfs></styleSheet>"#);
-        let sheet = format!(r#"<worksheet {ns}><sheetData><row><c r="A1" s="1"><v>0.5</v></c><c r="B1" s="2" t="n"><v>1000</v></c><c r="C1" t="b"><v>1</v></c><c r="D1"><v>0.1</v></c></row></sheetData></worksheet>"#);
+        let sheet = format!(r#"<worksheet {ns}><sheetData><row><c r="A1" s="1"><v>0.5</v></c><c r="B1" s="2" t="n"><v>1000</v></c><c r="C1" t="b"><v>1</v></c><c r="D1"><v>0.1</v></c></row></sheetData><conditionalFormatting><cfRule><formula>A1&gt;3</formula></cfRule></conditionalFormatting><headerFooter><oddHeader>&amp;C&amp;A</oddHeader></headerFooter></worksheet>"#);
         let file = docx::stored_zip(&[
             ("xl/workbook.xml", workbook.as_bytes()),
             ("xl/_rels/workbook.xml.rels", br#"<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>"#),
