@@ -1,7 +1,8 @@
 //! The NVDA add-on (scripts/nvda, shipped as nvda/braillecraft-<version>.nvda-addon beside the program) is offered at
 //! start-up on Windows while NVDA runs without it, or with an older one, as the JAWS scripts are (jaws_install.rs;
-//! BrailleCraft's own). On yes the file is opened: NVDA itself asks for its confirmation, installs it and restarts.
-//! "Do not ask this again" is kept for this version of the add-on, so a new one asks again.
+//! BrailleCraft's own). On yes the file is opened: NVDA itself asks for its confirmation, its question brought to the
+//! front, installs it and restarts. "Do not ask this again" is kept for this version of the add-on, so a new one asks
+//! again.
 #![cfg_attr(not(windows), allow(dead_code))]
 
 use std::path::{Path, PathBuf};
@@ -53,20 +54,69 @@ pub fn start_up(source: &Path) {
         }
         a.yes
     });
-    if yes && std::process::Command::new("explorer.exe").arg(&file).spawn().is_err() {
-        crate::commands::message(&format!("{}", file.display()));
+    if !yes {
+        return;
+    }
+    let before = win::shown();
+    if std::process::Command::new("explorer.exe").arg(&file).spawn().is_err() {
+        return crate::commands::message(&format!("{}", file.display()));
+    }
+    // NVDA's question opens behind BrailleCraft's windows, where NVDA does not say it: it is brought to the front.
+    for _ in 0..150 {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        if let Some(&w) = win::shown().iter().find(|w| !before.contains(w)) {
+            return win::to_front(w);
+        }
     }
 }
 
 /// Whether NVDA runs: its own hidden window is there.
 #[cfg(windows)]
 fn running() -> bool {
+    win::process().is_some()
+}
+
+#[cfg(windows)]
+mod win {
+    use std::ffi::c_void;
+
     #[link(name = "user32")]
     extern "system" {
-        fn FindWindowW(class: *const u16, title: *const u16) -> *mut std::ffi::c_void;
+        fn FindWindowW(class: *const u16, title: *const u16) -> *mut c_void;
+        fn GetWindowThreadProcessId(window: *mut c_void, process: *mut u32) -> u32;
+        fn EnumWindows(each: unsafe extern "system" fn(*mut c_void, isize) -> i32, data: isize) -> i32;
+        fn IsWindowVisible(window: *mut c_void) -> i32;
+        fn SetForegroundWindow(window: *mut c_void) -> i32;
     }
-    let wide = |s: &str| s.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
-    !unsafe { FindWindowW(wide("wxWindowClassNR").as_ptr(), wide("NVDA").as_ptr()) }.is_null()
+
+    /// The process of NVDA's own window.
+    pub fn process() -> Option<u32> {
+        let wide = |s: &str| s.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
+        let window = unsafe { FindWindowW(wide("wxWindowClassNR").as_ptr(), wide("NVDA").as_ptr()) };
+        let mut id = 0;
+        (!window.is_null() && unsafe { GetWindowThreadProcessId(window, &mut id) } != 0).then_some(id)
+    }
+
+    /// The windows NVDA shows.
+    pub fn shown() -> Vec<usize> {
+        unsafe extern "system" fn each(window: *mut c_void, data: isize) -> i32 {
+            // SAFETY: `data` is the address of `state` below, which lives until EnumWindows is done.
+            let (nvda, list) = &mut *(data as *mut (u32, Vec<usize>));
+            let mut id = 0;
+            GetWindowThreadProcessId(window, &mut id);
+            if id == *nvda && IsWindowVisible(window) != 0 {
+                list.push(window as usize);
+            }
+            1
+        }
+        let mut state = (process().unwrap_or(0), Vec::new());
+        unsafe { EnumWindows(each, &mut state as *mut (u32, Vec<usize>) as isize) };
+        state.1
+    }
+
+    pub fn to_front(window: usize) {
+        unsafe { SetForegroundWindow(window as *mut c_void) };
+    }
 }
 
 #[cfg(test)]
