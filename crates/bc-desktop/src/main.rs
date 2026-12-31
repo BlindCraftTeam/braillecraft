@@ -33,6 +33,7 @@ mod keyinject;
 mod macros;
 mod menu;
 mod menu_table;
+mod nvda_install;
 mod ocr;
 mod page_sample;
 mod pdf_options;
@@ -323,6 +324,11 @@ fn main() {
         #[cfg(windows)]
         if let Some(dir) = resource_dir("jaws", "../../scripts/jaws", "braillecraft-desktop.jss") {
             commands::jaws_start_up(&dir);
+        }
+        // The NVDA add-on after them, while NVDA runs without it.
+        #[cfg(windows)]
+        if let Some(dir) = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.join("nvda"))) {
+            nvda_install::start_up(&dir);
         }
         // Windows and macOS: BrailleCraft's Word add-in, offered for Word's Startup folder when Word is found.
         if let Some(dir) = resource_dir("word", "../../packaging/word", "BrailleCraft.dotm") {

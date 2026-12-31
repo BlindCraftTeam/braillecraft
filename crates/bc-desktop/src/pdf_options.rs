@@ -7,6 +7,45 @@ use crate::settings_store::{get, set};
 
 const SECTION: &str = "PDF";
 
+/// The Headers or the Footers page beside the height, which is kept in inches whatever unit it is shown in. (The keys of
+/// these are BrailleCraft's own: the original shows the controls and keeps nothing of them.)
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Band {
+    pub centimeters: bool,
+    pub shorter: bool,
+    /// One text on a line.
+    pub text: String,
+    pub required: bool,
+}
+
+impl Band {
+    fn load(part: &str) -> Band {
+        let on = |k: &str| flag(&format!("{part}{k}")).unwrap_or(false);
+        Band {
+            centimeters: on("Centimeters"),
+            shorter: on("MayBeShorter"),
+            text: get(SECTION, &format!("{part}Text")).unwrap_or_default().replace("\\n", "\n"),
+            required: on("TextRequired"),
+        }
+    }
+
+    fn save(&self, part: &str) {
+        for (k, v) in [("Centimeters", self.centimeters), ("MayBeShorter", self.shorter), ("TextRequired", self.required)] {
+            set(SECTION, &format!("{part}{k}"), if v { "1" } else { "0" });
+        }
+        set(SECTION, &format!("{part}Text"), &self.text.trim_end().replace("\r\n", "\n").replace('\n', "\\n"));
+    }
+
+    fn option(&self) -> bc_core::pdf_import::look::Band {
+        bc_core::pdf_import::look::Band { shorter: self.shorter, triggers: self.text.lines().filter(|l| !l.trim().is_empty()).map(str::to_string).collect(), required: self.required }
+    }
+
+    /// A height in thousandths of an inch as shown, in the unit chosen, to two places in centimeters.
+    fn shown(&self, height: i64) -> String {
+        if self.centimeters { shown((height as f64 * 0.254).round() as i64 * 10) } else { shown(height) }
+    }
+}
+
 /// The stored settings; numbers stored in thousandths.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PdfSettings {
@@ -18,6 +57,8 @@ pub struct PdfSettings {
     /// Thousandths of an inch.
     pub header_height: i64,
     pub footer_height: i64,
+    pub header: Band,
+    pub footer: Band,
     pub retain_bold: bool,
     pub retain_italic: bool,
     pub retain_underline: bool,
@@ -42,6 +83,8 @@ impl Default for PdfSettings {
             fix_leader_dots: true,
             header_height: 0,
             footer_height: 0,
+            header: Band::default(),
+            footer: Band::default(),
             retain_bold: true,
             retain_italic: true,
             retain_underline: true,
@@ -117,6 +160,8 @@ impl PdfSettings {
         if let Some(v) = get(SECTION, "Script") {
             s.script = v;
         }
+        s.header = Band::load("Header");
+        s.footer = Band::load("Footer");
         s
     }
 
@@ -150,6 +195,8 @@ impl PdfSettings {
             set(SECTION, k, yn(v));
         }
         set(SECTION, "Script", &self.script);
+        self.header.save("Header");
+        self.footer.save("Footer");
     }
 
     /// The importer's options (spec 29 3b): heights from thousandths
@@ -160,6 +207,14 @@ impl PdfSettings {
             allow_tagged: self.pdf_a,
             header_height: self.header_height as f64 * 0.072,
             footer_height: self.footer_height as f64 * 0.072,
+            header: self.header.option(),
+            footer: self.footer.option(),
+            detect_ledgers: self.detect_ledgers,
+            fix_leader_dots: self.fix_leader_dots,
+            heading_hints: self.use_header_font_hints,
+            retain_bold: self.retain_bold,
+            retain_italic: self.retain_italic,
+            retain_underline: self.retain_underline,
             la: bc_core::pdf_import::layout::LaParams {
                 line_overlap: k(self.line_overlap),
                 char_margin: k(self.char_margin),
@@ -216,8 +271,8 @@ fn label(d: &crate::dlg::Dlg, name: &str) -> String {
     named(d, name).and_then(|w| w.get_label()).unwrap_or_default()
 }
 
-/// Global, PDF Importer: the dialog, its checks on OK, and the settings kept when it closes with OK.
-pub fn dialog() {
+/// Global, PDF Importer: the dialog, its checks on OK, and the settings kept when it closes with OK (then true).
+pub fn dialog() -> bool {
     let s = PdfSettings::load();
     let d = crate::dlg::Dlg::open_xrc(&crate::dlg::over(), 3116);
     check(&d, "SHOW_FOR_EACH_IMPORT", s.show_at_import);
@@ -228,15 +283,20 @@ pub fn dialog() {
         crate::speech::set_picker_name(&p, &bc_core::tr!("Custom Python Script"));
         p.set_path(&s.script);
     }
-    // Shown and named as on the web page; the heights are read in inches whatever they say (the help page tells it).
-    for name in ["PDF_HEADER_HEIGHT_UNITS", "PDF_FOOTER_HEIGHT_UNITS"] {
+    for (band, name, text, shorter, required) in [
+        (&s.header, "PDF_HEADER_HEIGHT_UNITS", "PDF_HEADER_TRIGGERS", "PDF_HEADER_HEIGHT_IS_MAX", "PDF_HEADER_TRIGGER_REQUIRED"),
+        (&s.footer, "PDF_FOOTER_HEIGHT_UNITS", "PDF_FOOTER_TRIGGERS", "PDF_FOOTER_HEIGHT_IS_MAX", "PDF_FOOTER_TRIGGER_REQUIRED"),
+    ] {
+        set_field(&d, text, &band.text);
+        check(&d, shorter, band.shorter);
+        check(&d, required, band.required);
         if let Some(c) = named(&d, name).and_then(|w| w.as_widget::<Choice>()) {
-            c.set_selection(0);
+            c.set_selection(u32::from(band.centimeters));
             crate::speech::set_name(&c, bc_core::tr!("Units:").trim_end_matches(':'));
         }
     }
-    set_field(&d, "PDF_HEADER_HEIGHT", &shown(s.header_height));
-    set_field(&d, "PDF_FOOTER_HEIGHT", &shown(s.footer_height));
+    set_field(&d, "PDF_HEADER_HEIGHT", &s.header.shown(s.header_height));
+    set_field(&d, "PDF_FOOTER_HEIGHT", &s.footer.shown(s.footer_height));
     check(&d, "PDF_USE_HEADER_FONT_HINTS", s.use_header_font_hints);
     check(&d, "PDF_RETAIN_BOLD", s.retain_bold);
     check(&d, "PDF_RETAIN_ITALIC", s.retain_italic);
@@ -252,11 +312,11 @@ pub fn dialog() {
     let new = loop {
         if d.show() != 1 {
             d.destroy();
-            return;
+            return false;
         }
         let advanced = checked(&d, "PDFMINER_ADVANCED");
         // The number fields in their order of checking; Box Flow only with Advanced on. Line Overlap is
-        // shown but not read back (spec 29 2: its edits are dropped).
+        // kept as the others are (the original shows it and drops what is typed: spec 29 2).
         let read = || -> Result<PdfSettings, (String, &'static str)> {
             let num = |name: &'static str, label_name: &str, max: f64, old: i64, used: bool| -> Result<i64, (String, &'static str)> {
                 if !used {
@@ -264,20 +324,38 @@ pub fn dialog() {
                 }
                 read_number(&field(&d, name), &label(&d, label_name), max).map_err(|e| (e, name))
             };
+            let band = |units: &str, text: &'static str, shorter: &str, required: &str| Band {
+                centimeters: named(&d, units).and_then(|w| w.as_widget::<Choice>()).and_then(|c| c.get_selection()) == Some(1),
+                shorter: checked(&d, shorter),
+                text: field(&d, text),
+                required: checked(&d, required),
+            };
+            let header = band("PDF_HEADER_HEIGHT_UNITS", "PDF_HEADER_TRIGGERS", "PDF_HEADER_HEIGHT_IS_MAX", "PDF_HEADER_TRIGGER_REQUIRED");
+            let footer = band("PDF_FOOTER_HEIGHT_UNITS", "PDF_FOOTER_TRIGGERS", "PDF_FOOTER_HEIGHT_IS_MAX", "PDF_FOOTER_TRIGGER_REQUIRED");
+            // A height as typed, in its unit, kept in inches; one not changed stays as it was to the last place.
+            let height = |name: &'static str, label: &str, band: &Band, was: &Band, old: i64| -> Result<i64, (String, &'static str)> {
+                if band.centimeters == was.centimeters && field(&d, name) == was.shown(old) {
+                    return Ok(old);
+                }
+                let v = num(name, label, if band.centimeters { 25.4 } else { 10.0 }, 0, true)?;
+                Ok(if band.centimeters { (v as f64 / 2.54).round() as i64 } else { v })
+            };
             Ok(PdfSettings {
                 show_at_import: checked(&d, "SHOW_FOR_EACH_IMPORT"),
                 pdf_a: checked(&d, "USE_PDF_A"),
                 detect_ledgers: checked(&d, "DETECT_LEDGER_FORMAT"),
                 fix_leader_dots: checked(&d, "FIX_LEADER_DOTS"),
                 script: named(&d, "FILEPICKER_PDF_SCRIPT").and_then(|w| w.as_widget::<FilePickerCtrl>()).map(|p| p.get_path()).unwrap_or_default(),
-                header_height: num("PDF_HEADER_HEIGHT", "PDF_HEADER_HEIGHT_LABEL", 10.0, s.header_height, true)?,
-                footer_height: num("PDF_FOOTER_HEIGHT", "PDF_FOOTER_HEIGHT_LABEL", 10.0, s.footer_height, true)?,
+                header_height: height("PDF_HEADER_HEIGHT", "PDF_HEADER_HEIGHT_LABEL", &header, &s.header, s.header_height)?,
+                footer_height: height("PDF_FOOTER_HEIGHT", "PDF_FOOTER_HEIGHT_LABEL", &footer, &s.footer, s.footer_height)?,
+                header,
+                footer,
                 use_header_font_hints: checked(&d, "PDF_USE_HEADER_FONT_HINTS"),
                 retain_bold: checked(&d, "PDF_RETAIN_BOLD"),
                 retain_italic: checked(&d, "PDF_RETAIN_ITALIC"),
                 retain_underline: checked(&d, "PDF_RETAIN_UNDERLINE"),
                 advanced,
-                line_overlap: s.line_overlap,
+                line_overlap: num("PDFMINER_LINE_OVERLAP", "PDFMINER_LINE_OVERLAP_LABEL", 1.0, s.line_overlap, true)?,
                 char_margin: num("PDFMINER_CHAR_MARGIN", "PDFMINER_CHAR_MARGIN_LABEL", 4.0, s.char_margin, true)?,
                 word_margin: num("PDFMINER_WORD_MARGIN", "PDFMINER_WORD_MARGIN_LABEL", 1.0, s.word_margin, true)?,
                 line_margin: num("PDFMINER_LINE_MARGIN", "PDFMINER_LINE_MARGIN_LABEL", 1.0, s.line_margin, true)?,
@@ -298,6 +376,13 @@ pub fn dialog() {
     };
     d.destroy();
     new.save();
+    true
+}
+
+/// Before a PDF is read: the dialog, when Show This Dialog for Each Import is checked. False: it was cancelled, and
+/// the import with it.
+pub fn before_import() -> bool {
+    !PdfSettings::load().show_at_import || dialog()
 }
 
 #[cfg(test)]
@@ -322,6 +407,11 @@ mod tests {
         let o = s.options();
         assert!((o.header_height - 72.0).abs() < 1e-9);
         assert_eq!(o.la.boxes_flow, None);
+        // A height in centimeters is shown as one and kept in inches.
+        let cm = Band { centimeters: true, ..Band::default() };
+        assert_eq!((cm.shown(1000), cm.shown(787), Band::default().shown(787)), ("2.54".into(), "2".into(), "0.787".into()));
+        let band = Band { text: "Page\n\n Chapter".into(), shorter: true, ..Band::default() };
+        assert_eq!(band.option().triggers, ["Page", " Chapter"]);
         assert_eq!(PdfSettings::default().options(), bc_core::pdf_import::PdfOptions::default());
     }
 }

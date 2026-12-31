@@ -800,6 +800,8 @@ trait PdfFont : Debug {
     // vertical metrics in thousandths: its advance w1 (downwards when negative) and the place (vx, vy) of its
     // vertical origin, vx None for half its width (DW2 and W2, PDF 32000-1 9.7.4.3). None for horizontal writing.
     fn vertical(&self, _id: CharCode) -> Option<(f64, Option<f64>, f64)> { None }
+    // BrailleCraft: whether the font is a bold one, and whether it is a slanted one.
+    fn look(&self) -> (bool, bool) { (false, false) }
 
         /*fn char_codes<'a>(&'a self, chars: &'a [u8]) -> PdfFontIter {
             let p = self;
@@ -840,7 +842,30 @@ fn descriptor_descent(doc: &Document, font: &Dictionary) -> f64 {
     -descent.abs()
 }
 
+// BrailleCraft: bold and slanted by the font's name, and by its descriptor's FontWeight, ItalicAngle and Flags (Italic,
+// bit 7, and ForceBold, bit 19; PDF 1.7 tables 122 and 123).
+fn font_look(doc: &Document, font: &Dictionary) -> (bool, bool) {
+    let name = maybe_get_name(doc, font, b"BaseFont").map(pdf_to_utf8).unwrap_or_default().to_lowercase();
+    let name = name.split_once('+').map_or(name.as_str(), |(_, n)| n);
+    let has = |words: &[&str]| words.iter().any(|w| name.contains(w));
+    // Computer Modern's names: cmbx (bold extended), cmb, cmti (text italic), cmsl (slanted), cmbxti.
+    let mut bold = has(&["bold", "black", "heavy", "demi", "-bd", "cmb", "sfbx"]) || name.ends_with("medi") || name.contains("mediital");
+    let mut slanted = has(&["italic", "oblique", "slant", "cmti", "cmsl", "cmbxti", "sfti", "sfsl"]) || (name.starts_with("nimbus") && name.ends_with("ital"));
+    if let Some(&Object::Dictionary(ref d)) = maybe_get_obj(doc, font, b"FontDescriptor") {
+        let number = |key: &[u8]| maybe_get_obj(doc, d, key).map(as_num).unwrap_or(0.);
+        let flags = number(b"Flags") as i64;
+        bold |= number(b"FontWeight") >= 600. || flags & (1 << 18) != 0;
+        // A font of mathematics slants its letters, which is no emphasis.
+        slanted |= !has(&["cmmi", "math"]) && (flags & (1 << 6) != 0 || number(b"ItalicAngle").abs() > 1.);
+    }
+    (bold, slanted)
+}
+
 impl<'a> PdfFont for PdfSimpleFont<'a> {
+    fn look(&self) -> (bool, bool) {
+        font_look(self.doc, self.font)
+    }
+
     fn descent(&self) -> f64 {
         descriptor_descent(self.doc, self.font)
     }
@@ -1146,6 +1171,20 @@ impl<'a> PdfCIDFont<'a> {
 }
 
 impl<'a> PdfFont for PdfCIDFont<'a> {
+    fn look(&self) -> (bool, bool) {
+        let (bold, slanted) = font_look(self.doc, self.font);
+        match maybe_get_obj(self.doc, self.font, b"DescendantFonts") {
+            Some(&Object::Array(ref a)) => match a.first().map(|o| maybe_deref(self.doc, o)) {
+                Some(&Object::Dictionary(ref d)) => {
+                    let (b, s) = font_look(self.doc, d);
+                    (bold || b, slanted || s)
+                }
+                _ => (bold, slanted),
+            },
+            _ => (bold, slanted),
+        }
+    }
+
     fn descent(&self) -> f64 {
         // A composite font's descriptor is in its descendant font.
         match maybe_get_obj(self.doc, self.font, b"DescendantFonts") {
@@ -1281,6 +1320,10 @@ struct TextState<'a>
     leading: f64,
     rise: f64,
     tm: Transform,
+    // BrailleCraft: the font's look (bold, slanted), and whether the letters are drawn with their outline too (text
+    // rendering mode 2), which makes them bold.
+    look: (bool, bool),
+    outlined: bool,
 }
 
 // XXX: We'd ideally implement this without having to copy the uncompressed data
@@ -1317,6 +1360,7 @@ fn show_text(gs: &mut GraphicsState, s: &[u8],
     dlog!("{:?}", font.decode(s).as_bytes());
     dlog!("{:?}", s);
     output.begin_word()?;
+    output.text_look(ts.look.0 || ts.outlined, ts.look.1)?;
 
     for (c, length) in font.char_codes(s) {
         // 5.3.3 Text Space Details
@@ -1501,6 +1545,8 @@ impl<'a> Processor<'a> {
                 leading: 0.,
                 rise: 0.,
                 tm: Transform2D::identity(),
+                look: (false, false),
+                outlined: false,
             },
             fill_color: Vec::new(),
             fill_colorspace: ColorSpace::DeviceGray,
@@ -1648,10 +1694,14 @@ impl<'a> Processor<'a> {
                     // BrailleCraft: a font that is not there leaves its text out.
                     let font = maybe_get::<&Dictionary>(doc, resources, b"Font").and_then(|fonts| maybe_get::<&Dictionary>(doc, fonts, name))
                         .map(|font| self.font_table.entry(font as *const Dictionary).or_insert_with(|| make_font(doc, font)).clone());
+                    gs.ts.look = font.as_ref().map_or((false, false), |f| f.look());
                     gs.ts.font = font;
 
                     gs.ts.font_size = as_num(&operation.operands[1]);
                     dlog!("font {} size: {} {:?}", pdf_to_utf8(name), gs.ts.font_size, operation);
+                }
+                "Tr" => {
+                    gs.ts.outlined = operation.operands.first().map(as_num) == Some(2.);
                 }
                 "Ts" => {
                     gs.ts.rise = as_num(&operation.operands[0]);
@@ -1760,14 +1810,12 @@ impl<'a> Processor<'a> {
                                                as_num(&operation.operands[2]),
                                                as_num(&operation.operands[3])))
                 }
-                "s" | "f*" | "B" | "B*" | "b" => {
-                    dlog!("unhandled path op {:?}", operation);
-                }
-                "S" => {
+                // BrailleCraft: every operator that paints the path ends it.
+                "S" | "s" | "B" | "B*" | "b" | "b*" => {
                     output.stroke(&gs.ctm, &gs.stroke_colorspace, &gs.stroke_color, &path)?;
                     path.ops.clear();
                 }
-                "F" | "f" => {
+                "F" | "f" | "f*" => {
                     output.fill(&gs.ctm, &gs.fill_colorspace, &gs.fill_color, &path)?;
                     path.ops.clear();
                 }
@@ -1839,6 +1887,8 @@ pub trait OutputDev {
     fn output_glyph_vertical(&mut self, trm: &Transform, width: f64, font_size: f64, _bbox: [f64; 4], char: &str) -> Result<(), OutputError> {
         self.output_character(trm, width, 0., font_size, char)
     }
+    // BrailleCraft: the look of the characters that follow.
+    fn text_look(&mut self, _bold: bool, _slanted: bool) -> Result<(), OutputError> {Ok(())}
     // BrailleCraft: marked content (BMC, BDC ... EMC): its tag and, for BDC, the MCID of its properties if any.
     fn begin_marked_content(&mut self, _tag: &str, _mcid: Option<i64>) -> Result<(), OutputError> {Ok(())}
     fn end_marked_content(&mut self) -> Result<(), OutputError> {Ok(())}

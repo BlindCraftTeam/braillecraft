@@ -206,18 +206,20 @@ pub fn start_up(source: &Path) {
         no_slop,
         |key| settings_store::kept_answer(section, key).map(|a| a == 1),
         |key, yes| settings_store::keep_answer(section, key, u32::from(yes)),
-        |dialog, text, yes_default| {
-            let d = crate::commands::open_dialog(dialog, None);
-            d.set_text(6, text);
-            d.closes_with(4);
-            d.closes_with(5);
-            let closed = d.show_focused(if yes_default { 4 } else { 5 });
-            let answer = Answer { yes: closed == 4, do_not_ask_again: d.checked(8) };
-            d.destroy();
-            answer
-        },
+        |dialog, text, yes_default| ask(crate::commands::open_dialog(dialog, None), text, yes_default),
         word_folder,
     );
+}
+
+/// Asks in dialog 1056 or 1057 (`d`): the question, Yes and No, and "Do not ask this again".
+pub fn ask(d: crate::dlg::Dlg, text: &str, yes_default: bool) -> Answer {
+    d.set_text(6, text);
+    d.closes_with(4);
+    d.closes_with(5);
+    let closed = d.show_focused(if yes_default { 4 } else { 5 });
+    let answer = Answer { yes: closed == 4, do_not_ask_again: d.checked(8) };
+    d.destroy();
+    answer
 }
 
 #[cfg(test)]

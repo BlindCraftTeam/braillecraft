@@ -46,3 +46,9 @@ Vertical writing (src/lib.rs): a composite font whose character map is one of ve
 an embedded map with WMode 1) gives each character's vertical measures (DW2, W2); show_text hangs the character from
 its vertical origin, hands it to the new OutputDev::output_glyph_vertical with its box, and goes on downwards; a
 number in a TJ array moves such text up or down.
+
+The look of text (src/lib.rs): PdfFont::look and font_look say whether a font is bold and whether it is slanted, by its
+name and its descriptor's FontWeight, ItalicAngle and Flags; text rendering mode 2 (Tr) counts as bold; the new
+OutputDev::text_look is told before each piece of text.
+Every operator that paints a path (S, s, B, B*, b, b*, F, f, f*) hands it to stroke or fill and ends it; s, B, B*, b and f*
+left the path in place for the next one, and b* was not known.

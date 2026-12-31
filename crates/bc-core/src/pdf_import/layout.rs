@@ -122,6 +122,17 @@ pub struct Char {
     pub text: String,
     /// Drawn in a font of vertical writing: such characters make vertical lines whatever `detect_vertical` says.
     pub vertical: bool,
+    /// The size of its letters, 0 when not known.
+    pub size: f64,
+    /// Bold, italic and underlined (`look::BOLD` and the others added).
+    pub style: u8,
+}
+
+impl Char {
+    /// A character of horizontal writing with no style.
+    pub fn plain(rect: Rect, text: impl Into<String>) -> Char {
+        Char { rect, text: text.into(), vertical: false, size: 0.0, style: 0 }
+    }
 }
 
 /// What a line holds: a character of the page, or text the analysis adds (a space between words, the line end).
@@ -609,7 +620,7 @@ mod tests {
     use super::*;
 
     fn word(x: f64, y: f64, s: &str) -> Vec<Char> {
-        s.chars().enumerate().map(|(i, c)| Char { rect: Rect::new(x + 6.0 * i as f64, y, x + 6.0 * (i + 1) as f64, y + 10.0), text: c.to_string(), vertical: false }).collect()
+        s.chars().enumerate().map(|(i, c)| Char::plain(Rect::new(x + 6.0 * i as f64, y, x + 6.0 * (i + 1) as f64, y + 10.0), c)).collect()
     }
 
     fn texts(l: &Layout) -> Vec<String> {
@@ -638,7 +649,7 @@ mod tests {
     #[test]
     fn columns_of_vertical_writing_are_read_right_to_left() {
         let column = |x: f64, s: &str, vertical: bool| -> Vec<Char> {
-            s.chars().enumerate().map(|(i, c)| Char { rect: Rect::new(x, 500.0 - 14.0 * (i + 1) as f64, x + 14.0, 500.0 - 14.0 * i as f64), text: c.to_string(), vertical }).collect()
+            s.chars().enumerate().map(|(i, c)| Char { vertical, ..Char::plain(Rect::new(x, 500.0 - 14.0 * (i + 1) as f64, x + 14.0, 500.0 - 14.0 * i as f64), c) }).collect()
         };
         for step in [18.0, 28.0] {
             let page = |vertical: bool| -> Vec<Char> { [(300.0, "一二三"), (300.0 - step, "四五六"), (300.0 - 2.0 * step, "七八")].iter().flat_map(|&(x, s)| column(x, s, vertical)).collect() };

@@ -6880,12 +6880,28 @@ msgstr ""
 msgid "JAWS® will not work with the newly installed script files until BrailleCraft restarts.  Would you like to restart BrailleCraft now?"
 msgstr ""
 
+#: crates/bc-desktop/src/macros.rs
+msgid "The Custom Python Script of Global, PDF Importer cannot run: BrailleCraft's Python did not start."
+msgstr ""
+
+#: crates/bc-desktop/src/macros.rs
+msgid "{} wrote no text to nameOut."
+msgstr ""
+
 #: crates/bc-desktop/src/main.rs
 msgid "The braille fonts could not be loaded; Braille Font and SimBraille Font show print characters."
 msgstr ""
 
 #: crates/bc-desktop/src/menu.rs
 msgid "&Macro"
+msgstr ""
+
+#: crates/bc-desktop/src/nvda_install.rs
+msgid "Install NVDA Add-on"
+msgstr ""
+
+#: crates/bc-desktop/src/nvda_install.rs
+msgid "the BrailleCraft add-on for NVDA"
 msgstr ""
 
 #: crates/bc-desktop/src/ocr.rs

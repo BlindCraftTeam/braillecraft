@@ -8,20 +8,56 @@
 <body>
 <main>
 <h1>Global, PDF Importer</h1>
-<p>Choose <strong>Global, PDF Importer</strong> to set how PDF files are read. BrailleCraft reads PDFs with its own
-reader. The settings apply to PDF files opened after you choose OK, and are kept for later runs. The dialog has
+<p>Choose <strong>Global, PDF Importer</strong> to set how PDF files are read. The settings apply to PDF files opened after you choose OK, and are kept for later runs. The dialog has
 five tabs.</p>
-<h2>Settings the import uses</h2>
+<h2>General</h2>
 <ul>
-<li><strong>Use PDF/A Markup When Possible</strong> (General): a tagged PDF is read through its structure. Checked at
+<li><strong>Show This Dialog for Each Import</strong>: this dialog opens before each PDF you open or insert, so that
+you can set it for that file. Cancel there cancels the import. Not checked at first.</li>
+<li><strong>Use PDF/A Markup When Possible</strong>: a tagged PDF is read through its structure. Checked at
 first.</li>
-<li><strong>Header Height</strong> (Headers) and <strong>Footer Height</strong> (Footers): a band this high at the
-top or bottom of each page is left out. The height is read in inches, from 0 to 10. At first both are 0.</li>
-<li><strong>Scraping Setup</strong>: the layout analysis values, which decide which characters, words and lines
-belong together. <strong>Character Margin</strong> is 0 to 4, at first 2. <strong>Word Margin</strong> is 0 to 1,
-at first 0.1. <strong>Line Margin</strong> is 0 to 1, at first 0.5. <strong>Boxes Flow</strong> (0 to 1, at first 0.5) is
-used only while <strong>Advanced Layout Analysis</strong> is checked. <strong>Detect Vertical</strong> and
-<strong>All Texts</strong> are not checked at first.</li>
+<li><strong>Detect Ledger Format When Scraping</strong>: rows with a date, a text and an amount, as in a bank
+statement, become a table when a page is read by its layout. Checked at first.</li>
+<li><strong>Fix Leader Dots</strong>: a row of four dots or more to a page number or an amount becomes the code for
+guide dots, <strong>[fr;p~&quot;.]</strong>, which writes them to the right margin of the braille page. A contents
+line whose words, dots and number stand apart is joined. Checked at first.</li>
+<li><strong>Custom Python Script</strong> (desktop): a script of your own that reads the PDF in place of
+BrailleCraft's reader. Leave it blank to use BrailleCraft's reader. See
+<a href="#script">A script of your own</a>.</li>
+</ul>
+<h2>Headers and Footers</h2>
+<ul>
+<li><strong>Header Height</strong> and <strong>Footer Height</strong>: a band this high at the top or bottom of each
+page is left out, from 0 to 10 inches. At first both are 0, and nothing is left out. <strong>Units</strong> sets
+whether you type the height in inches or in centimeters.</li>
+<li><strong>Header May Be Shorter</strong> and <strong>Footer May Be Shorter</strong>: the height is the most a
+header or footer may have. It ends at the first gap between lines, and a page whose text goes on through the band
+without a gap has none.</li>
+<li><strong>End Header After Any Text Matching</strong>: type one text on each line. The header ends after the first
+line in the band that has one of them; capital and small letters are the same. <strong>Begin Footer With Any Text
+Matching</strong> works the same way: the footer begins with the line that has the text.</li>
+<li><strong>Page Has No Header if No Text Matches</strong> and <strong>Page Has No Footer if No Text Matches</strong>:
+a page with none of the texts in the band is read whole. Not checked, the height decides on such a page.</li>
+</ul>
+<h2>Fonts</h2>
+<ul>
+<li><strong>Use Font Hints for Headers</strong>: a line in larger letters than the document's text becomes a heading
+when a page is read by its layout. The largest are headings of level 1, the next of level 2, and all others of
+level 3. Checked at first.</li>
+<li><strong>Retain Bold</strong>, <strong>Retain Italic</strong> and <strong>Retain Underline</strong>: words in bold
+or italic letters or with a line under them come in with that emphasis. A style that more than half of the document
+has is not taken as emphasis, and neither is one that a whole heading has. All three are checked at first.</li>
+</ul>
+<h2>Scraping Setup</h2>
+<p>The layout analysis values decide which characters, words and lines belong together.</p>
+<ul>
+<li><strong>Line Overlap</strong> is 0 to 1, at first 0.5: how much of their height two characters share when they
+stand on one line.</li>
+<li><strong>Character Margin</strong> is 0 to 4, at first 2. <strong>Word Margin</strong> is 0 to 1, at first 0.1.
+<strong>Line Margin</strong> is 0 to 1, at first 0.5.</li>
+<li><strong>Boxes Flow</strong> (0 to 1, at first 0.5) is used only while <strong>Advanced Layout Analysis</strong>
+is checked.</li>
+<li><strong>Detect Vertical</strong> and <strong>All Texts</strong> are not checked at first.</li>
 </ul>
 <p>Vertical writing, as in Japanese and Chinese books, is read in its reading order without any setting: each column
 is read from the top and the columns from right to left, and the braille follows that order. This holds when the
@@ -35,16 +71,21 @@ values apply to the words it reads.</p>
 <p>Chinese characters and characters BrailleCraft does not know come in as <a href="import-options.htm">Import
 Options</a> says. When a PDF does not say which letters its characters are, a message names the pages. A PDF that
 needs a password to open cannot be imported: take the password off in its own program first.</p>
-<h2>Settings kept but not used yet</h2>
-<p>The other controls are kept with the settings, but they do not change the import yet:</p>
+<h2 id="script">A script of your own</h2>
+<p>The script runs in the Python that comes with BrailleCraft for the desktop, with the folders of
+<a href="python-options.htm">Python Options</a>. Run only a script you trust: it can do anything a program can. These
+names are set before it starts:</p>
 <ul>
-<li>on General: <strong>Show This Dialog for Each Import</strong>, <strong>Detect Ledger Format When
-Scraping</strong>, <strong>Fix Leader Dots</strong>, <strong>Custom Python Script</strong>, and the pdfminer.six
-and PyPDF choice;</li>
-<li>on Headers and Footers: the height units, the "may be shorter" boxes and the matching text;</li>
-<li>everything on the Fonts tab;</li>
-<li><strong>Line Overlap</strong> on Scraping Setup.</li>
+<li><code>nameIn</code>: the PDF file to read. <code>nameOut</code>: the file to write, text in UTF-8 with codes.</li>
+<li><code>DXBTS</code> and <code>DXBTE</code>: the characters a code begins and ends with. <code>line_break</code>:
+the code for a new line.</li>
+<li><code>elem_map</code>: for each tag of a tagged PDF, the codes before and after its text and whether it begins a
+table, a row or a cell.</li>
+<li><code>allow_pdf_a</code>, <code>header_height</code>, <code>footer_height</code> (in points) and
+<code>user_la_params</code>: the settings of this dialog.</li>
 </ul>
+<p>When the script fails, a message shows Python's error and nothing is opened. The web build has no Python; it keeps
+the name and reads PDFs with BrailleCraft's reader.</p>
 <p>See also <a href="python-options.htm">Python Options</a>.</p>
 </main>
 </body>

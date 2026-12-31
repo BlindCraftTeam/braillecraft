@@ -465,8 +465,9 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   a JAWS installation lacks the current files, into those installations only, with "Do not ask this again" kept for
   that set of files; after installing, while a screen reader is running, it offers to restart with the same command
   line; the editing window carries its own window class,
-  BrailleCraftEditor, so the scripts tell it from every other window. An NVDA add-on comes with the program too (the
-  `nvda` folder of the Windows download; open the `.nvda-addon` file to install it, or use NVDA's Add-on Store,
+  BrailleCraftEditor, so the scripts tell it from every other window. An NVDA add-on comes with the program too, and
+  BrailleCraft offers it at start-up while NVDA runs without it or with an older one (it is in the
+  `nvda` folder of the Windows download: open the `.nvda-addon` file to install it, or use NVDA's Add-on Store,
   Install from external source). It gives NVDA what the scripts give JAWS, key for key: Alt+7 the translated line,
   Alt+8 the style (twice: the table row and column), Alt+9 the location, Alt+0 the document name and status line,
   Alt+Comma and Alt+Period the line position and length, Alt+End the last word, Alt+Semicolon the review cursor on
@@ -533,11 +534,12 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
 - **Python Options.** Global, Python Options shows the dialog (a custom library path, Include
   Built-In Library, logging level and log file, kept under their own keys): the folders put on the macros' module
   path, and Python's logging to a file; they take effect at the next start. BrailleCraft reads PDFs with its own
-  reader, so they have no effect on an import. The web build has the dialog too, and its PDF Importer dialog, whose
-  settings its PDF import takes.
-- **PDF import settings.** Global, PDF Importer keeps whether the dialog shows for each import, PDF/A markup,
-  ledger tables, leader dots, a custom script, header and footer heights, font hints and the layout analysis values;
-  the import uses PDF/A markup, the header and footer heights (in inches) and the layout analysis values.
+  reader; the Custom Python Script of Global, PDF Importer runs with these settings. The web build has the dialog too,
+  and its PDF Importer dialog, whose settings its PDF import takes.
+- **PDF import settings.** Global, PDF Importer has whether the dialog shows for each import, PDF/A markup, ledger
+  tables, leader dots, headers and footers (height in inches or centimeters, shorter ones found by their text), headings
+  by letter size, bold, italic and underline kept as emphasis, and the layout analysis values; the import goes by all
+  of them. A Custom Python Script reads the PDF in place of the importer (desktop only).
 - **Command line.** `braillecraft-desktop file.dxp` opens a file (a file that is not a document file through the
   import dialog, as File, Open does). Options before a file act on the files after them: `/print`,
   `/braille[:setup]`, `/simulate`, `/brf:<file>`, `/prf:<file>`, `/lbf:<file>`, `/pdf:<file>` (a BrailleCraft addition: Save As PDF), `/ebrl=<file>`; `/dumpstyles:<file>`

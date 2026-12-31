@@ -508,7 +508,7 @@ pub fn font_metrics(face: &str, size: i32) -> Option<(i32, i32)> {
     let f = font(face, size)?;
     let dc = ScreenDC::new();
     dc.set_font(&f);
-    let (w, _) = dc.get_text_extent("x");
+    let (w, _) = dc.get_text_extent("a");
     Some((w.max(1), dc.get_char_height().max(1)))
 }
 

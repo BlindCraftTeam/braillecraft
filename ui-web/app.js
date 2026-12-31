@@ -933,13 +933,13 @@ function faceOf(font) {
 // The Full-Page font size (spec 27 section 9, unknown 3), as the desktop program fits it: sizes 5 to 48 are tried
 // in turn; the first at which the window's width holds no more than the page's cells, or the editing area's height
 // no more than its lines, stops the search and the size before it is taken (never less than 5); 47 when none stops
-// it. INFERENCE: the character measured is "x"; the measured string is not known.
+// it. The character measured is "a", as in the original.
 function fullPageSize(face) {
   const ctx = (fullPageSize.canvas ??= document.createElement("canvas")).getContext("2d");
   if (!ctx) return 6;
   for (let size = 5; size <= 48; size++) {
     ctx.font = `${size}pt ${face}`;
-    const m = ctx.measureText("x");
+    const m = ctx.measureText("a");
     const width = Math.max(m.width, 1);
     const height = Math.max((m.fontBoundingBoxAscent ?? size) + (m.fontBoundingBoxDescent ?? size / 3), 1);
     const cols = Math.floor(window.innerWidth / width);
@@ -4719,6 +4719,8 @@ async function readImport(bytes, choice) {
   const template = choice.template;
   await sayWork("Importing the document...", bytes.length);
   if (choice.kind === "Pdf" || choice.kind === "Picture") {
+    // The settings first, when Show This Dialog for Each Import is checked; Cancel there cancels the import.
+    if (choice.kind === "Pdf" && pdfSettings().ShowAtImport && !(await pdfOptions())) return null;
     try {
       if (choice.kind === "Picture") {
         // A picture is read as a scanned PDF (plan line D14); its decoders are in the text recognition module.
@@ -6202,11 +6204,11 @@ async function internationalization() {
 
 // Global, PDF Importer (XRC dialog 3116, as the desktop program shows it): the
 // settings kept under "PDF" with the standard keys and defaults (numbers in thousandths), the fields in the
-// dialog's order, on its pages General, Headers, Footers, Fonts and Scraping Setup. The dialog also
-// shows height units, header and footer trigger texts and "may be shorter" boxes that its code
-// never reads; those are shown too and do nothing, as there.
+// dialog's order, on its pages General, Headers, Footers, Fonts and Scraping Setup.
 const PDF_DEFAULTS = {
   ShowAtImport: false, PDF_A: true, DetectLedgers: true, FixLeaderDots: true, Script: "", HeaderHeight: 0, FooterHeight: 0,
+  HeaderCentimeters: false, HeaderMayBeShorter: false, HeaderText: "", HeaderTextRequired: false,
+  FooterCentimeters: false, FooterMayBeShorter: false, FooterText: "", FooterTextRequired: false,
   UseHeaderFontHints: true, RetainBold: true, RetainItalic: true, RetainUnderline: true,
   "PDFMiner.Advanced": true, "PDFMiner.LineOverlap": 500, "PDFMiner.CharMargin": 2000, "PDFMiner.WordMargin": 100, "PDFMiner.LineMargin": 500, "PDFMiner.BoxesFlow": 500,
   "PDFMiner.DetectVertical": false, "PDFMiner.AllTexts": false,
@@ -6223,6 +6225,12 @@ function pdfSettings() {
 function savePdfSettings(s) {
   for (const k of Object.keys(PDF_DEFAULTS)) store.set(`PDF.${k}`, typeof s[k] === "boolean" ? (s[k] ? "1" : "0") : String(s[k]));
 }
+// The Headers or the Footers page beside its height, for the importer: one text on a line.
+function pdfBand(s, part) {
+  return { shorter: s[`${part}MayBeShorter`], triggers: s[`${part}Text`].split(/\r?\n/).filter((t) => t.trim()), required: s[`${part}TextRequired`] };
+}
+// A height kept in thousandths of an inch as its page shows it, in centimeters to two places when they are chosen.
+const shownHeight = (s, part) => (s[`${part}Centimeters`] ? String(Math.round(s[`${part}Height`] * 0.254) / 100) : shownThousandth(s[`${part}Height`]));
 // The importer's options from the settings, as the desktop program makes them (spec 29 3b): heights from
 // thousandths of an inch to points, layout numbers from thousandths; without Advanced, no box flow.
 function pdfOptionsOf(s) {
@@ -6231,6 +6239,14 @@ function pdfOptionsOf(s) {
     allow_tagged: s.PDF_A,
     header_height: s.HeaderHeight * 0.072,
     footer_height: s.FooterHeight * 0.072,
+    header: pdfBand(s, "Header"),
+    footer: pdfBand(s, "Footer"),
+    detect_ledgers: s.DetectLedgers,
+    fix_leader_dots: s.FixLeaderDots,
+    heading_hints: s.UseHeaderFontHints,
+    retain_bold: s.RetainBold,
+    retain_italic: s.RetainItalic,
+    retain_underline: s.RetainUnderline,
     la: {
       line_overlap: k(s["PDFMiner.LineOverlap"]),
       char_margin: k(s["PDFMiner.CharMargin"]),
@@ -6327,16 +6343,22 @@ async function pdfOptions() {
     // The file picker is a name here (a page has no paths); the reader choice (pdfminer.six, PyPDF) is hidden in
     // the dialog, so it is not shown.
     f.script = input(general, "pdf-script", tr("Custom Python Script:"), s.Script);
-    f.header = input(headers, "pdf-header", tr("Header Height:"), shownThousandth(s.HeaderHeight));
-    choice(headers, "pdf-header-units", tr("Units:"), ["inches", "centimeters"], 0);
-    input(headers, "pdf-header-max", tr("Header May Be Shorter"), false, "checkbox");
-    input(headers, "pdf-header-triggers", tr("End Header After Any Text Matching:"), "");
-    input(headers, "pdf-header-required", tr("Page Has No Header if No Text Matches"), false, "checkbox");
-    f.footer = input(footers, "pdf-footer", tr("Footer Height:"), shownThousandth(s.FooterHeight));
-    choice(footers, "pdf-footer-units", tr("Units:"), ["inches", "centimeters"], 0);
-    input(footers, "pdf-footer-max", tr("Footer May Be Shorter"), false, "checkbox");
-    input(footers, "pdf-footer-triggers", tr("Begin Footer With Any Text Matching:"), "");
-    input(footers, "pdf-footer-required", tr("Page Has No Footer if No Text Matches"), false, "checkbox");
+    f.header = input(headers, "pdf-header", tr("Header Height:"), shownHeight(s, "Header"));
+    const lines = (form, id, label, value) => {
+      const t = labelledRow(form, id, label, document.createElement("textarea"));
+      t.rows = 4;
+      t.value = value;
+      return t;
+    };
+    f.headerUnits = choice(headers, "pdf-header-units", tr("Units:"), ["inches", "centimeters"], s.HeaderCentimeters ? 1 : 0);
+    f.headerShorter = input(headers, "pdf-header-max", tr("Header May Be Shorter"), s.HeaderMayBeShorter, "checkbox");
+    f.headerText = lines(headers, "pdf-header-triggers", tr("End Header After Any Text Matching:"), s.HeaderText);
+    f.headerRequired = input(headers, "pdf-header-required", tr("Page Has No Header if No Text Matches"), s.HeaderTextRequired, "checkbox");
+    f.footer = input(footers, "pdf-footer", tr("Footer Height:"), shownHeight(s, "Footer"));
+    f.footerUnits = choice(footers, "pdf-footer-units", tr("Units:"), ["inches", "centimeters"], s.FooterCentimeters ? 1 : 0);
+    f.footerShorter = input(footers, "pdf-footer-max", tr("Footer May Be Shorter"), s.FooterMayBeShorter, "checkbox");
+    f.footerText = lines(footers, "pdf-footer-triggers", tr("Begin Footer With Any Text Matching:"), s.FooterText);
+    f.footerRequired = input(footers, "pdf-footer-required", tr("Page Has No Footer if No Text Matches"), s.FooterTextRequired, "checkbox");
     const note = document.createElement("p");
     note.textContent = tr("Note: Use of any of these font options can substantially slow down the PDF importer");
     fonts.append(note);
@@ -6353,11 +6375,11 @@ async function pdfOptions() {
     f.vertical = input(scraping, "pdf-vertical", tr("Detect Vertical"), s["PDFMiner.DetectVertical"], "checkbox");
     f.allTexts = input(scraping, "pdf-alltexts", tr("All Texts"), s["PDFMiner.AllTexts"], "checkbox");
   }, () => {
-    // The number fields checked as numbers (a number from 0 to its limit), a wrong one shown with the dialog kept;
-    // Line Overlap is shown and not read back.
+    // The number fields checked as numbers (a number from 0 to its limit), a wrong one shown with the dialog kept.
     const checks = [
-      [f.header, tr("Header Height:"), 10],
-      [f.footer, tr("Footer Height:"), 10],
+      [f.header, tr("Header Height:"), f.headerUnits.selectedIndex === 1 ? 25.4 : 10],
+      [f.footer, tr("Footer Height:"), f.footerUnits.selectedIndex === 1 ? 25.4 : 10],
+      [f.overlap, tr("Line Overlap"), 1],
       [f.charMargin, tr("Character Margin"), 4],
       [f.wordMargin, tr("Word Margin"), 1],
       [f.lineMargin, tr("Line Margin"), 1],
@@ -6369,8 +6391,14 @@ async function pdfOptions() {
     }
     return null;
   });
-  if (!ok) return;
+  if (!ok) return false;
   const num = (field) => Math.round(Number(field.value.trim()) * 1000);
+  // A height as typed, in its unit, kept in inches; one not changed stays as it was to the last place.
+  const height = (field, units, part) => {
+    const cm = units.selectedIndex === 1;
+    if (cm === s[`${part}Centimeters`] && field.value === shownHeight(s, part)) return s[`${part}Height`];
+    return cm ? Math.round(num(field) / 2.54) : num(field);
+  };
   savePdfSettings({
     ...s,
     ShowAtImport: f.show.checked,
@@ -6378,13 +6406,22 @@ async function pdfOptions() {
     DetectLedgers: f.ledgers.checked,
     FixLeaderDots: f.leader.checked,
     Script: f.script.value,
-    HeaderHeight: num(f.header),
-    FooterHeight: num(f.footer),
+    HeaderHeight: height(f.header, f.headerUnits, "Header"),
+    HeaderCentimeters: f.headerUnits.selectedIndex === 1,
+    HeaderMayBeShorter: f.headerShorter.checked,
+    HeaderText: f.headerText.value.trimEnd(),
+    HeaderTextRequired: f.headerRequired.checked,
+    FooterHeight: height(f.footer, f.footerUnits, "Footer"),
+    FooterCentimeters: f.footerUnits.selectedIndex === 1,
+    FooterMayBeShorter: f.footerShorter.checked,
+    FooterText: f.footerText.value.trimEnd(),
+    FooterTextRequired: f.footerRequired.checked,
     UseHeaderFontHints: f.hints.checked,
     RetainBold: f.bold.checked,
     RetainItalic: f.italic.checked,
     RetainUnderline: f.underline.checked,
     "PDFMiner.Advanced": f.advanced.checked,
+    "PDFMiner.LineOverlap": num(f.overlap),
     "PDFMiner.CharMargin": num(f.charMargin),
     "PDFMiner.WordMargin": num(f.wordMargin),
     "PDFMiner.LineMargin": num(f.lineMargin),
@@ -6392,6 +6429,7 @@ async function pdfOptions() {
     "PDFMiner.DetectVertical": f.vertical.checked,
     "PDFMiner.AllTexts": f.allTexts.checked,
   });
+  return true;
 }
 
 // Global, Python Options (XRC dialog 3110): the custom library path, Include

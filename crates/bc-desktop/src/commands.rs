@@ -1180,7 +1180,9 @@ pub fn run(id: i32, checked: bool) {
         }
         3110 => crate::python_options::dialog(),
         id if (crate::macros::FIRST_ID + 1..=crate::macros::LAST_ID).contains(&id) => crate::macros::run(id),
-        3116 => crate::pdf_options::dialog(),
+        3116 => {
+            crate::pdf_options::dialog();
+        }
         3117 => formatted_braille_importer(),
         3118 => crate::slide_options::dialog(),
         3119 => crate::music_options::dialog(),
@@ -1728,6 +1730,9 @@ pub fn open_path_asking(path: &Path, ask: bool) -> Option<u64> {
         _ => {}
     }
     let choice = if ask { import_dialog(detected)? } else { ImportChoice::of(detected) };
+    if ask && choice.kind == FileKind::Pdf && !crate::pdf_options::before_import() {
+        return None;
+    }
     let key = match choice.kind {
         FileKind::Pdf | FileKind::Picture => open_pdf(&path, choice.template.as_deref())?,
         kind => {
@@ -1987,6 +1992,9 @@ fn read_import(bytes: &[u8], choice: &ImportChoice) -> Option<ReadImport> {
         // A PDF or a picture inserted with Edit, Insert File (File, Open goes through open_pdf): with the styles of the document
         // it goes into.
         FileKind::Pdf | FileKind::Picture => {
+            if choice.kind == FileKind::Pdf && !crate::pdf_options::before_import() {
+                return None;
+            }
             let styles: Vec<String> = app::with(|a| a.doc().map(|d| d.styles.iter().map(|s| s.name.clone()).collect())).unwrap_or_default();
             match crate::ocr::import_pdf(bytes, &styles, &choice.template.clone().unwrap_or_else(translation::default_template)) {
                 Ok(running) => Some((Shown::from_running(&running), Some(false), None)),

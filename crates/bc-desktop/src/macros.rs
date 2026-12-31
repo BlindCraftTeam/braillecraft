@@ -228,6 +228,81 @@ fn run_file(py: Python<'_>, path: &Path) -> bool {
     }
 }
 
+/// Custom Python Script (Global, PDF Importer; spec 29 sections 1 and 3): the script reads the PDF in place of the
+/// program's own reader. It runs with the names the original's header gives it: nameIn and nameOut (the PDF, and the
+/// file it writes the text with codes to, in UTF-8), DXBTS, DXBTE and line_break, elem_map, allow_pdf_a,
+/// user_la_params (pdfminer's LAParams where the script's library has pdfminer, else an object with the same fields),
+/// header_height and footer_height in points.
+pub fn pdf_script(script: &Path, pdf: &[u8], opts: &bc_core::pdf_import::PdfOptions, styles: &[String]) -> Result<String, String> {
+    if !started() {
+        return Err(bc_core::mark!("The Custom Python Script of Global, PDF Importer cannot run: BrailleCraft's Python did not start.").into());
+    }
+    // A folder of its own that was not there before.
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+    let folder = std::env::temp_dir().join(format!("braillecraft-pdf-{}-{now}", std::process::id()));
+    let (input, output) = (folder.join("in.pdf"), folder.join("out.txt"));
+    let run = || -> Result<String, String> {
+        std::fs::create_dir(&folder).and_then(|_| std::fs::write(&input, pdf)).map_err(|e| format!("{}: {e}", folder.display()))?;
+        let source = std::fs::read(script).map_err(|e| format!("{}: {e}", script.display()))?;
+        Python::attach(|py| {
+            script_run(py, script, &source, (&input, &output), opts, styles).map_err(|e| {
+                let place = e.traceback(py).and_then(|t| t.format().ok()).unwrap_or_default();
+                format!("{}\n{place}{e}", script.display())
+            })
+        })?;
+        let text = std::fs::read(&output).map_err(|_| bc_core::tr!("{} wrote no text to nameOut.", script.display()))?;
+        Ok(String::from_utf8_lossy(&text).into_owned())
+    };
+    let got = run();
+    let _ = std::fs::remove_dir_all(&folder);
+    got
+}
+
+fn script_run(py: Python<'_>, script: &Path, source: &[u8], (input, output): (&Path, &Path), opts: &bc_core::pdf_import::PdfOptions, styles: &[String]) -> PyResult<()> {
+    use bc_core::doctext::{CLOSE, OPEN};
+    let names = PyDict::new(py);
+    let builtins = py.import("builtins")?;
+    names.set_item("__builtins__", &builtins)?;
+    names.set_item("__name__", "__main__")?;
+    let file = script.display().to_string();
+    names.set_item("__file__", &file)?;
+    for module in ["os", "sys", "logging"] {
+        names.set_item(module, py.import(module)?)?;
+    }
+    names.set_item("nameIn", input.display().to_string())?;
+    names.set_item("nameOut", output.display().to_string())?;
+    names.set_item("DXBTS", OPEN.to_string())?;
+    names.set_item("DXBTE", CLOSE.to_string())?;
+    names.set_item("line_break", format!("{OPEN}l{CLOSE}"))?;
+    let map = PyDict::new(py);
+    for (tag, codes) in bc_core::pdf_import::element_map(styles) {
+        map.set_item(tag, codes)?;
+    }
+    names.set_item("elem_map", map)?;
+    names.set_item("allow_pdf_a", opts.allow_tagged)?;
+    names.set_item("header_height", opts.header_height)?;
+    names.set_item("footer_height", opts.footer_height)?;
+    let la = PyDict::new(py);
+    la.set_item("line_overlap", opts.la.line_overlap)?;
+    la.set_item("char_margin", opts.la.char_margin)?;
+    la.set_item("line_margin", opts.la.line_margin)?;
+    la.set_item("word_margin", opts.la.word_margin)?;
+    la.set_item("boxes_flow", opts.la.boxes_flow)?;
+    la.set_item("detect_vertical", opts.la.detect_vertical)?;
+    la.set_item("all_texts", opts.la.all_texts)?;
+    let class = match py.import("pdfminer.layout") {
+        Ok(m) => m.getattr("LAParams")?,
+        Err(_) => py.import("types")?.getattr("SimpleNamespace")?,
+    };
+    names.set_item("user_la_params", class.call((), Some(&la))?)?;
+    let code = builtins.getattr("compile")?.call1((pyo3::types::PyBytes::new(py, source), &file, "exec"))?;
+    match builtins.getattr("exec")?.call1((code, &names)) {
+        // A script that ends itself with sys.exit() has done its work.
+        Err(e) if e.is_instance_of::<pyo3::exceptions::PySystemExit>(py) && e.value(py).getattr("code").is_ok_and(|c| c.is_none() || c.extract::<i32>().is_ok_and(|n| n == 0)) => Ok(()),
+        r => r.map(|_| ()),
+    }
+}
+
 /// Macro, the item with command id `id`: its function called with no arguments (B19.3.4). An exception it raises
 /// is logged as errors (its repr, then each frame from where it was raised outwards), and the log is shown.
 pub fn run(id: i32) {
@@ -516,6 +591,17 @@ mod tests {
             assert_eq!(d.getattr("is_print").unwrap().extract::<i32>().unwrap(), 1);
             assert!(d.getattr("title").is_err());
         });
+        // The Custom Python Script of Global, PDF Importer (here, as the interpreter runs on this thread only).
+        let script = std::env::temp_dir().join(format!("bc-pdf-script-{}.py", std::process::id()));
+        let opts = bc_core::pdf_import::PdfOptions { header_height: 36.0, ..Default::default() };
+        std::fs::write(&script, "data = open(nameIn, 'rb').read()\ndef text():\n    return elem_map['P'][0] + str(len(data)) + ' ' + str(header_height) + ' ' + str(user_la_params.char_margin) + line_break\nwith open(nameOut, 'w', encoding='utf-8') as f:\n    f.write(text())\n").unwrap();
+        assert_eq!(pdf_script(&script, b"12345", &opts, &[]), Ok("\u{1c}es~para.\u{1f}5 36.0 2.0\u{1c}l\u{1f}".to_string()));
+        std::fs::write(&script, "import sys\nsys.exit(0)\n").unwrap();
+        assert!(pdf_script(&script, b"", &opts, &[]).unwrap_err().contains("wrote no text"));
+        std::fs::write(&script, "x = 1\nboom()\n").unwrap();
+        let e = pdf_script(&script, b"", &opts, &[]).unwrap_err();
+        assert!(e.contains("line 2") && e.contains("NameError"), "{e}");
+        std::fs::remove_file(&script).unwrap();
         LOG.with(|l| assert_eq!(l.borrow().as_slice(), &[(Level::Message, "hello".to_string())]));
     }
 }

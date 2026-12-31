@@ -15,9 +15,10 @@ pub const SCRIPTS: [&str; 4] = ["html-tags.rules", "html-italics.rules", "html-s
 /// The rule scripts of Save As SGML/ICADD, in running order: tags and entities, italics, long lines.
 pub const SGML_SCRIPTS: [&str; 3] = ["sgml-tags.rules", "html-italics.rules", "coded-wrap.rules"];
 
-/// The head and foot of an HTML with MathJax file, byte for byte: the
-/// body the MathJax rule script writes goes between them.
-pub const MATHJAX_HEAD: &str = "<!DOCTYPE html>\r\n<html>\r\n<head>\r\n<meta charset = \"utf-8\">\r\n<meta name = \"viewport\" content = \"width=device-width\">\r\n<title>MathJax example</title>\r\n<script src=\"https://polyfill.io/v3/polyfill.min.js?features=es6\"></script>\r\n<script id=\"MathJax-script\" async\r\n        src=\"https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js\">\r\n</script>\r\n</head>\r\n<body>\r\n<p>";
+/// The head and foot of an HTML with MathJax file: the body the MathJax rule script writes goes between them. The
+/// original's head loads a script from polyfill.io too, which is left out: that address has sent harmful code since 2024,
+/// and today's browsers need nothing from it.
+pub const MATHJAX_HEAD: &str = "<!DOCTYPE html>\r\n<html>\r\n<head>\r\n<meta charset = \"utf-8\">\r\n<meta name = \"viewport\" content = \"width=device-width\">\r\n<title>MathJax example</title>\r\n<script id=\"MathJax-script\" async\r\n        src=\"https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js\">\r\n</script>\r\n</head>\r\n<body>\r\n<p>";
 pub const MATHJAX_FOOT: &str = "</p>\r\n</body>\r\n</html>\r\n";
 
 /// An HTML with MathJax file: the script's output between the fixed head and foot.

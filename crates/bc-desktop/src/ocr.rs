@@ -27,7 +27,15 @@ fn engine() -> Result<Arc<bc_ocr::Ocr>, String> {
 /// scanned pages, and says the notice (which pages were read by text recognition) when there is one. The text then goes
 /// through the PDF recipe with the Word importer's settings for `template`.
 pub fn import_pdf(bytes: &[u8], styles: &[String], template: &str) -> Result<String, String> {
-    let opts = crate::pdf_options::PdfSettings::load().options();
+    let settings = crate::pdf_options::PdfSettings::load();
+    let opts = settings.options();
+    let script = settings.script.trim();
+    if !script.is_empty() && !bc_core::filekind::is_picture(bytes) {
+        let text = crate::macros::pdf_script(std::path::Path::new(script), bytes, &opts, styles);
+        // What the script logged with the program's wx_log.
+        crate::macros::show_log();
+        return finish(&text?, template);
+    }
     let (bytes, styles) = (bytes.to_vec(), styles.to_vec());
     enum Event {
         Page(usize, usize),
@@ -86,8 +94,13 @@ pub fn import_pdf(bytes: &[u8], styles: &[String], template: &str) -> Result<Str
     if let Some(notice) = imported.ocr.notice() {
         crate::commands::message(&notice);
     }
+    finish(&imported.text, template)
+}
+
+/// The text a PDF gave, through the steps after its reading.
+fn finish(text: &str, template: &str) -> Result<String, String> {
     let recipe = Recipe::Pdf(crate::commands::word_options(template), crate::settings_store::load_unknown_characters());
-    let got = bc_core::import_chain::run(imported.text.as_bytes(), &recipe, &crate::translation::import_files()?);
+    let got = bc_core::import_chain::run(text.as_bytes(), &recipe, &crate::translation::import_files()?);
     if !got.errors.is_empty() {
         crate::commands::message(&got.errors.join("\n"));
     }
