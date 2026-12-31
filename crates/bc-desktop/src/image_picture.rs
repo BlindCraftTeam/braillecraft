@@ -170,7 +170,7 @@ pub fn dialog(bytes: &[u8], page: (u32, u32), setup: &str) -> Option<GdPicture> 
             }
         }
         let s = state.clone();
-        d.check_on_ok(move |d| {
+        let ok = d.check_on_ok(move |d| {
             if !d.number(WIDTH).is_some_and(|n| n >= 1 && n <= s.page.0 as i64) {
                 return Some((WIDTH, bc_core::tr!("The width must be a number from 1 to {}.", s.page.0)));
             }
@@ -178,6 +178,17 @@ pub fn dialog(bytes: &[u8], page: (u32, u32), setup: &str) -> Option<GdPicture> 
             let none = s.drawing.borrow().as_ref().map_or(true, |g| !g.has_dots(t, reversed(d)));
             none.then(|| (PERCENT, NO_DOTS.to_string()))
         });
+        // Enter in the preview, which takes no text, is OK as in the other fields; the toolkit keeps it from the dialog.
+        if let Some(t) = d.win(PREVIEW).and_then(|w| w.as_widget::<TextCtrl>()) {
+            t.on_key_down(move |e| {
+                if let WindowEventData::Keyboard(k) = &e {
+                    match k.get_key_code() {
+                        Some(13 | 370) => ok(),
+                        _ => k.event.skip(true),
+                    }
+                }
+            });
+        }
     }
     if let Some(c) = choice(&d) {
         c.set_focus();

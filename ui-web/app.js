@@ -2012,10 +2012,10 @@ function newDialog(titleText, idBase) {
   const form = document.createElement("form");
   form.method = "dialog";
   dialog.append(form);
-  // Return in a list presses the default button, as in the desktop program's dialogs (a browser submits a form
-  // only from a text field).
+  // Return in a list, or in a text of several lines that is only read, presses the default button, as in the desktop
+  // program's dialogs (a browser submits a form only from a text field).
   form.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && !e.altKey && !e.ctrlKey && e.target.tagName === "SELECT") {
+    if (e.key === "Enter" && !e.altKey && !e.ctrlKey && (e.target.tagName === "SELECT" || (e.target.tagName === "TEXTAREA" && e.target.readOnly))) {
       e.preventDefault();
       form.requestSubmit();
     }
@@ -5362,13 +5362,22 @@ async function ownDialog(title, fill, check) {
   const ok = document.createElement("button");
   ok.type = "submit";
   ok.className = "default";
-  ok.textContent = tr("OK");
   const cancel = document.createElement("button");
   cancel.type = "button";
-  cancel.textContent = tr("Cancel");
+  for (const [button, label] of [[ok, tr("&OK")], [cancel, tr("&Cancel")]]) {
+    button.textContent = plain(label);
+    button.dataset.key = mnemonic(label) ?? "";
+  }
   cancel.addEventListener("click", () => dialog.close("cancel"));
   buttons.append(ok, cancel);
   form.append(buttons);
+  // Alt with the letter a label or button marks, as in the desktop program's dialogs: a check box or button acts on it.
+  wireKeys(dialog, () =>
+    [...form.querySelectorAll("[data-key]")].map((el) => {
+      if (el.type === "checkbox" || el.tagName === "BUTTON") el.dataset.mnemonic = el.dataset.key;
+      return [el.dataset.key, el];
+    }),
+  );
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const wrong = check?.();
@@ -5387,13 +5396,15 @@ async function ownDialog(title, fill, check) {
   return (await closed) === "ok";
 }
 
+// A field with its label in a row of `form`; a letter marked in the label is the field's with Alt (see ownDialog).
 function labelledRow(form, id, labelText, field) {
   const row = document.createElement("div");
   row.className = "row";
   const label = document.createElement("label");
   label.htmlFor = id;
-  label.textContent = labelText;
+  label.textContent = plain(labelText);
   field.id = id;
+  field.dataset.key = mnemonic(labelText) ?? "";
   row.append(label, field);
   form.append(row);
   return field;
@@ -6288,7 +6299,7 @@ async function slideOptions() {
   const ok = await ownDialog("PowerPoint Importer", (form) => {
     // F1 in it opens its help page, as in the desktop program.
     form.closest("dialog").dataset.rid = "3118";
-    notes = labelledRow(form, "pptx-notes", tr("Include speaker notes after each slide"), document.createElement("input"));
+    notes = labelledRow(form, "pptx-notes", tr("Include &speaker notes after each slide"), document.createElement("input"));
     notes.type = "checkbox";
     notes.checked = speakerNotes();
   });
@@ -6302,7 +6313,7 @@ async function musicOptions() {
   const group = (form, id, legend, items, second) => {
     const set = document.createElement("fieldset");
     const title = document.createElement("legend");
-    title.textContent = legend;
+    title.textContent = plain(legend);
     set.append(title);
     const inputs = items.map((text, i) => {
       const row = document.createElement("div");
@@ -6318,15 +6329,17 @@ async function musicOptions() {
       set.append(row);
       return input;
     });
+    // The group's letter moves to its chosen button.
+    (inputs.find((i) => i.checked) ?? inputs[0]).dataset.key = mnemonic(legend) ?? "";
     form.append(set);
     return inputs;
   };
   const kept = (key) => (store.get(`Music.${key}`) ?? "").trim().toLowerCase();
   const ok = await ownDialog("Music Importer", (form) => {
     form.closest("dialog").dataset.rid = "3119";
-    score = group(form, "music-score", tr("Several instruments or voices:"), [tr("Each part by itself"), tr("All parts together, as a score")], kept("Score") === "full");
-    keyboard = group(form, "music-keyboard", tr("Keyboard music:"), [tr("Bar over bar"), tr("Section by section")], kept("Keyboard") === "sections");
-    pedal = labelledRow(form, "music-pedal", tr("Include damper pedal marks"), document.createElement("input"));
+    score = group(form, "music-score", tr("&Several instruments or voices:"), [tr("Each part by itself"), tr("All parts together, as a score")], kept("Score") === "full");
+    keyboard = group(form, "music-keyboard", tr("&Keyboard music:"), [tr("Bar over bar"), tr("Section by section")], kept("Keyboard") === "sections");
+    pedal = labelledRow(form, "music-pedal", tr("Include damper &pedal marks"), document.createElement("input"));
     pedal.type = "checkbox";
     pedal.checked = kept("PedalMarks") !== "no";
   });
@@ -6918,19 +6931,19 @@ async function pictureFromImage(bytes) {
     (form) => {
       // F1 in it opens its help page, as in the desktop program.
       form.closest("dialog").dataset.rid = "2501";
-      res = labelledRow(form, "image-res", tr("Dot resolution:"), document.createElement("select"));
+      res = labelledRow(form, "image-res", tr("Dot &resolution:"), document.createElement("select"));
       for (const r of offered) res.append(new Option(`${["2.5", "2.0", "1.6"][r]} mm`, String(r)));
       const text = (id, label, value) => Object.assign(labelledRow(form, id, label, document.createElement("input")), { type: "text", inputMode: "numeric", size: 5, value });
-      width = text("image-width", tr("Width in cells:"), String(cells));
-      percent = text("image-percent", tr("Raise dots darker than (percent):"), "50");
-      reverse = Object.assign(labelledRow(form, "image-reverse", tr("Raise the light parts instead"), document.createElement("input")), { type: "checkbox" });
+      width = text("image-width", tr("&Width in cells:"), String(cells));
+      percent = text("image-percent", tr("Raise dots &darker than (percent):"), "50");
+      reverse = Object.assign(labelledRow(form, "image-reverse", tr("Raise the &light parts instead"), document.createElement("input")), { type: "checkbox" });
       size = document.createElement("p");
       size.id = "image-size";
       size.setAttribute("role", "status");
       form.append(size);
       const note = core.image_note(bytes);
       if (note) form.append(Object.assign(document.createElement("p"), { textContent: note }));
-      preview = labelledRow(form, "image-preview", tr("Preview:"), document.createElement("textarea"));
+      preview = labelledRow(form, "image-preview", tr("&Preview:"), document.createElement("textarea"));
       Object.assign(preview, { readOnly: true, rows: 14, cols: 60, wrap: "off", spellcheck: false });
       preview.setAttribute("aria-describedby", "image-size");
       preview.classList.add("dots");

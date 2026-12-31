@@ -107,7 +107,7 @@ checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
 
 [[package]]
 name = "bc-cli"
-version = "0.3.27"
+version = "0.3.28"
 dependencies = [
  "bc-core",
  "bc-mcp",
@@ -116,7 +116,7 @@ dependencies = [
 
 [[package]]
 name = "bc-core"
-version = "0.3.27"
+version = "0.3.28"
 dependencies = [
  "bc-ocr",
  "cfb",
@@ -147,7 +147,7 @@ dependencies = [
 
 [[package]]
 name = "bc-desktop"
-version = "0.3.27"
+version = "0.3.28"
 dependencies = [
  "bc-core",
  "bc-mcp",
@@ -167,7 +167,7 @@ dependencies = [
 
 [[package]]
 name = "bc-mcp"
-version = "0.3.27"
+version = "0.3.28"
 dependencies = [
  "bc-core",
  "bc-ocr",
@@ -179,7 +179,7 @@ dependencies = [
 
 [[package]]
 name = "bc-ocr"
-version = "0.3.27"
+version = "0.3.28"
 dependencies = [
  "craft-pdf",
  "flate2",
@@ -192,7 +192,7 @@ dependencies = [
 
 [[package]]
 name = "bc-web"
-version = "0.3.27"
+version = "0.3.28"
 dependencies = [
  "bc-core",
  "craft-font-catalog",
@@ -202,7 +202,7 @@ dependencies = [
 
 [[package]]
 name = "bc-web-indesign"
-version = "0.3.27"
+version = "0.3.28"
 dependencies = [
  "indd",
  "wasm-bindgen",
@@ -210,7 +210,7 @@ dependencies = [
 
 [[package]]
 name = "bc-web-ocr"
-version = "0.3.27"
+version = "0.3.28"
 dependencies = [
  "bc-ocr",
  "serde_json",

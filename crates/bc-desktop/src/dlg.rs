@@ -965,14 +965,15 @@ impl Dlg {
 
     /// OK first runs `check` on the dialog's fields: when it
     /// answers a field and a message, the message is shown, the field gets focus with its text selected, and the
-    /// dialog stays open with everything typed in it. An empty message keeps the dialog open with none shown.
-    pub fn check_on_ok(&self, check: impl Fn(&Dlg) -> Option<(i32, String)> + 'static) {
+    /// dialog stays open with everything typed in it. An empty message keeps the dialog open with none shown. The answer
+    /// is what OK does, for a key that does the same.
+    pub fn check_on_ok(&self, check: impl Fn(&Dlg) -> Option<(i32, String)> + 'static) -> std::rc::Rc<dyn Fn()> {
         let me = Dlg { id: self.id, dialog: self.dialog, page: self.page };
         let dialog = self.dialog;
         // wxDialog closes itself on a click of its affirmative button after this handler; moved to an id no control
         // has, OK (and Enter on it, the default button) closes only through the check.
         dialog.set_affirmative_id(0x7ffe);
-        self.on_button(1, move || match check(&me) {
+        let ok: std::rc::Rc<dyn Fn()> = std::rc::Rc::new(move || match check(&me) {
             Some((field, text)) => {
                 if !text.is_empty() {
                     crate::ui_language::show_box(
@@ -990,6 +991,9 @@ impl Dlg {
             }
             None => dialog.end_modal(wxdragon::id::ID_OK),
         });
+        let clicked = ok.clone();
+        self.on_button(1, move || clicked());
+        ok
     }
 
     /// Places the dialog centred across the main window and a third of the way down the room the main window has

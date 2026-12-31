@@ -531,6 +531,9 @@ class BrailleCraft(Extension):
             ("braillecraft_line_length", self.say_total_and_left, "Speaks the characters on the line; twice: the left spaces", "period"),
             ("braillecraft_last_word", self.speak_last_word, "Speaks the last word on the line", "End"),
             ("braillecraft_translated_line_read", self.speak_trans_line, "Reads the translated line", "semicolon"),
+        ]
+        # A dialog has keys of its own with Alt and a letter: these are taken in the editing area only.
+        document_keys = [
             ("braillecraft_line_level", self.line_level_toggle, "Cycles the speaking level for up and down in a braille document", "u"),
             ("braillecraft_announcements", self.announcements_toggle, "Cycles the style change and skipped line announcements", "i"),
             ("braillecraft_braille_keyboard", self.check_braille_keyboard, "Says whether a braille keyboard is connected", "c"),
@@ -541,10 +544,14 @@ class BrailleCraft(Extension):
             ("braillecraft_help", self.hot_key_help, "Lists the BrailleCraft keys", "h"),
         ]
         commands = []
-        for modifiers, group in ((keybindings.ALT_MODIFIER_MASK, keys), (keybindings.ORCA_ALT_MODIFIER_MASK, orca_keys)):
+        for modifiers, label, group in (
+            (keybindings.ALT_MODIFIER_MASK, self.GROUP_LABEL, keys),
+            (keybindings.ALT_MODIFIER_MASK, self.DOCUMENT_GROUP, document_keys),
+            (keybindings.ORCA_ALT_MODIFIER_MASK, self.GROUP_LABEL, orca_keys),
+        ):
             for name, function, description, key in group:
                 commands.append(KeyboardCommand(
-                    name, function, self.GROUP_LABEL, description,
+                    name, function, label, description,
                     desktop_keybinding=keybindings.KeyBinding(key, modifiers),
                     laptop_keybinding=keybindings.KeyBinding(key, modifiers),
                 ))
@@ -552,20 +559,27 @@ class BrailleCraft(Extension):
 
     # Orca takes an extension's keys in every program; these are taken in BrailleCraft only, so that Alt+Left and the
     # others stay the other programs' own.
-    _suspended = False
+    DOCUMENT_GROUP = "BrailleCraft document"
+    _suspended = (False, False)
 
-    def _suspend(self, suspended):
-        self._suspended = suspended
-        command_manager.get_manager().set_group_suspended(self.GROUP_LABEL, suspended)
+    def _suspend(self, obj):
+        away = (not _in_program(obj), not _is_editor(obj))
+        if away != self._suspended:
+            self._suspended = away
+            self._apply_suspended()
+
+    def _apply_suspended(self):
+        for label, suspended in zip((self.GROUP_LABEL, self.DOCUMENT_GROUP), self._suspended):
+            command_manager.get_manager().set_group_suspended(label, suspended)
 
     def set_up_commands(self):
         super().set_up_commands()
-        self._suspend(self._suspended)
+        self._apply_suspended()
 
     def on_ready(self):
         self._listener = Atspi.EventListener.new(self._on_caret_moved)
         self._listener.register("object:text-caret-moved")
-        self._suspend(not _in_program(self.controller.get_current_object_internal()))
+        self._suspend(self.controller.get_current_object_internal())
 
     def speak_trans_line(self):
         # In the Spell Check dialog the unknown word, spelled (Alt+Shift+L of the JAWS scripts, which Orca uses itself).
@@ -829,9 +843,7 @@ class BrailleCraft(Extension):
 
     def on_region_changed(self, change: RegionChange) -> None:
         obj = change.obj
-        away = not _in_program(obj)
-        if away != self._suspended:
-            self._suspend(away)
+        self._suspend(obj)
         editor = _is_editor(obj)
         if editor:
             self._editor_seen = obj

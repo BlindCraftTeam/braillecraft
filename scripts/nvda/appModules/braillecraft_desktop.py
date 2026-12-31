@@ -1138,6 +1138,10 @@ class AppModule(appModuleHandler.AppModule):
 	@script(description="Cycles the speaking level for up and down in a braille document", category=CATEGORY,
 		gesture="kb:alt+u")
 	def script_readLineInBrailleDocToggle(self, gesture):
+		# In a dialog Alt with the letter is the dialog's own key.
+		if not self._editor(speak=False):
+			gesture.send()
+			return
 		level = setting("brailleLineSpeakingLevel")
 		level = {0: 2, 2: 1, 1: 0}[level]
 		setSetting("brailleLineSpeakingLevel", level)
@@ -1176,6 +1180,10 @@ class AppModule(appModuleHandler.AppModule):
 	@script(description="Toggles the reading of a completed braille word when you press space", category=CATEGORY,
 		gesture="kb:alt+w")
 	def script_speakCompletedBrailleWordsToggle(self, gesture):
+		# In a dialog Alt with the letter is the dialog's own key.
+		if not self._editor(speak=False):
+			gesture.send()
+			return
 		echo = setting("brailleDocInputEcho")
 		if echo in (3, 4):
 			setSetting("brailleDocInputEcho", 1 if echo == 3 else 2)
@@ -1186,8 +1194,9 @@ class AppModule(appModuleHandler.AppModule):
 
 	@script(description="Says whether a braille keyboard (Cosmo) is connected", category=CATEGORY, gesture="kb:alt+c")
 	def script_checkCosmo(self, gesture):
-		ed = self._editor()
+		ed = self._editor(speak=False)
 		if not ed:
+			gesture.send()
 			return
 		status = Status(DocWindows(ed.windowHandle).statusText)
 		say("Cosmo connected" if status.keyboard else "Cosmo not connected")
@@ -1355,7 +1364,7 @@ In the Spell Check dialog the unknown word is spoken and spelled; press Alt+Shif
 TROUBLE = """You are using the BrailleCraft add-on for NVDA dated October 17, 2026.
 1. NVDA reads the editing area through UI Automation. In BrailleCraft's Global menu, Internationalization, the item Support UI Automation must be on (it is on unless it was turned off).
 2. If Global, Internationalization has Prefer Unicode Braille Patterns on, the braille document's text reaches NVDA as Unicode braille patterns; the add-on speaks those as cell names too.
-3. The reading keys work in a document window; elsewhere they say "not in document window".
+3. The reading keys work in a document window; elsewhere they say "not in document window", and Alt with a letter is the key of the dialog or menu you are in.
 4. If you get wrong characters when entering braille from your braille display keyboard, press F2 to turn off six-key entry.
 """
 

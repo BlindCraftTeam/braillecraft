@@ -784,11 +784,13 @@ msgstr ""
 
 #: ui-native/braillecraft.xrc
 #: ui-native/dialogs.xrc
+#: ui-web/app.js
 msgid "&OK"
 msgstr ""
 
 #: ui-native/braillecraft.xrc
 #: ui-native/dialogs.xrc
+#: ui-web/app.js
 msgid "&Cancel"
 msgstr ""
 
@@ -798,6 +800,7 @@ msgid "PowerPoint Importer"
 msgstr ""
 
 #: ui-native/braillecraft.xrc
+#: ui-web/app.js
 msgid "Include &speaker notes after each slide"
 msgstr ""
 
@@ -807,6 +810,7 @@ msgid "Music Importer"
 msgstr ""
 
 #: ui-native/braillecraft.xrc
+#: ui-web/app.js
 msgid "&Several instruments or voices:"
 msgstr ""
 
@@ -821,6 +825,7 @@ msgid "All parts together, as a score"
 msgstr ""
 
 #: ui-native/braillecraft.xrc
+#: ui-web/app.js
 msgid "&Keyboard music:"
 msgstr ""
 
@@ -835,6 +840,7 @@ msgid "Section by section"
 msgstr ""
 
 #: ui-native/braillecraft.xrc
+#: ui-web/app.js
 msgid "Include damper &pedal marks"
 msgstr ""
 
@@ -844,22 +850,27 @@ msgid "Picture from Image"
 msgstr ""
 
 #: ui-native/braillecraft.xrc
+#: ui-web/app.js
 msgid "Dot &resolution:"
 msgstr ""
 
 #: ui-native/braillecraft.xrc
+#: ui-web/app.js
 msgid "&Width in cells:"
 msgstr ""
 
 #: ui-native/braillecraft.xrc
+#: ui-web/app.js
 msgid "Raise dots &darker than (percent):"
 msgstr ""
 
 #: ui-native/braillecraft.xrc
+#: ui-web/app.js
 msgid "Raise the &light parts instead"
 msgstr ""
 
 #: ui-native/braillecraft.xrc
+#: ui-web/app.js
 msgid "&Preview:"
 msgstr ""
 
@@ -7351,47 +7362,11 @@ msgid "Allow editing"
 msgstr ""
 
 #: ui-web/app.js
-msgid "Include speaker notes after each slide"
-msgstr ""
-
-#: ui-web/app.js
-msgid "Several instruments or voices:"
-msgstr ""
-
-#: ui-web/app.js
-msgid "Keyboard music:"
-msgstr ""
-
-#: ui-web/app.js
-msgid "Include damper pedal marks"
-msgstr ""
-
-#: ui-web/app.js
 msgid "The shortcut string must not be longer than 99 characters."
 msgstr ""
 
 #: ui-web/app.js
 msgid "This image could not be read."
-msgstr ""
-
-#: ui-web/app.js
-msgid "Dot resolution:"
-msgstr ""
-
-#: ui-web/app.js
-msgid "Width in cells:"
-msgstr ""
-
-#: ui-web/app.js
-msgid "Raise dots darker than (percent):"
-msgstr ""
-
-#: ui-web/app.js
-msgid "Raise the light parts instead"
-msgstr ""
-
-#: ui-web/app.js
-msgid "Preview:"
 msgstr ""
 
 #: ui-web/app.js

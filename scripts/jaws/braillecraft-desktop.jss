@@ -2570,6 +2570,12 @@ EndScript
 
 Script ReadLineInBrailleDocToggle ()
 
+; if not in a document window, just pass keystroke through to the application
+; Alt with a letter is a dialog's own key there
+	if not IsDocumentWindow (GetFocus ()) then
+		TypeCurrentScriptKey ()
+		return
+	endIf
 	if giBrailleLineSpeakingLevel == 0 then
 		SayMessage (OT_STATUS, msgReadBackTrans, msgReadBackTrans)
 		let giBrailleLineSpeakingLevel = 2
@@ -3765,6 +3771,12 @@ Script CheckCosmo ()
 var
 	int nAgain
 
+; if not in a document window, just pass keystroke through to the application
+; Alt with a letter is a dialog's own key there
+	if not IsDocumentWindow (GetFocus ()) then
+		TypeCurrentScriptKey ()
+		return
+	endIf
 	let nAgain = IsSameScript ()
 	PauseForMovement ()
 	PauseForMovement ()
@@ -4353,6 +4365,12 @@ EndScript
 
 Script SpeakCompletedBrailleWordsToggle ()
 
+; if not in a document window, just pass keystroke through to the application
+; Alt with a letter is a dialog's own key there
+	if not IsDocumentWindow (GetFocus ()) then
+		TypeCurrentScriptKey ()
+		return
+	endIf
 	if giBrailleDocInputEcho == 2 then
 		let giBrailleDocInputEcho = 4
 		SayMessage (OT_MESSAGE, msgSpellCompletedBrailleWordsOn_l, msgOn)
