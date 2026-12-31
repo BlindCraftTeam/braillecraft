@@ -1539,7 +1539,7 @@ impl<'a> Processor<'a> {
         Processor { font_table: HashMap::new(), _none: PhantomData }
     }
 
-    fn process_stream(&mut self, doc: &'a Document, content: Vec<u8>, resources: &'a Dictionary, media_box: &MediaBox, output: &mut dyn OutputDev, page_num: u32) -> Result<(), OutputError> {
+    fn process_stream(&mut self, doc: &'a Document, content: Vec<u8>, resources: &'a Dictionary, media_box: &MediaBox, output: &mut dyn OutputDev, page_num: u32, ctm: Transform, depth: u32) -> Result<(), OutputError> {
         let Ok(content) = Content::decode(&content) else {
             warn!("content that cannot be read");
             return Ok(());
@@ -1563,7 +1563,8 @@ impl<'a> Processor<'a> {
             stroke_color: Vec::new(),
             stroke_colorspace: ColorSpace::DeviceGray,
             line_width: 1.,
-            ctm: Transform2D::identity(),
+            // BrailleCraft: a form XObject starts from the place it is drawn at.
+            ctm,
             smask: None
         };
         //let mut ts = &mut gs.ts;
@@ -1863,13 +1864,20 @@ impl<'a> Processor<'a> {
                     let Some(xf) = xobject else { continue };
                     // BrailleCraft: only a form XObject has content to run (an image's data is not content
                     // operators), and its content is reported as a figure, as pdfminer's layout keeps it apart.
-                    if get_name_string(&doc, &xf.dict, b"Subtype") != "Form" {
+                    // A form that draws itself ends at some depth.
+                    if get_name_string(&doc, &xf.dict, b"Subtype") != "Form" || depth >= 20 {
                         continue;
                     }
+                    let four = |v: Vec<f64>| (v.len() == 4).then(|| [v[0], v[1], v[2], v[3]]);
+                    let bbox = maybe_get::<Vec<f64>>(doc, &xf.dict, b"BBox").and_then(four);
+                    let form = match maybe_get::<Vec<f64>>(doc, &xf.dict, b"Matrix") {
+                        Some(m) if m.len() == 6 => gs.ctm.pre_transform(&Transform2D::row_major(m[0], m[1], m[2], m[3], m[4], m[5])),
+                        _ => gs.ctm,
+                    };
                     let resources = maybe_get_obj(&doc, &xf.dict, b"Resources").and_then(|n| n.as_dict().ok()).unwrap_or(resources);
                     let contents = get_contents(xf);
-                    output.begin_figure()?;
-                    self.process_stream(&doc, contents, resources, &media_box, output, page_num)?;
+                    output.begin_figure(&form, bbox)?;
+                    self.process_stream(&doc, contents, resources, &media_box, output, page_num, form, depth + 1)?;
                     output.end_figure()?;
                 }
                 _ => { dlog!("unknown operation {:?}", operation); }
@@ -1906,8 +1914,8 @@ pub trait OutputDev {
     // BrailleCraft: marked content (BMC, BDC ... EMC): its tag and, for BDC, the MCID of its properties if any.
     fn begin_marked_content(&mut self, _tag: &str, _mcid: Option<i64>) -> Result<(), OutputError> {Ok(())}
     fn end_marked_content(&mut self) -> Result<(), OutputError> {Ok(())}
-    // BrailleCraft: the content of a form XObject (Do) begins and ends.
-    fn begin_figure(&mut self) -> Result<(), OutputError> {Ok(())}
+    // BrailleCraft: the content of a form XObject (Do) begins, with its matrix to the page and its box, and ends.
+    fn begin_figure(&mut self, _matrix: &Transform, _bbox: Option<[f64; 4]>) -> Result<(), OutputError> {Ok(())}
     fn end_figure(&mut self) -> Result<(), OutputError> {Ok(())}
 }
 
@@ -2439,7 +2447,7 @@ fn output_doc_inner<'a>(page_num: u32, object_id: ObjectId, doc: &'a Document, p
     let art_box = get::<Option<Vec<f64>>>(&doc, page_dict, b"ArtBox").filter(|b| b.len() == 4)
         .map(|x| (x[0], x[1], x[2], x[3]));
     output.begin_page(page_num, &media_box, art_box)?;
-    p.process_stream(&doc, doc.get_page_content(object_id).unwrap_or_default(), resources, &media_box, output, page_num)?;
+    p.process_stream(&doc, doc.get_page_content(object_id).unwrap_or_default(), resources, &media_box, output, page_num, Transform2D::identity(), 0)?;
     output.end_page()?;
     Ok(())
 }

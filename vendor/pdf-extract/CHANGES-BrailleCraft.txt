@@ -7,7 +7,7 @@ import. Changes, in src/lib.rs unless said otherwise, each marked with a "Braill
   - begin_marked_content(tag, mcid) and end_marked_content: the BMC and BDC operators (with the MCID of a
     properties dictionary given inline; a property list named from the resources is not looked up, as pdfminer
     does not look it up) and the matching EMC. Tagged PDFs tie their structure tree to page content by these MCIDs.
-  - begin_figure and end_figure around the content of a form XObject.
+  - begin_figure (with the form's matrix and box) and end_figure around the content of a form XObject.
 - Do runs only form XObjects; an image XObject was run as if its data were content operators.
 - real_f64 (public): lopdf keeps real numbers as f32; every real is now taken as the f64 of its shortest decimal
   form, the number as the file wrote it, so positions match a reader that parses numbers in double precision
@@ -36,8 +36,8 @@ import. Changes, in src/lib.rs unless said otherwise, each marked with a "Braill
   them; a font with its own numbers, an Adobe collection named and no ToUnicode map has its text by the collection.
   The reading by character set above is kept for a name the files do not have. miniz_oxide unpacks the file.
 
-Known, unchanged: a form XObject's content starts from an identity matrix (its /Matrix and the page's current matrix
-are not applied), and page /Rotate is not applied; BrailleCraft applies the page rotation itself.
+A form XObject's content starts from its /Matrix and the page's current matrix (it started from an identity matrix), and a
+form that draws itself ends. Known, unchanged: page /Rotate is not applied; BrailleCraft applies the page rotation itself.
 
 Cargo.toml: the published dependencies but adobe-cmap-parser (see above); the test-only dependencies and the release
 profile are left out; lopdf pinned to the exact version 0.42.0.

@@ -130,6 +130,8 @@ struct Page {
     object: ObjectId,
     /// The page's own characters (not those of figures), in device space from (0, 0).
     chars: Vec<Char>,
+    /// The characters of its figures, which stand for its text when it has none of its own.
+    figures: Vec<Char>,
     /// The page box from (0, 0).
     bbox: Rect,
     /// The level lines and thin bars drawn on it, which may underline words.
@@ -145,7 +147,9 @@ struct Collector {
     pages: Vec<Page>,
     page_ids: Vec<(ObjectId, Rect, i64)>,
     ctm: [f64; 6],
-    figure_depth: usize,
+    /// The figures (form XObjects) the text is in now, and whether each stands apart from the page's text: one that covers
+    /// half of the page or more is the page itself (BrailleCraft's own; pdfminer leaves out every one).
+    figures: Vec<bool>,
     /// The text of each (page, MCID), as the tagged device collects it.
     spans: Spans,
     mcid: Option<i64>,
@@ -173,22 +177,21 @@ impl Collector {
             return;
         }
         let char = sign.as_deref().unwrap_or(char);
+        let own = !self.figures.contains(&true);
         let Some(page) = self.pages.last_mut() else { return };
-        page.unknown |= matches!(char, "" | "\0") && (self.mcid.is_some() || self.figure_depth == 0);
-        let own = self.figure_depth == 0;
+        page.unknown |= matches!(char, "" | "\0") && (self.mcid.is_some() || own);
         // The tagged device adds every character to the current MCID's text, figures included.
         if let Some(s) = self.mcid.and_then(|m| self.spans.get_mut(&(page.object, m))) {
             s.push(Drawn { text: char.to_string(), style, at: own.then_some(page.chars.len()) });
         }
-        if own {
-            page.chars.push(Char { rect: rect(&self.ctm), text: char.to_string(), vertical, size, style });
-        }
+        let list = if own { &mut page.chars } else { &mut page.figures };
+        list.push(Char { rect: rect(&self.ctm), text: char.to_string(), vertical, size, style });
     }
 
     /// A drawn line or bar from one corner to the other, in the page's own space.
     fn rule(&mut self, ctm: &Transform, a: (f64, f64), b: (f64, f64)) {
         let m = [ctm.m11, ctm.m12, ctm.m21, ctm.m22, ctm.m31, ctm.m32];
-        let Some(page) = self.pages.last_mut().filter(|_| self.figure_depth == 0) else { return };
+        let Some(page) = self.pages.last_mut().filter(|_| !self.figures.contains(&true)) else { return };
         let r = boxed(&self.ctm, apply(&m, a.0, a.1), apply(&m, b.0, b.1));
         if r.height() <= 3.0 && r.width() >= 3.0 {
             page.rules.push(r);
@@ -243,10 +246,17 @@ impl OutputDev for Collector {
         };
         let (a, b) = (apply(&self.ctm, x0, y0), apply(&self.ctm, x1, y1));
         let bbox = Rect::new(0.0, 0.0, (a.0 - b.0).abs(), (a.1 - b.1).abs());
-        self.pages.push(Page { object, chars: Vec::new(), bbox, rules: Vec::new(), unknown: false, recognised: false });
+        self.pages.push(Page { object, chars: Vec::new(), figures: Vec::new(), bbox, rules: Vec::new(), unknown: false, recognised: false });
         Ok(())
     }
     fn end_page(&mut self) -> Result<(), OutputError> {
+        if let Some(page) = self.pages.last_mut() {
+            let figures = std::mem::take(&mut page.figures);
+            if page.chars.iter().all(|c| c.text.trim().is_empty()) {
+                // In place after the page's own, which the marked contents name by their number.
+                page.chars.extend(figures);
+            }
+        }
         Ok(())
     }
     fn output_character(&mut self, trm: &Transform, width: f64, spacing: f64, font_size: f64, char: &str) -> Result<(), OutputError> {
@@ -303,12 +313,25 @@ impl OutputDev for Collector {
         }
         Ok(())
     }
-    fn begin_figure(&mut self) -> Result<(), OutputError> {
-        self.figure_depth += 1;
+    fn begin_figure(&mut self, matrix: &Transform, bbox: Option<[f64; 4]>) -> Result<(), OutputError> {
+        let m = [matrix.m11, matrix.m12, matrix.m21, matrix.m22, matrix.m31, matrix.m32];
+        let whole = bbox.zip(self.pages.last()).is_some_and(|(b, page)| {
+            // The box's four corners, as the matrix may turn it.
+            let corners = [(b[0], b[1]), (b[2], b[1]), (b[2], b[3]), (b[0], b[3])].map(|(x, y)| {
+                let (x, y) = apply(&m, x, y);
+                apply(&self.ctm, x, y)
+            });
+            let side = |at: fn(&(f64, f64)) -> f64, end: f64| {
+                let (low, high) = corners.iter().map(at).fold((f64::MAX, f64::MIN), |(l, h), v| (l.min(v), h.max(v)));
+                (high.min(end) - low.max(0.0)).max(0.0)
+            };
+            side(|c| c.0, page.bbox.width()) * side(|c| c.1, page.bbox.height()) >= 0.5 * page.bbox.width() * page.bbox.height()
+        });
+        self.figures.push(!whole);
         Ok(())
     }
     fn end_figure(&mut self) -> Result<(), OutputError> {
-        self.figure_depth = self.figure_depth.saturating_sub(1);
+        self.figures.pop();
         Ok(())
     }
 }
@@ -348,7 +371,7 @@ fn read_pages(doc: &Document) -> Result<Collector, String> {
         let rotate = inherited(doc, page, b"Rotate").and_then(number).map_or(0, |r| ((r as i64) + 360).rem_euclid(360));
         page_ids.push((id, mb, rotate));
     }
-    let mut c = Collector { pages: Vec::new(), page_ids, ctm: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0], figure_depth: 0, spans: HashMap::new(), mcid: None, style: 0, font: String::new() };
+    let mut c = Collector { pages: Vec::new(), page_ids, ctm: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0], figures: Vec::new(), spans: HashMap::new(), mcid: None, style: 0, font: String::new() };
     pdf_extract::output_doc(doc, &mut c).map_err(|e| format!("{e:?}"))?;
     for p in &mut c.pages {
         look::underline(&mut p.chars, &std::mem::take(&mut p.rules));
@@ -1183,6 +1206,29 @@ mod tests {
         .concat();
         let got = import(&one_page(&page), &PdfOptions::default(), &[]).unwrap().replace(OPEN, "[").replace(CLOSE, "]");
         assert!(got.contains("book: 123[l]ISBN") && got.contains("on over the end") && got.contains("Press[l]1 Long") && got.contains("of It[l]Town"), "{got}");
+    }
+
+    /// The text of a form XObject that is the whole page, or all the page has, is the page's; a small one beside the
+    /// page's own text is a figure, left out; a form that draws itself ends.
+    #[test]
+    fn a_page_drawn_through_a_form_is_read() {
+        let file = |own: &str, size: &str| {
+            let form = "BT /F1 12 Tf 10 20 Td (Inside) Tj ET /Fm Do";
+            let form = format!("<< /Type /XObject /Subtype /Form /BBox [0 0 {size}] /Matrix [1 0 0 1 5 5] /Length {} >>\nstream\n{form}\nendstream", form.len());
+            let font = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>";
+            let resources = "<< /Font << /F1 5 0 R >> /XObject << /Fm 6 0 R >> >>";
+            let page = with_objects(&format!("{own} q 1 0 0 1 0 0 cm /Fm Do Q"), &[font, &form, resources]);
+            // The page's resources with the form, in as many bytes.
+            let from = "/Resources << /Font << /F1 5 0 R >> >>";
+            String::from_utf8(page).unwrap().replace(from, &format!("{:<width$}", "/Resources 7 0 R", width = from.len())).into_bytes()
+        };
+        let read = |own: &str, size: &str| import(&file(own, size), &PdfOptions::default(), &[]).unwrap();
+        let own = "BT /F1 12 Tf 72 700 Td (Outside) Tj ET";
+        assert!(read("", "100 50").contains("Inside"));
+        let whole = read(own, "612 700");
+        assert!(whole.contains("Inside") && whole.contains("Outside"), "{whole:?}");
+        let figure = read(own, "100 50");
+        assert!(!figure.contains("Inside") && figure.contains("Outside"), "{figure:?}");
     }
 
     /// A character whose text is its place in the Symbol font is the sign it shows.
