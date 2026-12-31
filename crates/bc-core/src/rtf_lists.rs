@@ -229,8 +229,11 @@ fn windows(c: u32) -> Option<char> {
     }
 }
 
-/// A bullet of a symbol font as one every font has.
+/// A bullet of a symbol font, or the round "o" of Courier New, as one every font has.
 fn bullet(text: &str) -> String {
+    if text.trim() == "o" {
+        return "\u{2022}".into();
+    }
     text.chars().map(|c| if c == '\u{b7}' || ('\u{e000}'..='\u{f8ff}').contains(&c) { '\u{2022}' } else { c }).collect()
 }
 

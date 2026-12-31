@@ -5,6 +5,9 @@ marked with a "BrailleCraft:" comment:
 src/fmt.rs:
 - Superscript and subscript (sprmCIss) and the language of the text (sprmCRgLid0, sprmCRgLid0_80) are read.
 
+src/list.rs:
+- A bullet of a font of signs is a bullet, not the letter at its place, and the characters around a number are kept.
+
 src/lib.rs:
 - Text deleted with changes tracked (sprmCFRMarkDel) is left out.
 - A field whose result has more than one paragraph (a table of contents), or another field in it, is written as its start,
@@ -12,6 +15,7 @@ src/lib.rs:
 - A note whose mark was typed by the user is found by its place.
 - A link with an address and a place in it keeps the address, and a quoted text with spaces in its instruction is one.
 - A language number whose language part is 0 (no language) is no language.
+- A symbol put in from a font (sprmCSymbol) is its character in that font.
 - The tests, which need files of WordCraft's repository, are left out.
 
 Cargo.toml: the workspace's versions written out; no lint settings and no test dependencies.

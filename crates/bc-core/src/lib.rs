@@ -91,6 +91,7 @@ mod rtf_notes;
 mod list_css;
 pub mod rule_script;
 pub mod sgml;
+mod sign_fonts;
 pub mod sixkey;
 pub mod spelling;
 pub mod status;

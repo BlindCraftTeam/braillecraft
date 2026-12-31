@@ -35,7 +35,8 @@ import. Changes, in src/lib.rs unless said otherwise, each marked with a "Braill
   tools/pdf/make_cmaps.py (ADOBE-CMAP-LICENSE.txt). A font with such a map has its codes, its text and its widths by
   them; a font with its own numbers, an Adobe collection named and no ToUnicode map has its text by the collection.
   The reading by character set above is kept for a name the files do not have. miniz_oxide unpacks the file.
- starts from an identity matrix (its /Matrix and the page's current matrix
+
+Known, unchanged: a form XObject's content starts from an identity matrix (its /Matrix and the page's current matrix
 are not applied), and page /Rotate is not applied; BrailleCraft applies the page rotation itself.
 
 Cargo.toml: the published dependencies but adobe-cmap-parser (see above); the test-only dependencies and the release
@@ -52,3 +53,5 @@ name and its descriptor's FontWeight, ItalicAngle and Flags; text rendering mode
 OutputDev::text_look is told before each piece of text.
 Every operator that paints a path (S, s, B, B*, b, b*, F, f, f*) hands it to stroke or fill and ends it; s, B, B*, b and f*
 left the path in place for the next one, and b* was not known.
+OutputDev::text_font (src/lib.rs) is told the name of the font before each piece of text.
+A TrueType font named Symbol or Wingdings with no ToUnicode map gives its codes as U+F000 on, not as Latin letters.

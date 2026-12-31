@@ -262,8 +262,8 @@ fn counted(scheme: &str, start: i64) -> String {
     crate::web_page::numbered(kind, form, start)
 }
 
-/// A paragraph's runs as HTML: their text escaped, a line break as br, bold, italic and underline, and a link to a web
-/// address.
+/// A paragraph's runs as HTML: their text escaped, a line break as br, bold, italic and underline, raised and lowered
+/// text, the signs of a font of signs, and a link to a web address.
 fn runs(p: &Paragraph) -> String {
     let mut out = String::new();
     for run in &p.runs {
@@ -300,10 +300,16 @@ fn runs(p: &Paragraph) -> String {
         if props.underline.as_deref().is_some_and(|u| u != "none") {
             open.push(("u", String::new()));
         }
+        match props.baseline {
+            Some(b) if b > 0.0 => open.push(("sup", String::new())),
+            Some(b) if b < 0.0 => open.push(("sub", String::new())),
+            _ => {}
+        }
+        let sign = props.font_sym.iter().chain(&props.font).find_map(|f| crate::sign_fonts::text(f, &run.text));
         for (tag, attrs) in &open {
             let _ = write!(out, "<{tag}{attrs}>");
         }
-        out.push_str(&escape(&run.text));
+        out.push_str(&escape(sign.as_deref().unwrap_or(&run.text)));
         for (tag, _) in open.iter().rev() {
             let _ = write!(out, "</{tag}>");
         }
@@ -377,6 +383,17 @@ mod tests {
         // Without the notes.
         let html = read(&bytes, false).expect("read");
         assert!(!html.contains("lifts"), "{html}");
+    }
+
+    #[test]
+    fn raised_text_and_signs_of_a_font_of_signs() {
+        let run = |text: &str, baseline, sym: Option<&str>| {
+            let mut r = craft_pptx::text::Run { text: text.into(), kind: RunKind::Text, props: Default::default() };
+            (r.props.baseline, r.props.font_sym) = (baseline, sym.map(Into::into));
+            r
+        };
+        let p = Paragraph { runs: vec![run("x", None, None), run("2", Some(0.3), None), run("\u{f0b4}", None, Some("Symbol")), run("1", Some(-0.25), None)], ..Default::default() };
+        assert_eq!(runs(&p), "x<sup>2</sup>×<sub>1</sub>");
     }
 
     #[test]

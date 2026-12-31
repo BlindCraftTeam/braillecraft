@@ -415,6 +415,32 @@ fn without_deleted(mut e: Element) -> Element {
     e
 }
 
+/// A part with the signs of fonts of signs (Symbol, Wingdings) as text: those of w:sym, and those typed in such a font.
+fn with_signs(mut e: Element) -> Element {
+    let font = e.at(&["w:rPr", "w:rFonts"]).and_then(|f| f.attr("w:ascii").or_else(|| f.attr("w:hAnsi"))).unwrap_or("").to_string();
+    for c in &mut e.children {
+        let Node::Element(c) = c else { continue };
+        let sign = match c.name.as_str() {
+            "w:t" => crate::sign_fonts::text(&font, &c.text()),
+            "w:sym" => {
+                let place = c.attr("w:char").and_then(|c| u32::from_str_radix(c, 16).ok()).map(|c| if c < 0x100 { c + 0xf000 } else { c });
+                let own = place.and_then(char::from_u32).map(String::from).unwrap_or_default();
+                Some(crate::sign_fonts::text(c.attr("w:font").unwrap_or(""), &own).unwrap_or(own))
+            }
+            _ => {
+                *c = with_signs(std::mem::take(c));
+                None
+            }
+        };
+        if let Some(sign) = sign {
+            c.name = "w:t".into();
+            c.attrs = vec![("xml:space".into(), "preserve".into())];
+            c.children = vec![Node::Text(sign)];
+        }
+    }
+    e
+}
+
 /// Puts the part's name before each relationship its elements name.
 fn rename_links(e: &mut Element, part: &str) {
     e.attrs.iter_mut().filter(|(k, _)| k == "r:id").for_each(|(_, id)| *id = format!("{part}:{id}"));
@@ -428,7 +454,7 @@ fn rename_links(e: &mut Element, part: &str) {
 impl Package {
     pub fn open(bytes: &[u8]) -> Result<Package, String> {
         let parts = docx::parts(bytes)?;
-        let text = |name: &str| docx::xml_part(&parts, name).map(|p| p.map(without_deleted));
+        let text = |name: &str| docx::xml_part(&parts, name).map(|p| p.map(|p| with_signs(without_deleted(p))));
         let document = text("word/document.xml")?.ok_or(crate::mark!("This is not a Word document (no word/document.xml)."))?;
         let mut rels = docx::xml_part(&parts, "word/_rels/document.xml.rels")?;
         // The notes name their links and objects in lists of their own: joined to the document's under names of their own.
@@ -470,7 +496,7 @@ impl Package {
     /// A part named by a relationship, under word/.
     fn rel_part(&self, id: &str) -> Option<Element> {
         let (target, _) = self.rel(id)?;
-        docx::xml_part(&self.parts, &docx::target_name("word/", target)).ok().flatten().map(without_deleted)
+        docx::xml_part(&self.parts, &docx::target_name("word/", target)).ok().flatten().map(|p| with_signs(without_deleted(p)))
     }
 
     /// The name of a style by its id (styles.xml), else the id.
@@ -2540,6 +2566,12 @@ mod tests {
     }
 
     const MAP: &str = "BuiltIn \"Normal\"\n{\n  MappedName = \"para.\"\n}\nBuiltIn \"heading 1\"\n{\n  MappedName = \"h1.\"\n  IgnoreCentering = false\n}\n";
+
+    #[test]
+    fn signs_of_a_font_of_signs_are_text() {
+        let doc = "<w:document><w:body><w:p><w:r><w:t xml:space=\"preserve\">2 </w:t></w:r><w:r><w:sym w:font=\"Symbol\" w:char=\"F0B4\"/></w:r><w:r><w:rPr><w:rFonts w:ascii=\"Symbol\"/></w:rPr><w:t>\u{f0d0}</w:t></w:r></w:p></w:body></w:document>";
+        assert!(import(&docx(doc), MAP, &Options::default()).unwrap().text.contains("2 ×∠"));
+    }
 
     #[test]
     fn text_deleted_with_changes_tracked_is_left_out() {

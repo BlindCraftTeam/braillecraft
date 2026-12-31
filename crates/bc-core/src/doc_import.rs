@@ -180,7 +180,7 @@ pub fn import(bytes: &[u8], map_text: &str, opt: &Options, formulas: &mut Text) 
 /// read by WordCraft's RTF reader into the document model a .doc file is read into, then written as a .doc file's
 /// model is. The RTF reader leaves out headers, footers and notes, which `rtf_notes` puts in, and embedded objects.
 pub fn import_rtf(bytes: &[u8], map_text: &str, opt: &Options, formulas: &mut Text) -> Result<Vec<u8>, String> {
-    let (bytes, parts) = crate::rtf_notes::take(&crate::rtf_math::take(bytes, formulas));
+    let (bytes, parts) = crate::rtf_notes::take(&crate::rtf_math::take(&crate::sign_fonts::rtf(bytes), formulas));
     let (bytes, items) = crate::rtf_lists::mark(&bytes);
     let mut doc = wordcraft_formats::rtf::import(&bytes).map_err(|e| crate::tr!("Cannot read this RTF file: {e}", e))?;
     crate::rtf_notes::without_deleted(&mut doc.body);
@@ -496,6 +496,20 @@ impl Writer<'_> {
             let none = NONE.get_or_init(CharProps::default);
             props.extend(rest.chars().map(|c| (c, none)));
         }
+        // The signs of a font of signs (Symbol, Wingdings).
+        props = props
+            .into_iter()
+            .filter_map(|(c, p)| {
+                if !crate::sign_fonts::own_place(c) {
+                    return Some((c, p));
+                }
+                let font = p.font.clone().unwrap_or_else(|| self.doc.styles.resolve_char(style_id, p).font);
+                match crate::sign_fonts::text(&font, c.encode_utf8(&mut [0; 4])) {
+                    Some(sign) => sign.chars().next().map(|c| (c, p)),
+                    None => Some((c, p)),
+                }
+            })
+            .collect();
         let flags = |c: &CharProps| {
             let r = self.doc.styles.resolve_char(style_id, c);
             let b = !opt.ignore_bold && r.bold && !(base.bold || style_chr.bold == Some(true));

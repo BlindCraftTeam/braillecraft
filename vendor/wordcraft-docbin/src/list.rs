@@ -35,15 +35,12 @@ struct RawLvl {
     xst: Vec<u16>,
 }
 
-/// A bullet level's character, with the 0xF000 flag bits stripped and the common
-/// Symbol/Wingdings glyphs mapped to their Unicode equivalents so every font renders them.
-fn bullet_char(c: u16) -> char {
-    match c & 0x0FFF {
-        0xB7 => '\u{2022}',        // Symbol bullet
-        0xA7 => '\u{25AA}',        // Wingdings small square
-        0x6F => '\u{25CB}',        // Symbol open circle
-        0x77 | 0x78 => '\u{25CF}', // Wingdings filled circles
-        other => char::from_u32(other as u32).unwrap_or('\u{2022}'),
+/// BrailleCraft: a character of a level's text. A bullet that is a place in a font of signs (0xF000 flag bits), the
+/// middle dot or the round "o" of Courier New is a bullet; any other character is itself.
+fn level_char(c: u16, bullet: bool) -> char {
+    match char::from_u32(c.into()) {
+        Some(c) if !('\u{e000}'..='\u{f8ff}').contains(&c) && !(bullet && matches!(c, '\u{b7}' | 'o')) => c,
+        _ => '\u{2022}',
     }
 }
 
@@ -248,14 +245,14 @@ fn skip_lfodatas(table: &[u8], mut off: usize, n: u8) -> usize {
 /// Turn a stored LVL into a model level.
 fn level_of(l: &RawLvl, lvl_index: usize, fonts: &[String]) -> Level {
     // Number text: characters listed in rgbxchNums are level placeholders (their value is
-    // the zero-based level); bullet chars carry 0xF000 flag bits to strip.
+    // the zero-based level); a bullet of a font of signs has 0xF000 flag bits.
     let mut text = String::new();
     for (i, &c) in l.xst.iter().enumerate() {
         if l.rgbxch_nums.contains(&(i as u8 + 1)) && c <= 8 {
             text.push('%');
             text.push((b'1' + c as u8) as char);
         } else {
-            text.push(bullet_char(c));
+            text.push(level_char(c, l.nfc == 0x17));
         }
     }
     if text.is_empty() {

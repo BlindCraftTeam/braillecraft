@@ -149,8 +149,9 @@ struct Collector {
     /// The text of each (page, MCID), as the tagged device collects it.
     spans: Spans,
     mcid: Option<i64>,
-    /// The style of the font in force.
+    /// The style of the font in force, and its name.
     style: u8,
+    font: String,
 }
 
 /// The text of each marked content of a page: its characters, each with its style.
@@ -166,6 +167,12 @@ struct Drawn {
 impl Collector {
     /// A character, for the marked content it is in and for its page.
     fn character(&mut self, char: &str, rect: impl Fn(&[f64; 6]) -> Rect, size: f64, style: u8, vertical: bool) {
+        // The signs of a font of signs (Symbol, Wingdings); a piece of a tall bracket may be nothing.
+        let sign = crate::sign_fonts::text(&self.font, char);
+        if sign.as_deref() == Some("") {
+            return;
+        }
+        let char = sign.as_deref().unwrap_or(char);
         let Some(page) = self.pages.last_mut() else { return };
         page.unknown |= matches!(char, "" | "\0") && (self.mcid.is_some() || self.figure_depth == 0);
         let own = self.figure_depth == 0;
@@ -275,6 +282,11 @@ impl OutputDev for Collector {
         self.style = if bold { look::BOLD } else { 0 } | if slanted { look::ITALIC } else { 0 };
         Ok(())
     }
+    fn text_font(&mut self, name: &str) -> Result<(), OutputError> {
+        self.font.clear();
+        self.font.push_str(name);
+        Ok(())
+    }
     fn stroke(&mut self, ctm: &Transform, _: &pdf_extract::ColorSpace, _: &[f64], path: &pdf_extract::Path) -> Result<(), OutputError> {
         self.rules_of(ctm, path);
         Ok(())
@@ -336,7 +348,7 @@ fn read_pages(doc: &Document) -> Result<Collector, String> {
         let rotate = inherited(doc, page, b"Rotate").and_then(number).map_or(0, |r| ((r as i64) + 360).rem_euclid(360));
         page_ids.push((id, mb, rotate));
     }
-    let mut c = Collector { pages: Vec::new(), page_ids, ctm: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0], figure_depth: 0, spans: HashMap::new(), mcid: None, style: 0 };
+    let mut c = Collector { pages: Vec::new(), page_ids, ctm: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0], figure_depth: 0, spans: HashMap::new(), mcid: None, style: 0, font: String::new() };
     pdf_extract::output_doc(doc, &mut c).map_err(|e| format!("{e:?}"))?;
     for p in &mut c.pages {
         look::underline(&mut p.chars, &std::mem::take(&mut p.rules));
@@ -991,13 +1003,18 @@ mod tests {
     }
 
     fn with_font(content: &str, font: &str) -> Vec<u8> {
-        let objs = [
+        with_objects(content, &[font])
+    }
+
+    /// As `with_font`, with objects of the font's own after it (6 0 and on).
+    fn with_objects(content: &str, more: &[&str]) -> Vec<u8> {
+        let mut objs = vec![
             "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
             "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>".to_string(),
             format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()),
-            font.to_string(),
         ];
+        objs.extend(more.iter().map(|o| o.to_string()));
         let mut out = b"%PDF-1.4\n".to_vec();
         let mut at = Vec::new();
         for (i, o) in objs.iter().enumerate() {
@@ -1166,6 +1183,19 @@ mod tests {
         .concat();
         let got = import(&one_page(&page), &PdfOptions::default(), &[]).unwrap().replace(OPEN, "[").replace(CLOSE, "]");
         assert!(got.contains("book: 123[l]ISBN") && got.contains("on over the end") && got.contains("Press[l]1 Long") && got.contains("of It[l]Town"), "{got}");
+    }
+
+    /// A character whose text is its place in the Symbol font is the sign it shows.
+    #[test]
+    fn signs_of_the_symbol_font_are_read() {
+        let map = "begincodespacerange <00> <FF> endcodespacerange 1 beginbfchar <B4> <F0B4> endbfchar";
+        let map = format!("<< /Length {} >>\nstream\n{map}\nendstream", map.len());
+        let font = "/Type /Font /Subtype /TrueType /BaseFont /ABCDEF+SymbolMT /FirstChar 180 /LastChar 180 /Widths [549]";
+        for more in [" /ToUnicode 6 0 R", "", " /Encoding /WinAnsiEncoding"] {
+            let font = format!("<< {font}{more} >>");
+            let got = import(&with_objects("BT /F1 12 Tf 72 700 Td (\\264) Tj ET", &[&font, &map]), &PdfOptions::default(), &[]).unwrap();
+            assert!(got.contains('×'), "{more}: {got:?}");
+        }
     }
 
     #[test]

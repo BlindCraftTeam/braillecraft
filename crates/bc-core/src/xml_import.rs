@@ -6,6 +6,8 @@
 //! The program's own elements are written in the bc: namespace (bc:hl1, bc:tcs ...), which the converted scripts
 //! read. Also here: the Excel number formatter the tag scanner applies to a cell's number.
 
+use std::collections::HashMap;
+
 use crate::docx::{self, Element, Node};
 use crate::latex::Text;
 use crate::web_page::Kind;
@@ -131,14 +133,46 @@ fn list_level(style: &Element, level: usize) -> Option<&Element> {
     style.element_children().filter(|d| of(d).is_some()).max_by_key(|d| of(d))
 }
 
+/// The fonts of the text styles that name one, by the style's name.
+fn sign_fonts(styles: &[&Element], content: &Element) -> HashMap<String, String> {
+    let faces = content.element("office:font-face-decls");
+    let family = |name: &str| faces.and_then(|f| f.elements("style:font-face").find(|f| f.attr("style:name") == Some(name))).and_then(|f| f.attr("svg:font-family"));
+    let font = |s: &Element| {
+        let p = s.element("style:text-properties")?;
+        let name = p.attr("fo:font-family").or_else(|| p.attr("style:font-name").map(|n| family(n).unwrap_or(n)))?;
+        Some((s.attr("style:name")?.to_string(), name.trim_matches('\'').to_string()))
+    };
+    styles.iter().flat_map(|s| s.elements("style:style")).filter_map(font).collect()
+}
+
+/// The places of a font of signs (Symbol, Wingdings) in the text as the signs they show.
+fn with_signs(e: &mut Element, font: &str, fonts: &HashMap<String, String>) {
+    let font = e.attr("text:style-name").and_then(|s| fonts.get(s)).map_or(font, String::as_str).to_string();
+    for c in &mut e.children {
+        match c {
+            Node::Element(c) => with_signs(c, &font, fonts),
+            Node::Text(t) => {
+                if let Some(sign) = crate::sign_fonts::text(&font, t) {
+                    *t = sign;
+                }
+            }
+            Node::Pi(_) => {}
+        }
+    }
+}
+
 /// The OpenDocument stylesheet (od.xsl, spec B21.2) over content.xml of the package: the tree the tag processor
 /// reads, under an unnamed root. BrailleCraft's own: its formulas stand apart in `text`, as a web page's do (the
 /// original's mathml.xsl left out tables and brackets and took a root's degree for what is under it).
 pub fn opendocument(bytes: &[u8], text: &mut Text) -> Result<Element, String> {
     let parts = docx::parts(bytes)?;
-    let content = docx::xml_part(&parts, "content.xml")?.ok_or("content.xml was not found in the OpenDocument file.")?;
+    let mut content = docx::xml_part(&parts, "content.xml")?.ok_or("content.xml was not found in the OpenDocument file.")?;
     *text = Text::marked(&content.text());
     let styles = docx::xml_part(&parts, "styles.xml")?.and_then(|s| s.at(&["office:styles"]).cloned()).unwrap_or_default();
+    let fonts = sign_fonts(&[&styles, content.element("office:automatic-styles").unwrap_or(&Element::default())], &content);
+    if !fonts.is_empty() {
+        with_signs(&mut content, "", &fonts);
+    }
     let list_styles = styles.elements("text:list-style").cloned().collect();
     let outline = Numbering { styles: styles.element("text:outline-style").map(|s| Some(s.clone())).into_iter().collect(), ..Numbering::default() };
     let mut od = Od { parts: &parts, text, list_styles, automatic: None, ns: Ns::default(), frames: Vec::new(), lists: 0, item: None, depth: 0, numbering: Numbering::default(), outline, in_list: false, notes: Vec::new() };
@@ -1127,6 +1161,13 @@ mod tests {
             ]);
             assert_eq!(text_of(&excel(&file).unwrap()), "plainTotal dueinside", "{target}");
         }
+    }
+
+    #[test]
+    fn opendocument_signs_of_a_font_of_signs() {
+        let content = "<office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\"><office:automatic-styles><style:style style:name=\"T1\"><style:text-properties fo:font-family=\"Symbol\"/></style:style></office:automatic-styles><office:body><office:text><text:p>2 <text:span text:style-name=\"T1\">\u{f0b4}</text:span> 4</text:p></office:text></office:body></office:document-content>";
+        let tree = opendocument(&docx::stored_zip(&[("content.xml", content.as_bytes())]), &mut Text::default()).unwrap();
+        assert_eq!(tree.text().trim(), "2 × 4");
     }
 
     #[test]

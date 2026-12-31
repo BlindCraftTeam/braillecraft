@@ -4,6 +4,7 @@
 
 use crate::docx::Element;
 use crate::mathml::{is_function, leaf, node, signs, with_attr};
+use crate::sign_fonts;
 
 /// The LaTeX source of an equation; nothing when it holds none.
 pub fn latex(d: &[u8]) -> Option<String> {
@@ -292,8 +293,8 @@ impl Reader<'_> {
             return Some(Item::Letter(Letter { face: 0, c, variant, over }));
         }
         let c = match face {
-            LOWER_GREEK..=SYMBOL if in_font => symbol(code as u8),
-            EXTRA if in_font => extra(code as u8),
+            LOWER_GREEK..=SYMBOL if in_font => sign_fonts::symbol(code as u8),
+            EXTRA if in_font => sign_fonts::extra(code as u8),
             _ => char::from_u32(u32::from(code)),
         }?;
         // The places Unicode leaves to programs: marks for lining up, and signs no one else knows.
@@ -776,28 +777,6 @@ fn holds_pile(parts: &List) -> bool {
         Some(Item::Line(Some(l))) => only(l),
         _ => false,
     }
-}
-
-/// The sign at a place of the Symbol font.
-fn symbol(place: u8) -> Option<char> {
-    const LOW: &str = " !∀#∃%&∋()∗+,−./0123456789:;<=>?≅ΑΒΧΔΕΦΓΗΙϑΚΛΜΝΟΠΘΡΣΤΥςΩΞΨΖ[∴]⊥_¯αβχδεφγηιϕκλμνοπθρστυϖωξψζ{|}∼";
-    const HIGH: &str = "ϒ′≤⁄∞ƒ♣♦♥♠↔←↑→↓°±″≥×∝∂•÷≠≡≈…|—↵ℵℑℜ℘⊗⊕∅∩∪⊃⊇⊄⊂⊆∈∉∠∇®©™∏√⋅¬∧∨⇔⇐⇑⇒⇓◊⟨®©™∑";
-    match place {
-        0x20..=0x7e => LOW.chars().nth(usize::from(place - 0x20)),
-        0xa1..=0xe5 => HIGH.chars().nth(usize::from(place - 0xa1)),
-        0xf1 => Some('⟩'),
-        0xf2 => Some('∫'),
-        _ => None,
-    }
-}
-
-/// The sign at a place of the MT Extra font.
-fn extra(place: u8) -> Option<char> {
-    const PLACES: &[(u8, char)] = &[
-        (58, '∼'), (59, '≃'), (60, '⊲'), (61, '≪'), (62, '⊳'), (63, '≫'), (66, '≐'), (67, '∐'), (68, 'ƛ'), (73, '⋂'), (75, '…'), (76, '⋯'), (77, '⋮'),
-        (78, '⋰'), (79, '⋱'), (81, '∵'), (85, '⋃'), (97, '↦'), (98, '↕'), (99, '⇕'), (102, '≻'), (104, 'ℏ'), (108, 'ℓ'), (109, '∓'), (111, '∘'), (112, '≺'),
-    ];
-    PLACES.iter().find(|(p, _)| *p == place).map(|(_, c)| *c)
 }
 
 #[cfg(test)]

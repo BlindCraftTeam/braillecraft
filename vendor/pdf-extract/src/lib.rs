@@ -569,6 +569,12 @@ impl<'a> PdfSimpleFont<'a> {
             _ => {}
         }
 
+        // BrailleCraft: a TrueType font of signs has the codes as its places, U+F000 on, whatever Latin encoding it names.
+        let plain = base_name.split_once('+').map_or(base_name.as_str(), |(_, n)| n);
+        if subtype == "TrueType" && !matches!(encoding, Some(&Object::Dictionary(_))) && (plain.starts_with("Symbol") || plain.starts_with("Wingdings")) {
+            encoding_table = Some((0..256).map(|c| if c > 32 { 0xF000 + c } else { c }).collect());
+        }
+
         let mut width_map = HashMap::new();
         /* "Ordinarily, a font dictionary that refers to one of the standard fonts
             should omit the FirstChar, LastChar, Widths, and FontDescriptor entries.
@@ -1324,6 +1330,8 @@ struct TextState<'a>
     // rendering mode 2), which makes them bold.
     look: (bool, bool),
     outlined: bool,
+    // BrailleCraft: the font's name (BaseFont), without a subset's tag.
+    font_name: String,
 }
 
 // XXX: We'd ideally implement this without having to copy the uncompressed data
@@ -1361,6 +1369,7 @@ fn show_text(gs: &mut GraphicsState, s: &[u8],
     dlog!("{:?}", s);
     output.begin_word()?;
     output.text_look(ts.look.0 || ts.outlined, ts.look.1)?;
+    output.text_font(&ts.font_name)?;
 
     for (c, length) in font.char_codes(s) {
         // 5.3.3 Text Space Details
@@ -1547,6 +1556,7 @@ impl<'a> Processor<'a> {
                 tm: Transform2D::identity(),
                 look: (false, false),
                 outlined: false,
+                font_name: String::new(),
             },
             fill_color: Vec::new(),
             fill_colorspace: ColorSpace::DeviceGray,
@@ -1692,8 +1702,10 @@ impl<'a> Processor<'a> {
                 }
                 "Tf" => {
                     // BrailleCraft: a font that is not there leaves its text out.
-                    let font = maybe_get::<&Dictionary>(doc, resources, b"Font").and_then(|fonts| maybe_get::<&Dictionary>(doc, fonts, name))
-                        .map(|font| self.font_table.entry(font as *const Dictionary).or_insert_with(|| make_font(doc, font)).clone());
+                    let font = maybe_get::<&Dictionary>(doc, resources, b"Font").and_then(|fonts| maybe_get::<&Dictionary>(doc, fonts, name));
+                    let base = font.and_then(|f| maybe_get_name(doc, f, b"BaseFont")).map(pdf_to_utf8).unwrap_or_default();
+                    gs.ts.font_name = base.split_once('+').map_or(base.as_str(), |(_, n)| n).to_string();
+                    let font = font.map(|font| self.font_table.entry(font as *const Dictionary).or_insert_with(|| make_font(doc, font)).clone());
                     gs.ts.look = font.as_ref().map_or((false, false), |f| f.look());
                     gs.ts.font = font;
 
@@ -1889,6 +1901,8 @@ pub trait OutputDev {
     }
     // BrailleCraft: the look of the characters that follow.
     fn text_look(&mut self, _bold: bool, _slanted: bool) -> Result<(), OutputError> {Ok(())}
+    // BrailleCraft: the name of the font of the characters that follow.
+    fn text_font(&mut self, _name: &str) -> Result<(), OutputError> {Ok(())}
     // BrailleCraft: marked content (BMC, BDC ... EMC): its tag and, for BDC, the MCID of its properties if any.
     fn begin_marked_content(&mut self, _tag: &str, _mcid: Option<i64>) -> Result<(), OutputError> {Ok(())}
     fn end_marked_content(&mut self) -> Result<(), OutputError> {Ok(())}

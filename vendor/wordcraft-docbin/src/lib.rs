@@ -51,6 +51,7 @@ const MAX_PARTS: usize = 50_000;
 const MAX_TOTAL_CHARS: u64 = 64 << 20;
 /// `sprmCPicLocation`: the fc of a picture in the Data stream.
 const C_PIC_LOCATION: u16 = 0x6A03;
+const C_SYMBOL: u16 = 0x6A09;
 /// `sprmPIlvl` / `sprmPIlfo`: the paragraph's list level and list.
 /// `sprmCFRMarkDel`: text deleted with changes tracked. BrailleCraft: added.
 const C_DELETED: u16 = 0x0800;
@@ -721,6 +722,15 @@ fn push_formatted(pb: &mut ParaBuild, cp: u32, c: char, ctx: &WalkCtx, field: Op
     };
     let mut props = char_props(grpprl, ctx.fonts, base);
     apply_prm(&mut props, ctx.pieces.piece_prm(cp), ctx.fonts, base);
+    // BrailleCraft: a symbol (sprmCSymbol: its font and its character), which stands as "(" in the text.
+    let symbol = sprm::iter(grpprl).filter(|p| c == '(' && p.op == C_SYMBOL && p.operand.len() >= 4).last();
+    let c = match symbol {
+        Some(p) => {
+            props.font = ctx.fonts.get(usize::from(u16::from_le_bytes([p.operand[0], p.operand[1]]))).cloned();
+            char::from_u32(u32::from(u16::from_le_bytes([p.operand[2], p.operand[3]]))).unwrap_or(c)
+        }
+        None => c,
+    };
     match field {
         Some(f) => match f.sep.as_mut() {
             // Inside a field, characters are recorded for the field object instead of shown;
