@@ -6,6 +6,7 @@
 //! step after it. The recipe's rule scripts and the shared steps run on the result (import_chain).
 
 use crate::docx::{self, Element, Node, Part};
+use crate::word_pages;
 use std::collections::HashMap;
 
 // ------------------------------------------------------------------ settings
@@ -547,6 +548,18 @@ struct Transform<'a> {
     toc_link: std::cell::Cell<bool>,
     /// In a table's cell, whose paragraphs are written without a style.
     in_cell: std::cell::Cell<bool>,
+    /// The document's own pages are marked in its text (`word_pages::mark`).
+    own_pages: bool,
+}
+
+/// The print page mark for the page a `word_pages::PAGE` element names.
+fn print_page(page: &Element) -> Node {
+    Node::Element(Element { children: vec![Node::Text(page.text())], ..el("bc:pagebreak") })
+}
+
+/// Whether the document has its print pages marked by comments, as the original's Word macro leaves them.
+fn has_page_comments(pkg: &Package) -> bool {
+    pkg.comments.as_ref().is_some_and(|c| c.elements("w:comment").any(|c| c.text().contains("PageBreak")))
 }
 
 /// Whether a paragraph has a page break before any text.
@@ -592,7 +605,7 @@ fn note_numbers(body: &Element, settings: Option<&Element>, kind: &str) -> HashM
             for r in references.iter().filter(|r| matches!(r.attr("w:customMarkFollows"), None | Some("0" | "false" | "off"))) {
                 let id = r.attr("w:id").unwrap_or("").to_string();
                 if !out.contains_key(&id) {
-                    out.insert(id, Numbering::number_text(next, &format));
+                    out.insert(id, number_text(next, &format));
                     next += 1;
                 }
             }
@@ -601,6 +614,28 @@ fn note_numbers(body: &Element, settings: Option<&Element>, kind: &str) -> HashM
         from = end + 1;
     }
     out
+}
+
+/// A number in a numbering format (spec 28 8a). (The original's alphabet for the letter formats ends "xzy".)
+pub(crate) fn number_text(value: i64, fmt: &str) -> String {
+    let letters = |upper: bool| {
+        let alphabet: Vec<char> = ('a'..='z').collect();
+        let v = value.max(1) as usize;
+        let c = alphabet[(v - 1) % 26];
+        let s: String = std::iter::repeat(c).take((v - 1) / 26 + 1).collect();
+        if upper { s.to_uppercase() } else { s }
+    };
+    match fmt {
+        "bullet" => "\u{2022}".to_string(),
+        "decimalEnclosedCircle" | "decimalEnclosedParen" => format!("( {value} )"),
+        "decimalEnclosedFullstop" => format!("{value}."),
+        "lowerLetter" => letters(false),
+        "upperLetter" => letters(true),
+        "lowerRoman" => roman(value).to_lowercase(),
+        "upperRoman" => roman(value),
+        "none" => String::new(),
+        _ => format!("{value}"),
+    }
 }
 
 fn el(name: &str) -> Element {
@@ -644,7 +679,8 @@ impl<'a> Transform<'a> {
         head.children.push(Node::Element(styles));
         doc.children.push(Node::Element(head));
         let mut out = el("body");
-        if let Some(num) = body.at(&["w:sectPr", "w:pgNumType"]) {
+        // With the document's own pages, the first has its mark in the text.
+        if let Some(num) = body.at(&["w:sectPr", "w:pgNumType"]).filter(|_| !self.own_pages) {
             if let Some(start) = num.attr("w:start") {
                 let name = match num.attr("w:fmt") {
                     Some("lowerRoman") => "bc:pageNumLRStart",
@@ -743,6 +779,9 @@ impl<'a> Transform<'a> {
                 None => out.children.push(Node::Element(el("bc:l"))),
                 _ => {}
             },
+            // At the start of a paragraph it is written before it.
+            word_pages::PAGE if self.leading.get() || siblings.iter().any(|s| s.name == "w:tc") => {}
+            word_pages::PAGE => out.children.push(print_page(e)),
             "w:footnoteReference" => {
                 let id = e.attr("w:id").unwrap_or("");
                 out.children.push(Node::Text(self.footnote_numbers.get(id).cloned().unwrap_or_default()));
@@ -839,6 +878,8 @@ impl<'a> Transform<'a> {
             }
             "w:tbl" => {
                 let headers = e.elements("w:tr").filter(|tr| tr.at(&["w:trPr", "w:tblHeader"]).is_some()).count();
+                // A page that begins with a row is marked before the row, with the first row before the table.
+                out.children.extend(e.element("w:tr").and_then(|tr| tr.element(word_pages::PAGE)).map(print_page));
                 let mut start = el("bc:htbs");
                 start.children.push(Node::Text(format!("r:{headers}:0:b:n:a")));
                 out.children.push(Node::Element(start));
@@ -856,6 +897,7 @@ impl<'a> Transform<'a> {
             }
             "w:tr" => {
                 if k > 0 && siblings[..k].iter().any(|s| s.name == "w:tr") {
+                    out.children.extend(e.element(word_pages::PAGE).map(print_page));
                     out.children.push(Node::Element(el("bc:newline")));
                 }
                 self.apply_children(e, out);
@@ -958,6 +1000,10 @@ impl<'a> Transform<'a> {
             self.simple_hardpage(out);
         }
         let outer = self.leading.replace(true);
+        // A page that begins with the paragraph.
+        if let Some(page) = p.element(word_pages::PAGE) {
+            out.children.push(print_page(page));
+        }
         self.paragraph_text(p, siblings, k, out);
         self.leading.set(outer);
     }
@@ -1799,7 +1845,7 @@ impl Numbering {
                 let n = text[k + 1].to_digit(10).unwrap_or(1) as usize - 1;
                 let shown = self.level(num, n);
                 let value = values[n].or(shown.map(|l| l.start)).unwrap_or(1);
-                out.push_str(&Self::number_text(value, shown.map_or("decimal", |l| &l.fmt)));
+                out.push_str(&number_text(value, shown.map_or("decimal", |l| &l.fmt)));
                 k += 2;
             } else {
                 out.push(text[k]);
@@ -1810,28 +1856,6 @@ impl Numbering {
             out.push(' ');
         }
         out
-    }
-
-    /// A number in a numbering format (spec 28 8a). (The original's alphabet for the letter formats ends "xzy".)
-    fn number_text(value: i64, fmt: &str) -> String {
-        let letters = |upper: bool| {
-            let alphabet: Vec<char> = ('a'..='z').collect();
-            let v = value.max(1) as usize;
-            let c = alphabet[(v - 1) % 26];
-            let s: String = std::iter::repeat(c).take((v - 1) / 26 + 1).collect();
-            if upper { s.to_uppercase() } else { s }
-        };
-        match fmt {
-            "bullet" => "\u{2022}".to_string(),
-            "decimalEnclosedCircle" | "decimalEnclosedParen" => format!("( {value} )"),
-            "decimalEnclosedFullstop" => format!("{value}."),
-            "lowerLetter" => letters(false),
-            "upperLetter" => letters(true),
-            "lowerRoman" => roman(value).to_lowercase(),
-            "upperRoman" => roman(value),
-            "none" => String::new(),
-            _ => format!("{value}"),
-        }
     }
 }
 
@@ -2362,7 +2386,11 @@ fn take_equations(e: &mut Element, sources: &dyn Fn(&str) -> Option<String>, tex
 /// The stylesheet's output for a package, the page-break fix and the run combining applied, as the tree the tag
 /// processor reads.
 pub fn transform(pkg: &Package, opt: &Options) -> Element {
-    let body = pkg.document.element("w:body").cloned().unwrap_or_default();
+    let mut body = pkg.document.element("w:body").cloned().unwrap_or_default();
+    let own_pages = opt.print_pages == PrintPages::Internal && !has_page_comments(pkg);
+    if own_pages {
+        word_pages::mark(&mut body);
+    }
     let t = Transform {
         pkg,
         opt,
@@ -2374,6 +2402,7 @@ pub fn transform(pkg: &Package, opt: &Options) -> Element {
         leading: Default::default(),
         toc_link: Default::default(),
         in_cell: Default::default(),
+        own_pages,
     };
     let mut doc = t.body(&body);
     fix_page_breaks(&mut doc);
@@ -2615,8 +2644,8 @@ mod tests {
         assert_eq!(n.format("5", 1), "1.a ");
         assert_eq!(n.format("5", 1), "1.b ");
         assert_eq!(n.format("5", 0), "2. ");
-        assert_eq!((25..28).map(|n| Numbering::number_text(n, "lowerLetter")).collect::<String>(), "yzaa");
-        assert_eq!(Numbering::number_text(4, "upperRoman"), "IV");
+        assert_eq!((25..28).map(|n| number_text(n, "lowerLetter")).collect::<String>(), "yzaa");
+        assert_eq!(number_text(4, "upperRoman"), "IV");
         assert_eq!(n.format("9", 0), "");
     }
 
@@ -2706,6 +2735,34 @@ mod tests {
         let marks = |print_pages: PrintPages| whole(&body, &[("word/comments.xml", comments.as_bytes())], MAP, &Options { print_pages, ..Options::default() }).matches("[lea").count();
         // The document's own pages: every mark; a scanned book: one after each hard page.
         assert_eq!((marks(PrintPages::Internal), marks(PrintPages::Scanned)), (3, 1));
+    }
+
+    #[test]
+    fn the_pages_word_wrote_down_are_marked() {
+        let opt = Options { print_pages: PrintPages::Internal, hard_pages: false, ..Options::default() };
+        let got = |body: &str| whole(body, &[], MAP, &opt).replace("es~para.", "p").replace("ee~para.", "/p").replace("[run]", "|");
+        let r = |t: &str| format!("<w:r><w:t>{t}</w:t></w:r>");
+        let p = |t: &str| format!("<w:p>{t}</w:p>");
+        let new = "<w:lastRenderedPageBreak/>";
+        // A page that begins in a paragraph, and one that begins with one.
+        let body = format!("{}<w:p><w:r>{new}<w:t>c</w:t></w:r></w:p>", p(&format!("{}<w:r>{new}<w:t>b</w:t></w:r>", r("a"))));
+        assert_eq!(got(&body), "[lea]1|[p]a[lea]2|b[/p][lea]3|[p]c[/p]");
+        // The mark after a break of the document's own is that break's page.
+        let br = r#"<w:p><w:r><w:br w:type="page"/></w:r></w:p>"#;
+        assert_eq!(got(&format!("{}{br}<w:p><w:r>{new}<w:t>b</w:t></w:r></w:p>", p(&r("a")))), "[lea]1|[p]a[/p][lea]2|[p]b[/p]");
+        // A section with numbers of its own.
+        let front = format!(r#"<w:p><w:pPr><w:sectPr><w:pgNumType w:fmt="lowerRoman"/></w:sectPr></w:pPr>{}<w:r>{new}<w:t>b</w:t></w:r></w:p>"#, r("a"));
+        assert_eq!(got(&format!(r#"{front}<w:p><w:r>{new}<w:t>c</w:t></w:r></w:p><w:sectPr><w:pgNumType w:start="1"/></w:sectPr>"#)), "[lea]i|[p]a[lea]ii|b[/p][lea]1|[p]c[/p]");
+        // The cells of a row pass over the same page.
+        let cell = |t: &str| format!("<w:tc>{}</w:tc>", p(&format!("{}<w:r>{new}<w:t>{t}</w:t></w:r>", r("x"))));
+        let table = got(&format!("{}<w:tbl><w:tr>{}{}</w:tr></w:tbl><w:p><w:r>{new}<w:t>z</w:t></w:r></w:p>", p(&r("a")), cell("1"), cell("2")));
+        assert_eq!((table.matches("[lea]2|").count(), table.matches("[lea]3|[p]z").count(), table.matches("[lea").count()), (1, 1, 3), "{table}");
+        // A page that begins with a row is marked before the row.
+        let row = |t: &str, b: &str| format!("<w:tr><w:tc><w:p><w:r>{b}<w:t>{t}</w:t></w:r></w:p></w:tc></w:tr>");
+        let table = got(&format!("<w:tbl>{}{}</w:tbl>", row("a", ""), row("b", new)));
+        assert!(table.starts_with("[lea]1|<bc:htbs>") && table.contains("a[lea]2|[&lt;]b"), "{table}");
+        let ignored = whole(&body, &[], MAP, &Options::default());
+        assert!(!ignored.contains("lea"), "{ignored}");
     }
 
     #[test]

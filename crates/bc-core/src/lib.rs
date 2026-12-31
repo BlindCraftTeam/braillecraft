@@ -20,6 +20,7 @@ pub mod ebraille;
 pub mod ebraille_form;
 pub mod ebraille_import;
 pub mod word;
+mod word_pages;
 pub mod wp_import;
 pub mod xml_import;
 pub mod braide;

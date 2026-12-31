@@ -791,7 +791,7 @@ mod tests {
             "<text:tracked-changes><text:p>gone</text:p></text:tracked-changes><text:p/><text:p>a{note} b<text:line-break/>c<text:script script:language=\"JavaScript\">run()</text:script><office:annotation><text:p>said</text:p></office:annotation></text:p>\
              <table:table><table:table-row><table:table-cell><text:p>x</text:p><text:p>y</text:p></table:table-cell><table:table-cell><text:p>z</text:p></table:table-cell></table:table-row></table:table>"
         );
-        assert_eq!(opendocument("<style:date><style:text>/</style:text></style:date>", &body), "[es~para.]a[ps]1[pe] b[l]c[ee~para.][es~note.]1 The note.[ee~note.][es~outline.][hl1]x y[hl2]z[ee~outline.]");
+        assert_eq!(opendocument("<style:date><style:text>/</style:text></style:date>", &body), "[es~para.]a[ps]1[pe] b[l]c[ee~para.][es~note.]1 The note.[ee~note.][es~outline.][hl1]x[l]y[hl2]z[ee~outline.]");
     }
 
     /// Text with the signs of markup in it is text: it was read as tags, which took it out of the document.

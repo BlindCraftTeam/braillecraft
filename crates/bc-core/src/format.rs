@@ -486,8 +486,8 @@ pub fn table_regions(doc: &Shown) -> Vec<TableRegion> {
 }
 
 /// The font attribute of each character position of the document (bit 1 bold, 2 italic, 4 underline): set by
-/// [fts~b], [fts~i] and [fts~u] and cleared by the [fte~] with the same letter (spec 19 section 2). INFERENCE: a
-/// bare [fte~] clears all three; a bare [fts~] sets none. File Print draws each run of one attribute in that style.
+/// [fts~b], [fts~i] and [fts~u] and cleared by the [fte~] with the same letter, small or capital; any other changes
+/// nothing (spec 19 section 9.4). File Print draws each run of one attribute in that style.
 pub fn text_attributes(doc: &Shown) -> Vec<u8> {
     let chars: Vec<char> = doc.text.chars().collect();
     let mut out = vec![0u8; chars.len()];
@@ -500,16 +500,15 @@ pub fn text_attributes(doc: &Shown) -> Vec<u8> {
             let end = end.min(chars.len());
             let code: String = chars[(start + 1).min(end)..end.saturating_sub(1).max(start + 1).min(end)].iter().collect();
             let bit = |rest: &str| match rest.chars().next() {
-                Some('b') => 1,
-                Some('i') => 2,
-                Some('u') => 4,
+                Some('b' | 'B') => 1,
+                Some('i' | 'I') => 2,
+                Some('u' | 'U') => 4,
                 _ => 0,
             };
-            if let Some(rest) = code.strip_prefix("fts~") {
-                attr |= bit(rest);
-            } else if let Some(rest) = code.strip_prefix("fte~") {
-                let b = bit(rest);
-                attr = if b == 0 { 0 } else { attr & !b };
+            match code.split_once('~') {
+                Some((name, font)) if name.eq_ignore_ascii_case("fts") => attr |= bit(font),
+                Some((name, font)) if name.eq_ignore_ascii_case("fte") => attr &= !bit(font),
+                _ => {}
             }
             for a in &mut out[start..end] {
                 *a = attr;

@@ -5,7 +5,7 @@
 //! sheets.
 
 use crate::docx::{Element, Node};
-use crate::xml_import::excel_number;
+use crate::xml_import::{excel_number, excel_text};
 
 /// A cell: zero-based row and column, and its value as the spreadsheet shows it.
 #[derive(Debug, Clone, PartialEq)]
@@ -75,16 +75,14 @@ pub fn read_xls(bytes: &[u8]) -> Result<Vec<Vec<Cell>>, String> {
                 .cells
                 .iter()
                 .filter_map(|(at, cell)| {
+                    let format = cell.format.and_then(|f| book.formats.get(usize::from(f))).map_or("General", |f| f.number_format.as_str());
                     let value = match &cell.value {
                         craft_xls::Value::Empty => return None,
                         craft_xls::Value::Text(t) if t.is_empty() => return None,
-                        craft_xls::Value::Text(t) => t.to_string(),
+                        craft_xls::Value::Text(t) => excel_text(t, format),
                         craft_xls::Value::Bool(b) => if *b { "TRUE" } else { "FALSE" }.into(),
                         craft_xls::Value::Error(e) => e.as_str().into(),
-                        craft_xls::Value::Number(v) => {
-                            let format = cell.format.and_then(|f| book.formats.get(usize::from(f))).map_or("General", |f| f.number_format.as_str());
-                            excel_number(&v.to_string(), format, book.date_1904)
-                        }
+                        craft_xls::Value::Number(v) => excel_number(&v.to_string(), format, book.date_1904),
                     };
                     Some(Cell { row: at.row, col: at.col, value })
                 })
@@ -109,16 +107,14 @@ fn read_xlsb(bytes: &[u8]) -> Result<Vec<Vec<Cell>>, craft_xlsx::Error> {
         let mut cells = Vec::new();
         package.sheet(entry, |row| {
             for cell in &row.cells {
+                let format = styles.as_ref().and_then(|s| s.cell_number_format(cell.style)).unwrap_or_default();
                 let value = match cell.value.resolve(&strings, book.date_1904) {
                     craft_xlsx::Value::Empty => continue,
                     craft_xlsx::Value::Text(t) if t.is_empty() => continue,
-                    craft_xlsx::Value::Text(t) => t.to_string(),
+                    craft_xlsx::Value::Text(t) => excel_text(&t, format),
                     craft_xlsx::Value::Bool(b) => if b { "TRUE" } else { "FALSE" }.into(),
                     craft_xlsx::Value::Error(e) => e.as_str().into(),
-                    craft_xlsx::Value::Number(v) => {
-                        let format = styles.as_ref().and_then(|s| s.cell_number_format(cell.style)).unwrap_or_default();
-                        excel_number(&v.to_string(), format, book.date_1904)
-                    }
+                    craft_xlsx::Value::Number(v) => excel_number(&v.to_string(), format, book.date_1904),
                 };
                 cells.push(Cell { row: cell.at.row, col: cell.at.col, value });
             }

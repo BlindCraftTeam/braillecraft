@@ -109,6 +109,8 @@ struct Od<'a> {
     outline: Numbering,
     /// Walking a heading that is an item of a list.
     in_list: bool,
+    /// Whether what is read stands in a table's cell.
+    in_cell: bool,
     /// The notes of the paragraph being read, which stand after it.
     notes: Vec<Node>,
 }
@@ -175,7 +177,7 @@ pub fn opendocument(bytes: &[u8], text: &mut Text) -> Result<Element, String> {
     }
     let list_styles = styles.elements("text:list-style").cloned().collect();
     let outline = Numbering { styles: styles.element("text:outline-style").map(|s| Some(s.clone())).into_iter().collect(), ..Numbering::default() };
-    let mut od = Od { parts: &parts, text, list_styles, automatic: None, ns: Ns::default(), frames: Vec::new(), lists: 0, item: None, depth: 0, numbering: Numbering::default(), outline, in_list: false, notes: Vec::new() };
+    let mut od = Od { parts: &parts, text, list_styles, automatic: None, ns: Ns::default(), frames: Vec::new(), lists: 0, item: None, depth: 0, numbering: Numbering::default(), outline, in_list: false, in_cell: false, notes: Vec::new() };
     let mut root = Element::default();
     od.document(&content, &mut root.children);
     Ok(root)
@@ -207,28 +209,54 @@ impl Od<'_> {
             if let Node::Element(cell) = c {
                 if self.ns.of(&cell.name) == (TABLE, "table-cell") {
                     let pushed = self.ns.push(cell);
-                    out.push(empty(&format!("bc:hl{}", cells + 1)));
-                    let mut paragraphs = Vec::new();
-                    outermost(cell, &|e| matches!(self.ns.of(&e.name), (TEXT, "p" | "h")), &mut paragraphs);
-                    let mut begun = false;
-                    for p in paragraphs {
-                        let mut text = el("p");
-                        self.style_or_children(p, &mut text);
-                        if says(&text) {
-                            if std::mem::replace(&mut begun, true) {
-                                out.push(Node::Text(" ".into()));
-                            }
-                            out.append(&mut text.children);
-                        }
-                    }
+                    let mut text = Vec::new();
+                    let outside = std::mem::replace(&mut self.in_cell, true);
+                    self.cell(cell, &mut text);
+                    self.in_cell = outside;
                     self.ns.pop(pushed);
-                    cells += cell.attr("table:number-columns-repeated").and_then(|n| n.parse().ok()).unwrap_or(1);
+                    let repeated = cell.attr("table:number-columns-repeated").and_then(|n| n.parse().ok()).unwrap_or(1usize);
+                    // The same cell several times over.
+                    let shown = if text.is_empty() { 1 } else { repeated.clamp(1, 64) };
+                    for n in 0..shown {
+                        out.push(empty(&format!("bc:hl{}", cells + 1 + n)));
+                        out.extend(text.iter().cloned());
+                    }
+                    cells += repeated;
                     continue;
                 }
             }
             self.node(c, out);
         }
         self.item = saved;
+    }
+
+    /// A table cell's text: each paragraph and each item of a list, with its number or sign, begins a line of its own, as
+    /// from a Word file.
+    fn cell(&mut self, e: &Element, out: &mut Vec<Node>) {
+        for c in e.element_children() {
+            let mut text = Vec::new();
+            match self.ns.of(&c.name) {
+                (TEXT, "p" | "h") => {
+                    let mut p = el("p");
+                    self.style_or_children(c, &mut p);
+                    if says(&p) {
+                        text = p.children;
+                    }
+                }
+                (TEXT, "list") => {
+                    self.items(c, &mut text);
+                    text = lines(text);
+                }
+                _ if matches!(local(&c.name), "note" | "annotation") => {}
+                _ => self.cell(c, &mut text),
+            }
+            if !text.is_empty() {
+                if !out.is_empty() {
+                    out.push(empty("bc:l"));
+                }
+                out.append(&mut text);
+            }
+        }
     }
 
     /// A list as the other imports write one: a level for each list in a list, an item's number (or the sign before it)
@@ -298,7 +326,7 @@ impl Od<'_> {
                         }
                         out.append(&mut p.children);
                         begun = true;
-                        if !self.notes.is_empty() {
+                        if !self.notes.is_empty() && !self.in_cell {
                             out.push(with(APART, std::mem::take(&mut self.notes)));
                             inner = true;
                         }
@@ -695,15 +723,31 @@ fn cell_text(string: &Element) -> String {
     string.element_children().filter(|r| local(&r.name) == "r").fold(texts(string), |all, run| all + &texts(run))
 }
 
-/// The elements `keep` names in `e`, but none inside another of them, nor in a note or a comment.
-fn outermost<'a>(e: &'a Element, keep: &dyn Fn(&Element) -> bool, out: &mut Vec<&'a Element>) {
-    for c in e.element_children() {
-        if keep(c) {
-            out.push(c);
-        } else if !matches!(local(&c.name), "note" | "annotation") {
-            outermost(c, keep, out);
+/// The items of a list with a new line between them in place of their levels.
+fn lines(items: Vec<Node>) -> Vec<Node> {
+    let mut out: Vec<Node> = Vec::new();
+    for n in items {
+        match n {
+            Node::Element(e) if e.name.starts_with("bc:hl") => {
+                if !out.is_empty() {
+                    out.push(empty("bc:l"));
+                }
+            }
+            Node::Element(apart) if apart.name == APART => {
+                for part in apart.children {
+                    if !out.is_empty() {
+                        out.push(empty("bc:l"));
+                    }
+                    match part {
+                        Node::Element(e) => out.extend(e.children),
+                        part => out.push(part),
+                    }
+                }
+            }
+            n => out.push(n),
         }
     }
+    out
 }
 
 /// Whether an element of the tree has something to say: text, or an element other than a style's or a tab.
@@ -765,27 +809,27 @@ impl Book<'_> {
             }
             (true, "c") => {
                 let child = |name: &str| e.element_children().find(|c| local(&c.name) == name);
+                // xf[@s + 1]: no s, no style.
+                let id = e.attr("s").and_then(|s| s.trim().parse::<usize>().ok()).and_then(|s| self.xfs.get(s)).and_then(|xf| xf.attr("numFmtId")).unwrap_or("0");
+                let own = self.formats.iter().find(|f| f.0 == id).map(|f| f.1.as_str());
+                let format = own.or_else(|| id.trim().parse().ok().and_then(craft_sheet::builtin_format)).unwrap_or_default();
                 if let Some(inline) = child("is") {
                     let mut cell = el("bc:xlc");
                     cell.attrs.push(("r".into(), e.attr("r").unwrap_or("").to_string()));
-                    cell.children.push(Node::Text(cell_text(inline)));
+                    cell.children.push(Node::Text(excel_text(&cell_text(inline), format)));
                     out.push(Node::Element(cell));
                 } else if let Some(v) = child("v").map(|v| v.text()) {
                     let mut cell = el("bc:xlc");
                     cell.attrs.push(("r".into(), e.attr("r").unwrap_or("").to_string()));
-                    // xf[@s + 1]: no s, no style.
-                    let id = e.attr("s").and_then(|s| s.trim().parse::<usize>().ok()).and_then(|s| self.xfs.get(s)).and_then(|xf| xf.attr("numFmtId")).unwrap_or("0");
                     if matches!(e.attr("t"), None | Some("n")) {
-                        let own = self.formats.iter().find(|f| f.0 == id).map(|f| f.1.as_str());
-                        let format = own.or_else(|| id.trim().parse().ok().and_then(craft_sheet::builtin_format)).unwrap_or_default();
                         cell.children.push(Node::Text(excel_number(&v, format, self.from_1904)));
                     } else if e.attr("t") == Some("b") {
                         cell.children.push(Node::Text(if v.trim() == "1" { "TRUE" } else { "FALSE" }.into()));
                     } else if e.attr("t") == Some("s") {
                         let n = v.trim().parse::<usize>().ok();
-                        cell.children.push(Node::Text(n.and_then(|n| self.shared.get(n)).cloned().unwrap_or_default()));
+                        cell.children.push(Node::Text(n.and_then(|n| self.shared.get(n)).map(|t| excel_text(t, format)).unwrap_or_default()));
                     } else {
-                        cell.children.push(Node::Text(v));
+                        cell.children.push(Node::Text(if e.attr("t") == Some("str") { excel_text(&v, format) } else { v }));
                     }
                     out.push(Node::Element(cell));
                 }
@@ -840,8 +884,155 @@ pub fn excel_number(value: &str, format: &str, from_1904: bool) -> String {
     let (date, minutes) = (craft_sheet::builtin_format(14).unwrap_or_default(), craft_sheet::builtin_format(22).unwrap_or_default());
     // The two built-in formats that follow the locale's short date.
     let local = |date: &str| if format == date { default_date().to_string() } else { format!("{} h:mm", default_date()) };
-    let format = if format == date || format == minutes { local(date) } else { format.to_string() };
+    let format = match format {
+        f if f == date || f == minutes => local(date),
+        // Built-in format 47, which spreadsheets show with its colon.
+        "mmss.0" => "mm:ss.0".to_string(),
+        f => {
+            let parts = format_sections(f);
+            parts.iter().map(|s| number_in_pattern(s, v, parts.len() == 1).unwrap_or_else(|| s.to_string())).collect::<Vec<_>>().join(";")
+        }
+    };
     craft_drawingml::numfmt::format_dated(&format, v, None, from_1904)
+}
+
+/// A number format's sections: for numbers above, below and at zero, and for text.
+fn format_sections(format: &str) -> Vec<&str> {
+    let (mut out, mut start, mut quoted, mut bracket, mut escaped) = (Vec::new(), 0, false, false, false);
+    for (i, c) in format.char_indices() {
+        match c {
+            _ if escaped => escaped = false,
+            '\\' if !quoted => escaped = true,
+            '"' => quoted = !quoted,
+            '[' if !quoted => bracket = true,
+            ']' if !quoted => bracket = false,
+            ';' if !quoted && !bracket => {
+                out.push(&format[start..i]);
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    out.push(&format[start..]);
+    out
+}
+
+/// What a section of a format shows: its text, and the places for digits or for the cell's own text.
+enum Shown {
+    Text(String),
+    Place(char),
+}
+
+fn section_parts(section: &str) -> Vec<Shown> {
+    let mut out = Vec::new();
+    let mut chars = section.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '"' => out.push(Shown::Text(chars.by_ref().take_while(|c| *c != '"').collect())),
+            '\\' => out.extend(chars.next().map(|c| Shown::Text(c.to_string()))),
+            '_' => {
+                chars.next();
+                out.push(Shown::Text(" ".into()));
+            }
+            '*' => {
+                chars.next();
+            }
+            '[' => {
+                let inside: String = chars.by_ref().take_while(|c| *c != ']').collect();
+                out.extend(inside.strip_prefix('$').map(|s| Shown::Text(s.split('-').next().unwrap_or("").to_string())));
+            }
+            '0' | '#' | '?' | '@' => out.push(Shown::Place(c)),
+            c => out.push(Shown::Text(c.to_string())),
+        }
+    }
+    out
+}
+
+/// A section for whole numbers with text among its digits, as telephone and tax numbers have it (000-00-0000), with
+/// `v`'s digits put in as text; the formatter takes the text out. None for any other section.
+fn number_in_pattern(section: &str, v: f64, only: bool) -> Option<String> {
+    let parts = section_parts(section);
+    let place = |p: &Shown| matches!(p, Shown::Place('0' | '#' | '?'));
+    let (first, last) = (parts.iter().position(place)?, parts.iter().rposition(place)?);
+    // Signs that make it another kind of number.
+    let mut bare = String::new();
+    let (mut quoted, mut skip) = (false, false);
+    let mut brackets = String::new();
+    let mut inside = false;
+    for c in section.chars() {
+        if skip {
+            skip = false;
+            continue;
+        }
+        match c {
+            '"' if !inside => quoted = !quoted,
+            _ if quoted => {}
+            '\\' | '_' | '*' if !inside => skip = true,
+            '[' => inside = true,
+            ']' => inside = false,
+            _ => {}
+        }
+        if inside || (c == ']' && !quoted) {
+            brackets.push(c);
+        } else if !quoted && !skip && c != '"' {
+            bare.push(c);
+        }
+    }
+    if v.abs() >= 1e15 || bare.contains(['.', ',', '%', '/', '@']) || bare.to_ascii_lowercase().contains(['e', 'd', 'm', 'y', 'h', 's', 'g', 'b']) {
+        return None;
+    }
+    let inner = &parts[first..=last];
+    if inner.iter().all(place) {
+        return None;
+    }
+    // Spaces between threes group a number's thousands.
+    let groups: Vec<usize> = inner.split(|p| !place(p)).map(<[Shown]>::len).filter(|n| *n > 0).collect();
+    let blank = inner.iter().all(|p| !matches!(p, Shown::Text(t) if !t.trim().is_empty()));
+    if blank && groups.iter().skip(1).all(|n| *n == 3) && !matches!(parts[first], Shown::Place('0')) {
+        return None;
+    }
+    let mut digits: Vec<char> = format!("{:.0}", v.abs().round()).chars().collect();
+    if digits == ['0'] {
+        digits.clear();
+    }
+    let mut out = Vec::new();
+    for (i, p) in parts.iter().enumerate().rev() {
+        match p {
+            Shown::Text(t) => out.push(t.clone()),
+            Shown::Place(c) => {
+                let digit = digits.pop().or(match c {
+                    '0' => Some('0'),
+                    '?' => Some(' '),
+                    _ => None,
+                });
+                out.extend(digit.map(String::from));
+                if i == first {
+                    out.push(std::mem::take(&mut digits).into_iter().collect());
+                }
+            }
+        }
+    }
+    out.reverse();
+    let minus = if only && v <= -0.5 { "-" } else { "" };
+    // A currency's brackets are in the text already.
+    let brackets: String = brackets.split_inclusive(']').filter(|b| !b.starts_with("[$")).collect();
+    Some(format!("{brackets}\"{minus}{}\"", out.concat().replace('"', "")))
+}
+
+/// A cell's text as the spreadsheet shows it in its number format: with what the format's section for text puts round it.
+pub fn excel_text(text: &str, format: &str) -> String {
+    let sections = format_sections(format);
+    let section = match sections.as_slice() {
+        [_, _, _, section, ..] => *section,
+        [section] if section.trim() != "@" && section_parts(section).iter().any(|p| matches!(p, Shown::Place('@'))) => section,
+        _ => return text.to_string(),
+    };
+    let parts = section_parts(section).into_iter().map(|p| match p {
+        Shown::Text(t) => t,
+        Shown::Place('@') => text.to_string(),
+        Shown::Place(c) => c.to_string(),
+    });
+    parts.collect::<String>().trim().to_string()
 }
 
 /// A number in the General format, but a whole number up to 15 digits keeps them all, where a spreadsheet's narrow column
@@ -1176,6 +1367,25 @@ mod tests {
     }
 
     #[test]
+    fn opendocument_cells_keep_their_lines_and_lists() {
+        let content = r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0"><office:automatic-styles><text:list-style style:name="L"><text:list-level-style-number text:level="1" style:num-suffix="." style:num-format="1"/></text:list-style></office:automatic-styles><office:body><office:text><table:table><table:table-row><table:table-cell><text:p>first</text:p><text:p/><text:p>second</text:p></table:table-cell><table:table-cell><text:p>do</text:p><text:list text:style-name="L"><text:list-item><text:p>one</text:p></text:list-item><text:list-item><text:p>two</text:p></text:list-item></text:list></table:table-cell></table:table-row><table:table-row><table:table-cell table:number-columns-repeated="2"><text:p>same</text:p></table:table-cell></table:table-row></table:table></office:text></office:body></office:document-content>"#;
+        let tree = opendocument(&docx::stored_zip(&[("content.xml", content.as_bytes())]), &mut Text::default()).unwrap();
+        let mut shown = String::new();
+        fn walk(e: &Element, shown: &mut String) {
+            for c in &e.children {
+                match c {
+                    Node::Text(t) => shown.push_str(t),
+                    Node::Element(e) if e.name.starts_with("bc:hl") || e.name == "bc:l" => shown.push_str(&format!("[{}]", &e.name[3..])),
+                    Node::Element(e) => walk(e, shown),
+                    Node::Pi(_) => {}
+                }
+            }
+        }
+        walk(&tree, &mut shown);
+        assert!(shown.contains("[hl1]first[l]second[hl2]do[l]1. one[l]2. two") && shown.contains("[hl1]same[hl2]same"), "{shown}");
+    }
+
+    #[test]
     fn opendocument_keeps_tabs() {
         let content = r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><office:body><office:text><text:p>Name<text:tab/>Age<text:s/>of</text:p></office:text></office:body></office:document-content>"#;
         let tree = opendocument(&docx::stored_zip(&[("content.xml", content.as_bytes())]), &mut Text::default()).unwrap();
@@ -1204,10 +1414,23 @@ mod tests {
             ("0.30000000000000004", "General", "0.3"),
             ("123456789012", "", "123456789012"),
             ("5", "@", "5"),
+            ("123456789", "000-00-0000", "123-45-6789"),
+            ("-123", "000-00-0000", "-000-00-0123"),
+            ("1234.5", "000-00-0000", "000-00-1235"),
+            ("5551234", "[<=9999999]###-####;(###) ###-####", "555-1234"),
+            ("2125551234", "[<=9999999]###-####;(###) ###-####", "(212) 555-1234"),
+            ("123456789", "00000\\-0000", "12345-6789"),
+            ("612345678", "00 00 00 00 00", "06 12 34 56 78"),
+            ("1234567", "# ##0", "1,234,567"),
+            ("45000.75", "mmss.0", "00:00.0"),
+            ("7", "\"No \"0", "No 7"),
         ] {
             assert_eq!(excel_number(value, format, false), shown, "{value} in {format}");
         }
         assert_eq!(excel_number("43538", "yyyy-mm-dd", true), "2023-03-15");
+        assert_eq!(excel_text("abc", "0;-0;\"nil\";@\" text\""), "abc text");
+        assert_eq!(excel_text("abc", "\"Dr \"@"), "Dr abc");
+        assert_eq!((excel_text(" abc ", "@"), excel_text("abc", "0.00")), (" abc ".into(), "abc".into()));
     }
 
     /// The number formats a workbook only names by their number, a cell that says it is a number, a boolean.
