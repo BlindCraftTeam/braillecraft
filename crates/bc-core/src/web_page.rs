@@ -188,6 +188,53 @@ fn plain_inline(name: &str) -> Option<(&'static str, &'static str)> {
     })
 }
 
+/// A ruby element's inside as text: each part with the reading printed over it.
+fn annotated(html: &str) -> String {
+    let mut out = String::new();
+    let (mut bases, mut readings): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
+    // Whether a new part begins with the next text, and the element the text is in.
+    let (mut new, mut inside) = (true, String::new());
+    let write = |bases: &mut Vec<String>, readings: &mut Vec<String>, out: &mut String| {
+        let (b, r) = (std::mem::take(bases), std::mem::take(readings));
+        if b.len() == r.len() {
+            b.iter().zip(&r).for_each(|(b, r)| out.push_str(&crate::japanese::annotated(b, r)));
+        } else {
+            out.push_str(&crate::japanese::annotated(&b.concat(), &r.concat()));
+        }
+    };
+    let mut at = 0;
+    while at < html.len() {
+        if html[at..].starts_with('<') {
+            let end = tag_end(html, at);
+            let tag = &html[at..end];
+            let name = tag_name(tag);
+            if matches!(name.as_str(), "rb" | "rt" | "rp" | "rtc") {
+                inside = if tag.starts_with("</") || name == "rtc" { String::new() } else { name };
+                new = true;
+            }
+            at = end;
+            continue;
+        }
+        let end = html[at..].find('<').map_or(html.len(), |k| at + k);
+        let text = &html[at..end];
+        at = end;
+        if inside == "rp" || (new && text.trim().is_empty()) {
+            continue;
+        }
+        if inside != "rt" && !readings.is_empty() {
+            write(&mut bases, &mut readings, &mut out);
+        }
+        let parts = if inside == "rt" { &mut readings } else { &mut bases };
+        match parts.last_mut().filter(|_| !new) {
+            Some(last) => last.push_str(text),
+            None => parts.push(text.to_string()),
+        }
+        new = false;
+    }
+    write(&mut bases, &mut readings, &mut out);
+    out
+}
+
 /// Elements within a line that the steps of the chain write with the spaces around them.
 fn known_inline(name: &str) -> bool {
     matches!(name, "b" | "i" | "u" | "it" | "em" | "strong" | "other" | "code" | "sub" | "sup" | "acronym")
@@ -552,6 +599,12 @@ impl Page<'_> {
                 }
             }
             "a" => self.link(html, tag, end, opens),
+            "ruby" if opens && !empty => {
+                let to = whole();
+                self.begin();
+                self.out.push_str(&annotated(&html[end..to]));
+                return to;
+            }
             // Nothing a reader is shown.
             "link" | "meta" | "base" | "param" | "source" | "track" | "col" | "colgroup" | "area" | "embed" | "keygen" | "bgsound" | "frame" | "input" => {}
             "span" | "div" if opens && tag_attr(tag, "class").is_some_and(|c| c.split_whitespace().any(|c| matches!(c, "katex" | "MathJax" | "mwe-math-element"))) => {

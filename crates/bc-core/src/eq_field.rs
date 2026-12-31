@@ -24,6 +24,18 @@ pub fn latex(instruction: &str) -> Option<String> {
     crate::mathml::latex(&node("math", all)).ok().filter(|l| !l.trim().is_empty())
 }
 
+/// The text and the reading printed over it in the field Word writes for one, EQ \\o\\ad(\\s\\up 9(reading),text).
+pub fn reading(instruction: &str) -> Option<String> {
+    let code = instruction.trim();
+    let code = code.get(..2).filter(|w| w.eq_ignore_ascii_case("eq")).map(|_| &code[2..])?;
+    let lower = code.to_ascii_lowercase();
+    let (over, up) = (lower.find("\\o")?, lower.find("\\s\\up")?);
+    let inside = code[up..].split_once('(').filter(|_| over < up)?.1;
+    let (reading, base) = inside.split_once("),").or_else(|| inside.split_once(");"))?;
+    let base = base.trim_end().strip_suffix(')')?;
+    (!base.contains('\\') && crate::import_chain::has_han(base)).then(|| crate::japanese::annotated(base, reading))
+}
+
 struct Reader {
     c: Vec<char>,
     at: usize,

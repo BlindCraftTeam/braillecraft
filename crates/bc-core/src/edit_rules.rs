@@ -221,16 +221,12 @@ pub fn plain_copy(part: &Shown) -> String {
 /// code; other control characters are left out. A closing curly quote with no opening one before it, or between letters,
 /// is an apostrophe. In a braille document (`cells`: its 64 cell characters, by dots) a braille pattern becomes its cell
 /// and a character the one of its cell. A character that has no code in a saved document is written by `map` in a print
-/// document (`letter`), else "*". `SYLLABLE` in it is that code.
+/// document (`letter`), else "*". `WRITTEN` codes in it are codes.
 pub fn pasted(text: &str, cells: Option<&[char; 64]>, map: Option<&UniMap>) -> Shown {
-    if text.contains(SYLLABLE) {
-        let mut out = Shown::default();
-        for (n, part) in text.split(SYLLABLE).enumerate() {
-            if n > 0 {
-                out.push(&Shown::from_running(SYLLABLE));
-            }
-            out.push(&pasted(part, cells, map));
-        }
+    if let Some((at, code)) = WRITTEN.iter().filter_map(|code| Some((text.find(code)?, code))).min() {
+        let mut out = pasted(&text[..at], cells, map);
+        out.push(&Shown::from_running(code));
+        out.push(&pasted(&text[at + code.len()..], cells, map));
         return out;
     }
     let chars: Vec<char> = text.replace("\r\n", "\n").replace('\r', "\n").chars().collect();
@@ -277,6 +273,9 @@ pub fn pasted(text: &str, cells: Option<&[char; 64]>, map: Option<&UniMap>) -> S
 /// with no spaces between them (import_chain::han_written).
 pub const SYLLABLE: &str = "\u{1c}skn0\u{1f}";
 
+/// The codes that import_chain::han_written puts in the text it writes out.
+pub const WRITTEN: [&str; 3] = [SYLLABLE, crate::japanese::NOTHING, crate::japanese::BLANK];
+
 /// Whether typed or pasted text has a character with no code in a saved document, which `letter` needs the character map
 /// for.
 pub fn needs_map(text: &str) -> bool {
@@ -296,15 +295,15 @@ pub fn letter(c: char, map: Option<&UniMap>) -> Shown {
     Shown::from_running(&crate::internal::held_text(&String::from_utf8_lossy(&written)))
 }
 
-/// Text with each character as `letter` gives it; `SYLLABLE` in it is that code.
+/// Text with each character as `letter` gives it; `WRITTEN` codes in it are codes.
 pub fn letters(text: &str, map: Option<&UniMap>) -> Shown {
     let mut out = Shown::default();
     let mut rest = text;
     while let Some(c) = rest.chars().next() {
-        rest = match rest.strip_prefix(SYLLABLE) {
-            Some(rest) => {
-                out.push(&Shown::from_running(SYLLABLE));
-                rest
+        rest = match WRITTEN.iter().find(|code| rest.starts_with(**code)) {
+            Some(code) => {
+                out.push(&Shown::from_running(code));
+                &rest[code.len()..]
             }
             None => {
                 out.push(&letter(c, map));

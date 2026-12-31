@@ -1397,7 +1397,10 @@ function deleteSelection(key = "") {
 // document has a code for (Korean syllables, Greek vowels with their marks) go into a print document written out, as
 // when a file with them is opened.
 const typedLoaded = new Set();
-const typedFiles = (text, table) => (importFilesLoaded ? [] : core.typed_file_names(text, table).filter((name) => !typedLoaded.has(name)));
+const typedFiles = (text, table) => {
+  const loaded = importFilesLoaded ? new Set(core.import_file_names()) : typedLoaded;
+  return core.typed_file_names(text, table).filter((name) => !loaded.has(name) && !typedLoaded.has(name));
+};
 // Whether typed `text` waits for its files or is written out. A document whose table is not read yet may be a Chinese one.
 const typedWaits = (text) => {
   const table = doc.file ? (doc.file.tables?.[0] ?? "") : "zhmpcp";
@@ -4735,7 +4738,7 @@ async function readImport(bytes, choice) {
       if (got.notice) {
         await messageBox(got.notice);
       }
-      const imported = core.import_pdf_text(got.text, JSON.stringify(wordOptions(forwardTableOf(source), styleNamesOf(source))), unknownCharacters());
+      const imported = await imports(() => core.import_pdf_text(got.text, JSON.stringify(wordOptions(forwardTableOf(source), styleNamesOf(source))), unknownCharacters()));
       if (imported.errors) await message(imported.errors);
       return { braille: false, running: imported.running, template };
     } catch (err) {
@@ -4753,7 +4756,7 @@ async function readImport(bytes, choice) {
       const map = core.word_map_name(templateSource);
       const options = JSON.stringify(wordOptions(forwardTableOf(templateSource), styleNamesOf(templateSource)));
       const run = { Word: core.import_doc, Rtf: core.import_rtf }[choice.kind] ?? core.import_docx;
-      imported = run(bytes, options, map, unknownCharacters());
+      imported = await imports(() => run(bytes, options, map, unknownCharacters()));
     } catch (err) {
       await message(String(err.message ?? err));
       return null;
@@ -4780,14 +4783,14 @@ async function readImport(bytes, choice) {
       }
       if (choice.kind === "Ebraille") {
         // An eBraille package is read back as a braille document with the template's style names.
-        imported = core.import_ebraille(bytes, JSON.stringify(wordOptions("", styleNamesOf(templateSource))));
+        imported = await imports(() => core.import_ebraille(bytes, JSON.stringify(wordOptions("", styleNamesOf(templateSource)))));
       } else if (choice.kind === "BbxBraille") {
-        imported = core.import_bbx_braille(bytes, JSON.stringify(wordOptions("", styleNamesOf(templateSource))), braideArray());
+        imported = await imports(() => core.import_bbx_braille(bytes, JSON.stringify(wordOptions("", styleNamesOf(templateSource))), braideArray()));
       } else if (xmlKinds.includes(choice.kind)) {
-        imported = core.import_xml(bytes, choice.kind, JSON.stringify(options), unknownCharacters());
+        imported = await imports(() => core.import_xml(bytes, choice.kind, JSON.stringify(options), unknownCharacters()));
       } else {
         const run = { Sgml: core.import_html, Epub: core.import_epub, Pptx: core.import_pptx, InDesign: core.import_idml }[choice.kind] ?? core.import_markdown;
-        imported = run(bytes, JSON.stringify(options), unknownCharacters());
+        imported = await imports(() => run(bytes, JSON.stringify(options), unknownCharacters()));
       }
     } catch (err) {
       await message(String(err.message ?? err));
@@ -4809,11 +4812,11 @@ async function readImport(bytes, choice) {
       const templateSource = await textOfTemplate(template);
       const options = JSON.stringify(wordOptions(forwardTableOf(templateSource), styleNamesOf(templateSource)));
       if (choice.kind === "Pages") {
-        imported = core.import_pages(bytes, options, core.word_map_name(templateSource), unknownCharacters());
+        imported = await imports(() => core.import_pages(bytes, options, core.word_map_name(templateSource), unknownCharacters()));
       } else if (choice.kind === "WordPerfect") {
-        imported = core.import_wordperfect(bytes, JSON.stringify(wordPerfectOptions()), options);
+        imported = await imports(() => core.import_wordperfect(bytes, JSON.stringify(wordPerfectOptions()), options));
       } else {
-        imported = core.import_xml(bytes, choice.kind, options, unknownCharacters());
+        imported = await imports(() => core.import_xml(bytes, choice.kind, options, unknownCharacters()));
       }
     } catch (err) {
       await message(String(err.message ?? err));
@@ -4859,6 +4862,23 @@ async function importFiles() {
     for (const name of core.import_file_names()) core.import_add_file(name, await fetchBytes(`tables/${name}`));
     importFilesLoaded = true;
   }
+}
+
+// What `run`, an import of the core's, gives. A Japanese text in kanji needs the dictionary, which is large and so
+// fetched only then; the import then runs again.
+async function imports(run) {
+  const imported = await run();
+  const wants = core.import_wants();
+  if (!wants) return imported;
+  try {
+    statusLine.textContent = tr`Loading the Japanese dictionary...`;
+    core.import_add_file(wants, await fetchBytes(`tables/${wants}`));
+  } catch {
+    return imported;
+  } finally {
+    statusLine.textContent = "";
+  }
+  return run();
 }
 
 // The text of `template` (the import dialog's choice), else the File, New default template's text.
@@ -4954,7 +4974,7 @@ async function importChain(bytes, choice, template) {
   const source = await textOfTemplate(template);
   const options = JSON.stringify(wordOptions(forwardTableOf(source), styleNamesOf(source)));
   const input = ["FormattedBraille", "PreUebBraille"].includes(choice.kind) ? await northAmerican(bytes, choice.encoding) : bytes;
-  return core.import_file(input, choice.kind, options, choice.codePage, unknownCharacters(), braideArray());
+  return imports(() => core.import_file(input, choice.kind, options, choice.codePage, unknownCharacters(), braideArray()));
 }
 
 // ------------------------------------------------------------------ commands

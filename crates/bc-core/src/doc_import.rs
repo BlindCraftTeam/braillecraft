@@ -445,6 +445,9 @@ impl Writer<'_> {
 
     /// The placeholder of the formula an EQ field's code writes; nothing for another field.
     fn written_formula(&mut self, instruction: &str) -> String {
+        if let Some(text) = crate::eq_field::reading(instruction) {
+            return text;
+        }
         crate::eq_field::latex(instruction).map(|source| self.formulas.put(&source, false)).unwrap_or_default()
     }
 

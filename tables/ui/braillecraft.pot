@@ -3948,7 +3948,7 @@ msgid "Formula {}: {e}"
 msgstr ""
 
 #: crates/bc-core/src/import_chain.rs
-msgid "This text has Japanese kanji. BrailleCraft cannot write kanji out in kana, so they come in as unknown characters. For braille, use a file with the text in kana."
+msgid "This text has Japanese kanji that BrailleCraft's dictionary has no reading for. They come in as unknown characters."
 msgstr ""
 
 #: crates/bc-core/src/latex/numbers.rs
@@ -7112,6 +7112,10 @@ msgstr ""
 
 #: ui-web/app.js
 msgid "its module could not be loaded ({})."
+msgstr ""
+
+#: ui-web/app.js
+msgid "Loading the Japanese dictionary..."
 msgstr ""
 
 #: ui-web/app.js

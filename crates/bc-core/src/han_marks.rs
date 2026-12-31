@@ -34,7 +34,7 @@ fn joins(c: char) -> bool {
 }
 
 /// A mark that ends a word or a part of a sentence.
-fn closes(c: char) -> bool {
+pub(crate) fn closes(c: char) -> bool {
     matches!(
         c,
         '.' | ',' | ';' | ':' | '!' | '?' | ')' | ']' | '}' | '>' | '\u{bb}' | '\u{2019}' | '\u{201d}' | '\u{3001}' | '\u{3002}' | '\u{ff01}' | '\u{ff09}' | '\u{ff0c}' | '\u{ff0e}' | '\u{ff1a}' | '\u{ff1b}' | '\u{ff1f}' | '\u{ff3d}' | '\u{ff5d}'
@@ -51,12 +51,12 @@ fn is_other_word(c: char) -> bool {
 }
 
 /// A piece of running text: a code (0x1C name 0x1F), or a character.
-enum Piece<'a> {
+pub(crate) enum Piece<'a> {
     Code(&'a str),
     Char(char),
 }
 
-fn pieces(text: &str) -> Vec<Piece<'_>> {
+pub(crate) fn pieces(text: &str) -> Vec<Piece<'_>> {
     let mut out = Vec::with_capacity(text.len());
     let mut rest = text;
     while let Some(c) = rest.chars().next() {
@@ -68,7 +68,7 @@ fn pieces(text: &str) -> Vec<Piece<'_>> {
 }
 
 /// The name in a code of running text.
-fn name_of(code: &str) -> &str {
+pub(crate) fn name_of(code: &str) -> &str {
     &code[1..code.len() - 1]
 }
 

@@ -2273,13 +2273,14 @@ pub(crate) fn han_written(text: &str, d: &crate::app::Doc) -> String {
         return text.to_string();
     }
     let before = d.ed.doc.char_before(d.selection().0);
+    let Ok(files) = translation::import_files() else { return text.to_string() };
     SCRIPT.with(|s| {
         let mut s = s.borrow_mut();
         if s.is_none() {
-            *s = translation::import_files().ok().and_then(|f| f.rule_script(import_chain::HAN_SCRIPT).ok());
+            *s = files.rule_script(import_chain::HAN_SCRIPT).ok();
         }
         match s.as_mut() {
-            Some(script) => import_chain::han_written(text, &o, script, before),
+            Some(script) => import_chain::han_written(text, &o, script, before, &files),
             None => text.to_string(),
         }
     })

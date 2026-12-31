@@ -59,6 +59,7 @@ pub mod picture;
 pub mod pimbri;
 pub mod pre_ueb;
 pub mod ink;
+pub mod japanese;
 pub mod import_chain;
 pub mod internal;
 pub mod lbf;

@@ -257,7 +257,9 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   written as LaTeX and translated the same way; AsciiMath is parsed into MathML first. The Han script readings of the Word import (Japanese, Korean, pinyin, Cantonese and
   zhuyin) ship as rule scripts; text with Chinese characters is read in the language the new document's
   print-to-braille table names (Import Options, "automatic") or the one chosen in Import Options (Mandarin,
-  Cantonese, Japanese or Korean; zhuyin through the zhtwcp table). A file that holds a
+  Cantonese, Japanese or Korean; zhuyin through the zhtwcp table). Japanese kanji are written in kana with spaces between
+  the words, by the dictionary in tables/japanese and the rules in crates/bc-core/src/japanese (a BrailleCraft addition);
+  readings printed over the kanji in web, EPUB, Word, OpenDocument and Aozora text files are taken. A file that holds a
   "(this_is_a_braille_document)" or "(this_is_a_print_document)"
   paragraph opens as that kind of document, and tables/file-kinds.txt names the file extensions read as a given
   kind before the file's bytes are looked at. The Global, Import Options, Word Importer, WordPerfect Importer and File Locations

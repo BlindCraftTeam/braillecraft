@@ -26,12 +26,14 @@ asterisk (*), Ignore, or Output Unicode value. This also applies to coded and fo
 characters comes from the document's translation table; with a table of another language, a text that also has
 kana is read as Japanese and one with more Hangul than Chinese characters as Korean. Checked at first.</li>
 <li><strong>Default language for Han (Chinese) script</strong>: Pinyin (Mandarin), Cantonese (Yue), Japanese,
-Korean or Zhuyin (Mandarin). Japanese keeps the kana; BrailleCraft has no readings for kanji, so they are unknown
-characters, and a message says so. In Korean each character gets the reading its word has, without spaces inside the
+Korean or Zhuyin (Mandarin). Japanese is written in kana with a space between words, as braille has it: 私は学校へ行きます is
+ワタシワ ガッコーエ イキマス. Where the file has readings printed over the kanji, those are taken. Two numbers together,
+as in 二、三日, have the code [/] between them, so that each has its number sign in braille. A kanji that has no
+reading is an unknown character, and a message says so. In Korean each character gets the reading its word has, without spaces inside the
 word: 不可能 is 불가능.</li>
 </ul>
 <p>Chinese characters typed or pasted into a print document are written out the same way, by these two settings:
-with a Chinese Mandarin template, 你好 goes in as nǐhǎo. The first of them takes a few seconds.</p>
+with a Chinese Mandarin template, 你好 goes in as nǐhǎo, and with a Japanese one 学校 as ガッコー. The first of them takes a few seconds.</p>
 <p>Other characters that a BrailleCraft document has no place for are written out too, as in a file: a Korean syllable
 as its letters, a Greek vowel with accents as the vowel and the accents, a braille pattern as direct braille.</p>
 <p>See also <a href="word-importer.htm">Word Importer</a>.</p>

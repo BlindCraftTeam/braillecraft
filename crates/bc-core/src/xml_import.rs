@@ -455,6 +455,11 @@ impl Od<'_> {
                 self.style_or_children(e, &mut span);
                 out.push(Node::Element(span));
             }
+            // The reading printed over a text.
+            (TEXT, "ruby") => {
+                let part = |name: &str| e.element_children().find(|c| self::local(&c.name) == name).map(|c| c.text()).unwrap_or_default();
+                out.push(Node::Text(crate::japanese::annotated(&part("ruby-base"), &part("ruby-text"))));
+            }
             (TEXT, "h") => {
                 if !e.text().trim().is_empty() {
                     let mut h = el(&format!("h{}", e.attr("text:outline-level").unwrap_or("")));

@@ -818,6 +818,11 @@ impl<'a> Transform<'a> {
                 self.toc_link.set(outer);
             }
             "w:instrText" => {}
+            // The reading printed over a text.
+            "w:ruby" => {
+                let part = |name: &str| e.element(name).map(|p| p.elements("w:r").flat_map(|r| r.elements("w:t")).map(|t| t.text()).collect::<String>()).unwrap_or_default();
+                out.children.push(Node::Text(crate::japanese::annotated(&part("w:rubyBase"), &part("w:rt"))));
+            }
             "wp:anchor" => {
                 if let Some(d) = e.elements("wp:docPr").find(|d| d.attr("descr").is_some()) {
                     let mut alt = el("bc:alttext");
@@ -2289,12 +2294,13 @@ fn plain_run(text: String) -> Element {
 /// Puts a run with a placeholder after each EQ field among the children of `e`: a formula written as the field's code.
 fn written_formulas(e: &mut Element, text: &mut crate::latex::Text) {
     let mut found = Vec::new();
+    let mut place = |code: &str| crate::eq_field::reading(code).or_else(|| crate::eq_field::latex(code).map(|source| text.put(&source, false)));
     // The code of the field being read, how many fields are open, and whether its result has begun.
     let (mut code, mut open, mut result) = (String::new(), 0usize, false);
     for (k, c) in e.children.iter().enumerate() {
         let Node::Element(run) = c else { continue };
         if run.name == "w:fldSimple" {
-            found.extend(run.attr("w:instr").and_then(crate::eq_field::latex).map(|source| (k, source)));
+            found.extend(run.attr("w:instr").and_then(&mut place).map(|text| (k, text)));
         }
         for part in run.element_children().filter(|_| run.name == "w:r") {
             match (part.name.as_str(), part.attr("w:fldCharType")) {
@@ -2308,7 +2314,7 @@ fn written_formulas(e: &mut Element, text: &mut crate::latex::Text) {
                 ("w:fldChar", Some("end")) if open > 0 => {
                     open -= 1;
                     if open == 0 {
-                        found.extend(crate::eq_field::latex(&code).map(|source| (k, source)));
+                        found.extend(place(&code).map(|text| (k, text)));
                     }
                 }
                 ("w:instrText", _) if !result => code.push_str(&part.text()),
@@ -2316,8 +2322,8 @@ fn written_formulas(e: &mut Element, text: &mut crate::latex::Text) {
             }
         }
     }
-    for (k, source) in found.into_iter().rev() {
-        e.children.insert(k + 1, Node::Element(plain_run(text.put(&source, false))));
+    for (k, text) in found.into_iter().rev() {
+        e.children.insert(k + 1, Node::Element(plain_run(text)));
     }
 }
 

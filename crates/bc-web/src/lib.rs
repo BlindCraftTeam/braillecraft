@@ -324,6 +324,27 @@ impl bc_core::import_chain::Files for Fetched {
     fn word_map(&self, name: &str) -> Result<String, String> {
         self.scan_table(&format!("{name}.map")).map(|b| String::from_utf8_lossy(&b).into_owned())
     }
+    fn japanese_words(&self) -> Result<Vec<u8>, String> {
+        let words = self.scan_table(bc_core::japanese::FILE);
+        WANTS_WORDS.set(words.is_err());
+        words
+    }
+}
+
+thread_local! {
+    /// Whether a text with Japanese kanji was read without the dictionary.
+    static WANTS_WORDS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// The file the last import was in want of, for the page to fetch and hand in with `import_add_file`, then to import
+/// again: the Japanese dictionary, too large to be among `import_file_names`. Empty when it had all.
+#[wasm_bindgen]
+pub fn import_wants() -> String {
+    if WANTS_WORDS.take() { japanese_file() } else { String::new() }
+}
+
+fn japanese_file() -> String {
+    format!("{}/{}", bc_core::japanese::FOLDER, bc_core::japanese::FILE)
 }
 
 /// The import filters in the order the import dialog lists them, one per line: the kind (as `detect_file` names it),
@@ -1265,7 +1286,7 @@ pub fn editor_paste(text: &str, cells: &str) -> String {
 }
 
 /// The files `text` needs when it is typed or pasted into a print document, for the page to fetch and hand in with
-/// `import_add_file` first (they are among `import_file_names`): the Chinese rule files `han_text` reads, and the
+/// `import_add_file` first (all but the Japanese dictionary are among `import_file_names`): the files `han_text` reads, and the
 /// character map for characters no saved document has a code for.
 #[wasm_bindgen]
 pub fn typed_file_names(text: &str, table: &str) -> Vec<String> {
@@ -1273,6 +1294,9 @@ pub fn typed_file_names(text: &str, table: &str) -> Vec<String> {
     if written_out(text, table) {
         let scripts = ["han-japanese.rules", "han-korean.rules", "han-pinyin.rules", "han-cantonese.rules", "han-zhuyin.rules"];
         names.extend(scripts.iter().chain([&bc_core::import_chain::HAN_SCRIPT]).map(|n| format!("rule-scripts/{n}")));
+        if bc_core::import_chain::is_japanese(text, &typed_options(table)) {
+            names.push(japanese_file());
+        }
     }
     if text.chars().any(|c| !bc_core::import_chain::has_han(&c.to_string()) && bc_core::edit_rules::needs_map(&c.to_string())) {
         names.push(format!("unimap/{}", bc_core::import_chain::UNIMAP_TABLES[0]));
@@ -1304,8 +1328,11 @@ thread_local! {
 /// `table`.
 #[wasm_bindgen]
 pub fn written_out(text: &str, table: &str) -> bool {
-    let opt = bc_core::word::Options { forward_table: table.to_string(), ..bc_core::word::Options::default() };
-    bc_core::import_chain::is_written_out(text, &opt)
+    bc_core::import_chain::is_written_out(text, &typed_options(table))
+}
+
+fn typed_options(table: &str) -> bc_core::word::Options {
+    bc_core::word::Options { forward_table: table.to_string(), ..bc_core::word::Options::default() }
 }
 
 /// Text typed or pasted into a print document with its Chinese characters written out as a file's are when it is
@@ -1329,7 +1356,7 @@ pub fn han_text(text: &str, options: &str, at: u32) -> String {
             *s = Fetched.rule_script(import_chain::HAN_SCRIPT).ok();
         }
         match s.as_mut() {
-            Some(script) => import_chain::han_written(text, &opt, script, before),
+            Some(script) => import_chain::han_written(text, &opt, script, before, &Fetched),
             None => text.to_string(),
         }
     })
@@ -1343,7 +1370,7 @@ pub fn han_text(text: &str, options: &str, at: u32) -> String {
 pub fn cell_text(text: &str, cells: &str) -> String {
     match cell_chars(cells) {
         Some(cells) => text.chars().map(|c| bc_core::internal::held(bc_core::edit_rules::cell_character(c, &cells))).collect(),
-        None if !bc_core::edit_rules::needs_map(text) && !text.contains(bc_core::edit_rules::SYLLABLE) => text.to_string(),
+        None if !bc_core::edit_rules::needs_map(text) && !bc_core::edit_rules::WRITTEN.iter().any(|code| text.contains(code)) => text.to_string(),
         None => {
             let put = with_letter_map(|map| bc_core::edit_rules::letters(text, map));
             let shown = put.text.clone();

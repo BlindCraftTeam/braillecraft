@@ -159,6 +159,9 @@ impl bc_core::import_chain::Files for ImportFiles {
             .map(|n| std::fs::read(self.0.join("unimap").join(n)).map(|b| (n.to_string(), b)).map_err(|e| format!("{n}: {e}")))
             .collect()
     }
+    fn japanese_words(&self) -> Result<Vec<u8>, String> {
+        std::fs::read(self.0.join(bc_core::japanese::FOLDER).join(bc_core::japanese::FILE)).map_err(|e| format!("{}: {e}", bc_core::japanese::FILE))
+    }
     fn word_map(&self, name: &str) -> Result<String, String> {
         std::fs::read(self.0.join("word-styles").join(format!("{name}.map"))).map(|b| String::from_utf8_lossy(&b).into_owned()).map_err(|e| format!("{name}.map: {e}"))
     }

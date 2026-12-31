@@ -124,6 +124,9 @@ impl Files for Shipped {
             .map(|n| std::fs::read(self.0.join("unimap").join(n)).map(|b| (n.to_string(), b)).map_err(|e| format!("{n}: {e}")))
             .collect()
     }
+    fn japanese_words(&self) -> Result<Vec<u8>, String> {
+        std::fs::read(self.0.join(bc_core::japanese::FOLDER).join(bc_core::japanese::FILE)).map_err(|e| format!("{}: {e}", bc_core::japanese::FILE))
+    }
     fn word_map(&self, name: &str) -> Result<String, String> {
         std::fs::read(self.0.join("word-styles").join(format!("{name}.map"))).map(|b| String::from_utf8_lossy(&b).into_owned()).map_err(|e| format!("{name}: {e}"))
     }
@@ -229,13 +232,14 @@ impl Headless {
         }
         let from = self.doc.caret.min(self.doc.anchor);
         let before = self.doc.shown.char_before(from);
+        let files = self.files();
         HAN_SCRIPT.with(|s| {
             let mut s = s.borrow_mut();
             if s.is_none() {
-                *s = self.files().rule_script(import_chain::HAN_SCRIPT).ok();
+                *s = files.rule_script(import_chain::HAN_SCRIPT).ok();
             }
             match s.as_mut() {
-                Some(script) => import_chain::han_written(text, &opt, script, before),
+                Some(script) => import_chain::han_written(text, &opt, script, before, &files),
                 None => text.to_string(),
             }
         })
