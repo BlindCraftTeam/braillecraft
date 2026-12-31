@@ -518,24 +518,28 @@ const DAYS: &[(&str, &str)] = &[
     ("20", "ハツカ"),
 ];
 
+/// One and two people, words of their own too.
+const PEOPLE: &[(&str, &str)] = &[("1", "ヒトリ"), ("2", "フタリ")];
+
 fn days(parts: Vec<Part>) -> Vec<Part> {
     let mut out: Vec<Part> = Vec::with_capacity(parts.len());
     for (i, p) in parts.iter().enumerate() {
         let mut p = p.clone();
-        if p.wide == "日" && p.c == "助数詞" && i > 0 {
+        if matches!(p.wide.as_str(), "日" | "人") && p.c == "助数詞" && i > 0 {
+            let day = p.wide == "日";
             let before = &parts[i - 1];
             let apart = i < 2 || !(is(&parts[i - 2].wide, &["、", "・"]) || is(&parts[i - 2].out, &["\u{e000}", "."]));
-            if is(&before.wide, &["14", "24", "十四", "一四", "二四", "二十四"]) {
+            if day && is(&before.wide, &["14", "24", "十四", "一四", "二四", "二十四"]) {
                 p.out = "カ".into();
-            } else if let Some((_, day)) = DAYS.iter().find(|d| apart && d.0 == before.out) {
+            } else if let Some((_, word)) = (if day { DAYS } else { PEOPLE }).iter().find(|d| apart && d.0 == before.out) {
                 out.pop();
                 p.start = before.start;
-                p.wide = format!("{}日", before.wide);
-                p.plain = format!("{}日", before.plain);
-                p.out = day.to_string();
-                p.kana = day.to_string();
-                p.sound = day.to_string();
-                (p.b, p.c) = ("日付".into(), "*".into());
+                p.wide.insert_str(0, &before.wide);
+                p.plain.insert_str(0, &before.plain);
+                p.out = word.to_string();
+                p.kana = word.to_string();
+                p.sound = word.to_string();
+                (p.b, p.c) = (if day { "日付" } else { "一般" }.into(), "*".into());
             }
         }
         out.push(p);

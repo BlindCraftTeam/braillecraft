@@ -552,6 +552,11 @@ pub fn area_key(key: u64, code: i32, _unicode: i32, mods: i32) -> bool {
     let shift = mods & MOD_SHIFT != 0;
     let mut done = false;
     app::try_with(|a| {
+        // What was typed before a key that types nothing goes in before the key does its work (300 is the first of the
+        // toolkit's own keys, the arrows among them).
+        if control || alt || code < 0x20 || code == 0x7f || code >= 300 {
+            type_han_in(a);
+        }
         let Some(i) = a.index_of(key) else { return };
         // Six-key entry (bc_core::sixkey), with Control and Alt up: the six keys make a braille cell.
         if !control && !alt {
@@ -741,23 +746,24 @@ pub fn area_char(key: u64, unicode: i32, _mods: i32) {
         if let Some(i) = a.index_of(key) {
             // In a braille document a capital is its cell's letter.
             let c = if a.docs[i].kind == DocKind::Braille { bc_core::edit_rules::cell_character(c, &a.encoding().cell_chars()) } else { c };
-            // Chinese characters and marks in a print document wait for the rest of what the input method hands over.
-            if a.docs[i].kind != DocKind::Braille && !c.is_ascii() && bc_core::import_chain::is_written_out(&c.to_string(), &crate::commands::han_options(&a.docs[i])) {
-                if HAN_TYPED.with(|h| h.borrow().0 != key) {
-                    type_han_in(a);
-                }
-                let first = HAN_TYPED.with(|h| {
+            // Chinese characters, kana and marks in a print document wait for the rest of what the input method hands over.
+            if HAN_TYPED.with(|h| h.borrow().0 != key) {
+                type_han_in(a);
+            }
+            let waiting = HAN_TYPED.with(|h| !h.borrow().1.is_empty());
+            if a.docs[i].kind != DocKind::Braille
+                && bc_core::import_chain::is_held(c, waiting, &crate::commands::han_options(&a.docs[i]))
+            {
+                HAN_TYPED.with(|h| {
                     let mut h = h.borrow_mut();
                     h.0 = key;
                     h.1.push(c);
-                    h.1.chars().count() == 1
                 });
-                if first {
+                if !waiting {
                     wxdragon::call_after(Box::new(type_han));
                 }
                 return;
             }
-            type_han_in(a);
             let put = if a.docs[i].kind == DocKind::Braille {
                 Shown::plain(&bc_core::internal::held(c).to_string())
             } else {
@@ -769,11 +775,11 @@ pub fn area_char(key: u64, unicode: i32, _mods: i32) {
 }
 
 thread_local! {
-    /// Chinese characters typed and not yet put in a document: the document's editing area and the characters.
+    /// Characters an input method typed and not yet put in a document: the document's editing area and the characters.
     static HAN_TYPED: std::cell::RefCell<(u64, String)> = const { std::cell::RefCell::new((0, String::new())) };
 }
 
-/// The Chinese characters an input method typed (it hands a word over as one character after another) go in
+/// The characters an input method typed (it hands a text over as one character after another) go in
 /// together, written out as when a file is opened (commands::han_written), so a word's syllables stay one word.
 fn type_han() {
     app::try_with(type_han_in);

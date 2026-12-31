@@ -108,6 +108,15 @@ pub enum Marks {
 
 /// Running text in kana. `before` is the character it goes in after, None at a line's start or when it is not known.
 pub fn written(text: &str, before: Option<char>, marks: Marks, dictionary: &Dictionary) -> String {
+    // What is counted is read with its number (3 and 人 are サンニン).
+    if let Some(digit) = before.filter(|b| b.is_ascii_digit() && text.starts_with(|c| is_japanese(c) && !is_kana(c))) {
+        // The number stands already, so not as the one word 2 and 人 make: that is read as after another number.
+        for number in [digit, '0'] {
+            if let Some(rest) = written(&format!("{number}{text}"), None, marks, dictionary).strip_prefix(number) {
+                return rest.to_string();
+            }
+        }
+    }
     let mut out = String::with_capacity(text.len() * 2);
     let mut run = Run { before, marks, ..Run::default() };
     for piece in pieces(text) {
@@ -266,6 +275,7 @@ mod tests {
             ("春・夏・秋", "ハル・ ナツ・ アキ"),
             ("2026年12月31日(木)、午後3時", "2026ネン 12ガツ 31ニチ(モク)、 ゴゴ 3ジ"),
             ("二十日に十五人が来た。", "ハツカニ 15ニンガ キタ。"),
+            ("2人で行く。一人の人が12人と2、3人前を", "フタリデ イク。 ヒトリノ ヒトガ 12ニント 2\u{1c}/\u{1f}3ニンマエヲ"),
             ("東京都の人口について", "トーキョートノ ジンコーニ ツイテ"),
             // A kana that would read as a digit or a letter is joined with a mark, and each of two numbers has its sign.
             ("六アール買う。ＣＤを五億枚", "6-アール カウ。 CD ヲ 5-オクマイ"),
@@ -280,6 +290,10 @@ mod tests {
         assert_eq!(written("学校", Some('ノ'), Marks::Japanese, &d), " ガッコー");
         assert_eq!(written("学校", Some(' '), Marks::Japanese, &d), "ガッコー");
         assert_eq!(written("は", Some('ー'), Marks::Japanese, &d), "ワ");
+        // After a number typed before it.
+        assert_eq!(written("人の本", Some('3'), Marks::Japanese, &d), "ニンノ ホン");
+        assert_eq!(written("人だ", Some('2'), Marks::Japanese, &d), "ニンダ");
+        assert_eq!(written("年", Some('6'), Marks::Japanese, &d), "ネン");
     }
 
     /// An imported file's text: the marks as the character map gives them, and two blanks after a sentence.

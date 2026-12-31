@@ -1499,6 +1499,17 @@ pub fn is_written_out(text: &str, opt: &crate::word::Options) -> bool {
     text.chars().any(|c| crate::han_marks::is_written_out(c, if opt.han_auto { &opt.forward_table } else { "" }))
 }
 
+/// Whether the character `c` an input method hands over in a print document goes in together with those after it
+/// (`waiting`: some before it are held already), so `han_written` gets the words whole: a character that is written out,
+/// kana and full-width letters and numbers begin such a text, in Japanese a plain letter or number too, and anything
+/// goes on with it, for the kana after a Chinese character tell how it is read.
+pub fn is_held(c: char, waiting: bool, opt: &crate::word::Options) -> bool {
+    waiting
+        || matches!(c, '\u{3041}'..='\u{30ff}' | '\u{ff01}'..='\u{ff9f}')
+        || is_written_out(c.encode_utf8(&mut [0; 4]), opt)
+        || (c.is_ascii_alphanumeric() && han_language("", opt) == JAPANESE)
+}
+
 /// Typed or pasted text with its Chinese characters written as an imported file's are: the Han script (`script`,
 /// the rule script `HAN_SCRIPT`, which the caller keeps loaded: reading it takes part of a second) from the state
 /// `han_start_state` gives, so Pinyin for Mandarin, kana for Japanese (the dictionary comes from `files`), and full-width marks as `han_marks::marks` gives them. `before` is
@@ -1767,6 +1778,20 @@ pub(crate) mod tests {
         han_written("\u{4e2d}", &mandarin, &mut script, Some('a'), &Shipped);
         assert!(at.elapsed().as_millis() < 200, "{:?}", at.elapsed());
         assert_eq!(han_written("abc", &mandarin, &mut script, None, &Shipped), "abc");
+        // What an input method hands over is held to its end, kana and all.
+        let japanese = crate::word::Options { forward_table: "jakncp".into(), ..crate::word::Options::default() };
+        let held = |text: &str, opt| text.chars().enumerate().filter(|(i, c)| is_held(*c, *i > 0, opt)).count();
+        assert_eq!(held("\u{79c1}\u{306f}2\u{4eba}", &japanese), 4);
+        assert_eq!(held("\u{304a}\u{8336}", &japanese), 2);
+        assert!(is_held('3', false, &japanese) && !is_held('\u{e9}', false, &japanese));
+        assert!(is_held('\u{4f60}', false, &mandarin) && !is_held('3', false, &mandarin) && is_held('3', true, &mandarin));
+        // A sentence handed over a phrase at a time.
+        let mut typed = String::new();
+        for phrase in ["私は", "学校へ", "行きます。", "私は", "3人の", "お茶を", "飲んだ", "。", "2", "人だ"] {
+            let put = han_written(phrase, &japanese, &mut script, typed.chars().last(), &Shipped);
+            typed.push_str(&put);
+        }
+        assert_eq!(typed, "ワタシワ ガッコーエ イキマス。 ワタシワ 3ニンノ オチャヲ ノンダ。2ニンダ");
         // The common reading of a character by itself, \u{fc} kept after n and l, and an apostrophe before a syllable
         // that starts with a vowel.
         for (han, pinyin) in [
