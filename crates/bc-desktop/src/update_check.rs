@@ -19,6 +19,7 @@
 //!   Updates.
 //! - UpdateDeclined: the release (tag) whose offer was turned down; the start-up check does not offer it again, a
 //!   newer one is offered (Check for Updates itself always offers).
+//! - UpdateFile: the setup.exe an update downloaded on Windows, which the next start removes.
 
 use bc_core::ui_text::tr;
 use std::io::{Read, Write};
@@ -36,6 +37,7 @@ const LATEST: &str = "https://api.github.com/repos/BlindCraftTeam/braillecraft/r
 const SECTION: &str = "Mutable";
 const AT_START: &str = "UpdateCheckAtStart";
 const DECLINED: &str = "UpdateDeclined";
+const DOWNLOADED: &str = "UpdateFile";
 
 /// 2218; Help, Translate Help shows it too when the online help does not answer.
 pub const NO_CONNECTION: &str =
@@ -285,6 +287,13 @@ pub fn check(manual: bool) {
 
 /// At start-up, once the window is up: the check when UpdateCheckAtStart says yes.
 pub fn at_start_up() {
+    // The setup.exe that installed this version is still open while its last page starts BrailleCraft: a later start
+    // removes it then.
+    if let Some(file) = settings_store::get_text(SECTION, DOWNLOADED) {
+        if std::fs::remove_file(&file).is_ok() || !Path::new(&file).exists() {
+            settings_store::set_text(SECTION, DOWNLOADED, "");
+        }
+    }
     if settings_store::get_text(SECTION, AT_START).as_deref() == Some("yes") {
         check(false);
     }
@@ -484,6 +493,7 @@ fn run_installer(kind: Kind, file: &Path) -> Result<(), String> {
             if !crate::commands::ready_to_end() {
                 return Ok(());
             }
+            settings_store::set_text(SECTION, DOWNLOADED, &file.to_string_lossy());
             std::process::Command::new(file).args(setup_args(per_user_install())).spawn().map_err(|e| e.to_string())?;
             crate::commands::end_program();
             Ok(())
@@ -515,6 +525,7 @@ fn run_installer(kind: Kind, file: &Path) -> Result<(), String> {
                 Ok::<bool, String>(true)
             })();
             let _ = run("hdiutil", &["detach".as_ref(), mount.as_os_str()]);
+            let _ = std::fs::remove_file(file);
             if copied? {
                 let _ = std::process::Command::new("open").arg("-n").arg(&bundle).spawn();
                 crate::commands::end_program();
@@ -548,12 +559,14 @@ fn run_installer(kind: Kind, file: &Path) -> Result<(), String> {
             };
             let mut args = tool;
             args.push(file.as_os_str());
+            // Asked before the install: once its file is replaced, Linux names the running program "... (deleted)".
+            let program = std::env::current_exe().map_err(|e| e.to_string())?;
             // pkexec asks for the administrator's password in the system's own prompt.
             run("pkexec", &args)?;
             let _ = std::fs::remove_file(file);
             message("The update is installed.  BrailleCraft will now start again.");
             if crate::commands::ready_to_end() {
-                restart(&std::env::current_exe().map_err(|e| e.to_string())?);
+                restart(&program);
             }
             Ok(())
         }
