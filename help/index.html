@@ -170,7 +170,7 @@ function fillIndex() {
 let searchList = null;
 async function runSearch(e) {
   e.preventDefault();
-  if (!searchList) searchList = await (await fetch("search.json")).json();
+  if (!searchList) searchList = await (await fetch("search.json", { cache: "no-cache" })).json();
   const words = $("search-text").value.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
   const hits = !words.length ? [] : searchList.filter((p) => words.every((w) => p.text.split(" ").some((t) => t.startsWith(w)) || p.title.toLowerCase().includes(w)));
   $("search").replaceChildren(...hits.map((p) => { const li = document.createElement("li"); li.append(link(p.title, p.page)); return li; }));
@@ -247,6 +247,18 @@ frame.addEventListener("load", () => {
   for (const a of $("contents").querySelectorAll("a[aria-current]")) a.setAttribute("aria-current", "page");
 });
 addEventListener("hashchange", () => show(shownPage()));
+// A page the browser kept from an earlier version is loaded again when the server has a newer one, asked once for each.
+const asked = new Set();
+frame.addEventListener("load", () => inPage(async (w) => {
+  const page = w.location.pathname;
+  if (asked.has(page) || !page.startsWith(new URL(".", location.href).pathname)) return;
+  asked.add(page);
+  const text = async (cache) => (await fetch(page, { cache })).text();
+  try {
+    const kept = await text("force-cache");
+    if (kept !== (await text("no-cache")) && w.location.pathname === page) w.location.reload();
+  } catch { /* the server does not answer: the kept page stays */ }
+}));
 
 // The toolbar.
 const ZOOMS = ["70%", "85%", "100%", "125%", "150%"];
@@ -329,7 +341,7 @@ $("translate").addEventListener("submit", (e) => {
 });
 
 (async () => {
-  const [contents, keywords] = await Promise.all(["contents.hhc", "index.hhk"].map(async (f) => sitemap(await (await fetch(f)).text())));
+  const [contents, keywords] = await Promise.all(["contents.hhc", "index.hhk"].map(async (f) => sitemap(await (await fetch(f, { cache: "no-cache" })).text())));
   fillContents(contents);
   index = keywords;
   fillIndex();

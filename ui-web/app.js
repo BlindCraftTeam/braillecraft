@@ -37,7 +37,7 @@ async function interfaceLanguages() {
   if (!uiLanguages) {
     let text = "";
     try {
-      const response = await fetch("tables/ui/languages.tsv");
+      const response = await fresh("tables/ui/languages.tsv");
       if (response.ok) text = await response.text();
     } catch {
       // English is there without it.
@@ -58,7 +58,7 @@ async function useInterfaceLanguage(id) {
   const find = (tag) => list.find((l) => l.id.toLowerCase() === tag.toLowerCase());
   const chosen = wanted.map((tag) => find(tag) ?? find(tag.split("-")[0])).find(Boolean)?.id ?? "en";
   const catalog = async (tag) => {
-    const response = find(tag) && tag !== "en" ? await fetch(`tables/ui/${tag}.po`) : null;
+    const response = find(tag) && tag !== "en" ? await fresh(`tables/ui/${tag}.po`) : null;
     return response?.ok ? response.text() : "";
   };
   await loadCore();
@@ -110,6 +110,18 @@ let core = null;
 let coreLoading = null;
 const engines = {};
 
+// The program's own files, from the server when it has newer ones than the browser kept: after an update files of two
+// versions do not come together (start.js does the same for the files the page starts with).
+const fresh = (path) => fetch(path, { cache: "no-cache" });
+// One of the program's WebAssembly modules, started: its glue (`path`, with `query` for a copy of its own) and its
+// module of the same version.
+async function freshModule(path, query = "") {
+  await fresh(`${path}.js${query}`);
+  const m = await import(`./${path}.js${query}`);
+  await m.default({ module_or_path: fresh(`${path}_bg.wasm`) });
+  return m;
+}
+
 // The core's browser glue (pkg/bc_web.js) is made by wasm-bindgen when the site is built; without it the page
 // still opens, edits, saves text and shows every menu and dialog.
 // The page's own files were not all served (pkg/bc_web.js and its WebAssembly): as the desktop program says when
@@ -118,8 +130,7 @@ const CORE_MISSING = mark("The translation tables were not found beside the prog
 const loadCore = () => (coreLoading ??= readCore());
 async function readCore() {
   try {
-    const m = await import("./pkg/bc_web.js");
-    await m.default();
+    const m = await freshModule("pkg/bc_web");
     m.watch_for_crash(document.lastModified);
     core = m;
   } catch {
@@ -187,11 +198,7 @@ async function sayStopped(report) {
 let pdfModule = null;
 let pdfModules = 0;
 async function pdfReader(work) {
-  if (!pdfModule) {
-    const m = await import(`./pkg/bc_web.js?pdf=${++pdfModules}`);
-    await m.default();
-    pdfModule = m;
-  }
+  pdfModule ??= await freshModule("pkg/bc_web", `?pdf=${++pdfModules}`);
   try {
     return work(pdfModule);
   } catch (e) {
@@ -206,7 +213,7 @@ async function engine(name) {
     return null;
   }
   if (!engines[name]) {
-    const response = await fetch(`tables/${name}.bmt`);
+    const response = await fresh(`tables/${name}.bmt`);
     if (!response.ok) {
       return null;
     }
@@ -224,7 +231,7 @@ async function tableFor(code) {
   if (!tableIndex) {
     tableIndex = new Map();
     try {
-      const response = await fetch("tables/index.tsv");
+      const response = await fresh("tables/index.tsv");
       for (const line of response.ok ? (await response.text()).split("\n") : []) {
         const [rules, , table] = line.split("\t");
         if (!rules || rules.startsWith("#") || !table) continue;
@@ -279,7 +286,7 @@ async function withLanguages(list, work) {
       const name = await tableFor(code);
       let source = null;
       try {
-        const response = name ? await fetch(`tables/${name}.bmt`) : null;
+        const response = name ? await fresh(`tables/${name}.bmt`) : null;
         source = response?.ok ? await response.text() : null;
       } catch {
         source = null;
@@ -299,7 +306,7 @@ let languageList = null;
 async function languages() {
   if (!languageList && core) {
     try {
-      const response = await fetch("tables/languages.tsv");
+      const response = await fresh("tables/languages.tsv");
       if (response.ok) languageList = new core.LanguageList(await response.text());
     } catch {
       languageList = null;
@@ -318,7 +325,7 @@ async function embossers() {
   }
   if (!catalog) {
     try {
-      const response = await fetch("embossers/embossers.txt");
+      const response = await fresh("embossers/embossers.txt");
       if (!response.ok) {
         return null;
       }
@@ -335,7 +342,7 @@ let encodingTable = null;
 async function encodings() {
   if (!encodingTable) {
     try {
-      encodingTable = (await (await fetch("fonts/encodings.json")).json()).sort((a, b) => a.order - b.order);
+      encodingTable = (await (await fresh("fonts/encodings.json")).json()).sort((a, b) => a.order - b.order);
     } catch {
       encodingTable = [];
     }
@@ -383,7 +390,7 @@ async function templateText() {
 }
 
 async function fetchBytes(path) {
-  const response = await fetch(path);
+  const response = await fresh(path);
   if (!response.ok) {
     throw new Error(tr`${path} was not found.`);
   }
@@ -4158,7 +4165,7 @@ let templateList = null;
 async function templateNames() {
   if (!templateList) {
     try {
-      const index = await (await fetch("templates/index.tsv")).text();
+      const index = await (await fresh("templates/index.tsv")).text();
       templateList = index
         .split("\n")
         .filter((l) => l.trim() && !l.startsWith("#"))
@@ -4193,7 +4200,7 @@ function bytesToBase64(bytes) {
 const base64ToBytes = (b) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0));
 // The text of template `t` (an entry of templateNames): a shipped one fetched, a user's one from the store.
 async function templateFileText(t) {
-  if (!t.user) return (await fetch(`templates/${t.file}.template`)).text();
+  if (!t.user) return (await fresh(`templates/${t.file}.template`)).text();
   const kept = store.get(userTemplateKey(t.name, t.shared)) ?? "";
   return kept.startsWith("b64:") ? core.template_file_text(base64ToBytes(kept.slice(4)), await tocdefText(), t.name) : kept;
 }
@@ -4212,7 +4219,7 @@ let tocdef = null;
 async function tocdefText() {
   if (tocdef === null) {
     try {
-      const r = await fetch("templates/tocdef.txt");
+      const r = await fresh("templates/tocdef.txt");
       tocdef = r.ok ? await r.text() : "";
     } catch {
       tocdef = "";
@@ -4617,9 +4624,11 @@ function styleNamesOf(templateSource) {
 // status line says which page is being read; the words go to the core's import as JSON by page, and a page that could
 // not be read carries the reason, which the import's notice says.
 let ocrWorker = null;
+let ocrFresh = null;
 let ocrAsked = 0;
 const ocrWaiting = new Map();
-function askOcr(message, transfer = []) {
+async function askOcr(message, transfer = []) {
+  await (ocrFresh ??= fresh("ocr-worker.js").catch(() => {}));
   if (!ocrWorker) {
     ocrWorker = new Worker("ocr-worker.js", { type: "module" });
     ocrWorker.onmessage = (event) => {
@@ -4643,11 +4652,11 @@ function askOcr(message, transfer = []) {
 
 // An InDesign file (.indd, .indt) as IDML, which the core reads (plan line D13): by a module of its own (pkg-indesign,
 // bc-web-indesign), loaded for the first such file, so the core every visitor downloads does not carry the converter.
+let indesign = null;
 async function inddToIdml(bytes) {
   sayProgress("Reading the InDesign file...");
-  const module = await import("./pkg-indesign/bc_web_indesign.js");
-  await module.default();
-  return module.indd_to_idml(bytes);
+  indesign ??= await freshModule("pkg-indesign/bc_web_indesign");
+  return indesign.indd_to_idml(bytes);
 }
 
 // Says how the reading goes, in the status line and to a screen reader.
@@ -6655,7 +6664,7 @@ function openHelp(page = HELP_HOME, tab = "contents") {
 async function embossHelpPage(page) {
   let bytes;
   try {
-    const r = await fetch(`help/${page.split("#")[0]}`);
+    const r = await fresh(`help/${page.split("#")[0]}`);
     if (!r.ok) throw new Error(r.statusText);
     bytes = new Uint8Array(await r.arrayBuffer());
   } catch (err) {
@@ -7520,7 +7529,7 @@ let spellerLoaded = null;
 function speller() {
   spellerLoaded ??= (async () => {
     try {
-      const response = await fetch("tables/spelling/en.words");
+      const response = await fresh("tables/spelling/en.words");
       if (!response.ok || !core) return false;
       core.spelling_load(await response.text(), store.get("spelling.user") ?? "");
       return true;
@@ -8835,7 +8844,7 @@ async function syncHyphenation() {
   const file = core.hyphenation_file((d.hyphen ?? 2902) - 2901, d.kind !== "braille");
   if (!hyphenTables.has(file)) {
     try {
-      hyphenTables.set(file, await (await fetch(`tables/hyphenation/${file}.hct`)).text());
+      hyphenTables.set(file, await (await fresh(`tables/hyphenation/${file}.hct`)).text());
     } catch {
       hyphenTables.set(file, "");
     }
