@@ -4,7 +4,7 @@ members = ["crates/bc-core", "crates/bc-desktop", "crates/bc-web", "crates/bc-mc
 exclude = ["vendor"]
 
 [workspace.package]
-version = "0.3.17"
+version = "0.3.18"
 edition = "2021"
 rust-version = "1.95"
 authors = ["BlindCraft Team <info@blindcraft.dev>"]
@@ -78,3 +78,7 @@ opt-level = 3
 # The Word 97-2003 reader with what BrailleCraft's .doc import needs added (vendor/wordcraft-docbin/CHANGES-BrailleCraft.txt).
 [patch."https://github.com/storytold/wordcraft"]
 wordcraft-docbin = { path = "vendor/wordcraft-docbin" }
+
+# The Excel binary workbook reader with real workbooks' records read (vendor/craft-xlsx/CHANGES-BrailleCraft.txt).
+[patch."https://github.com/storytold/craft-libs"]
+craft-xlsx = { path = "vendor/craft-xlsx" }

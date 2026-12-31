@@ -3203,6 +3203,10 @@ msgid "This BrailleBlaster file could not be read: {e}."
 msgstr ""
 
 #: crates/bc-core/src/doc_import.rs
+msgid "This file is protected by a password. Open it in its own program, remove the password, save it, and import it again."
+msgstr ""
+
+#: crates/bc-core/src/doc_import.rs
 msgid "This Word document is encrypted (password protected) and cannot be imported."
 msgstr ""
 
@@ -3949,6 +3953,10 @@ msgstr ""
 
 #: crates/bc-core/src/import_chain.rs
 msgid "This text has Japanese kanji. BrailleCraft cannot write kanji out in kana, so they come in as unknown characters. For braille, use a file with the text in kana."
+msgstr ""
+
+#: crates/bc-core/src/latex/numbers.rs
+msgid "This LaTeX file takes parts from other files, and these were not found beside it: {names}."
 msgstr ""
 
 #: crates/bc-core/src/mathml.rs
@@ -5975,11 +5983,6 @@ msgstr ""
 #: crates/bc-desktop/src/commands.rs
 #: ui-web/app.js
 msgid "Page depth exceeded."
-msgstr ""
-
-#: crates/bc-desktop/src/commands.rs
-#: ui-web/app.js
-msgid "Page width exceeded."
 msgstr ""
 
 #: crates/bc-desktop/src/commands.rs

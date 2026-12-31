@@ -19,11 +19,15 @@ translate.</p>
 with their styles. A table becomes an outline, a level for each column, as tables of Word documents do.</li>
 <li>Commands and environments the file defines itself (<code>\newcommand</code>, <code>\def</code>,
 <code>\DeclareMathOperator</code>, <code>\newenvironment</code>, <code>\newtheorem</code>) are used wherever the file
-uses them. A theorem starts with its name.</li>
+uses them. A theorem starts with its name and number.</li>
+<li>Chapters, sections, formulas, figures, tables and theorems have the numbers LaTeX gives them. A reference shows the
+number of what it names, and a citation the number, or the author and year, that the list of references has.</li>
+<li>A document in several files (<code>\input</code>, <code>\include</code>, a .bbl file) comes in whole when its parts are
+in the same folder or in folders inside it. A message names the parts that are not there. In a browser BrailleCraft has only the file you
+choose, and the message names the others.</li>
 <li>Program listings and <code>\verb</code> text come in as computer braille.</li>
 <li>A picture comes in as its file's name, or as its description when <code>\includegraphics</code> has an
 <code>alt</code> option. A drawing made of commands (TikZ) leaves the note [Picture] in its place.</li>
-<li>A reference shows the label it names, such as eq:one.</li>
 </ul>
 
 <h2>Saving as LaTeX</h2>
@@ -32,7 +36,8 @@ enumerate environments with their first numbers and letters, and tables as tabul
 
 <h2>Mathematics</h2>
 <p>Formulas in the text and on lines of their own become math codes: fractions, roots, powers and indices, sums and
-integrals with their limits, matrices, cases, accents and arrows. Each row of an aligned formula starts a new line. A
+integrals with their limits, matrices, cases, accents and arrows. A matrix inside a matrix becomes rows and columns of the
+one around it, each row between its own brackets. Each row of an aligned formula starts a new line. A
 command that BrailleCraft does not know stays in the formula by its name, such as \unknown, so you can see it and put
 it right.</p>
 

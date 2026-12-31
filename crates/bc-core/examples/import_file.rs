@@ -68,7 +68,7 @@ fn main() {
         "rtf" => "rtf".into(),
         "odt" => "odt".into(),
         "xlsx" => "xlsx".into(),
-        "xls" => "xls".into(),
+        "xls" | "xlsb" => "xls".into(),
         "ods" => "ods".into(),
         "csv" => "csv".into(),
         "tsv" | "tab" => "tsv".into(),
@@ -113,6 +113,7 @@ fn main() {
         "notebook" => Recipe::Mavis(bc_core::word::Options::default()),
         "brf" => Recipe::FormattedBraille(bc_core::braide::Settings::default()),
         "coded-braille" => Recipe::CodedBraille,
+        "pre-ueb" => Recipe::PreUeb,
         "coded-text" => Recipe::CodedText(bc_core::word::Options::default(), "UTF-8".into(), 0),
         _ => Recipe::FormattedText(bc_core::word::Options::default(), "WINDOWS-1252".into(), 0),
     };
@@ -145,8 +146,8 @@ fn main() {
     if !got.errors.is_empty() {
         println!("errors: {}", got.errors.join("; "));
     }
-    if got.warnings.long_page || got.warnings.wide_line {
-        println!("warnings: long page {}, wide line {}", got.warnings.long_page, got.warnings.wide_line);
+    if got.warnings.long_page {
+        println!("warnings: long page {}", got.warnings.long_page);
     }
     println!("first 300 characters: {:?}", text.chars().take(300).collect::<String>());
     // A third argument names a file the whole internal text is written to (to compare two builds' results).

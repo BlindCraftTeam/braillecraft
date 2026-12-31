@@ -177,7 +177,14 @@ struct Reader<'a> {
 /// Reads `bytes`, formatted braille in North American braille ASCII.
 pub fn read(bytes: &[u8]) -> Read {
     let mut r = Reader::new(bytes);
-    let commas_per_line = r.measure();
+    let mut commas_per_line = r.measure();
+    // A file with each paragraph, or the whole book, on one line is set out in lines first (BrailleCraft's own).
+    let paragraphs;
+    if r.width as usize > crate::braide::WIDEST {
+        paragraphs = crate::braide::folded(bytes, 40).0;
+        r = Reader::new(&paragraphs);
+        commas_per_line = r.measure();
+    }
     let too_wide = r.width as usize > WIDEST;
     if !too_wide {
         loop {
@@ -1145,6 +1152,14 @@ mod tests {
         let r = read(pages.join("\u{c}").as_bytes());
         assert!(!r.too_wide);
         (String::from_utf8(r.coded).unwrap(), r.table)
+    }
+
+    #[test]
+    fn a_book_on_one_line_is_read() {
+        let book = ",9 ! 2g9n+ ,god cr1t$ ! h1v5 &! e>?4 ".repeat(30);
+        let got = read(book.as_bytes());
+        let text = String::from_utf8(got.coded).unwrap();
+        assert!(!got.too_wide && text.matches("CR1T$").count() == 30, "{text}");
     }
 
     #[test]

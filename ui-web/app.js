@@ -4821,7 +4821,6 @@ async function readImport(bytes, choice) {
       return null;
     }
     if (imported.long_page) await message("Page depth exceeded.");
-    if (imported.wide_line) await message("Page width exceeded.");
     if (imported.errors) await message(imported.errors);
     // Braille from before UEB becomes print here, with the table of its own code and the template's styles; the
     // document keeps the template's tables, to be translated to UEB with.

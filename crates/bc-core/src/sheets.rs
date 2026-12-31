@@ -5,22 +5,14 @@
 //! sheets.
 
 use crate::docx::{Element, Node};
+use crate::xml_import::excel_number;
 
-/// A cell's value as the Excel recipe takes it.
-#[derive(Debug, Clone, PartialEq)]
-pub enum Value {
-    /// Text, shown as it is.
-    Text(String),
-    /// A number with its number format, shown by the Excel import's number formatter (`xml_import::excel_number`).
-    Number { value: String, format: String },
-}
-
-/// A cell: zero-based row and column, and its value.
+/// A cell: zero-based row and column, and its value as the spreadsheet shows it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Cell {
     pub row: u32,
     pub col: u32,
-    pub value: Value,
+    pub value: String,
 }
 
 /// The tree `xml_import::excel` makes of a workbook, for sheets of cells (each sheet's cells by row, then column): a
@@ -36,13 +28,7 @@ pub fn tree(sheets: Vec<Vec<Cell>>) -> Element {
         for cell in cells {
             let mut c = element("bc:xlc");
             c.attrs.push(("r".into(), a1(cell.row, cell.col)));
-            match cell.value {
-                Value::Text(t) => c.children.push(Node::Text(t)),
-                Value::Number { value, format } => {
-                    c.attrs.push(("format".into(), format));
-                    c.attrs.push(("num".into(), value));
-                }
-            }
+            c.children.push(Node::Text(cell.value));
             data.children.push(Node::Element(c));
         }
         data.children.push(Node::Element(element("bc:htbe")));
@@ -68,15 +54,9 @@ fn a1(row: u32, col: u32) -> String {
     letters.iter().rev().collect::<String>() + &(u64::from(row) + 1).to_string()
 }
 
-/// A number's text as a workbook stores it: the shortest that reads back as the same number.
-fn number_text(v: f64) -> String {
-    format!("{v}")
-}
-
 const PROTECTED: &str = crate::mark!("This spreadsheet is protected by a password. Open it in its own program, remove the password, save it, and import it again.");
 
-/// An Excel 97-2003 workbook's sheets. A number shows in its number format; one in the General format shows as the
-/// workbook stores it, as in the Excel 2007 import.
+/// An Excel 97-2003 workbook's sheets. A number shows in its number format.
 pub fn read_xls(bytes: &[u8]) -> Result<Vec<Vec<Cell>>, String> {
     if bytes.starts_with(b"PK") {
         return read_xlsb(bytes).map_err(|e| crate::tr!("This workbook could not be read: {e}.", e));
@@ -98,16 +78,12 @@ pub fn read_xls(bytes: &[u8]) -> Result<Vec<Vec<Cell>>, String> {
                     let value = match &cell.value {
                         craft_xls::Value::Empty => return None,
                         craft_xls::Value::Text(t) if t.is_empty() => return None,
-                        craft_xls::Value::Text(t) => Value::Text(t.to_string()),
-                        craft_xls::Value::Bool(b) => Value::Text(if *b { "TRUE" } else { "FALSE" }.into()),
-                        craft_xls::Value::Error(e) => Value::Text(e.as_str().into()),
+                        craft_xls::Value::Text(t) => t.to_string(),
+                        craft_xls::Value::Bool(b) => if *b { "TRUE" } else { "FALSE" }.into(),
+                        craft_xls::Value::Error(e) => e.as_str().into(),
                         craft_xls::Value::Number(v) => {
                             let format = cell.format.and_then(|f| book.formats.get(usize::from(f))).map_or("General", |f| f.number_format.as_str());
-                            if format.eq_ignore_ascii_case("General") || format.is_empty() {
-                                Value::Text(number_text(*v))
-                            } else {
-                                Value::Number { value: number_text(*v), format: format.to_string() }
-                            }
+                            excel_number(&v.to_string(), format, book.date_1904)
                         }
                     };
                     Some(Cell { row: at.row, col: at.col, value })
@@ -136,16 +112,13 @@ fn read_xlsb(bytes: &[u8]) -> Result<Vec<Vec<Cell>>, craft_xlsx::Error> {
                 let value = match cell.value.resolve(&strings, book.date_1904) {
                     craft_xlsx::Value::Empty => continue,
                     craft_xlsx::Value::Text(t) if t.is_empty() => continue,
-                    craft_xlsx::Value::Text(t) => Value::Text(t.to_string()),
-                    craft_xlsx::Value::Bool(b) => Value::Text(if b { "TRUE" } else { "FALSE" }.into()),
-                    craft_xlsx::Value::Error(e) => Value::Text(e.as_str().into()),
-                    craft_xlsx::Value::Number(v) => match styles.as_ref().and_then(|s| s.cell_number_format(cell.style)) {
-                        Some(format) if !format.is_empty() && !format.eq_ignore_ascii_case("General") => {
-                            let v = if book.date_1904 && is_date_format(format) { v + DAYS_1900_TO_1904 } else { v };
-                            Value::Number { value: number_text(v), format: format.to_string() }
-                        }
-                        _ => Value::Text(number_text(v)),
-                    },
+                    craft_xlsx::Value::Text(t) => t.to_string(),
+                    craft_xlsx::Value::Bool(b) => if b { "TRUE" } else { "FALSE" }.into(),
+                    craft_xlsx::Value::Error(e) => e.as_str().into(),
+                    craft_xlsx::Value::Number(v) => {
+                        let format = styles.as_ref().and_then(|s| s.cell_number_format(cell.style)).unwrap_or_default();
+                        excel_number(&v.to_string(), format, book.date_1904)
+                    }
                 };
                 cells.push(Cell { row: cell.at.row, col: cell.at.col, value });
             }
@@ -154,29 +127,6 @@ fn read_xlsb(bytes: &[u8]) -> Result<Vec<Vec<Cell>>, craft_xlsx::Error> {
         sheets.push(cells);
     }
     Ok(sheets)
-}
-
-/// The days between the two dates an Excel workbook can count from.
-const DAYS_1900_TO_1904: f64 = 1462.0;
-
-/// Whether a number format shows a date: a day, month or year letter outside quotes, brackets and escapes.
-fn is_date_format(format: &str) -> bool {
-    let (mut quoted, mut bracket, mut skip) = (false, false, false);
-    format.chars().any(|c| {
-        if std::mem::take(&mut skip) {
-            return false;
-        }
-        match c {
-            '"' => quoted = !quoted,
-            _ if quoted => {}
-            '[' => bracket = true,
-            ']' => bracket = false,
-            _ if bracket => {}
-            '\\' | '_' | '*' => skip = true,
-            _ => return matches!(c.to_ascii_lowercase(), 'd' | 'm' | 'y'),
-        }
-        false
-    })
 }
 
 /// Whether the bytes are an OpenDocument spreadsheet (or spreadsheet template) package.
@@ -201,7 +151,7 @@ pub fn read_ods(bytes: &[u8]) -> Result<Vec<Vec<Cell>>, String> {
                 .filter(|(_, cell)| !cell.covered)
                 .filter_map(|(at, cell)| {
                     let text = if cell.text.is_empty() { cell.raw.clone().unwrap_or_default() } else { cell.text.clone() };
-                    (!text.is_empty()).then(|| Cell { row: at.row, col: at.col, value: Value::Text(text) })
+                    (!text.is_empty()).then(|| Cell { row: at.row, col: at.col, value: text })
                 })
                 .collect()
         })
@@ -219,7 +169,7 @@ pub fn read_csv(bytes: &[u8], tab: bool) -> Vec<Vec<Cell>> {
     craft_csv::parse_records(&text, delimiter, '"', usize::MAX, |record| {
         for (col, field) in record.into_iter().enumerate() {
             if !field.is_empty() {
-                cells.push(Cell { row, col: col as u32, value: Value::Text(field) });
+                cells.push(Cell { row, col: col as u32, value: field });
             }
         }
         row = row.saturating_add(1);
@@ -235,13 +185,7 @@ mod tests {
     fn texts(sheet: &[Cell]) -> Vec<(String, String)> {
         sheet
             .iter()
-            .map(|c| {
-                let v = match &c.value {
-                    Value::Text(t) => t.clone(),
-                    Value::Number { value, format } => format!("{value} [{format}]"),
-                };
-                (a1(c.row, c.col), v)
-            })
+            .map(|c| (a1(c.row, c.col), c.value.clone()))
             .collect()
     }
 
@@ -306,19 +250,12 @@ mod tests {
                 ("xl/styles.bin", &styles),
             ])
         };
-        for (from_1904, date) in [(0, "44000 [yyyy-mm-dd]"), (1, "45462 [yyyy-mm-dd]")] {
+        for (from_1904, date) in [(0, "2020-06-18"), (1, "2024-06-19")] {
             let bytes = file(from_1904);
             assert_eq!(crate::filekind::detect("a.xlsb", &bytes), crate::filekind::FileKind::Xlsb);
             let sheets = read_xls(&bytes).unwrap();
             let want = [("A2", "Due"), ("B2", date), ("C2", "2.5"), ("D2", "#DIV/0!")].map(|(a, b)| (a.to_string(), b.to_string()));
             assert_eq!(texts(&sheets[0]), want);
-        }
-    }
-
-    #[test]
-    fn date_formats() {
-        for (format, date) in [("yyyy-mm-dd", true), ("[Red]0.00", false), ("0 \"days\"", false), ("\\d0", false), ("[$-409]d-mmm", true), ("h:mm", true)] {
-            assert_eq!(is_date_format(format), date, "{format}");
         }
     }
 
@@ -351,7 +288,7 @@ mod tests {
 
     #[test]
     fn the_tree_is_the_excel_tree() {
-        let tree = tree(vec![vec![Cell { row: 0, col: 1, value: Value::Text("x & y".into()) }], vec![Cell { row: 1, col: 0, value: Value::Number { value: "3".into(), format: "0.00".into() } }]]);
+        let tree = tree(vec![vec![Cell { row: 0, col: 1, value: "x & y".into() }], vec![Cell { row: 1, col: 0, value: "3.00".into() }]]);
         let mut xml = String::new();
         for c in &tree.children {
             if let Node::Element(e) = c {
@@ -362,6 +299,6 @@ mod tests {
         assert!(xml.contains("r=\"B1\""), "{xml}");
         assert!(xml.contains("x &amp; y"), "{xml}");
         assert!(xml.contains("<bc:pg"), "{xml}");
-        assert!(xml.contains("format=\"0.00\" num=\"3\""), "{xml}");
+        assert!(xml.contains("3.00"), "{xml}");
     }
 }

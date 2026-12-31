@@ -67,17 +67,17 @@ pub fn is_docbook(bytes: &[u8]) -> bool {
 pub fn read(bytes: &[u8]) -> Result<Read, String> {
     let mut missing = Vec::new();
     let source = expanded(&crate::fb2::decoded(bytes), &mut missing)?;
-    let (source, undefined) = with_names(&source);
+    let source = with_names(&source);
     let root = crate::docx::read_xml(&source).map_err(|e| crate::tr!("The document could not be read: {e}.", e))?;
     let tei = is_tei_root(local(&root.name));
-    let mut w = Writer { text: Text::marked(&source), out: String::new(), run: String::new(), titles: titles(&root), tei, missing, numbered: 0, counted: 0 };
+    let mut w = Writer { text: Text::marked(&source), out: String::new(), run: String::new(), titles: titles(&root), tei, missing, numbered: 0, counted: 0, undefined: Vec::new() };
     let mut warnings = Vec::new();
     let metadata = if tei { tei_metadata(&root) } else { docbook_metadata(&root) };
     w.element(&root, 0);
     w.end();
     warnings.extend(left_out(std::mem::take(&mut w.missing)));
-    if !undefined.is_empty() {
-        warnings.push(crate::tr!("The document uses names that are defined in other files, and they stand in the text as they are: {}.", listed(&undefined)));
+    if !w.undefined.is_empty() {
+        warnings.push(crate::tr!("The document uses names that are defined in other files, and they stand in the text as they are: {}.", listed(&w.undefined)));
     }
     if epub::strip_tags(&w.out).trim().is_empty() {
         return Err(crate::mark!("The document has no text.").into());
@@ -210,10 +210,9 @@ fn with_entities(text: &str, entities: &HashMap<String, Option<String>>, missing
 }
 
 /// The text with named characters as characters, and the entities nothing defines as their names, each an element of its
-/// own (`NAME`) in text; and those names.
-fn with_names(source: &str) -> (String, Vec<String>) {
+/// own (`NAME`) in text.
+fn with_names(source: &str) -> String {
     let mut out = String::with_capacity(source.len());
-    let mut names: Vec<String> = Vec::new();
     let mut rest = source;
     let mut in_tag = false;
     while let Some(at) = rest.find(['&', '<', '>']) {
@@ -241,9 +240,6 @@ fn with_names(source: &str) -> (String, Vec<String>) {
                 continue;
             }
             out.push_str(&format!("<{NAME}>{name}</{NAME}>"));
-            if !names.iter().any(|n| n == name) {
-                names.push(name.to_string());
-            }
         } else {
             in_tag = if mark == b'&' { in_tag } else { mark == b'<' };
             out.push(char::from(mark));
@@ -251,7 +247,7 @@ fn with_names(source: &str) -> (String, Vec<String>) {
         }
     }
     out.push_str(rest);
-    (out, names)
+    out
 }
 
 // ------------------------------------------------------------------ writing
@@ -279,6 +275,8 @@ struct Writer {
     /// How many numbered lists the text lies in, and the last number of the one written last.
     numbered: usize,
     counted: i64,
+    /// The names defined in other files that stand in the text.
+    undefined: Vec<String>,
 }
 
 impl Writer {
@@ -293,12 +291,16 @@ impl Writer {
                 Err(error) => self.missing.push(error.trim_end_matches('.').to_string()),
             },
             "include" => self.missing.push(attr(e, "href").to_string()),
+            NAME => self.flow(e, level),
             _ if self.tei => self.tei(e, level),
             _ => self.docbook(e, level),
         }
     }
 
     fn flow(&mut self, e: &Element, level: usize) {
+        if e.name == NAME && !self.undefined.contains(&e.text()) {
+            self.undefined.push(e.text());
+        }
         for c in &e.children {
             match c {
                 Node::Text(t) => crate::word::escape(t, &mut self.run),
@@ -726,7 +728,7 @@ impl Writer {
             "docTitle" => self.title(e, 1),
             "titlePart" => self.title(e, if matches!(attr(e, "type"), "sub" | "desc" | "alt" | "short") { 2 } else { 1 }),
             "p" | "ab" | "titlePage" | "docAuthor" | "byline" | "docImprint" | "docEdition" | "docDate" | "imprimatur" | "opener" | "closer" | "salute" | "signed" | "dateline"
-            | "trailer" | "argument" | "postscript" | "castList" | "castItem" | "performance" | "prologue" | "epilogue" | "set" | "listBibl" | "biblStruct" | "figure" | "lg" => self.blocks(e, 0),
+            | "trailer" | "argument" | "postscript" | "castItem" | "performance" | "prologue" | "epilogue" | "set" | "listBibl" | "biblStruct" | "figure" | "lg" => self.blocks(e, 0),
             "l" => {
                 if !self.run.trim().is_empty() {
                     self.run.push_str("<br/>");
@@ -747,6 +749,28 @@ impl Writer {
                 } else {
                     self.run.push_str(&format!(" <em>{}</em> ", inside.trim()));
                 }
+            }
+            // A play's characters are lists, each group under its name.
+            "castList" | "castGroup" => {
+                self.end();
+                let mut items: Vec<Item> = Vec::new();
+                for c in e.element_children() {
+                    if local(&c.name) == "castItem" {
+                        // One without words only names a character for the file's own use.
+                        if !words(&c.text()).is_empty() {
+                            items.push((Vec::new(), Some(c)));
+                        }
+                        continue;
+                    }
+                    if !items.is_empty() {
+                        self.list("ul", std::mem::take(&mut items));
+                    }
+                    self.element(c, 0);
+                }
+                if !items.is_empty() {
+                    self.list("ul", items);
+                }
+                self.end();
             }
             "epigraph" | "cit" => self.quotation(e),
             "quote" | "q" | "said" if has(&["p", "lg", "l", "ab", "list", "sp"]) => self.quotation(e),
@@ -966,6 +990,7 @@ mod tests {
     #[test]
     fn known_by_their_start() {
         assert!(is_tei(b"<?xml version=\"1.0\"?><!-- x --><TEI xmlns=\"http://www.tei-c.org/ns/1.0\"/>"));
+        assert!(is_tei(b"<!DOCTYPE TEI.2 PUBLIC \"a\" \"b\" [\n<!ENTITY % TEI.XML \"INCLUDE\">\n%P;\n]>\n<TEI.2/>"));
         assert!(is_docbook(b"<!DOCTYPE book PUBLIC \"-//OASIS//DTD DocBook XML V4.5//EN\" \"x\"><book/>"));
         assert!(is_docbook(b"<article xmlns=\"http://docbook.org/ns/docbook\"/>"));
         assert!(!is_docbook(b"<html/>") && !is_tei(b"<html/>"));
@@ -1035,6 +1060,14 @@ mod tests {
         assert_eq!(
             tei("<list type=\"gloss\"><label>a</label><item>what</item></list><list type=\"ordered\"><item>x</item></list><table><row role=\"label\"><cell cols=\"2\">H</cell></row><row><cell>1</cell><cell>2</cell></row></table>"),
             "<ul><li><strong>a</strong> what</li></ul>\n<ol><li>x</li></ol>\n<table><tr><th>H</th><th></th></tr>\n<tr><td>1</td><td>2</td></tr></table>\n"
+        );
+    }
+
+    #[test]
+    fn a_play_begins_with_lists_of_its_characters() {
+        assert_eq!(
+            tei("<castList><head>Persons</head><castGroup><head>lovers</head><castItem><role>Hermia</role></castItem>\n<castItem><role>Lysander</role> <roleDesc>a youth</roleDesc></castItem></castGroup><castItem>Attendants</castItem><castItem corresp='#x'/></castList>"),
+            "<p><strong>Persons</strong></p>\n<p><strong>lovers</strong></p>\n<ul><li>Hermia</li>\n<li>Lysander a youth</li></ul>\n<ul><li>Attendants</li></ul>\n"
         );
     }
 

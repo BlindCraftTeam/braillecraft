@@ -547,7 +547,7 @@ impl Scanner<'_> {
     }
 
     /// A spreadsheet cell (bc:xlc): line codes up to its row and tab codes up to its column (from its r attribute,
-    /// letters and a row number), then its value.
+    /// letters and a row number); its value follows as text.
     fn cell(&mut self, after: usize) {
         let r = self.attr(after, b"r", 0x14).unwrap_or_default();
         let letters = r.iter().take_while(|b| b.is_ascii_alphabetic()).count();
@@ -565,13 +565,6 @@ impl Scanner<'_> {
         while self.cols < col {
             self.out.extend_from_slice(b"<bc:&gt;>");
             self.cols += 1;
-        }
-        // A number cell: the number in its format (spec B23, the number formatter).
-        let num = self.attr(after, b"num", 100).unwrap_or_default();
-        if !num.is_empty() {
-            let format = self.attr(after, b"format", 200).unwrap_or_default();
-            let text = crate::xml_import::excel_number(&String::from_utf8_lossy(&num), &String::from_utf8_lossy(&format));
-            self.out.extend_from_slice(text.as_bytes());
         }
     }
 }
@@ -834,10 +827,10 @@ mod tests {
     fn import_chain_excel() {
         let (text, _) = imported("sample.xlsx", &Recipe::Excel(Options::default(), 0));
         // Shared strings, a formatted number, an empty row giving a line, the next sheet after a page break, a
-        // boolean as its value; the table made an outline.
+        // boolean; the table made an outline.
         assert_eq!(
             text,
-            "[es~body][es~outline.][hl1]Item[hl2]Price[hl1]Pen[hl2]1,234.50[hl1][hl1][hl2][hl3]7[ee~outline.][pg][es~outline.][hl1]1[ee~outline.][ee~body]"
+            "[es~body][es~outline.][hl1]Item[hl2]Price[hl1]Pen[hl2]1,234.50[hl1][hl1][hl2][hl3]7[ee~outline.][pg][es~outline.][hl1]TRUE[ee~outline.][ee~body]"
         );
     }
 

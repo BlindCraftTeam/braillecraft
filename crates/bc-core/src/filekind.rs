@@ -470,7 +470,7 @@ pub fn unicode_braille(bytes: &[u8]) -> Option<Vec<u8>> {
 const COMPOUND: [u8; 8] = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
 
 /// The names of the streams and storages in a compound file's directory (empty when the file does not add up).
-fn compound_names(bytes: &[u8]) -> Vec<String> {
+pub(crate) fn compound_names(bytes: &[u8]) -> Vec<String> {
     let u16_at = |at: usize| bytes.get(at..at + 2).map(|b| u16::from_le_bytes([b[0], b[1]]));
     let u32_at = |at: usize| bytes.get(at..at + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
     if !bytes.starts_with(&COMPOUND) {

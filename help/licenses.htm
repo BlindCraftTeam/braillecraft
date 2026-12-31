@@ -22,7 +22,7 @@ built with.</p>
 <p>vendor/pdf-extract is pdf-extract 0.12.1 (https://github.com/jrmuizel/pdf-extract, Copyright (c) Jeff Muizelaar and the pdf-extract contributors), licensed under the MIT License (vendor/pdf-extract/ LICENSE). It was modified by the BrailleCraft contributors (2026); the changes are listed in vendor/pdf-extract/CHANGES-BrailleCraft.txt. It reads PDF files through lopdf (MIT License).</p>
 <p>vendor/wordcraft-docbin is wordcraft-docbin of WordCraft (https://github.com/storytold/wordcraft, revision 9b4b948c6ecf29401e01ad58626d3c1983b83770), licensed under the MIT License or the Apache License 2.0, at your option. It was modified by the BrailleCraft contributors (2026); the changes are listed in vendor/wordcraft-docbin/CHANGES-BrailleCraft.txt. The Word 97 to 2003 import (.doc) reads the file with it and with WordCraft&#x27;s document model, wordcraft-doc and wordcraft-geom (the same repository, revision and licenses); they read compound files through cfb (MIT License) and pictures through image (MIT License or Apache License 2.0).</p>
 <p>The RTF import and the LaTeX import read the file with wordcraft-formats of WordCraft (the same repository and revision, MIT License or Apache License 2.0), which reads text in code pages through encoding_rs ((MIT License or Apache License 2.0) and BSD-3-Clause) and chardetng (MIT License or Apache License 2.0) and is built with quick-xml and zip (MIT License).</p>
-<p>The Excel 97-2003 and binary, OpenDocument spreadsheet, CSV and TSV imports read the file with craft-xls, craft-xlsx, craft-ods and craft-csv of craft-libs (https://github.com/storytold/craft-libs, pinned to one revision; with craft-cfb, craft-odf, craft-sheet, craft-xml and craft-zip of the same repository; MIT License or Apache License 2.0), which are built with zip (MIT License), typed-path, aes, cipher, inout, hmac, sha1, getrandom, zeroize, cmov, ctutils and cpubits (MIT License or Apache License 2.0) and constant_time_eq (CC0-1.0, MIT-0 or Apache License 2.0).</p>
+<p>The Excel 97-2003 and binary, OpenDocument spreadsheet, CSV and TSV imports read the file with craft-xls, craft-xlsx, craft-ods and craft-csv of craft-libs (https://github.com/storytold/craft-libs, pinned to one revision; with craft-cfb, craft-odf, craft-sheet, craft-xml and craft-zip of the same repository; MIT License or Apache License 2.0), which are built with zip (MIT License), typed-path, aes, cipher, inout, hmac, sha1, getrandom, zeroize, cmov, ctutils and cpubits (MIT License or Apache License 2.0) and constant_time_eq (CC0-1.0, MIT-0 or Apache License 2.0). craft-xlsx is vendor/craft-xlsx, modified by the BrailleCraft contributors (2026; vendor/craft-xlsx/CHANGES-BrailleCraft.txt). Numbers are written in their formats with craft-drawingml of the same repository.</p>
 <p>The PowerPoint import reads the presentation with craft-pptx of craft-libs (the same revision; with craft-drawingml and craft-opc of the same repository; MIT License or Apache License 2.0), which is built with kurbo, euclid, polycool, arrayvec and chrono (MIT License or Apache License 2.0).</p>
 <p>The InDesign import turns an .indd file into IDML with indd-utils (https://github.com/storytold/indd-utils, pinned to one revision, MIT License or Apache License 2.0). Its test sample, crates/bc-core/tests/samples/sample.indd.gz, is diacritical_forms.indd of DTF_Proofs (https://github.com/DunwichType/DTF_Proofs, MIT License).</p>
 <p>Save As PDF writes the file with craft-pdf of craft-libs (the same revision; MIT License or Apache License 2.0) through Krilla 0.8.2 (https://github.com/LaurenzV/krilla, MIT License or Apache License 2.0, with craft-libs&#x27; patches), and finds, measures and shapes its fonts with craft-font-catalog of craft-libs (MIT License or Apache License 2.0), skrifa and read-fonts (MIT License or Apache License 2.0), harfrust (MIT License) and fontique (MIT License or Apache License 2.0).</p>
@@ -94,7 +94,6 @@ built with.</p>
 <li>craft-pptx 0.1.0; MIT OR Apache-2.0; https://github.com/storytold/craft-libs</li>
 <li>craft-sheet 0.1.0; MIT OR Apache-2.0; https://github.com/storytold/craft-libs</li>
 <li>craft-xls 0.1.0; MIT OR Apache-2.0; https://github.com/storytold/craft-libs</li>
-<li>craft-xlsx 0.1.0; MIT OR Apache-2.0; https://github.com/storytold/craft-libs</li>
 <li>craft-xml 0.1.0; MIT OR Apache-2.0; https://github.com/storytold/craft-libs</li>
 <li>craft-zip 0.1.0; MIT OR Apache-2.0; https://github.com/storytold/craft-libs</li>
 <li>flatbuffers 24.12.23; Apache-2.0; Robert Winslow, FlatBuffers Maintainers; https://github.com/google/flatbuffers</li>
@@ -1347,6 +1346,28 @@ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.</pre>
+<h3>craft-xlsx 0.1.0</h3>
+<pre>MIT License
+
+Copyright (c) 2026 ArtCraft Team and the craft-libs contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the &quot;Software&quot;), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.</pre>
 <h3>crc32fast 1.5.2</h3>
 <pre>MIT License
 

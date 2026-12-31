@@ -98,6 +98,8 @@ struct Page {
     bbox: Rect,
     /// Whether the page has characters the PDF gives no letters for.
     unknown: bool,
+    /// Whether its words were read by text recognition.
+    recognised: bool,
 }
 
 /// The output device: characters with their boxes per page, and the text of each marked-content id.
@@ -128,7 +130,7 @@ impl OutputDev for Collector {
         };
         let (a, b) = (apply(&self.ctm, x0, y0), apply(&self.ctm, x1, y1));
         let bbox = Rect::new(0.0, 0.0, (a.0 - b.0).abs(), (a.1 - b.1).abs());
-        self.pages.push(Page { object, media_box: mb, chars: Vec::new(), bbox, unknown: false });
+        self.pages.push(Page { object, media_box: mb, chars: Vec::new(), bbox, unknown: false, recognised: false });
         Ok(())
     }
     fn end_page(&mut self) -> Result<(), OutputError> {
@@ -373,6 +375,8 @@ struct Scraper<'a> {
     footer: Rect,
     done: HashSet<usize>,
     p: (String, String),
+    /// The page's words were recognised: they have no spaces at the ends of their lines to say where a paragraph goes on.
+    recognised: bool,
     out: &'a mut String,
 }
 
@@ -386,7 +390,9 @@ impl Scraper<'_> {
                 }
                 self.out.push_str(&self.p.0.clone());
                 for k in 0..self.layout.boxes[b].lines.len() {
-                    self.line(self.layout.boxes[b].lines[k]);
+                    let lines = &self.layout.boxes[b].lines;
+                    let goes_on = self.recognised && lines.get(k + 1).is_some_and(|&next| self.goes_on(r, lines[k], next));
+                    self.line(lines[k], goes_on);
                 }
                 self.out.push_str(&self.p.1.clone());
             }
@@ -398,7 +404,16 @@ impl Scraper<'_> {
         }
     }
 
-    fn line(&mut self, l: usize) {
+    /// Whether a recognised line goes on in the next: that one's first word had no room left at its end.
+    fn goes_on(&self, whole: Rect, line: usize, next: usize) -> bool {
+        let next = &self.layout.lines[next];
+        let first = next.items.iter().map_while(|i| if let layout::LineItem::Char(c) = i { Some(self.layout.chars[*c].rect) } else { None });
+        let word = first.reduce(|a, b| a.union(&b)).map_or(0.0, |r| r.x1 - r.x0);
+        // Beside the word, the space before it: about a third of the line's height.
+        whole.x1 - self.layout.lines[line].rect.x1 < word + (next.rect.y1 - next.rect.y0) / 3.0
+    }
+
+    fn line(&mut self, l: usize, goes_on: bool) {
         match self.tables.table_of[l] {
             None => {
                 let r = self.layout.lines[l].rect;
@@ -407,6 +422,11 @@ impl Scraper<'_> {
                 }
                 let mut text = self.layout.line_text(l);
                 let c: Vec<char> = text.chars().collect();
+                if goes_on {
+                    // A word parted at a hyphen keeps it.
+                    let line = text.trim_end();
+                    text = if line.ends_with('-') { line.to_string() } else { format!("{line} ") };
+                }
                 // A line that does not end in a space ends with a line break code.
                 if c.last() == Some(&'\n') && (c.len() < 2 || c[c.len() - 2] != ' ') {
                     text = text.replace(" \n", " ").replace('\n', &code("l"));
@@ -449,7 +469,7 @@ fn scrape(pages: Vec<Page>, opts: &PdfOptions, styles: &HashSet<String>) -> Stri
         let layout = layout::analyze(&opts.la, page.bbox, page.chars);
         let mut finder = TableFinder::new(&layout, mb, header, footer);
         finder.find_ledgers();
-        let mut s = Scraper { layout: &layout, tables: &finder, header, footer, done: HashSet::new(), p: (p0.clone(), p1.clone()), out: &mut out };
+        let mut s = Scraper { layout: &layout, tables: &finder, header, footer, done: HashSet::new(), p: (p0.clone(), p1.clone()), recognised: page.recognised, out: &mut out };
         for &g in layout.groups.as_deref().unwrap_or(&[]) {
             s.item(g);
         }
@@ -590,6 +610,7 @@ fn read_scanned(doc: &Document, pages: &mut [Page], reader: Option<ocr::Reader>,
             Ok(words) if words.is_empty() => report.empty.push(i + 1),
             Ok(words) => {
                 pages[i].chars = ocr::chars_of(words);
+                pages[i].recognised = true;
                 report.read.push(i + 1);
             }
             Err(e) => {
@@ -696,6 +717,8 @@ mod tests {
         assert!(at("1993") > at("braillecraft") && at("42") > at("1993"), "{plain:?}");
         // The heading and the two paragraphs: three boxes, each a paragraph.
         assert_eq!(got.text.matches(&code("es~para.")).count(), 3, "{:?}", got.text);
+        // Each runs on from line to line, with a line break only at its end.
+        assert_eq!(got.text.matches(&code("l")).count(), 3, "{:?}", got.text);
     }
 
     /// A one-page PDF drawing `content` with Helvetica as /F1.

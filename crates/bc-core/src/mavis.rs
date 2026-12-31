@@ -1574,6 +1574,9 @@ struct Writer {
     item: i32,
     cell_more: bool,
     cell_last: bool,
+    /// BrailleCraft's own: what waits to be written of the matrices and tables a matrix stands in (the end of the cell and
+    /// the bracket), which the original lets the inner matrix write in the wrong place.
+    outer: Vec<(bool, bool, i32)>,
     style: i32,
     style_ended: bool,
 }
@@ -2202,10 +2205,15 @@ impl Translator<'_> {
         }
         if w.fence1 == 0xfffe {
             o.code(b"htbe");
+            if let Some((more, last, fence)) = o.outer.pop() {
+                (o.cell_more, o.cell_last, o.fence) = (more, last, fence);
+            }
             return;
         }
         if w.fence1 >= 0 && w.fence2 < 0xffff {
             o.code(b"htbs;m");
+            o.outer.push((o.cell_more, o.cell_last, o.fence));
+            (o.cell_more, o.cell_last) = (false, false);
             o.fence = 2;
             o.code(b"big");
         }
@@ -2827,7 +2835,7 @@ pub fn translate_reporting(text: &[u8]) -> (Vec<u8>, Option<String>) {
     }
     w.style(0);
     w.code(b"tce");
-    (w.out, error)
+    (crate::latex::nested::flattened(w.out), error)
 }
 
 #[cfg(test)]

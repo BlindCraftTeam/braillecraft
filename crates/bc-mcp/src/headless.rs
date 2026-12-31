@@ -379,6 +379,15 @@ impl Headless {
             Some(k) => FileKind::filters().iter().map(|f| f.0).chain([FileKind::Document, FileKind::Pef, FileKind::MusicXml, FileKind::Markdown, FileKind::Sgml]).find(|f| format!("{f:?}").eq_ignore_ascii_case(k)).ok_or_else(|| format!("unknown import kind {k}"))?,
             None => detected,
         };
+        // A LaTeX file's parts from the files beside it.
+        let bytes = if kind == FileKind::Tex {
+            let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+            let (whole, missing) = bc_core::latex::joined(&bytes, &stem, &|name| bc_core::latex::beside(path, name));
+            *notice.borrow_mut() = missing;
+            whole
+        } else {
+            bytes
+        };
         let files = self.files();
         let unknown = 0u8;
         // The names are in capitals (bc_core::codepages).
@@ -402,7 +411,8 @@ impl Headless {
                 if got.text.is_empty() {
                     return Err(messages);
                 }
-                *notice.borrow_mut() = Some(messages);
+                let before = notice.take();
+                *notice.borrow_mut() = Some(before.map_or(messages.clone(), |b| format!("{b}\n{messages}")));
             }
             let shown = Shown::from_running(&bc_core::internal::decode(&got.text));
             // Braille from before UEB becomes print, with the table of its own code and the template's styles.

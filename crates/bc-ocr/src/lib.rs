@@ -76,6 +76,11 @@ pub fn read_page(pdf: &craft_pdf::syntax::Pdf, index: usize, ocr: &Ocr) -> Resul
     let s = f64::from(scale);
     let mut words = Vec::new();
     for line in lines {
+        // A sign or two alone on a line is a piece of a picture, not text.
+        let shown: Vec<char> = line.words.iter().flat_map(|w| w.text.chars()).collect();
+        if shown.len() < 3 && !shown.iter().any(|c| c.is_alphanumeric()) {
+            continue;
+        }
         let ink_top = line.words.iter().map(|w| f64::from(w.rect[1])).fold(f64::INFINITY, f64::min);
         let ink_bottom = line.words.iter().map(|w| f64::from(w.rect[3])).fold(f64::NEG_INFINITY, f64::max);
         let grow = (ink_bottom - ink_top) * (EM_OVER_INK - 1.0) / 2.0;

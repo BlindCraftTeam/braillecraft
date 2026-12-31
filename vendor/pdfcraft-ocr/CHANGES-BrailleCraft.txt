@@ -5,6 +5,7 @@ for BrailleCraft's text recognition of scanned PDF pages (plan line D10). Trimme
 - src/ocrs.rs: as upstream, less the Recognizer wrapper (OcrsRecognizer), the model search (Models::find,
   Models::search_dirs with PDFCRAFT_MODELS and the source tree's assets, Models::dirs_beside_exe) and Ocr::find:
   BrailleCraft names its models folder itself. Its tests are kept.
+  Added: split_columns, which cuts a found line where a wide gap says another column starts.
 - src/tiles.rs and src/pitch.rs: unchanged.
 - src/merge.rs: only iou and ROVER_MAX_COMPARISONS, which ocrs.rs uses; the ROVER merge of two engines is left out.
 - src/lib.rs: the crate's caps (MAX_SIDE, MAX_PIXELS), OcrError (less the tesseract variants, and "reinstall

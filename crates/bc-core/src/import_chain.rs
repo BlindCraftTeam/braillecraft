@@ -2012,7 +2012,7 @@ $x$ % kept
         for part in [
             "[es~h1.]A short paper[ee~h1.][es~para.]A. Writer, B. Editor[ee~para.][es~para.]May 2026[ee~para.][es~h1.]Caf\u{e9}[ee~h1.]",
             "Take [ts]x\u{2208}\u{211d}[te] and [ts](0,y)[te]. Then[l][ts]a=[fs]1[fl]2[fe][te][l][ts]=[fs1]1[fl1]1+[fs]1[fl]x[fe][fe1][te][l]holds.",
-            "[fts~b]Claim (Easy).[fte~b] It is",
+            "[fts~b]Claim 1 (Easy).[fte~b] It is",
             "so if [ts]n>0[te], with [ts]a\u{2261}b",
             "mod [ts]n)[te] and [ts]p\u{27fa}q[te].",
             "[es~outline.][hl1]Pen[hl2]1.50[hl1]Book[hl2]12[ee~outline.]",

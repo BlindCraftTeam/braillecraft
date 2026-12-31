@@ -1,0 +1,11 @@
+craft-xlsx 0.1.0 of craft-libs (MIT or Apache-2.0, https://github.com/storytold/craft-libs, revision
+d525cf04982a102cd219b437c96f4823b831d436, crates/xlsx), vendored for BrailleCraft's Excel binary workbook import. Changes,
+each marked with a "BrailleCraft:" comment:
+
+src/xlsb.rs:
+- A shared string with readings (Japanese phonetic text) is read: each of its runs takes 6 bytes.
+- The sheet list of a workbook saved by a beta version of Excel 2007, which has a 0 before each sheet's number, is read.
+
+The tests, which need files of craft-libs' repository, are left out.
+
+Cargo.toml: the workspace's versions written out; no lint settings and no test dependencies.

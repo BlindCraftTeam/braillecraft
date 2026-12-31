@@ -43,11 +43,63 @@ impl Default for Settings {
     }
 }
 
-/// What the import found to warn about: a page longer than the lines per page, a line wider than the cells.
+/// What the import found to warn about: a page longer than the lines per page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Warnings {
     pub long_page: bool,
-    pub wide_line: bool,
+}
+
+/// The widest line that can be a line of a laid-out braille page, in cells. (BrailleCraft's choice: braille paper takes
+/// about 45, and the widest displays have 80.)
+pub(crate) const WIDEST: usize = 100;
+
+/// The length of a line without its trailing blanks.
+fn inked(line: &[u8]) -> usize {
+    line.iter().rposition(|&b| b > b' ').map_or(0, |i| i + 1)
+}
+
+/// The text with every line longer than the cells set out as a paragraph, and the lines of its longest page: for a file
+/// that has each paragraph, or the whole book, on one line, as files for braille notetakers have.
+pub(crate) fn folded(input: &[u8], cells: usize) -> (Vec<u8>, usize) {
+    let mut out = Vec::with_capacity(input.len() + input.len() / 20);
+    let mut longest = 1;
+    for (n, page) in input.split(|&b| b == 0x0c).enumerate() {
+        if n > 0 {
+            out.push(0x0c);
+        }
+        let from = out.len();
+        for line in page.split_inclusive(|&b| b == b'\n') {
+            let text = &line[..inked(line)];
+            if text.len() <= cells {
+                out.extend_from_slice(line);
+                continue;
+            }
+            let blank = text.iter().take_while(|&&b| b <= b' ').count();
+            out.extend_from_slice(b"  ");
+            let mut column = 2;
+            for (n, word) in text[blank..].split(|&b| b == b' ').filter(|w| !w.is_empty()).enumerate() {
+                if n > 0 && column + 1 + word.len() > cells {
+                    out.push(b'\n');
+                    column = 0;
+                } else if n > 0 {
+                    out.push(b' ');
+                    column += 1;
+                }
+                // A word longer than a line goes on over the lines it needs.
+                for &b in word {
+                    if column >= cells {
+                        out.push(b'\n');
+                        column = 0;
+                    }
+                    out.push(b);
+                    column += 1;
+                }
+            }
+            out.push(b'\n');
+        }
+        longest = longest.max(out[from..].iter().filter(|&&b| b == b'\n').count() + 1);
+    }
+    (out, longest)
 }
 
 struct Braide<'a> {
@@ -78,6 +130,8 @@ struct Braide<'a> {
     room_top: i32,
     room_bottom: i32,
     as_is: bool,
+    /// The file's lines are paragraphs: it has no pages with numbers, heads or feet on them.
+    unpaged: bool,
     page_pending: bool,
     other_control: bool,
     warnings: Warnings,
@@ -209,8 +263,6 @@ impl Braide<'_> {
                 if col < self.s.cells {
                     self.rows[row][col] = c;
                     col += 1;
-                } else {
-                    self.warnings.wide_line = true;
                 }
                 self.width = self.width.max(col);
             }
@@ -368,6 +420,9 @@ impl Braide<'_> {
                 self.s.header, self.s.odd_main, self.s.even_main, self.s.odd_reference, self.s.even_reference, self.s.footer
             );
             self.put(opening.as_bytes());
+        }
+        if self.unpaged {
+            self.s = Settings { lines: self.s.lines, cells: self.s.cells, odd_main: 0, even_main: 0, odd_reference: 0, even_reference: 0, header: 0, footer: 0, preserve: false };
         }
         while !self.eof() {
             self.room_top = 0;
@@ -609,8 +664,30 @@ impl Braide<'_> {
     }
 }
 
-/// Formatted braille (in North American braille ASCII) as coded braille text, with what to warn about.
-pub fn braide(input: &[u8], settings: Settings) -> (Vec<u8>, Warnings) {
+/// Formatted braille (in North American braille ASCII) as coded braille text, with what to warn about. A line wider than
+/// the cells keeps all its text (the importer this follows cuts it): the page is taken as wide as its widest line, or the
+/// lines as paragraphs when they are too long to be lines of a page.
+pub fn braide(input: &[u8], mut settings: Settings) -> (Vec<u8>, Warnings) {
+    // Lines that end in carriage returns alone, as an old Mac's do.
+    let returns;
+    let input = if input.contains(&b'\r') && !input.contains(&b'\n') {
+        returns = input.iter().map(|&b| if b == b'\r' { b'\n' } else { b }).collect::<Vec<u8>>();
+        &returns[..]
+    } else {
+        input
+    };
+    // The file ends at an end-of-file mark.
+    let end = input.iter().position(|&b| b == 0x1a).unwrap_or(input.len());
+    let widest = input[..end].split(|b| matches!(b, b'\n' | 0x0c)).map(inked).max().unwrap_or(0);
+    let unpaged = widest > WIDEST.max(settings.cells) && !settings.preserve;
+    let paragraphs;
+    let input = if unpaged {
+        (paragraphs, settings.lines) = folded(&input[..end], settings.cells.max(10));
+        &paragraphs[..]
+    } else {
+        settings.cells = settings.cells.max(widest);
+        input
+    };
     let mut b = Braide {
         s: settings,
         input,
@@ -633,6 +710,7 @@ pub fn braide(input: &[u8], settings: Settings) -> (Vec<u8>, Warnings) {
         room_top: 0,
         room_bottom: 0,
         as_is: false,
+        unpaged,
         page_pending: false,
         other_control: false,
         warnings: Warnings::default(),
@@ -684,5 +762,31 @@ mod tests {
         for end in ["\r\n", "   ", "\x1a", "                                      #b\r\n"] {
             assert_eq!(read(&format!(",! cat\r\n,! dog\r\n\x0c{end}")), whole, "{end:?}");
         }
+    }
+
+    #[test]
+    fn lines_wider_than_the_cells_keep_their_text() {
+        let s = Settings { lines: 6, cells: 20, ..Settings::default() };
+        // A page some cells wider than the settings say.
+        let out = run("  ,! cat sat on ! mat & slept\nall day4\n", s);
+        assert!(out.contains(",! CAT SAT ON ! MAT & SLEPT\nALL DAY4"), "{out}");
+        // A book on one line, and one with a line to each paragraph.
+        let long = ",! cat sat on ! mat4 ".repeat(40);
+        let out = run(&long, s);
+        assert_eq!(out.matches("CAT").count(), 40, "{out}");
+        assert!(!out.contains("|PV") && !out.contains("|LEAF"), "{out}");
+        let out = run(&format!("title\n{long}\n,! 5d {long}\x1axyz"), s);
+        assert_eq!(out.matches("CAT").count(), 80, "{out}");
+        assert!(out.contains("TITLE") && out.contains("\n  ,! 5D") && !out.contains("XYZ"), "{out}");
+        // Every word stays apart from the next, whatever its length and place in the line.
+        let words = "a bb ccc dddd eeeee ".repeat(60);
+        let (lines, _) = folded(words.as_bytes(), 20);
+        assert_eq!(lines.split(|&b| b <= b' ').filter(|w| !w.is_empty()).map(|w| w.len()).collect::<Vec<_>>(), [1, 2, 3, 4, 5].repeat(60));
+        assert!(lines.split(|&b| b == b'\n').all(|l| l.len() <= 20));
+        // Carriage returns end lines when nothing else does.
+        assert_eq!(run("  ,! cat\rsat4\r", s), run("  ,! cat\nsat4\n", s));
+        // Lines kept as they are stay whole.
+        let out = run(&long, Settings { preserve: true, ..s });
+        assert_eq!(out.matches("CAT").count(), 40, "{out}");
     }
 }

@@ -10,6 +10,10 @@ use std::sync::OnceLock;
 use wordcraft_formats::latex as reader;
 use wordcraft_formats::model::{FBlock, Inline};
 
+pub(crate) mod nested;
+mod numbers;
+pub use numbers::{beside, joined};
+
 /// Whether a TeX file is Scientific Notebook's or Scientific WorkPlace's: it names tcilatex or holds the marks they
 /// write (%TCIDATA, \QTR, \TEXTsymbol, \FRAME, \EQN).
 pub fn is_notebook(bytes: &[u8]) -> bool {
@@ -83,8 +87,15 @@ pub fn read(bytes: &[u8]) -> Text {
     // A word that is nowhere in the file marks the formulas.
     let all: String = whole.iter().collect();
     let mut out = Text::marked(&all);
-    let mut numbers = Vec::new();
-    let text = take_formulas(&whole, &expander.commands, &mut out, &mut numbers);
+    let mut counted = numbers::Numbers::new(&expander, &out.mark);
+    let whole = counted.write(&whole);
+    let (mut numbers, mut items) = (Vec::new(), Vec::new());
+    let text = take_formulas(&whole, &expander.commands, &mut out, &mut numbers, &mut items);
+    counted.items(items);
+    let text = counted.resolved(&text, false);
+    for row in out.formulas.iter_mut().flat_map(|f| &mut f.rows) {
+        *row = counted.resolved(row, true);
+    }
     let mut flow = reader::parse(&text);
     plain_styles(&mut flow.blocks);
     // The body alone, as the HTML of a Markdown file is.
@@ -300,6 +311,11 @@ struct Expander {
     commands: HashMap<String, Macro>,
     environments: HashMap<String, Macro>,
     limit: usize,
+    /// The theorems that count for themselves, and the counter each counts within.
+    theorems: Vec<(String, Option<String>)>,
+    /// The groups open, and the one in which theorems have their numbers first (\swapnumbers).
+    groups: usize,
+    swapped: Option<usize>,
 }
 
 impl Expander {
@@ -324,13 +340,21 @@ impl Expander {
                     if let Some(e) = verbatim(c, &word, after) {
                         out.extend_from_slice(&c[i..e]);
                         i = e;
-                    } else if let Some(e) = self.definition(c, &word, after) {
+                    } else if let Some(e) = self.definition(c, &word, after, out) {
                         i = e;
                     } else {
                         i = self.expand(c, i, &word, after, depth, out);
                     }
                 }
                 ch => {
+                    match ch {
+                        '{' => self.groups += 1,
+                        '}' => {
+                            self.groups = self.groups.saturating_sub(1);
+                            self.swapped = self.swapped.filter(|&g| g <= self.groups);
+                        }
+                        _ => {}
+                    }
                     out.push(ch);
                     i += 1;
                 }
@@ -390,8 +414,17 @@ impl Expander {
     }
 
     /// Keeps a definition; the place after it, None when the command is not one.
-    fn definition(&mut self, c: &[char], word: &str, after: usize) -> Option<usize> {
+    fn definition(&mut self, c: &[char], word: &str, after: usize, out: &mut Vec<char>) -> Option<usize> {
+        let star = word.ends_with('*');
         let word = word.trim_end_matches('*');
+        // How a counter is written, which holds from here on.
+        let counted = |name: &str, body: &[char], out: &mut Vec<char>| {
+            if name.starts_with("the") || matches!(name, "figurename" | "tablename") {
+                out.extend(format!("\\{}{{{name}}}{{", numbers::THE).chars());
+                out.extend_from_slice(body);
+                out.push('}');
+            }
+        };
         match word {
             "newcommand" | "renewcommand" | "providecommand" | "DeclareRobustCommand" => {
                 let (name, e) = argument(c, after)?;
@@ -402,6 +435,7 @@ impl Expander {
                 // One that calls itself, or a class's own (its commands have @ in their names), is left alone.
                 let own = find(&body, 0, &format!("\\{name}")).is_some_and(|k| command(&body, k).0 == name);
                 if !own && !body.contains(&'@') && !(word == "providecommand" && self.commands.contains_key(&name)) {
+                    counted(&name, &body, out);
                     self.commands.insert(name, Macro { arguments, default, body, ..Default::default() });
                 }
                 Some(e)
@@ -430,6 +464,7 @@ impl Expander {
                 let expected: String = (1..=arguments).map(|n| format!("#{n}")).collect();
                 let own = find(&body, 0, &format!("\\{name}")).is_some_and(|k| command(&body, k).0 == name);
                 if given == expected && !own && !body.contains(&'@') {
+                    counted(&name, &body, out);
                     self.commands.insert(name, Macro { arguments, body, ..Default::default() });
                 }
                 Some((close + 1).min(c.len()))
@@ -448,16 +483,58 @@ impl Expander {
             }
             "newtheorem" => {
                 let (name, e) = argument(c, after)?;
-                let e = option(c, e).map_or(e, |(_, e)| e);
+                let name = text_of(c, name).trim().to_string();
+                let (shared, e) = option(c, e).map_or((None, e), |(r, e)| (Some(text_of(c, r).trim().to_string()), e));
                 let (title, e) = argument(c, e)?;
-                let e = option(c, e).map_or(e, |(_, e)| e);
-                let body = format!("\n\n\\textbf{{{}#1.}} ", text_of(c, title)).chars().collect();
-                let theorem = Macro { body, end: "\n\n".chars().collect(), theorem: true, ..Default::default() };
-                self.environments.insert(text_of(c, name), theorem);
+                let (within, e) = option(c, e).map_or((None, e), |(r, e)| (Some(text_of(c, r).trim().to_string()), e));
+                self.theorem(name, text_of(c, title), if star { None } else { Some(shared) }, within);
                 Some(e)
+            }
+            // The package thmtools: \declaretheorem[name=Lemma,sibling=thm]{lem}
+            "declaretheorem" => {
+                let (options, e) = option(c, after).map_or((Vec::new(), after), |(r, e)| (c[r].to_vec(), e));
+                let (name, e) = argument(c, e)?;
+                let name = text_of(c, name).trim().to_string();
+                let given: HashMap<String, String> = settings(&options)
+                    .into_iter()
+                    .filter_map(|s| {
+                        let s: String = s.iter().collect();
+                        let (k, v) = s.split_once('=')?;
+                        Some((k.trim().to_string(), v.trim().trim_start_matches('{').trim_end_matches('}').to_string()))
+                    })
+                    .collect();
+                let one = |names: &[&str]| names.iter().find_map(|n| given.get(*n).cloned());
+                let title = one(&["name", "title", "heading"]).unwrap_or_else(|| name.chars().take(1).flat_map(char::to_uppercase).chain(name.chars().skip(1)).collect());
+                let counted = given.get("numbered").is_none_or(|n| n != "no");
+                self.theorem(name, title, counted.then(|| one(&["sibling", "numberlike", "sharenumber"])), one(&["numberwithin", "within", "parent"]));
+                Some(e)
+            }
+            "swapnumbers" => {
+                self.swapped = Some(self.groups);
+                Some(after)
             }
             _ => None,
         }
+    }
+}
+
+impl Expander {
+    /// Keeps a theorem's environment. `counter`: None without a number, else the theorem whose numbers it shares, if
+    /// any.
+    fn theorem(&mut self, name: String, title: String, counter: Option<Option<String>>, within: Option<String>) {
+        let own = matches!(counter, Some(None));
+        let number = counter.map(|shared| format!("\\{}{{{}}}{{{title}}}", numbers::STEP, shared.unwrap_or_else(|| name.clone())));
+        let head = match number {
+            Some(n) if title.trim().is_empty() => n,
+            Some(n) if self.swapped.is_some() => format!("{n} {title}"),
+            Some(n) => format!("{title} {n}"),
+            None => title,
+        };
+        if own {
+            self.theorems.push((name.clone(), within));
+        }
+        let body = format!("\n\n\\textbf{{{head}#1.}} ").chars().collect();
+        self.environments.insert(name, Macro { body, end: "\n\n".chars().collect(), theorem: true, ..Default::default() });
     }
 }
 
@@ -519,7 +596,7 @@ const DRAWN: &[&str] = &["tikzpicture", "pgfpicture", "picture", "tikzcd", "circ
 
 /// The text with a word for each formula, and what the reader does not write itself: the date, a proof's name, a
 /// picture's description, a drawing's place.
-fn take_formulas(c: &[char], commands: &HashMap<String, Macro>, found: &mut Text, numbers: &mut Vec<String>) -> String {
+fn take_formulas(c: &[char], commands: &HashMap<String, Macro>, found: &mut Text, numbers: &mut Vec<String>, items: &mut Vec<(String, String)>) -> String {
     let mut lists = Lists::default();
     let mut out = String::with_capacity(c.len());
     let mut date = String::new();
@@ -527,6 +604,10 @@ fn take_formulas(c: &[char], commands: &HashMap<String, Macro>, found: &mut Text
     let take = |found: &mut Text, source: &[char], display: bool, out: &mut String| {
         let rows = rows(source);
         if !rows.is_empty() {
+            // A command before it (\boldmath$x$) keeps its name.
+            if ends_in_command(out.chars().rev()) {
+                out.push(' ');
+            }
             out.push_str(&found.placeholder(found.formulas.len()));
             found.formulas.push(Formula { rows, display });
         }
@@ -565,6 +646,19 @@ fn take_formulas(c: &[char], commands: &HashMap<String, Macro>, found: &mut Text
                         if let Some((number, e)) = lists.item(c, after) {
                             out.push_str(&format!("\\item {}{}n ", found.mark, numbers.len()));
                             numbers.push(number);
+                            i = e;
+                            continue;
+                        }
+                    }
+                    // A table's rule with its thickness and the spaces round it.
+                    "specialrule" => {
+                        i = (0..3).fold(after, |i, _| argument(c, i).map_or(i, |(_, e)| e));
+                        continue;
+                    }
+                    // Only the labels of list items are left.
+                    "label" => {
+                        if let Some((r, e)) = argument(c, after) {
+                            items.extend(lists.reference().map(|n| (text_of(c, r).trim().to_string(), n)));
                             i = e;
                             continue;
                         }
@@ -685,6 +779,15 @@ fn take_formulas(c: &[char], commands: &HashMap<String, Macro>, found: &mut Text
         }
     }
     out
+}
+
+/// Whether the text read backwards starts with a command's name: letters after a backslash.
+fn ends_in_command(back: impl Iterator<Item = char>) -> bool {
+    let mut back = back.peekable();
+    if !back.peek().is_some_and(char::is_ascii_alphabetic) {
+        return false;
+    }
+    back.find(|ch| !ch.is_ascii_alphabetic()) == Some('\\')
 }
 
 /// The HTML with the number of each item, found by its place's mark, in the item's tag.
@@ -905,7 +1008,9 @@ fn authors(c: &[char]) -> String {
         i = match word.as_str() {
             "and" | "And" | "AND" => {
                 out.truncate(out.trim_end().len());
-                out.push_str(", ");
+                if !out.is_empty() {
+                    out.push_str(", ");
+                }
                 after_space(c, after)
             }
             "thanks" => argument(c, after).map_or(after, |(_, e)| e),
@@ -1041,6 +1146,9 @@ fn character(name: &str) -> Option<&'static str> {
         "dotsc" | "dotso" | "textellipsis" => "…",
         "dotsb" | "dotsm" | "dotsi" => "⋯",
         "oiint" => "∯",
+        "oiiint" => "∰",
+        "varointclockwise" | "ointclockwise" => "∲",
+        "ointctrclockwise" | "varointctrclockwise" => "∳",
         "varGamma" => "Γ",
         "varDelta" => "Δ",
         "varTheta" => "Θ",
@@ -1340,7 +1448,7 @@ fn control(c: &[char], word: &str, after: usize, cells: bool, depth: usize, out:
             out.push_str(&format!("\\{}{{{a}}}{{{b}}}", if word == "underset" { "underset" } else { "overset" }));
             e
         }
-        "check" | "breve" | "mathring" | "dddot" | "ddddot" | "overbrace" | "underbrace" | "overbracket" | "underbracket" => {
+        "check" | "breve" | "mathring" | "dddot" | "ddddot" | "overbrace" | "underbrace" | "overbracket" | "underbracket" | "overarc" | "wideparen" | "overparen" => {
             let (a, e) = one(c, after, depth);
             let mark = match word {
                 "check" => "ˇ",
@@ -1351,6 +1459,7 @@ fn control(c: &[char], word: &str, after: usize, cells: bool, depth: usize, out:
                 "overbrace" => "⏞",
                 "underbrace" => "⏟",
                 "overbracket" => "⎴",
+                "overarc" | "wideparen" | "overparen" => "⌢",
                 _ => "⎵",
             };
             let side = if word.starts_with("under") { "underset" } else { "overset" };
@@ -1505,6 +1614,11 @@ fn control(c: &[char], word: &str, after: usize, cells: bool, depth: usize, out:
         "displaystyle" | "textstyle" | "scriptstyle" | "scriptscriptstyle" | "nonumber" | "notag" | "mathstrut" | "strut" | "allowbreak" | "nobreak"
         | "hline" | "relax" | "noindent" | "centering" | "hfill" | "null" | "protect" | "bf" | "rm" | "it" | "bfseries" | "rmfamily"
         | "small" | "footnotesize" | "large" | "Large" | "tiny" | "scriptsize" | "normalsize" | "/" | "!" | "-" | "negthinspace" => after,
+        // The translator writes a dash for \_.
+        "_" => {
+            out.push_str("\\U{005F}");
+            after
+        }
         "limits" | "nolimits" | "bmod" => {
             out.push_str(&format!("\\{word} "));
             after
@@ -1768,6 +1882,8 @@ mod tests {
         assert_eq!(formula(r"\sum_{\substack{i<j\\k}} x \not= y"), r"\(\sum_{i<j, k} x ≠ y\)");
         assert_eq!(formula(r"\unheard{x}"), r"\(\backslash \mathrm{unheard}\ {x}\)");
         assert_eq!(formula(r"\SI{5}{\kilo\gram\per\metre\cubed} \ce{H2O}"), r"\(5\ kg/m^{3} H_{2}O\)");
+        assert_eq!(formula(r"\oiiint x \varointclockwise y \ointctrclockwise z"), r"\(∰ x ∲ y ∳ z\)");
+        assert_eq!(formula(r"step\_num \overarc{AB}"), r"\(step\U{005F}num \overset{⌢}{AB}\)");
         assert_eq!(formula("  "), "");
     }
 

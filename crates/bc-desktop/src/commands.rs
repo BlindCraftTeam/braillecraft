@@ -1731,7 +1731,7 @@ pub fn open_path_asking(path: &Path, ask: bool) -> Option<u64> {
     let key = match choice.kind {
         FileKind::Pdf | FileKind::Picture => open_pdf(&path, choice.template.as_deref())?,
         kind => {
-            let (shown, forced, metadata) = read_import(&bytes, &choice)?;
+            let (shown, forced, metadata) = read_import(&with_parts(&path, kind, bytes), &choice)?;
             bc_core::memory::note("import");
             let doc_kind = if forced.unwrap_or(kind.is_braille()) { DocKind::Braille } else { DocKind::Print };
             let key = documents::new_document(doc_kind, Some(name), &shown);
@@ -1962,6 +1962,20 @@ fn shown_of(imported: &bc_core::import_chain::Imported) -> ReadImport {
 /// metadata the file carries for the document's eBraille metadata (an EPUB book's; None for the other kinds).
 type ReadImport = (Shown, Option<bool>, Option<bc_core::ebraille::Metadata>);
 
+/// The file's bytes, a LaTeX file's with the parts it reads from the files beside it; a message names the parts that
+/// are not there.
+fn with_parts(path: &Path, kind: FileKind, bytes: Vec<u8>) -> Vec<u8> {
+    if kind != FileKind::Tex {
+        return bytes;
+    }
+    let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let (whole, missing) = bc_core::latex::joined(&bytes, &stem, &|name| bc_core::latex::beside(path, name));
+    if let Some(m) = missing {
+        message(&m);
+    }
+    whole
+}
+
 /// The file through its import chain (see `ReadImport`).
 fn read_import(bytes: &[u8], choice: &ImportChoice) -> Option<ReadImport> {
     // An unsupported file is refused with its message.
@@ -2006,9 +2020,6 @@ fn read_import(bytes: &[u8], choice: &ImportChoice) -> Option<ReadImport> {
             let imported = run_import(&input, &recipe, &files);
             if imported.warnings.long_page {
                 message("Page depth exceeded.");
-            }
-            if imported.warnings.wide_line {
-                message("Page width exceeded.");
             }
             if !imported.errors.is_empty() {
                 message(&imported.errors.join("\n"));
@@ -2367,7 +2378,7 @@ fn insert_file() {
         (text, true)
     } else {
         let Some(choice) = import_dialog(detected) else { return };
-        let Some((shown, forced, _)) = read_import(&bytes, &choice) else { return };
+        let Some((shown, forced, _)) = read_import(&with_parts(&path, choice.kind, bytes), &choice) else { return };
         styles = translation::template_style_list(&choice.template.clone().unwrap_or_else(translation::default_template));
         (shown, forced.unwrap_or(choice.kind.is_braille()))
     };

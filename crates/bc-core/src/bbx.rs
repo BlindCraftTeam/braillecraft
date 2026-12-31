@@ -107,6 +107,32 @@ fn attr<'a>(e: &'a Element, name: &str) -> &'a str {
     e.attrs.iter().find(|(n, _)| local(n) == name).map_or("", |(_, v)| v)
 }
 
+/// Whether the element holds a print page's number, inside a block.
+fn is_page_number(e: &Element) -> bool {
+    matches!((local(&e.name), attr(e, "type")), ("tme", "pageind") | ("SPAN", "PAGE_NUM"))
+}
+
+/// Whether the block is a transcriber's note by itself.
+fn is_note(e: &Element) -> bool {
+    matches!(attr(e, "overrideStyle"), "TRNote" | "TNote")
+}
+
+/// Whether the block is a line of spatial math with all its text braille already.
+fn is_braille_line(e: &Element) -> bool {
+    let print = |c: &Node| match c {
+        Node::Text(t) => !t.trim().is_empty(),
+        Node::Element(k) => !attr(k, "emphasis").contains("NO_TRANSLATE") && !k.text().trim().is_empty(),
+        Node::Pi(_) => false,
+    };
+    local(&e.name) == "BLOCK" && (attr(e, "type") == "SPATIAL_MATH" || attr(e, "overrideStyle").starts_with("Spatial Math")) && !e.text().trim().is_empty() && !e.children.iter().any(print)
+}
+
+/// The style of a drawing in braille.
+const DRAWING: &str = "brldisplay.";
+
+/// The style of a transcriber's note standing by itself.
+const NOTE: &str = "TranscriberNote.";
+
 /// What a block is.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Kind {
@@ -158,14 +184,38 @@ impl Writer {
                 k += cells;
                 continue;
             }
+            // The lines of a number line, a matrix or another drawing in braille.
+            let lines = if self.braille { 0 } else { all[k..].iter().take_while(|b| is_braille_line(b)).count() };
+            if lines > 0 {
+                self.drawing(&all[k..k + lines]);
+                k += lines;
+                continue;
+            }
             self.element(all[k], quote);
             k += 1;
         }
     }
 
+    /// Lines of braille, each from the first cell, its parts at the cells their tabs name.
+    fn drawing(&mut self, lines: &[&Element]) {
+        self.end_lists(0);
+        let _ = write!(self.out, "<{DRAWING}>");
+        for (n, line) in lines.iter().enumerate() {
+            let mut run = Run { drawing: true, ..Run::default() };
+            if n > 0 {
+                run.code("$<`");
+            }
+            self.run(line, &mut run);
+            self.out.push_str(&run.out);
+        }
+        let _ = writeln!(self.out, "</{DRAWING}>");
+    }
+
     fn element(&mut self, e: &Element, quote: bool) {
         match (local(&e.name), attr(e, "type")) {
             ("head", _) => {}
+            // The same table once more, laid out for the braille.
+            ("CONTAINER", "TABLE") if !self.braille && attr(e, "tableCopy") == "true" => {}
             ("CONTAINER", "TABLE") => self.table(e),
             ("CONTAINER", "BLOCKQUOTE") => self.children(e, true),
             ("BLOCK", "PAGE_NUM") => self.page(&clean(&e.text_without_braille())),
@@ -175,9 +225,23 @@ impl Writer {
     }
 
     fn block(&mut self, e: &Element, quote: bool) {
-        // A BrailleBlaster 2 page number, alone in its block.
-        if e.element_children().any(|t| attr(t, "type") == "pageind") {
-            return self.page(&clean(&e.text_without_braille()));
+        let holds = |c: &Node| matches!(c, Node::Element(k) if matches!(local(&k.name), "BLOCK" | "CONTAINER"));
+        if e.children.iter().any(holds) {
+            // Blocks inside a block: each by itself, and the text between them too.
+            for part in e.children.chunk_by(|a, b| !holds(a) && !holds(b)) {
+                match part {
+                    [Node::Element(k)] if holds(&part[0]) => self.element(k, quote),
+                    _ => self.block(&Element { name: e.name.clone(), attrs: e.attrs.clone(), children: part.to_vec() }, quote),
+                }
+            }
+            return;
+        }
+        // A page number alone in its block.
+        let mut numbers = Vec::new();
+        e.find_all(&is_page_number, &mut numbers);
+        let label: String = numbers.iter().map(|n| n.text_without_braille()).collect();
+        if !numbers.is_empty() && clean(&e.text_without_braille()) == clean(&label) {
+            return self.page(&clean(&label));
         }
         let level = |name: &str| attr(e, name).parse::<usize>().unwrap_or(0) + 1;
         let kind = kind_of_style(attr(e, "overrideStyle")).unwrap_or_else(|| match attr(e, "type") {
@@ -195,6 +259,10 @@ impl Writer {
             return self.item(level, &text);
         }
         self.end_lists(0);
+        if !self.braille && is_note(e) {
+            let _ = writeln!(self.out, "<{NOTE}>{text}</{NOTE}>");
+            return;
+        }
         let _ = match kind {
             Kind::Heading(n) => writeln!(self.out, "<h{n}>{text}</h{n}>"),
             Kind::Quote if self.braille => writeln!(self.out, "<blockquote class=\"blockquote\">{text}</blockquote>"),
@@ -273,7 +341,7 @@ impl Writer {
         for row in rows {
             self.out.push_str("<tr>");
             for cell in row {
-                let _ = write!(self.out, "<td>{}</td>", self.inline(cell));
+                let _ = write!(self.out, "<td>{}</td>", self.inline_in(cell, true));
             }
             self.out.push_str("</tr>");
         }
@@ -282,7 +350,12 @@ impl Writer {
 
     /// A block's text with its emphasis, white space made one space and cut at both ends.
     fn inline(&self, e: &Element) -> String {
-        let mut run = Run::default();
+        self.inline_in(e, false)
+    }
+
+    /// The same, in a table's cell or not.
+    fn inline_in(&self, e: &Element, cell: bool) -> String {
+        let mut run = Run { cell, note: is_note(e), ..Run::default() };
         self.run(e, &mut run);
         // The number of a poem's line follows it.
         for n in std::mem::take(&mut run.line_numbers) {
@@ -344,8 +417,29 @@ impl Writer {
                     self.run(e, run);
                 }
             }
-            ("INLINE", "LINE_BREAK") => run.tag("<br />"),
-            ("SPAN", "TAB") => run.text(" "),
+            ("INLINE", "LINE_BREAK") | ("tme", "spmathlinebr") => run.tag("<br />"),
+            // To the cell it names; in a table, a space.
+            ("SPAN", "TAB") | ("tme", "tab") => match attr(e, "tabValue").parse::<u16>() {
+                Ok(cell) if cell > 0 && !run.cell => run.code(&format!("$tab{cell}`")),
+                _ => run.text(" "),
+            },
+            _ if is_page_number(e) => {
+                let label = clean(&e.text_without_braille());
+                if !label.is_empty() {
+                    run.code("$es~ref.pg.no`");
+                    run.text(&label);
+                    run.code("$ee~ref.pg.no`");
+                }
+            }
+            // The letter of a preliminary page's number: BrailleBlaster's own page numbering.
+            ("tme", "pageTypeIndicator") => {}
+            ("tme", "lineNumber") => run.line_numbers.push(clean(&e.text_without_braille())),
+            // Each stands apart from the text beside it.
+            ("tme", "guideWord" | "pronunciation" | "tocpagenum") => {
+                run.text(" ");
+                self.run(e, run);
+                run.text(" ");
+            }
             ("SPAN", "PROSE_LINE_NUMBER") => {}
             ("SPAN", "POEM_LINE_NUMBER") => run.line_numbers.push(clean(&e.text_without_braille())),
             ("SPAN", "SUPERSCRIPT" | "NOTEREF") => self.wrapped(e, &["sup"], run),
@@ -358,6 +452,17 @@ impl Writer {
             ("INLINE" | "tme", _) => {
                 let emphasis = attr(e, "emphasis").to_ascii_uppercase();
                 let has = |a: &str| emphasis.split([' ', ',']).any(|w| w == a);
+                // Text that is braille already.
+                if has("NO_TRANSLATE") && !run.drawing {
+                    return self.coded(e, "$es~brlinline`$as-is`", "$compress`$ee~brlinline`", run);
+                }
+                // The note signs come from the block's own style in a note that stands by itself.
+                if has("TRANS_NOTE") && !run.note {
+                    return self.coded(e, "$es~TN-Embed`", "$ee~TN-Embed`", run);
+                }
+                if has("NO_CONTRACT") {
+                    return self.coded(e, "$g1`", "$g2`", run);
+                }
                 let mut tags = Vec::new();
                 if has("BOLD") {
                     tags.push("strong");
@@ -371,6 +476,19 @@ impl Writer {
                 self.wrapped(e, &tags, run);
             }
             _ => self.run(e, run),
+        }
+    }
+
+    /// The element's text between two of the program's codes; nothing when it has none.
+    fn coded(&self, e: &Element, before: &str, after: &str, run: &mut Run) {
+        let at = run.out.len();
+        run.code(before);
+        let start = run.out.len();
+        self.run(e, run);
+        if run.out.len() == start {
+            run.out.truncate(at);
+        } else {
+            run.code(after);
         }
     }
 
@@ -407,6 +525,12 @@ struct Run {
     out: String,
     /// The poem line numbers met.
     line_numbers: Vec<String>,
+    /// The text of a table's cell.
+    cell: bool,
+    /// The text of a transcriber's note.
+    note: bool,
+    /// A line of a drawing, whose style says that it is braille.
+    drawing: bool,
 }
 
 impl Run {
@@ -437,6 +561,11 @@ impl Run {
 
     fn tag(&mut self, tag: &str) {
         self.out.push_str(tag);
+    }
+
+    /// Codes of the program's own.
+    fn code(&mut self, codes: &str) {
+        let _ = write!(self.out, "<{0} is=\"{1}\" />", crate::xml_import::CODE, escaped(codes));
     }
 }
 
@@ -525,6 +654,30 @@ pub(crate) mod tests {
         ] {
             assert!(got.contains(part), "{part}\n---\n{got}");
         }
+    }
+
+    #[test]
+    fn numbers_notes_tabs_and_braille_inside_the_blocks() {
+        let html = |body: &str| print(format!("<bbdoc>{body}</bbdoc>").as_bytes()).unwrap().html.replace("<dtbook><book><bodymatter>\n", "").replace("</bodymatter></book></dtbook>", "");
+        let block = |inside: &str| html(&format!("<BLOCK type=\"DEFAULT\">{inside}</BLOCK>"));
+        // A page number by itself, and one inside a paragraph.
+        assert_eq!(block("\n <SPAN type=\"PAGE_NUM\">4</SPAN>\n"), "<pagenum>4</pagenum>\n");
+        assert_eq!(html("<block><tme type=\"text\">Text.</tme><tme type=\"pageind\">2</tme></block>"), "<p>Text.<bc-code is=\"$es~ref.pg.no`\" />2<bc-code is=\"$ee~ref.pg.no`\" /></p>\n");
+        // Blocks inside a block.
+        let boxed = "<CONTAINER type=\"BOX\"><BLOCK overrideStyle=\"Centered Heading\">Tip</BLOCK><BLOCK>Read.</BLOCK></CONTAINER>";
+        assert_eq!(block(&format!("Before{boxed}after")), "<p>Before</p>\n<h1>Tip</h1>\n<p>Read.</p>\n<p>after</p>\n");
+        // Braille as it is, and the tabs between its parts.
+        assert_eq!(block("<INLINE emphasis=\"NO_TRANSLATE\">,.&lt;a</INLINE><SPAN type=\"TAB\" tabValue=\"7\"/>b"), "<p><bc-code is=\"$es~brlinline`$as-is`\" />,.&lt;a<bc-code is=\"$compress`$ee~brlinline`\" /><bc-code is=\"$tab7`\" />b</p>\n");
+        let row = |a: &str, b: &str| format!("<BLOCK type=\"SPATIAL_MATH\"><INLINE emphasis=\"NO_TRANSLATE\">{a}</INLINE><SPAN type=\"TAB\" tabValue=\"4\"/><INLINE emphasis=\"NO_TRANSLATE\">{b}</INLINE></BLOCK>");
+        assert_eq!(html(&(row("#a", "#b") + &row("#c", "#d"))), "<brldisplay.>#a<bc-code is=\"$tab4`\" />#b<bc-code is=\"$&lt;`\" />#c<bc-code is=\"$tab4`\" />#d</brldisplay.>\n");
+        assert_eq!(block("In <INLINE emphasis=\"NO_CONTRACT\">GED</INLINE><INLINE emphasis=\"TRANS_NOTE\"></INLINE>"), "<p>In <bc-code is=\"$g1`\" />GED<bc-code is=\"$g2`\" /></p>\n");
+        // A note by itself has its style's signs only.
+        let note = "<INLINE emphasis=\"TRANS_NOTE\">Keyed.</INLINE>";
+        assert_eq!(block(note), "<p><bc-code is=\"$es~TN-Embed`\" />Keyed.<bc-code is=\"$ee~TN-Embed`\" /></p>\n");
+        assert_eq!(html(&format!("<BLOCK overrideStyle=\"TRNote\">{note}</BLOCK>")), "<TranscriberNote.>Keyed.</TranscriberNote.>\n");
+        // The table that is only the braille's layout stays out.
+        let table = |more: &str| format!("<CONTAINER type=\"TABLE\"{more}><CONTAINER type=\"TABLE_ROW\"><BLOCK>x</BLOCK></CONTAINER></CONTAINER>");
+        assert_eq!(html(&(table("") + &table(" tableCopy=\"true\""))), "<table><tr><td>x</td></tr></table>");
     }
 
     #[test]

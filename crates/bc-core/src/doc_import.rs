@@ -163,6 +163,10 @@ struct Writer<'a> {
 
 /// The internal text of a .doc file (UTF-8, codes as 0x1C name 0x1F), with the style map's text form.
 pub fn import(bytes: &[u8], map_text: &str, opt: &Options, formulas: &mut Text) -> Result<Vec<u8>, String> {
+    // A newer Office file with a password: Word, Excel and PowerPoint all put it into a compound file.
+    if crate::filekind::compound_names(bytes).iter().any(|n| n == "EncryptedPackage") {
+        return Err(crate::mark!("This file is protected by a password. Open it in its own program, remove the password, save it, and import it again.").into());
+    }
     if wordcraft_docbin::is_encrypted(bytes) {
         return Err(crate::mark!("This Word document is encrypted (password protected) and cannot be imported.").into());
     }

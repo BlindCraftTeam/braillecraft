@@ -162,7 +162,7 @@ pub fn import_file_names() -> Vec<String> {
 pub fn import_markdown(bytes: &[u8], options: &str, unknown: u8) -> Result<Imported, JsError> {
     let opt: bc_core::word::Options = serde_json::from_str(options).map_err(error)?;
     let got = bc_core::import_chain::run(bytes, &bc_core::import_chain::Recipe::Markdown(opt, unknown), &Fetched);
-    Ok(imported_of(got, false, false))
+    Ok(imported_of(got))
 }
 
 /// An EPUB book through the HTML recipe (its content documents joined in reading order first, plan line D6), with
@@ -171,7 +171,7 @@ pub fn import_markdown(bytes: &[u8], options: &str, unknown: u8) -> Result<Impor
 pub fn import_epub(bytes: &[u8], options: &str, unknown: u8) -> Result<Imported, JsError> {
     let opt: bc_core::word::Options = serde_json::from_str(options).map_err(error)?;
     let got = bc_core::import_chain::run(bytes, &bc_core::import_chain::Recipe::Epub(opt, unknown), &Fetched);
-    Ok(imported_of(got, false, false))
+    Ok(imported_of(got))
 }
 
 /// A PowerPoint presentation through the HTML recipe (its slides written as HTML first, plan line D8), with the
@@ -180,7 +180,7 @@ pub fn import_epub(bytes: &[u8], options: &str, unknown: u8) -> Result<Imported,
 pub fn import_pptx(bytes: &[u8], options: &str, unknown: u8) -> Result<Imported, JsError> {
     let opt: bc_core::word::Options = serde_json::from_str(options).map_err(error)?;
     let got = bc_core::import_chain::run(bytes, &bc_core::import_chain::Recipe::Pptx(opt, unknown), &Fetched);
-    Ok(imported_of(got, false, false))
+    Ok(imported_of(got))
 }
 
 /// An InDesign document through the HTML recipe (its stories written as HTML first, plan line D13), with the settings
@@ -189,7 +189,7 @@ pub fn import_pptx(bytes: &[u8], options: &str, unknown: u8) -> Result<Imported,
 pub fn import_idml(bytes: &[u8], options: &str, unknown: u8) -> Result<Imported, JsError> {
     let opt: bc_core::word::Options = serde_json::from_str(options).map_err(error)?;
     let got = bc_core::import_chain::run(bytes, &bc_core::import_chain::Recipe::Idml(opt, unknown), &Fetched);
-    Ok(imported_of(got, false, false))
+    Ok(imported_of(got))
 }
 
 /// An eBraille package read back as a braille document's text (plan lines D6 and A19): the Word importer's settings
@@ -199,7 +199,7 @@ pub fn import_idml(bytes: &[u8], options: &str, unknown: u8) -> Result<Imported,
 pub fn import_ebraille(bytes: &[u8], options: &str) -> Result<Imported, JsError> {
     let opt: bc_core::word::Options = serde_json::from_str(options).map_err(error)?;
     let got = bc_core::import_chain::run(bytes, &bc_core::import_chain::Recipe::Ebraille(opt), &Fetched);
-    Ok(imported_of(got, false, false))
+    Ok(imported_of(got))
 }
 
 /// An HTML or SGML file through the HTML recipe, with the settings import_markdown takes.
@@ -207,7 +207,7 @@ pub fn import_ebraille(bytes: &[u8], options: &str) -> Result<Imported, JsError>
 pub fn import_html(bytes: &[u8], options: &str, unknown: u8) -> Result<Imported, JsError> {
     let opt: bc_core::word::Options = serde_json::from_str(options).map_err(error)?;
     let got = bc_core::import_chain::run(bytes, &bc_core::import_chain::Recipe::Html(opt, unknown), &Fetched);
-    Ok(imported_of(got, false, false))
+    Ok(imported_of(got))
 }
 
 /// An OpenDocument, Excel, other spreadsheet, DAISY, BrailleBlaster, HWP or LaTeX file (`kind` "OpenDocument", "Xlsx",
@@ -238,7 +238,12 @@ pub fn import_xml(bytes: &[u8], kind: &str, options: &str, unknown: u8) -> Resul
         "Tex" => Recipe::tex(bytes, opt, unknown),
         other => return Err(JsError::new(&format!("not an XML import kind: {other}"))),
     };
-    Ok(imported_of(bc_core::import_chain::run(bytes, &recipe, &Fetched), false, false))
+    let mut got = bc_core::import_chain::run(bytes, &recipe, &Fetched);
+    if kind == "Tex" {
+        // The page has one file: a message names the parts that stand in others.
+        got.errors.extend(bc_core::latex::joined(bytes, "", &|_| None).1);
+    }
+    Ok(imported_of(got))
 }
 
 /// The Word style map a template text names (its "word:mws" pseudo-style), as a program data file name.
@@ -254,7 +259,7 @@ pub fn word_map_name(template_text: &str) -> String {
 pub fn import_docx(bytes: &[u8], options: &str, map: &str, unknown: u8) -> Result<Imported, JsError> {
     let opt: bc_core::word::Options = serde_json::from_str(options).map_err(error)?;
     let got = bc_core::import_chain::run(bytes, &bc_core::import_chain::Recipe::Docx(opt, map.to_string(), unknown), &Fetched);
-    Ok(imported_of(got, false, false))
+    Ok(imported_of(got))
 }
 
 /// A Word 6 to 2003 document (.doc) through its recipe (spec B20), with the settings import_docx takes.
@@ -262,7 +267,7 @@ pub fn import_docx(bytes: &[u8], options: &str, map: &str, unknown: u8) -> Resul
 pub fn import_doc(bytes: &[u8], options: &str, map: &str, unknown: u8) -> Result<Imported, JsError> {
     let opt: bc_core::word::Options = serde_json::from_str(options).map_err(error)?;
     let got = bc_core::import_chain::run(bytes, &bc_core::import_chain::Recipe::Doc(opt, map.to_string(), unknown), &Fetched);
-    Ok(imported_of(got, false, false))
+    Ok(imported_of(got))
 }
 
 /// An RTF file through the .doc import's writer and the Word recipe's steps (plan line D7), with the settings
@@ -271,7 +276,7 @@ pub fn import_doc(bytes: &[u8], options: &str, map: &str, unknown: u8) -> Result
 pub fn import_rtf(bytes: &[u8], options: &str, map: &str, unknown: u8) -> Result<Imported, JsError> {
     let opt: bc_core::word::Options = serde_json::from_str(options).map_err(error)?;
     let got = bc_core::import_chain::run(bytes, &bc_core::import_chain::Recipe::Rtf(opt, map.to_string(), unknown), &Fetched);
-    Ok(imported_of(got, false, false))
+    Ok(imported_of(got))
 }
 
 /// A Pages 2009 document through its recipe (spec B25), with the settings import_docx takes.
@@ -279,7 +284,7 @@ pub fn import_rtf(bytes: &[u8], options: &str, map: &str, unknown: u8) -> Result
 pub fn import_pages(bytes: &[u8], options: &str, map: &str, unknown: u8) -> Result<Imported, JsError> {
     let opt: bc_core::word::Options = serde_json::from_str(options).map_err(error)?;
     let got = bc_core::import_chain::run(bytes, &bc_core::import_chain::Recipe::Pages(opt, map.to_string(), unknown), &Fetched);
-    Ok(imported_of(got, false, false))
+    Ok(imported_of(got))
 }
 
 /// A WordPerfect document through its recipe (spec B26): the WordPerfect Importer's settings as JSON of
@@ -289,7 +294,7 @@ pub fn import_wordperfect(bytes: &[u8], wordperfect: &str, options: &str) -> Res
     let wp: bc_core::wp_import::Options = serde_json::from_str(wordperfect).map_err(error)?;
     let opt: bc_core::word::Options = serde_json::from_str(options).map_err(error)?;
     let got = bc_core::import_chain::run(bytes, &bc_core::import_chain::Recipe::WordPerfect(wp, opt), &Fetched);
-    Ok(imported_of(got, false, false))
+    Ok(imported_of(got))
 }
 
 /// A file the import chains read (a name from `import_file_names`, without its folder) and its bytes.
@@ -441,7 +446,6 @@ pub struct Imported {
     running: String,
     errors: String,
     long_page: bool,
-    wide_line: bool,
     /// The kind the file asked for: 1 braille, 0 print, -1 nothing (import_chain::forced_kind).
     forced_braille: i8,
     /// The file's metadata for the document's eBraille metadata (JSON of bc_core::ebraille::Metadata; empty when the
@@ -453,7 +457,7 @@ pub struct Imported {
 }
 
 /// The chain's result for the page, the forced-kind step applied to the running text.
-fn imported_of(got: bc_core::import_chain::Imported, long_page: bool, wide_line: bool) -> Imported {
+fn imported_of(got: bc_core::import_chain::Imported) -> Imported {
     let mut running = bc_core::internal::decode(&got.text);
     let forced_braille = match bc_core::import_chain::forced_kind(&mut running) {
         Some(true) => 1,
@@ -461,7 +465,7 @@ fn imported_of(got: bc_core::import_chain::Imported, long_page: bool, wide_line:
         None => -1,
     };
     let metadata = got.metadata.as_ref().and_then(|m| serde_json::to_string(m).ok()).unwrap_or_default();
-    Imported { running, errors: got.errors.join("\n"), long_page, wide_line, forced_braille, metadata, back_table: got.back_table.unwrap_or_default().to_string() }
+    Imported { running, errors: got.errors.join("\n"), long_page: got.warnings.long_page, forced_braille, metadata, back_table: got.back_table.unwrap_or_default().to_string() }
 }
 
 #[wasm_bindgen]
@@ -497,11 +501,6 @@ impl Imported {
     pub fn long_page(&self) -> bool {
         self.long_page
     }
-    /// A formatted braille line had more cells than the importer's cells per line.
-    #[wasm_bindgen(getter)]
-    pub fn wide_line(&self) -> bool {
-        self.wide_line
-    }
 }
 
 /// The formatted braille importer's settings as import_file takes them.
@@ -526,8 +525,7 @@ fn braide_settings(braide: &[i32]) -> bc_core::braide::Settings {
 pub fn import_bbx_braille(bytes: &[u8], options: &str, braide: Vec<i32>) -> Result<Imported, JsError> {
     let opt: bc_core::word::Options = serde_json::from_str(options).map_err(error)?;
     let got = bc_core::import_chain::run(bytes, &bc_core::import_chain::Recipe::BbxBraille(opt, braide_settings(&braide)), &Fetched);
-    let (long_page, wide_line) = (got.warnings.long_page, got.warnings.wide_line);
-    Ok(imported_of(got, long_page, wide_line))
+    Ok(imported_of(got))
 }
 
 /// Whether the file is text in Unicode braille patterns, which import_file reads whatever the braille encoding.
@@ -560,8 +558,7 @@ pub fn import_file(bytes: &[u8], kind: &str, options: &str, code_page: &str, unk
         _ => return Err(JsError::new(bc_core::filekind::UNSUPPORTED)),
     };
     let out = bc_core::import_chain::run(bytes, &recipe, &Fetched);
-    let (long_page, wide_line) = (out.warnings.long_page, out.warnings.wide_line);
-    Ok(imported_of(out, long_page, wide_line))
+    Ok(imported_of(out))
 }
 
 /// The program's version, for the About box.
@@ -989,7 +986,7 @@ pub fn watch_for_crash(build: &str) {
 pub fn import_pdf_text(text: &str, options: &str, unknown: u8) -> Result<Imported, JsError> {
     let opt: bc_core::word::Options = serde_json::from_str(options).map_err(error)?;
     let got = bc_core::import_chain::run(text.as_bytes(), &bc_core::import_chain::Recipe::Pdf(opt, unknown), &Fetched);
-    Ok(imported_of(got, false, false))
+    Ok(imported_of(got))
 }
 
 /// A PDF read (bc_core::pdf_import, the PDF front end) as JSON: `text`, what import_pdf_text takes, and

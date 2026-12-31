@@ -12,11 +12,13 @@ pub fn is_mathml(bytes: &[u8]) -> bool {
 
 /// The name of a markup file's first element, without its prefix.
 pub(crate) fn first_element(bytes: &[u8]) -> Option<String> {
-    let head = String::from_utf8_lossy(&bytes[..bytes.len().min(4096)]);
+    let head = String::from_utf8_lossy(&bytes[..bytes.len().min(16384)]);
     let mut rest = head.trim_start_matches('\u{feff}').trim_start();
-    // The XML declaration, comments and the document type come first.
+    // The XML declaration, comments and the document type, with what it declares in brackets, come first.
     while let Some(end) = [("<?", "?>"), ("<!--", "-->"), ("<!", ">")].iter().find(|(open, _)| rest.starts_with(open)).map(|(_, close)| *close) {
-        let at = rest.find(end)?;
+        let declared = rest.starts_with("<!DOCTYPE").then(|| rest.find('[').filter(|&open| rest[..open].find('>').is_none())).flatten();
+        let from = declared.and_then(|open| rest[open..].match_indices(']').map(|(k, _)| open + k + 1).find(|&k| rest[k..].trim_start().starts_with('>'))).unwrap_or(0);
+        let at = from + rest[from..].find(end)?;
         rest = rest[at + end.len()..].trim_start();
     }
     let name = rest.strip_prefix('<')?;
@@ -281,7 +283,23 @@ fn parts<const N: usize>(e: &Element) -> [String; N] {
 fn argument(e: &Element) -> String {
     let mut items = Vec::new();
     flatten(e, &mut items);
-    row(&items).trim().to_string()
+    trimmed(&row(&items)).to_string()
+}
+
+/// The source without room at its ends; a backslash keeps the space it needs.
+fn trimmed(source: &str) -> &str {
+    let mut s = source.trim_start();
+    while let Some(rest) = s.strip_prefix("\\ ") {
+        s = rest.trim_start();
+    }
+    loop {
+        s = s.trim_end();
+        match s.strip_suffix('\\') {
+            // The space after it is the room it stands for.
+            Some(rest) if !rest.ends_with('\\') => s = rest,
+            _ => return s,
+        }
+    }
 }
 
 /// What a script stands at: braces round more than one sign.
@@ -424,6 +442,8 @@ fn characters(text: &str, variant: &str, out: &mut String) {
             '⋀' => "\\bigwedge ",
             '⟨' | '〈' => "\\langle ",
             '⟩' | '〉' => "\\rangle ",
+            '〚' => "⟦",
+            '〛' => "⟧",
             ch if ch.is_whitespace() => "\\ ",
             _ => ch.encode_utf8(&mut same),
         };
@@ -436,7 +456,10 @@ fn characters(text: &str, variant: &str, out: &mut String) {
 
 /// Words in a formula: \text round what it takes, the signs LaTeX reads as its own beside it.
 fn words(text: &str, out: &mut String) {
-    let text: String = text.split_inclusive(char::is_whitespace).flat_map(|w| w.trim_end_matches(char::is_whitespace).chars().chain(w.ends_with(char::is_whitespace).then_some(' '))).collect();
+    let mut text: String = text.chars().map(|c| if c.is_whitespace() { ' ' } else { c }).collect();
+    while text.contains("  ") {
+        text = text.replace("  ", " ");
+    }
     let mut plain = String::new();
     let flush = |plain: &mut String, out: &mut String| {
         if !plain.is_empty() {
@@ -467,8 +490,8 @@ fn accent(sign: &str, over: bool, one: bool) -> Option<&'static str> {
     if !over {
         return Some(match sign {
             "_" | "‾" | "¯" | "ˉ" | "\u{332}" | "―" | "─" => "underline",
-            "⏟" => "underbrace",
-            "⎵" => "underbracket",
+            "⏟" | "︸" => "underbrace",
+            "⎵" | "︺" | "﹈" => "underbracket",
             _ => return None,
         });
     }
@@ -486,8 +509,8 @@ fn accent(sign: &str, over: bool, one: bool) -> Option<&'static str> {
         (".." | "¨" | "\u{308}", _) => "ddot",
         ("ˇ" | "\u{30c}", _) => "check",
         ("˘" | "\u{306}", _) => "breve",
-        ("⏞", _) => "overbrace",
-        ("⎴", _) => "overbracket",
+        ("⏞" | "︷", _) => "overbrace",
+        ("⎴" | "︹" | "﹇", _) => "overbracket",
         _ => return None,
     })
 }
@@ -522,6 +545,14 @@ fn written(e: &Element, out: &mut String) {
         }
         // A sign of the formula written as text is still one.
         "mtext" if !e.text().trim().is_empty() && e.text().trim().chars().all(|c| "=≠<>≤≥≈≡∼+−±×÷∈→←⇒⇔".contains(c)) => characters(e.text().trim(), "", out),
+        // Room written as text; a thin space means nothing in braille.
+        "mtext" if !e.text().is_empty() && e.text().chars().all(char::is_whitespace) => {
+            // Between words it still parts them.
+            let after_words = out.rfind("\\text{").is_some_and(|at| out[at..].find('}') == Some(out.len() - at - 1));
+            if after_words || !e.text().chars().all(|c| "\u{2006}\u{2008}\u{2009}\u{200a}\u{202f}\u{205f}".contains(c)) {
+                out.push_str("\\ ");
+            }
+        }
         "mtext" => words(&e.text(), out),
         "ms" => words(&format!("“{}”", e.text()), out),
         "mglyph" => words(attr(e, "alt"), out),
@@ -532,12 +563,12 @@ fn written(e: &Element, out: &mut String) {
                 out.push_str(if width.starts_with('0') || width.starts_with('.') { "\\ " } else { "\\quad " });
             }
         }
-        "mstyle" => out.push_str(&format!("\\{}{{{}}}", face(attr(e, "mathvariant")), row(&flat(e)).trim())),
+        "mstyle" => out.push_str(&format!("\\{}{{{}}}", face(attr(e, "mathvariant")), trimmed(&row(&flat(e))))),
         "mfrac" => {
             let [a, b] = parts(e);
             out.push_str(&if is_stack(e) { format!("{{{a} \\atop {b}}}") } else { format!("\\frac{{{a}}}{{{b}}}") });
         }
-        "msqrt" => out.push_str(&format!("\\sqrt{{{}}}", row(&flat(e)).trim())),
+        "msqrt" => out.push_str(&format!("\\sqrt{{{}}}", trimmed(&row(&flat(e))))),
         "mroot" => {
             let [a, n] = parts(e);
             out.push_str(&if n.is_empty() { format!("\\sqrt{{{a}}}") } else { format!("\\sqrt[{{{n}}}]{{{a}}}") });
@@ -576,6 +607,14 @@ fn written(e: &Element, out: &mut String) {
                 if note.is_empty() {
                     continue;
                 }
+                // Dots over or under, three and four of which have no letter of their own.
+                let note = match sign.as_str() {
+                    "\u{20db}" => "⋅⋅⋅".into(),
+                    "\u{20dc}" => "⋅⋅⋅⋅".into(),
+                    "˙" if !over => ".".into(),
+                    "¨" if !over => "..".into(),
+                    _ => note,
+                };
                 made = match accent(&sign, over, one) {
                     Some(command) => format!("\\{command}{{{made}}}"),
                     None => format!("\\{}{{{note}}}{{{made}}}", if over { "overset" } else { "underset" }),
@@ -634,7 +673,7 @@ fn written(e: &Element, out: &mut String) {
             out.push_str(&close);
         }
         "menclose" => {
-            let inner = row(&flat(e)).trim().to_string();
+            let inner = trimmed(&row(&flat(e))).to_string();
             let notation = e.attr("notation").unwrap_or("longdiv");
             let has = |n: &str| notation.split_whitespace().any(|w| w == n);
             out.push_str(&if has("radical") {
@@ -1297,6 +1336,9 @@ mod tests {
             ("<mmultiscripts><mi>C</mi><mn>1</mn><none/><mprescripts/><mn>6</mn><mn>14</mn></mmultiscripts>", "{}_{6}^{14}C_{1}"),
             ("<mi>𝐱</mi><mi>ℝ</mi><mi>𝛼</mi><mn>𝟙</mn>", "\\mathbf{x}\\mathbb{R}α\\mathbb{1}"),
             ("<mtext>5% off</mtext>", "\\text{5}\\%\\text{ off}"),
+            ("<msup><mi>x</mi><mtext>\u{a0}</mtext></msup><mrow><mi>a</mi><mspace width=\"1em\"/></mrow><mo>〚</mo>", "xa\\quad ⟦"),
+            ("<mover><mi>a</mi><mo>︷</mo></mover><mover><mi>x</mi><mo>\u{20db}</mo></mover><munder><mi>x</mi><mo>¨</mo></munder>", "\\overbrace{a}\\overset{⋅⋅⋅}{x}\\underset{..}{x}"),
+            ("<mtext>subject</mtext><mtext>\u{2009}</mtext><mtext>to\u{a0}</mtext><mtext>\u{2009}</mtext><mi>y</mi><mtext>\u{2009}</mtext><mo>=</mo>", "\\text{subject}\\ \\text{to }\\ y="),
             ("<mphantom><mi>x</mi></mphantom><semantics><mi>y</mi><annotation>z</annotation></semantics>", "y"),
         ] {
             assert_eq!(of(mathml), latex, "{mathml}");

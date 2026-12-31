@@ -618,6 +618,8 @@ struct Book<'a> {
     shared: Vec<String>,
     xfs: Vec<Element>,
     formats: Vec<(String, String)>,
+    /// The workbook counts its dates from 1904.
+    from_1904: bool,
     ns: Ns,
 }
 
@@ -638,7 +640,8 @@ pub fn excel(bytes: &[u8]) -> Result<Element, String> {
         .map(|f| f.element_children().map(|n| (n.attr("numFmtId").unwrap_or("").to_string(), n.attr("formatCode").unwrap_or("").to_string())).collect())
         .unwrap_or_default();
     let rels = docx::xml_part(&parts, "xl/_rels/workbook.xml.rels")?;
-    let mut book = Book { parts: &parts, rels, shared, xfs, formats, ns: Ns::default() };
+    let from_1904 = child(&workbook, "workbookPr").is_some_and(|p| matches!(p.attr("date1904"), Some("1" | "true")));
+    let mut book = Book { parts: &parts, rels, shared, xfs, formats, from_1904, ns: Ns::default() };
     let mut root = Element::default();
     book.walk(&workbook, &mut root.children);
     Ok(root)
@@ -731,10 +734,12 @@ impl Book<'_> {
                     cell.attrs.push(("r".into(), e.attr("r").unwrap_or("").to_string()));
                     // xf[@s + 1]: no s, no style.
                     let id = e.attr("s").and_then(|s| s.trim().parse::<usize>().ok()).and_then(|s| self.xfs.get(s)).and_then(|xf| xf.attr("numFmtId")).unwrap_or("0");
-                    if e.attr("t").is_none() && id.trim().parse::<f64>().is_ok_and(|n| n > 0.0) {
-                        let format = self.formats.iter().find(|f| f.0 == id).map(|f| f.1.clone()).unwrap_or_default();
-                        cell.attrs.push(("format".into(), format));
-                        cell.attrs.push(("num".into(), v));
+                    if matches!(e.attr("t"), None | Some("n")) {
+                        let own = self.formats.iter().find(|f| f.0 == id).map(|f| f.1.as_str());
+                        let format = own.or_else(|| id.trim().parse().ok().and_then(craft_sheet::builtin_format)).unwrap_or_default();
+                        cell.children.push(Node::Text(excel_number(&v, format, self.from_1904)));
+                    } else if e.attr("t") == Some("b") {
+                        cell.children.push(Node::Text(if v.trim() == "1" { "TRUE" } else { "FALSE" }.into()));
                     } else if e.attr("t") == Some("s") {
                         let n = v.trim().parse::<usize>().ok();
                         cell.children.push(Node::Text(n.and_then(|n| self.shared.get(n)).cloned().unwrap_or_default()));
@@ -779,282 +784,29 @@ fn date_for(month_first: bool) -> &'static str {
     if month_first { "m/d/yyyy" } else { "yyyy-m-d" }
 }
 
-/// A cell's number in its format (excelNumFormatter, spec B23): the format section by the value's sign, then the
-/// format's digit, date, time and literal parts.
-pub fn excel_number(value: &str, format: &str) -> String {
-    let format = if format.is_empty() { default_date().to_string() } else { section(value, format).replace("&quot;", "\"") };
-    let v = leading_number(value);
-    render(value.trim(), v, &format)
+/// A cell's number as the spreadsheet shows it in its number format (craft-drawingml's formatter): percent, exponents,
+/// fractions, currency, conditions, dates counted from 1900 or 1904. BrailleCraft's own: the importer this follows (spec
+/// B23) knew only plain numbers and dates, and wrote 25% as 0%.
+pub fn excel_number(value: &str, format: &str, from_1904: bool) -> String {
+    let Ok(v) = value.trim().parse::<f64>() else { return value.to_string() };
+    let format = format.trim();
+    if format.is_empty() || format == "@" || format.eq_ignore_ascii_case("General") {
+        return general_number(v);
+    }
+    let (date, minutes) = (craft_sheet::builtin_format(14).unwrap_or_default(), craft_sheet::builtin_format(22).unwrap_or_default());
+    // The two built-in formats that follow the locale's short date.
+    let local = |date: &str| if format == date { default_date().to_string() } else { format!("{} h:mm", default_date()) };
+    let format = if format == date || format == minutes { local(date) } else { format.to_string() };
+    craft_drawingml::numfmt::format_dated(&format, v, None, from_1904)
 }
 
-/// atof: the number at the start of the text (0 when there is none).
-fn leading_number(s: &str) -> f64 {
-    let s = s.trim_start();
-    let end = s.char_indices().take_while(|&(i, c)| c.is_ascii_digit() || c == '.' || ((c == '-' || c == '+') && (i == 0 || s[..i].ends_with(['e', 'E']))) || c == 'e' || c == 'E').last().map_or(0, |(i, c)| i + c.len_utf8());
-    (0..=end).rev().find_map(|k| s[..k].parse::<f64>().ok()).unwrap_or(0.0)
-}
-
-/// The format's section for the value: positive 0, negative 1, zero 2 (3 when the value's text does not start
-/// with '0'); one section is used for all, two sections choose by the low bit; an empty section gives the whole
-/// format. The ';' of an entity does not split.
-fn section(value: &str, format: &str) -> String {
-    let v = leading_number(value);
-    let index = if v > 0.0 {
-        0
-    } else if v < 0.0 {
-        1
-    } else if value.trim_start().starts_with('0') {
-        2
-    } else {
-        3
-    };
-    let mut parts = Vec::new();
-    let mut start = 0;
-    let mut entity = false;
-    for (i, c) in format.char_indices() {
-        match c {
-            '&' => entity = true,
-            ';' if entity => entity = false,
-            ';' => {
-                parts.push(&format[start..i]);
-                start = i + 1;
-            }
-            _ => {}
-        }
+/// A number in the General format, but a whole number up to 15 digits keeps them all, where a spreadsheet's narrow column
+/// shows an exponent (BrailleCraft's choice).
+fn general_number(v: f64) -> String {
+    if v.fract() == 0.0 && v.abs() < 1e15 {
+        return format!("{}", v as i64);
     }
-    parts.push(&format[start..]);
-    let chosen = match parts.len() {
-        1 => parts[0],
-        2 => parts[index & 1],
-        // INFERENCE: three sections and the fourth case (undefined in the format's rules): the whole format.
-        _ => parts.get(index).copied().unwrap_or(format),
-    };
-    if chosen.is_empty() { format.to_string() } else { chosen.to_string() }
-}
-
-/// The value's digits rounded half up to `decimals` places on its decimal text (no floating point), after
-/// division by 1000 `thousands` times: (negative, integer digits, fraction digits).
-fn digits(text: &str, v: f64, decimals: usize, thousands: usize) -> (bool, String, String) {
-    let plain = if text.contains(['e', 'E']) || text.parse::<f64>().is_err() { format!("{v}") } else { text.to_string() };
-    let negative = plain.starts_with('-');
-    let plain = plain.trim_start_matches(['-', '+']);
-    let (int, frac) = plain.split_once('.').unwrap_or((plain, ""));
-    let mut all: Vec<u8> = format!("{}{}", "0".repeat(3 * thousands), int).bytes().chain(frac.bytes()).map(|b| b - b'0').collect();
-    let point = all.len() - frac.len() - 3 * thousands;
-    let keep = point + decimals;
-    if all.len() > keep {
-        let up = all[keep] >= 5;
-        all.truncate(keep);
-        if up {
-            let mut k = keep;
-            loop {
-                if k == 0 {
-                    all.insert(0, 1);
-                    break;
-                }
-                k -= 1;
-                if all[k] == 9 {
-                    all[k] = 0;
-                } else {
-                    all[k] += 1;
-                    break;
-                }
-            }
-        }
-    }
-    all.resize(all.len().max(keep), 0);
-    let split = all.len() - decimals;
-    let s = |d: &[u8]| d.iter().map(|b| (b + b'0') as char).collect::<String>();
-    let int = s(&all[..split]).trim_start_matches('0').to_string();
-    (negative, int, s(&all[split..]))
-}
-
-fn render(text: &str, v: f64, format: &str) -> String {
-    const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-    const DAYS: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-    // The date and time of the serial number: day 1 is 1900-01-01, every fourth year a leap year (so 1900 has a
-    // 29 February, serial 60).
-    let serial = v.floor() as i64;
-    let seconds = ((v - v.floor()) * 86400.0) as i64;
-    let (mut y, mut d) = (1900i64, serial - 1);
-    let leap = |y: i64| y % 4 == 0;
-    while d >= if leap(y) { 366 } else { 365 } {
-        d -= if leap(y) { 366 } else { 365 };
-        y += 1;
-    }
-    let lengths = [31, if leap(y) { 29 } else { 28 }, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-    let mut month = 0;
-    while month < 11 && d >= lengths[month] {
-        d -= lengths[month];
-        month += 1;
-    }
-    let (day, weekday) = (d + 1, ((serial - 1).rem_euclid(7)) as usize);
-    let ampm = format.contains("AM/PM") || format.contains("A/P");
-    let hour24 = seconds / 3600;
-    let hour = if ampm { if hour24 % 12 == 0 { 12 } else { hour24 % 12 } } else { hour24 % 24 };
-    let f: Vec<char> = format.chars().collect();
-    let at = |k: usize, s: &str| s.chars().enumerate().all(|(j, c)| f.get(k + j) == Some(&c));
-    let run = |k: usize, c: char| f[k..].iter().take_while(|&&x| x == c).count();
-    let mut out = String::new();
-    let mut k = 0;
-    let mut after_hour = false;
-    let mut dated = false;
-    let mut number_done = false;
-    while k < f.len() {
-        let c = f[k];
-        match c {
-            '"' => {
-                let end = f[k + 1..].iter().position(|&x| x == '"').map_or(f.len(), |p| k + 1 + p);
-                out.extend(&f[k + 1..end]);
-                k = end + 1;
-                continue;
-            }
-            '\\' => {
-                if let Some(&x) = f.get(k + 1) {
-                    out.push(x);
-                }
-                k += 2;
-                continue;
-            }
-            '[' => {
-                k = f[k..].iter().position(|&x| x == ']').map_or(f.len(), |p| k + p + 1);
-                continue;
-            }
-            '*' | '_' => {
-                k += 2;
-                continue;
-            }
-            '#' | '0' | '.' if !number_done && (c != '.' || matches!(f.get(k + 1), Some('0' | '#'))) => {
-                let mut int = String::new();
-                while k < f.len() && matches!(f[k], '#' | '0' | ',') {
-                    int.push(f[k]);
-                    k += 1;
-                }
-                let mut decimals = 0;
-                let mut point = false;
-                if f.get(k) == Some(&'.') {
-                    point = true;
-                    k += 1;
-                    while k < f.len() && matches!(f[k], '#' | '0') {
-                        decimals += usize::from(f[k] == '0');
-                        k += 1;
-                    }
-                }
-                let mut thousands = int.len() - int.trim_end_matches(',').len();
-                while f.get(k) == Some(&',') {
-                    thousands += 1;
-                    k += 1;
-                }
-                let int_pattern = int.trim_end_matches(',');
-                let zeros = int_pattern.matches('0').count();
-                let (neg, mut whole, frac) = digits(text, v, decimals, thousands);
-                if whole.len() < zeros {
-                    whole = format!("{}{whole}", "0".repeat(zeros - whole.len()));
-                }
-                if int_pattern.contains(',') {
-                    let b = whole.as_bytes();
-                    whole = b.iter().enumerate().fold(String::new(), |mut s, (i, &d)| {
-                        if i > 0 && (b.len() - i) % 3 == 0 {
-                            s.push(',');
-                        }
-                        s.push(d as char);
-                        s
-                    });
-                }
-                // A '-' goes in front even when the negative section was chosen.
-                if neg && (!whole.is_empty() || !frac.is_empty()) {
-                    out.push('-');
-                }
-                out.push_str(&whole);
-                if point && decimals > 0 {
-                    out.push('.');
-                    out.push_str(&frac);
-                }
-                // shortcut: exponents (E+, E-) and a second digit run are not formatted; upgrade if a workbook
-                // needs them.
-                number_done = true;
-                continue;
-            }
-            'y' if run(k, 'y') >= 2 => {
-                let n = run(k, 'y');
-                out.push_str(&if n >= 4 { format!("{y:04}") } else { format!("{:02}", y % 100) });
-                k += n;
-                dated = true;
-                continue;
-            }
-            'm' => {
-                let n = run(k, 'm');
-                if after_hour && n <= 2 {
-                    let m = (seconds / 60) % 60;
-                    out.push_str(&if n == 2 { format!("{m:02}") } else { m.to_string() });
-                } else {
-                    let name = MONTHS[month];
-                    out.push_str(&match n {
-                        1 => (month + 1).to_string(),
-                        2 => format!("{:02}", month + 1),
-                        3 => name[..3].to_string(),
-                        4 => name.to_string(),
-                        _ => name[..1].to_string(),
-                    });
-                }
-                after_hour = false;
-                k += n;
-                dated = true;
-                continue;
-            }
-            'd' => {
-                let n = run(k, 'd');
-                out.push_str(&match n {
-                    1 => day.to_string(),
-                    2 => format!("{day:02}"),
-                    3 => DAYS[weekday][..3].to_string(),
-                    _ => DAYS[weekday].to_string(),
-                });
-                k += n;
-                dated = true;
-                continue;
-            }
-            'h' => {
-                let n = run(k, 'h');
-                out.push_str(&if n >= 2 { format!("{hour:02}") } else { hour.to_string() });
-                k += n;
-                after_hour = true;
-                dated = true;
-                continue;
-            }
-            's' => {
-                let n = run(k, 's');
-                let s = seconds % 60;
-                out.push_str(&if n >= 2 { format!("{s:02}") } else { s.to_string() });
-                k += n;
-                dated = true;
-                continue;
-            }
-            'A' if at(k, "AM/PM") => {
-                out.push_str(if hour24 < 12 { "AM" } else { "PM" });
-                k += 5;
-                continue;
-            }
-            'A' if at(k, "A/P") => {
-                out.push(if hour24 < 12 { 'A' } else { 'P' });
-                k += 3;
-                continue;
-            }
-            // A slash is kept after a date part or at the start; elsewhere (a fraction) it gives nothing.
-            '/' => {
-                if dated || k == 0 {
-                    out.push('/');
-                }
-            }
-            ':' => out.push(':'),
-            c => {
-                after_hour = false;
-                out.push(c);
-            }
-        }
-        k += 1;
-    }
-    out
+    craft_drawingml::numfmt::format("General", v, None)
 }
 
 // ------------------------------------------------------------------ daisy.xsl
@@ -1108,6 +860,9 @@ fn begin(e: &mut Element, words: &str) {
         _ => e.children.insert(0, Node::Text(words.to_string())),
     }
 }
+
+/// The element `daisy` puts the codes of its attribute `is` for ($ and ` their marks).
+pub(crate) const CODE: &str = "bc-code";
 
 /// The DAISY stylesheet (daisy.xsl, spec B24) over a DTBook text: the tree the tag processor reads, under an unnamed
 /// root, its formulas apart in `text`, as the program's own MathML step lost a fraction's line. The stylesheet's no-namespace templates match only elements in no
@@ -1174,6 +929,8 @@ impl Daisy {
                     out.push(with("note", vec![Node::Text(alt.to_string())]));
                 }
             }
+            // The program's own codes, which `bbx::print` writes.
+            ("", CODE) => out.push(Node::Pi(e.attr("is").unwrap_or_default().to_string())),
             (DTBOOK, "th") => self.copy(e, false, out),
             ("", "th") | ("", "td") => {
                 if before.iter().any(|s| self.is(s, "", &l)) {
@@ -1335,8 +1092,7 @@ mod tests {
     #[test]
     fn excel_dates_take_the_locale_short_date() {
         assert!(month_first_locale("en_US.UTF-8") && month_first_locale("en-PH") && !month_first_locale("en_GB") && !month_first_locale("de-DE") && !month_first_locale("C"));
-        assert_eq!(render("45000", 45000.0, date_for(true)), "3/15/2023");
-        assert_eq!(render("45000", 45000.0, date_for(false)), "2023-3-15");
+        assert_eq!((date_for(true), date_for(false)), ("m/d/yyyy", "yyyy-m-d"));
     }
 
     /// The text of a tree, a tab element as a tab.
@@ -1377,14 +1133,46 @@ mod tests {
 
     #[test]
     fn excel_numbers_take_their_formats() {
-        assert_eq!(excel_number("1234.5", "#,##0.00"), "1,234.50");
-        assert_eq!(excel_number("0.25", "0%"), "0%");
-        assert_eq!(excel_number("45000", ""), "3/15/2023");
-        assert_eq!(excel_number("45000.75", "h:mm AM/PM"), "6:00 PM");
-        assert_eq!(excel_number("-3", "0;(0)"), "(-3)");
-        assert_eq!(excel_number("60", "yyyy-mm-dd"), "1900-02-29");
-        assert_eq!(excel_number("2.675", "0.00"), "2.68");
-        assert_eq!(excel_number("1500000", "#,##0,\"K\""), "1,500K");
+        for (value, format, shown) in [
+            ("1234.5", "#,##0.00", "1,234.50"),
+            ("0.25", "0%", "25%"),
+            ("0.125", "0.0%", "12.5%"),
+            ("45000", "m/d/yyyy", "3/15/2023"),
+            ("45000.75", "m/d/yyyy h:mm", "3/15/2023 18:00"),
+            ("45000.75", "h:mm AM/PM", "6:00 PM"),
+            ("-3", "0;(0)", "(3)"),
+            ("-3.5", "$#,##0.00", "-$3.50"),
+            ("60", "yyyy-mm-dd", "1900-02-29"),
+            ("2.675", "0.00", "2.68"),
+            ("1500000", "#,##0,\"K\"", "1,500K"),
+            ("9999999", "0.0000000000000000E+00", "9.9999990000000000E+06"),
+            ("-9999999.5", "0.00", "-9999999.50"),
+            ("2.5", "# ?/?", "2 1/2"),
+            ("1.5", "[h]:mm", "36:00"),
+            ("1234.5", "_(\"$\"* #,##0.00_);_(\"$\"* \\(#,##0.00\\)", "$1,234.50"),
+            ("0.30000000000000004", "General", "0.3"),
+            ("123456789012", "", "123456789012"),
+            ("5", "@", "5"),
+        ] {
+            assert_eq!(excel_number(value, format, false), shown, "{value} in {format}");
+        }
+        assert_eq!(excel_number("43538", "yyyy-mm-dd", true), "2023-03-15");
+    }
+
+    /// The number formats a workbook only names by their number, a cell that says it is a number, a boolean.
+    #[test]
+    fn excel_built_in_formats() {
+        let ns = r#"xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main""#;
+        let workbook = format!(r#"<workbook {ns} xmlns:r="r"><sheets><sheet name="A" r:id="rId1"/></sheets></workbook>"#);
+        let styles = format!(r#"<styleSheet {ns}><cellXfs><xf numFmtId="0"/><xf numFmtId="9"/><xf numFmtId="4"/></cellXfs></styleSheet>"#);
+        let sheet = format!(r#"<worksheet {ns}><sheetData><row><c r="A1" s="1"><v>0.5</v></c><c r="B1" s="2" t="n"><v>1000</v></c><c r="C1" t="b"><v>1</v></c><c r="D1"><v>0.1</v></c></row></sheetData></worksheet>"#);
+        let file = docx::stored_zip(&[
+            ("xl/workbook.xml", workbook.as_bytes()),
+            ("xl/_rels/workbook.xml.rels", br#"<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>"#),
+            ("xl/styles.xml", styles.as_bytes()),
+            ("xl/worksheets/sheet1.xml", sheet.as_bytes()),
+        ]);
+        assert_eq!(text_of(&excel(&file).unwrap()), "50%1,000.00TRUE0.1");
     }
 
     #[test]

@@ -102,6 +102,40 @@ fn pad_line(line: &mut [RotatedRect]) -> Option<RectF> {
     Some(before)
 }
 
+/// BrailleCraft: the widest gap between two words of a line, in heights of the taller one. The line finder joins the
+/// lines of two columns that stand close together; read as one, their words run into each other.
+const WIDEST_GAP: f32 = 1.5;
+
+/// The found lines, cut where a gap wider than [`WIDEST_GAP`] says another column starts. Between columns the lines
+/// above and below leave the same place empty; where they do not (but for one word, a speck of a photo), the gap is a
+/// word the detector missed, and the line is read whole.
+fn split_columns(lines: Vec<Vec<RotatedRect>>) -> Vec<Vec<RotatedRect>> {
+    use rten_imageproc::BoundingRect;
+    let boxes: Vec<RectF> = lines.iter().flatten().map(|w| w.bounding_rect()).collect();
+    let column = |a: RectF, b: RectF| {
+        let height = a.height().max(b.height());
+        if b.left() - a.right() <= WIDEST_GAP * height {
+            return false;
+        }
+        let (x, y) = ((a.right() + b.left()) / 2.0, (a.top() + a.bottom() + b.top() + b.bottom()) / 4.0);
+        let crosses = |r: &&RectF| r.left() < x && r.right() > x && (r.top() + r.bottom() - 2.0 * y).abs() < 9.0 * height;
+        boxes.iter().filter(crosses).count() <= 1
+    };
+    let mut out: Vec<Vec<RotatedRect>> = Vec::new();
+    for line in lines {
+        let mut before: Option<RectF> = None;
+        for word in line {
+            let own = word.bounding_rect();
+            match out.last_mut() {
+                Some(l) if before.is_some_and(|b| !column(b, own)) => l.push(word),
+                _ => out.push(vec![word]),
+            }
+            before = Some(own);
+        }
+    }
+    out
+}
+
 /// `rect` ([left, top, right, bottom]) clipped to `to`; unchanged if that leaves nothing: a word
 /// wholly in the padding is a letter the line found had cut off, and keeps its own box.
 fn clip(rect: [f32; 4], to: Option<RectF>) -> [f32; 4] {
@@ -255,7 +289,7 @@ impl Ocr {
         let source = ocrs::ImageSource::from_bytes(&rgb, (width, height)).map_err(|e| err(&e))?;
         let input = self.engine.prepare_input(source).map_err(|e| err(&e))?;
         let found = self.detect_words(&rgb, width, height, &input)?;
-        let mut lines = self.engine.find_text_lines(&input, &found);
+        let mut lines = split_columns(self.engine.find_text_lines(&input, &found));
         let before: Vec<Option<RectF>> = lines.iter_mut().map(|l| pad_line(l)).collect();
         let read = self.engine.recognize_text(&input, &lines).map_err(|e| err(&e))?;
         use ocrs::TextItem;
@@ -348,6 +382,18 @@ mod tests {
         pad_line(&mut side).unwrap();
         assert!((side[0].height() - (80.0 + 2.0 * 0.12 * 80.0)).abs() < 1e-3 && (side[0].width() - (40.0 + 2.0 * 0.1 * 80.0)).abs() < 1e-3);
         assert!(pad_line(&mut []).is_none());
+    }
+
+    #[test]
+    fn a_line_across_two_columns_is_cut_between_them() {
+        let row = |y: f32, words: &[(f32, f32)]| words.iter().map(|&(l, r)| RotatedRect::from_rect(RectF::from_tlbr(y, l, y + 40.0, r))).collect::<Vec<_>>();
+        let gap = [(10.0, 90.0), (105.0, 200.0), (270.0, 330.0), (345.0, 400.0)];
+        let lengths = |lines: Vec<Vec<RotatedRect>>| split_columns(lines).iter().map(Vec::len).collect::<Vec<_>>();
+        assert_eq!(lengths(vec![row(100.0, &gap), row(160.0, &gap)]), [2, 2, 2, 2]);
+        // The lines above and below have words there: one was missed.
+        let full = [(10.0, 120.0), (130.0, 260.0), (270.0, 400.0)];
+        assert_eq!(lengths(vec![row(40.0, &full), row(100.0, &gap), row(160.0, &full)]), [3, 4, 3]);
+        assert!(split_columns(Vec::new()).is_empty());
     }
 
     #[test]

@@ -29,7 +29,7 @@ fn read(d: &[u8], spacing: usize) -> (Vec<Element>, bool) {
     };
     // A letter is one byte before version 3 and in a Mac's file.
     let narrow = ver < 3 || (ver < 5 && d.get(1) == Some(&0));
-    let mut reader = Reader { d, at, ver, narrow, spacing, sound: true, depth: 0 };
+    let mut reader = Reader { d, at, ver, narrow, spacing, sound: true, depth: 0, fonts: Vec::new(), styles: Vec::new() };
     let mut all = Vec::new();
     while reader.at < d.len() {
         all.extend(reader.records().row());
@@ -45,12 +45,16 @@ struct Reader<'a> {
     spacing: usize,
     sound: bool,
     depth: usize,
+    /// The names of the fonts, and the font of each typeface the equation defines for itself.
+    fonts: Vec<String>,
+    styles: Vec<u16>,
 }
 
-/// One letter: its typeface, itself and the signs over it.
+/// One letter: its typeface, itself, its kind of letter in MathML's words and the signs over it.
 struct Letter {
     face: u8,
     c: char,
+    variant: &'static str,
     over: Vec<u8>,
 }
 
@@ -101,8 +105,10 @@ impl Reader<'_> {
         }
     }
 
-    fn string(&mut self) {
+    fn string(&mut self) -> String {
+        let start = self.at;
         while self.at < self.d.len() && self.byte() != 0 {}
+        String::from_utf8_lossy(&self.d[start..self.at]).trim_end_matches('\0').to_string()
     }
 
     /// The dimensions of the preferences: a count, then half bytes, each dimension ended by 15.
@@ -184,7 +190,8 @@ impl Reader<'_> {
                 6 => self.at += 1,
                 7 => self.at += 3 * usize::from(self.byte()),
                 8 if new => {
-                    self.number();
+                    let font = self.number();
+                    self.styles.push(font);
                     self.at += 1;
                 }
                 8 => {
@@ -209,7 +216,8 @@ impl Reader<'_> {
                 }
                 17 => {
                     self.number();
-                    self.string();
+                    let name = self.string();
+                    self.fonts.push(name);
                 }
                 18 => {
                     self.at += 1;
@@ -221,7 +229,7 @@ impl Reader<'_> {
                         }
                     }
                 }
-                19 => self.string(),
+                19 => _ = self.string(),
                 100.. => self.at += usize::from(self.number()),
                 _ => self.sound = false,
             }
@@ -277,13 +285,26 @@ impl Reader<'_> {
             MARKER => return None,
             _ => {}
         }
+        // A font of letters of one kind, whose own signs Unicode has no place for: the letter is the place in the font.
+        let own = code >= 0xe000;
+        if let (true, Some(place), Some(variant)) = (own, place, self.lettering(face)) {
+            let c = u8::try_from(place).ok().map(char::from).filter(char::is_ascii_alphabetic)?;
+            return Some(Item::Letter(Letter { face: 0, c, variant, over }));
+        }
         let c = match face {
             LOWER_GREEK..=SYMBOL if in_font => symbol(code as u8),
             EXTRA if in_font => extra(code as u8),
             _ => char::from_u32(u32::from(code)),
         }?;
         // The places Unicode leaves to programs: marks for lining up, and signs no one else knows.
-        (c >= ' ' && !('\u{e000}'..='\u{f8ff}').contains(&c)).then_some(Item::Letter(Letter { face, c, over }))
+        (c >= ' ' && !('\u{e000}'..='\u{f8ff}').contains(&c)).then_some(Item::Letter(Letter { face, c, variant: if face == VECTOR { "bold" } else { "" }, over }))
+    }
+
+    /// The kind of letters of the font a typeface of the equation's own stands for (the first is 127, the next 126).
+    fn lettering(&self, face: u8) -> Option<&'static str> {
+        let font = *self.styles.get(usize::from(127u8.checked_sub(face)?))?;
+        let name = self.fonts.get(usize::from(font).checked_sub(1)?)?;
+        [("Fraktur", "fraktur"), ("Math One", "script"), ("Math Two", "double-struck")].into_iter().find(|(part, _)| name.contains(part)).map(|(_, kind)| kind)
     }
 
     fn from_libreoffice(&self) -> bool {
@@ -364,9 +385,9 @@ struct Run {
 impl Run {
     fn letter(&mut self, l: &Letter, out: &mut Vec<Element>) {
         let word = l.c.is_alphabetic() || (l.c == ' ' && matches!(l.face, TEXT | FAR_EAST));
-        // A number or a sign in words is part of them; elsewhere those of every typeface belong together.
+        // A number or a point in words is part of them, a sign of mathematics never; elsewhere those of every typeface belong together.
         let face = match l.face {
-            TEXT | FAR_EAST if word || (self.face == TEXT && !self.text.is_empty()) => TEXT,
+            TEXT | FAR_EAST if word || (self.face == TEXT && !self.text.is_empty() && !"=<>≤≥+−×÷±[]{}|/".contains(l.c)) => TEXT,
             FUNCTION if word => FUNCTION,
             _ => 0,
         };
@@ -376,7 +397,7 @@ impl Run {
         self.face = face;
         if word && face == 0 || !l.over.is_empty() {
             let one = leaf(if word { "mi" } else if l.c.is_ascii_digit() { "mn" } else { "mo" }, &l.c.to_string());
-            let one = if l.face == VECTOR { with_attr(one, "mathvariant", "bold") } else { one };
+            let one = if l.variant.is_empty() { one } else { with_attr(one, "mathvariant", l.variant) };
             out.push(l.over.iter().fold(one, |e, sign| embellished(e, *sign)));
         } else {
             self.text.push(l.c);
@@ -385,12 +406,14 @@ impl Run {
 
     fn end(&mut self, out: &mut Vec<Element>) {
         let text = std::mem::take(&mut self.text);
-        let start: String = text.chars().take_while(|c| c.is_alphabetic()).collect();
+        // Words: letters beside each other in one of them, unless that is a function's name and stands alone.
+        let bare = text.trim();
+        let start: String = bare.chars().take_while(|c| c.is_alphabetic()).collect();
+        let words = bare.split(|c: char| !c.is_alphabetic()).any(|w| w.chars().count() > 1) && !(is_function(&start) && bare.chars().all(|c| c.is_ascii_alphanumeric()));
         match self.face {
             _ if text.is_empty() => {}
             FUNCTION => out.push(leaf("mi", &text)),
-            // A function's name typed as words is one.
-            TEXT if start.chars().count() > 1 && !(is_function(&start) && text.trim().chars().all(|c| c.is_ascii_alphanumeric())) => out.push(leaf("mtext", &text)),
+            TEXT if words => out.push(leaf("mtext", &text)),
             _ => out.extend(signs(&text)),
         }
         self.face = 0;
@@ -480,6 +503,8 @@ enum Kind {
     /// The upper limit may be the only one with a place in the file.
     Big { sign: &'static str, limits: bool, upper: bool },
     Limit { upper: bool },
+    /// A frame, or lines at some sides of it, in MathML's words.
+    Frame(&'static str),
     /// A brace or bracket with a text beyond it.
     Brace { sign: &'static str, under: bool },
     Division,
@@ -518,7 +543,16 @@ fn kind_5(selector: u8, v: u16) -> Kind {
             };
             Kind::Arrow(sign, v & 0xc == 8)
         }
-        15 => big(if v & 0xc != 0 { ["∮", "∮", "∯", "∰"][usize::from(v & 3)] } else { ["∫", "∫", "∬", "∭"][usize::from(v & 3)] }, v & 0x40 != 0),
+        15 => {
+            let signs = match v & 0xc {
+                0 => ["∫", "∫", "∬", "∭"],
+                // The way round.
+                8 => ["∲", "∲", "∯", "∰"],
+                0xc => ["∳", "∳", "∯", "∰"],
+                _ => ["∮", "∮", "∯", "∰"],
+            };
+            big(signs[usize::from(v & 3)], v & 0x40 != 0)
+        }
         s @ 16..=20 => big(["∑", "∏", "∐", "⋃", "⋂"][usize::from(s - 16)], v & 0x40 != 0),
         21 | 22 => Kind::Big { sign: "", limits: selector == 22, upper: false },
         23 => Kind::Limit { upper: false },
@@ -544,6 +578,12 @@ fn kind_5(selector: u8, v: u16) -> Kind {
         34 => Kind::Sign { sign: "⌢", under: false },
         35 => Kind::Sign { sign: "⎴", under: false },
         36 => Kind::Strike(if v & 1 != 0 { "horizontalstrike" } else { "updiagonalstrike" }),
+        37 => Kind::Frame(match (v & 0x08 != 0, v & 0x10 != 0) {
+            (true, true) => "box",
+            (true, false) => "top",
+            (false, true) => "bottom",
+            _ => "left",
+        }),
         _ => Kind::Plain,
     }
 }
@@ -650,7 +690,12 @@ fn made(kind: Kind, parts: &List) -> Made {
             if upper && parts.places() == 2 {
                 std::mem::swap(&mut low, &mut high);
             }
-            let sign = if sign.is_empty() { group(signs(&parts.sign())) } else { mo(sign) };
+            // A sign of the writer's own stands in the list, or in a line after the limits.
+            let sign = match (sign, parts.sign()) {
+                ("", own) if own.is_empty() => group(next()),
+                ("", own) => group(signs(&own)),
+                _ => mo(sign),
+            };
             let names = if limits { ["munder", "mover", "munderover"] } else { ["msub", "msup", "msubsup"] };
             let sign = match (low.is_empty(), high.is_empty()) {
                 (true, true) => sign,
@@ -711,7 +756,7 @@ fn made(kind: Kind, parts: &List) -> Made {
             out
         }
         Kind::Sign { sign, under } => vec![node(if under { "munder" } else { "mover" }, vec![group(next()), mo(sign)])],
-        Kind::Strike(line) => vec![with_attr(node("menclose", next()), "notation", line)],
+        Kind::Frame(line) | Kind::Strike(line) => vec![with_attr(node("menclose", next()), "notation", line)],
         Kind::Plain => next(),
     })
 }
@@ -799,6 +844,19 @@ mod tests {
         // A part left empty, a letter moved a little, and one that only its font's place tells.
         assert_eq!(of(&[vec![2, 0, 0x83, b'x', 0, 3, 0, 28, 0, 0, 11, 1, 1], line(b'2'), vec![0, 10]].concat()), "x^{2}");
         assert_eq!(of(&[2, 8, 130, 128, 0x83, b'x', 0, 2, 0x24, 0x84, 0x61]), "xα");
+        // A sum whose sign stands in a line after its limits, and the loops that go one way round.
+        let own = [vec![3, 0, 22, 0x70, 0, 1, 1, 11], line(b'i'), line(b'n'), vec![13, 1, 0, 2, 4, 0x86, 0x11, 0x22, 0xe5, 0, 0]].concat();
+        assert_eq!(of(&own), "\\sum _{i}^{n}");
+        for (variation, sign) in [(0x09, "∲a"), (0x0d, "∳a"), (0x05, "\\oint a")] {
+            assert_eq!(of(&[vec![3, 0, 15, variation, 0], line(b'a'), vec![0]].concat()), sign);
+        }
+        // Lines at the sides, and a letter of a Fraktur font of the equation's own (the second font).
+        assert_eq!(of(&[vec![3, 0, 37, 0x0a, 0], line(b'a'), vec![0]].concat()), "\\overline{a}");
+        assert_eq!(of(&[&b"\x11\x05Euclid Fraktur\0\x08\x02\0"[..], &[2, 4, 0x7f, 0x0c, 0xf0, 0x4d]].concat()), "\\mathfrak{M}");
+        // Words begin with their space and end at a sign; room at the end of a script is none.
+        let text = |t: &[u8]| t.iter().flat_map(|c| [2, 0, 0x81, *c, 0]).collect::<Vec<u8>>();
+        assert_eq!(of(&text(b"m = big  one [k]")), "m\\ =\\text{ big one }[k]");
+        assert_eq!(of(&[vec![2, 0, 0x83, b'x', 0, 3, 0, 28, 0, 0, 11, 1, 1, 1, 0], text(b"2 "), vec![0, 0, 10]].concat()), "x^{2}");
         // Vectors, a bracket of its own on each side, and the end of a file cut off.
         assert_eq!(of(&[vec![3, 0, 31, 2, 0], line(b'v'), vec![0]].concat()), "\\vec{v}");
         assert_eq!(of(&[vec![3, 0, 9, 0x12, 0], line(b'a'), vec![0]].concat()), "[a)");
