@@ -28,7 +28,7 @@ speak in a braille document, cell names, announcements) are on Orca's User Exten
 
 | Key | What it does |
 |---|---|
-| 7 | The translated line; in the Spell Check dialog, the unknown word, spelled |
+| 7 | The translated line; in the Spell Check dialog, the unknown word, spelled (it is also said when the dialog shows it) |
 | 8 | The current style; twice quickly in a table, the row and column |
 | 9 | The location: page, line and column |
 | 0 | The document name and the status line |
@@ -43,7 +43,8 @@ speak in a braille document, cell names, announcements) are on Orca's User Exten
 | Up, with the Orca key | The current table entry |
 | H, with the Orca key | This list |
 
-The keys are taken in BrailleCraft only. After F2 (six-key entry), Alt+F3 (codes), Control+F8 (translated line) and
+The keys are taken in BrailleCraft only, and U, I and C only in the document's editing area: in a dialog Alt with a letter
+is the dialog's own key. After F2 (six-key entry), Alt+F3 (codes), Control+F8 (translated line) and
 Control+H (highlighting) the new state is spoken. In a table the row and column are spoken as they change, and Tab and
 Shift+Tab speak the entry they come to. In the coded view a code is read as "code" and its letters.
 

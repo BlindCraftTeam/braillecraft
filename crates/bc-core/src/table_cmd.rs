@@ -225,6 +225,10 @@ pub fn selection_has_table_code(running: &str, a: usize, b: usize) -> bool {
 /// The table regions of running text, their places counted in it (the formatter counts them in the text as the editor
 /// shows it, where a new-line code takes one place and a [p] two more).
 pub fn regions(running: &str) -> Vec<crate::format::TableRegion> {
+    // Asked at every key: most documents have no table.
+    if !running.contains("\u{1c}htbs") {
+        return Vec::new();
+    }
     let doc = crate::doctext::Shown::from_running(running);
     let mut tables = crate::format::table_regions(&doc);
     if tables.is_empty() {

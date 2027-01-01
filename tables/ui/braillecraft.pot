@@ -1109,11 +1109,13 @@ msgstr ""
 
 #: ui-native/dialogs.xrc
 #: crates/bc-desktop/src/ui_language.rs
+#: ui-web/app.js
 msgid "&Yes"
 msgstr ""
 
 #: ui-native/dialogs.xrc
 #: crates/bc-desktop/src/ui_language.rs
+#: ui-web/app.js
 msgid "&No"
 msgstr ""
 
@@ -7211,14 +7213,6 @@ msgstr ""
 
 #: ui-web/app.js
 msgid "our site"
-msgstr ""
-
-#: ui-web/app.js
-msgid "Yes"
-msgstr ""
-
-#: ui-web/app.js
-msgid "No"
 msgstr ""
 
 #: ui-web/app.js

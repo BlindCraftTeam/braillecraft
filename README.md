@@ -379,7 +379,7 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   replaced; the replacements are one undo step and the caret and selection go back where they were. Find
   Misspelling (F11) selects the next unknown word. Both work in print documents; codes, numbers and one-letter words
   are passed over; a typographic apostrophe (isn’t, as Word files have it) counts as the apostrophe.
-  The NVDA add-on speaks and spells the unknown word.
+  The NVDA add-on and the Orca scripts speak and spell the unknown word.
 - **Tables.** Table, Create puts a new table at the caret: its type (Unrelated Columns, Matrix, or
   one of the six table formats), swap and header rows and columns in the table's start code, and its rows of empty
   cells, with the caret in the first cell. With the caret in a table, Create and Table Properties change that table's
@@ -432,7 +432,7 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   with Cancel while the job goes out, and ends a failed job with "Printing failed." after its own message. A document
   opened with an embosser setup that is no longer kept says so and takes none.
 - **Embossing.** Embosser setups for 139 embosser models, including Index and Enabling Technologies, with page ranges and
-  copies, to a printer queue, a serial port, a paired Bluetooth embosser, an embosser on the network (its address and
+  copies, to a printer queue, a serial port or USB serial adapter, a paired Bluetooth embosser, an embosser on the network (its address and
   port, 9100 unless you change it) or a file. Embossers on an FTDI USB connection (the EBrailler Cosmo) are
   listed and embossed to through FTDI's own driver library where it is installed. TranSend SE printers get their ink
   pass, and manual interpoint embossers a second pass for the backs. Each embosser gets the job start, margins and
@@ -474,8 +474,8 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   Alt+8 the style (twice: the table row and column), Alt+9 the location, Alt+0 the document name and status line,
   Alt+Comma and Alt+Period the line position and length, Alt+End the last word, Alt+Semicolon the review cursor on
   the translated line, Alt+U, Alt+I, Alt+P and Alt+W the braille document speaking, announcement and echo choices,
-  Alt+C the braille keyboard, Alt with the arrows the table entries; F2, Alt+F3, Control+F8 and Control+H announce
-  their new state; in a braille document typed and read characters are spoken as braille cell names, and NVDA+DownArrow
+  Alt+C the braille keyboard, Alt with the arrows the table entries (in a dialog, Alt with a letter is the dialog's own
+  key); F2, Alt+F3, Control+F8 and Control+H announce their new state; in a braille document typed and read characters are spoken as braille cell names, and NVDA+DownArrow
   (NVDA+A on a laptop keyboard) reads on from the caret, a line at a time as the translated line; NVDA+H lists
   the keys. The choices are also on the BrailleCraft page of NVDA's settings. On macOS a set of VoiceOver scripts
   comes in the application (`BrailleCraft.app/Contents/Resources/VoiceOver`) with `BrailleCraft.voprefs` beside the

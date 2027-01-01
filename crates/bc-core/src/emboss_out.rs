@@ -352,6 +352,11 @@ fn open_port(name: &str, serial: Option<&Serial>, answers: bool) -> Result<std::
         set_serial(&device, s)?;
     }
     let file = std::fs::OpenOptions::new().read(answers).write(true).open(&device).map_err(|_| Failure::Port)?;
+    // macOS forgets a serial device's settings when it is closed: they are set again while the port is open.
+    #[cfg(target_os = "macos")]
+    if let Some(s) = serial.filter(|_| is_com(name)) {
+        set_serial(&device, s)?;
+    }
     #[cfg(not(windows))]
     if bluetooth_device(name).is_some() {
         let flag = if cfg!(target_os = "macos") { "-f" } else { "-F" };
@@ -369,12 +374,24 @@ fn open_port(name: &str, serial: Option<&Serial>, answers: bool) -> Result<std::
 /// What the port list shows after the name of a Bluetooth serial port.
 const BLUETOOTH: &str = " (Bluetooth)";
 
+/// What the port list shows after the name of a USB serial adapter on Linux and macOS.
+const USB: &str = " (USB)";
+
 /// The device name of a Bluetooth port as the port list shows it ("rfcomm0 (Bluetooth)" gives rfcomm0).
 fn bluetooth_device(name: &str) -> Option<&str> {
+    device_marked(name, BLUETOOTH)
+}
+
+/// The device name of a USB serial adapter as the port list shows it ("ttyUSB0 (USB)" gives ttyUSB0).
+fn usb_device(name: &str) -> Option<&str> {
+    device_marked(name, USB)
+}
+
+fn device_marked<'a>(name: &'a str, mark: &str) -> Option<&'a str> {
     let name = name.trim();
-    let at = name.len().checked_sub(BLUETOOTH.len())?;
+    let at = name.len().checked_sub(mark.len())?;
     let device = name.get(..at).filter(|d| !d.is_empty() && !d.contains(['/', '\\']))?;
-    name.get(at..)?.eq_ignore_ascii_case(BLUETOOTH).then_some(device)
+    name.get(at..)?.eq_ignore_ascii_case(mark).then_some(device)
 }
 
 /// Whether `name` is a serial port, of its own or over Bluetooth.
@@ -382,9 +399,40 @@ pub fn is_serial(name: &str) -> bool {
     is_com(name) || bluetooth_device(name).is_some()
 }
 
-/// Whether `name` is a serial port the setup's serial settings are for: comN, but not over Bluetooth.
+/// Whether `name` is a serial port the setup's serial settings are for: comN or a USB serial adapter, but not over
+/// Bluetooth.
 pub fn is_com(name: &str) -> bool {
-    name.trim().to_ascii_lowercase().starts_with("com") && bluetooth_device(name).is_none()
+    (name.trim().to_ascii_lowercase().starts_with("com") || usb_device(name).is_some()) && bluetooth_device(name).is_none()
+}
+
+/// The serial ports the system has beside com1 to com9 and the Bluetooth ones, as the port list shows them (BrailleCraft's
+/// own): on Linux and macOS the USB serial adapters, whose devices have names and no COM number; on Windows com10 and up.
+pub fn other_serial_ports() -> Vec<String> {
+    #[cfg(not(windows))]
+    let mut out: Vec<String> = {
+        let names = std::fs::read_dir("/dev").into_iter().flatten().flatten().filter_map(|e| e.file_name().into_string().ok());
+        names.filter_map(|n| usb_serial(&n, cfg!(target_os = "macos")).map(|d| format!("{d}{USB}"))).collect()
+    };
+    #[cfg(windows)]
+    let mut out: Vec<String> = serial_ports()
+        .into_iter()
+        .filter(|(device, port)| !device.contains("bthmodem") && port.strip_prefix("com").and_then(|n| n.parse::<u32>().ok()).is_some_and(|n| n > 9))
+        .map(|(_, port)| port)
+        .collect();
+    out.sort_by_key(|p| (p.len(), p.to_lowercase()));
+    out
+}
+
+/// The name of a USB serial adapter's device (a name in /dev), as the port list shows it.
+#[cfg(not(windows))]
+fn usb_serial(device: &str, mac: bool) -> Option<&str> {
+    if !mac {
+        let number = device.strip_prefix("ttyUSB").or_else(|| device.strip_prefix("ttyACM"))?;
+        return (!number.is_empty() && number.bytes().all(|b| b.is_ascii_digit())).then_some(device);
+    }
+    let name = device.strip_prefix("cu.")?;
+    let lower = name.to_ascii_lowercase();
+    ["usb", "slab_", "wchusb", "pl2303"].iter().any(|o| lower.starts_with(o)).then_some(name)
 }
 
 /// The Bluetooth serial ports the system has for paired devices (plan line D11), as the port list shows them.
@@ -416,9 +464,15 @@ fn mac_bluetooth(device: &str) -> Option<&str> {
     (!other.iter().any(|o| lower.starts_with(o))).then_some(name)
 }
 
-/// Windows: the COM ports of the Bluetooth driver (BthModem), from the registry's list of serial ports.
+/// Windows: the COM ports of the Bluetooth driver (BthModem).
 #[cfg(windows)]
 fn bluetooth_devices() -> Vec<String> {
+    serial_ports().into_iter().filter(|(device, _)| device.contains("bthmodem")).map(|(_, port)| port).collect()
+}
+
+/// Windows: the registry's list of serial ports, each with its driver's device name; both in small letters.
+#[cfg(windows)]
+fn serial_ports() -> Vec<(String, String)> {
     use windows_sys::Win32::System::Registry::{RegCloseKey, RegEnumValueW, RegOpenKeyExW, HKEY_LOCAL_MACHINE, KEY_READ};
     let path: Vec<u16> = "HARDWARE\\DEVICEMAP\\SERIALCOMM\0".encode_utf16().collect();
     let mut out = Vec::new();
@@ -435,9 +489,7 @@ fn bluetooth_devices() -> Vec<String> {
             }
             let device = String::from_utf16_lossy(&name[..name_len as usize]);
             let port = String::from_utf16_lossy(&data[..data_len as usize / 2]);
-            if device.to_ascii_lowercase().contains("bthmodem") {
-                out.push(port.trim_end_matches('\0').to_ascii_lowercase());
-            }
+            out.push((device.to_ascii_lowercase(), port.trim_end_matches('\0').to_ascii_lowercase()));
         }
         RegCloseKey(key);
     }
@@ -484,10 +536,10 @@ pub fn typewriter_send(link: &mut dyn Link, messages: &[Vec<u8>]) -> Result<(), 
 }
 
 /// The device a port name stands for. On Windows the names are the system's own; elsewhere lptN is the Nth parallel
-/// printer device, comN the Nth serial device and usb the first USB printer device. A Bluetooth port is the system's
-/// device of its name.
+/// printer device, comN the Nth serial device and usb the first USB printer device. A Bluetooth port or a USB serial
+/// adapter is the system's device of its name.
 pub fn port_device(name: &str) -> Option<PathBuf> {
-    if let Some(device) = bluetooth_device(name) {
+    if let Some(device) = bluetooth_device(name).or_else(|| usb_device(name)) {
         return Some(PathBuf::from(if cfg!(windows) {
             format!(r"\\.\{}", device.to_ascii_uppercase())
         } else if cfg!(target_os = "macos") {
@@ -800,6 +852,21 @@ mod tests {
         }
     }
 
+    #[cfg(not(windows))]
+    #[test]
+    fn usb_serial_adapters_are_listed_by_their_names() {
+        assert_eq!(usb_serial("ttyUSB0", false), Some("ttyUSB0"));
+        assert_eq!(usb_serial("ttyACM12", false), Some("ttyACM12"));
+        for other in ["ttyS0", "ttyUSB", "tty1", "rfcomm0", "cu.usbserial-1420"] {
+            assert_eq!(usb_serial(other, false), None, "{other}");
+        }
+        assert_eq!(usb_serial("cu.usbserial-1420", true), Some("usbserial-1420"));
+        assert_eq!(usb_serial("cu.SLAB_USBtoUART", true), Some("SLAB_USBtoUART"));
+        for other in ["cu.Basic-D", "cu.Bluetooth-Incoming-Port", "tty.usbserial-1420", "cu.debug-console"] {
+            assert_eq!(usb_serial(other, true), None, "{other}");
+        }
+    }
+
     #[cfg(target_os = "linux")]
     #[test]
     fn port_names() {
@@ -809,6 +876,9 @@ mod tests {
         assert_eq!(port_device("lpt0"), None);
         assert_eq!(port_device("rfcomm0 (Bluetooth)"), Some(PathBuf::from("/dev/rfcomm0")));
         assert_eq!(port_device("../etc/x (Bluetooth)"), None);
+        assert_eq!(port_device("ttyUSB0 (USB)"), Some(PathBuf::from("/dev/ttyUSB0")));
+        assert_eq!(port_device("../etc/x (USB)"), None);
+        assert!(is_com("ttyUSB0 (USB)") && is_serial("ttyACM1 (usb)") && !is_com("ttyUSB0"));
         assert!(is_com("COM3") && !is_com("com12 (Bluetooth)") && !is_com("rfcomm0 (Bluetooth)"));
         assert_eq!(send(&Target::Port { name: "lpt9".into(), serial: None, slow: None, plate: None }, "t", b"a"), Err(Failure::Port));
     }

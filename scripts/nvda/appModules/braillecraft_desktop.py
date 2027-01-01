@@ -568,6 +568,9 @@ class EditingWindow(NVDAObject):
 			except Exception:
 				info = None
 		braille_doc = docs.isBraille
+		if braille_doc:
+			# What a word typed here adds is told from the line as it is now.
+			app.lastTrans = docs.transText
 		if speakUnit == textInfos.UNIT_LINE and braille_doc:
 			if info is not None:
 				api.setReviewPosition(info.copy(), isCaret=True)
@@ -661,6 +664,7 @@ class EditingWindow(NVDAObject):
 		super().event_gainFocus()
 		if self._docs().isBraille:
 			self._lineSeen = self._beforeCaret()
+			self.appModule.lastTrans = self._docs().transText
 			self.appModule.enterBrailleDoc()
 		else:
 			self.appModule.leaveBrailleDoc()
@@ -950,14 +954,10 @@ class AppModule(appModuleHandler.AppModule):
 		self.lastStyle = status.style
 		self.inTable = status.inTable
 
-	def finishedWords(self, docs, begun):
-		"""The translated line, without its last word when that one is still being typed."""
-		new = (docs.transText if docs.transShowing == 1 else "").rstrip()
-		return new.rpartition(" ")[0].rstrip() if begun else new
-
 	def speakCompletedBrailleWord(self, docs, begun=False):
-		"""At a space in a braille document: the word the translated line gained (its print form)."""
-		new = self.finishedWords(docs, begun)
+		"""At a space in a braille document: the word the translated line gained (its print form), without the next one
+		when that is `begun`. A page number or other text after the place typed at is not part of it."""
+		new = (docs.transText if docs.transShowing == 1 else "").rstrip()
 		old = self.lastTrans
 		self.lastTrans = new
 		if not new.strip():
@@ -965,11 +965,17 @@ class AppModule(appModuleHandler.AppModule):
 		i = 0
 		while i < len(old) and i < len(new) and old[i] == new[i]:
 			i += 1
+		end = len(new)
+		while end > i and len(old) - (len(new) - end) > i and old[end - len(new) - 1] == new[end - 1]:
+			end -= 1
 		if new[i:i + 1].strip():
 			i = new.rfind(" ", 0, i) + 1  # whole words
-		added = new[i:].strip()
-		if not added:
-			added = new.rstrip().split(" ")[-1]
+		added = new[i:end].strip()
+		if begun:
+			added = added.rpartition(" ")[0].rstrip()
+			self.lastTrans = new[:i] + added + new[end:]
+		elif not added:
+			added = (re.sub(r"\s{2,}\d+$", "", new) or new).split(" ")[-1]
 		if added:
 			speech.speakMessage(added)
 

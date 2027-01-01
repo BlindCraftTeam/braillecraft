@@ -788,6 +788,8 @@ class BrailleCraft(Extension):
     def _watch_spelling(self, dialog):
         """Speaks and spells the unknown word when the Spell Check dialog opens, and the next one after OK: the
         dialog stays open with the focus where it was, so Orca itself has nothing to say then."""
+        seen = [None]
+
         def place():
             try:
                 return Atspi.Text.get_caret_offset(self._editor_seen)
@@ -800,9 +802,11 @@ class BrailleCraft(Extension):
                 self._spelling = None
                 return False
             now = (word, place())
-            if now != self._spelling:
+            # The caret moves a moment before the dialog shows the next word: said once both have stayed.
+            if now == seen[0] and now != self._spelling:
                 self._spelling = now
                 self._say_unknown_word(word)
+            seen[0] = now
             return True
 
         if self._spelling is None:

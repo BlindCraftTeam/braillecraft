@@ -829,7 +829,7 @@ function showArea() {
   area.field = patterns ? toPatterns(area.shown, codes ? core.area_codes() : new Uint32Array(0)) : area.shown;
   if (editorField.value !== area.field) {
     const [top, left] = area.fresh ? [0, 0] : [editorField.scrollTop, editorField.scrollLeft];
-    editorField.value = area.field;
+    setFieldText(area.field);
     editorField.scrollTop = top;
     editorField.scrollLeft = left;
   }
@@ -839,6 +839,36 @@ function showArea() {
   if (kept !== null) editorField.scrollTop = rowOf(area.at[1]) * rowHeight() - kept;
   drawOverField();
 }
+// The field's text becomes `now`. A whole new text costs the browser a second a key in a long book, so a small change is
+// put in where it is, as typing it would; the page is not told of it as of typing.
+function setFieldText(now) {
+  const was = editorField.value;
+  if (document.activeElement === editorField && Math.min(was.length, now.length) > 5000) {
+    const n = Math.min(was.length, now.length);
+    let a = 0;
+    while (a < n && was[a] === now[a]) a++;
+    let b = 0;
+    while (b < n - a && was[was.length - 1 - b] === now[now.length - 1 - b]) b++;
+    // Not inside a character of two units.
+    const low = (t, k) => t.charCodeAt(k) >= 0xdc00 && t.charCodeAt(k) < 0xe000;
+    if (a > 0 && (low(was, a) || low(now, a))) a--;
+    if (b > 0 && low(now, now.length - b)) b--;
+    if (Math.max(was.length, now.length) - a - b < 4000) {
+      const put = now.slice(a, now.length - b);
+      fieldChange = true;
+      try {
+        editorField.setSelectionRange(a, was.length - b);
+        document.execCommand(put ? "insertText" : "delete", false, put);
+      } finally {
+        fieldChange = false;
+      }
+      if (editorField.value === now) return;
+    }
+  }
+  editorField.value = now;
+}
+let fieldChange = false;
+for (const kind of ["beforeinput", "input"]) window.addEventListener(kind, (e) => fieldChange && e.stopImmediatePropagation(), true);
 // The row of place `at` of the area's text, from 0.
 function rowOf(at) {
   let row = 0;
@@ -856,7 +886,7 @@ async function takeFieldChange(inputType) {
   let a = 0;
   while (a < n - b && now[a] === was[a]) a++;
   const [end, typed] = [was.length - b, now.slice(a, now.length - b)];
-  editorField.value = was;
+  setFieldText(was);
   const [from, to] = area.sel;
   if (a !== area.at[0] || end !== area.at[1]) {
     const start = core.area_to_document(a);
@@ -2314,15 +2344,23 @@ async function messageBox(text, yesNo = false, cancel = false, okCancel = false,
   form.append(p);
   const buttons = document.createElement("div");
   buttons.className = "buttons";
-  const choices = okCancel ? [[tr("OK"), "ok"], [tr("Cancel"), "cancel"]] : !yesNo ? [[tr("OK"), "ok"]] : cancel ? [[tr("Yes"), "ok"], [tr("No"), "no"], [tr("Cancel"), "cancel"]] : [[tr("Yes"), "ok"], [tr("No"), "cancel"]];
+  const choices = okCancel ? [[tr("OK"), "ok"], [tr("Cancel"), "cancel"]] : !yesNo ? [[tr("OK"), "ok"]] : cancel ? [[tr("&Yes"), "ok"], [tr("&No"), "no"], [tr("Cancel"), "cancel"]] : [[tr("&Yes"), "ok"], [tr("&No"), "cancel"]];
+  const keys = [];
   for (const [label, value] of choices) {
     const b = document.createElement("button");
     b.type = "button";
-    b.textContent = label;
+    b.textContent = plain(label);
     if (value === "ok") b.className = "default";
     b.addEventListener("click", () => dialog.close(value));
+    const letter = mnemonic(label);
+    if (letter) {
+      b.dataset.mnemonic = letter;
+      keys.push([letter, b]);
+    }
     buttons.append(b);
   }
+  // Alt+Y and Alt+N, as in the Windows program's message boxes.
+  wireKeys(dialog, () => keys);
   form.append(buttons);
   $("dialogs").append(dialog);
   const closed = closedPromise(dialog);

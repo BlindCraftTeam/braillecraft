@@ -40,11 +40,42 @@ pub fn coded_row_span(view: &View, doc_len: usize, pos: usize) -> (usize, usize)
 /// this is not known at a line the caret is taken to by one move.
 const READ_BEFORE: usize = 20_000;
 
-/// Where the translation stood at the start of the last line translated; it goes on from there for a line further
-/// down, and starts anew for one above it or when the text before it has changed. To be cleared when the document's
-/// tables, styles or languages change.
+/// How far apart the places are at which the standing is remembered on the way to a line, and how many are kept.
+const REMEMBER_EVERY: usize = 1_000;
+const REMEMBERED: usize = 64;
+
+/// Where the translation stood at the start of the last line translated and at places before it, in order; it goes on
+/// from the nearest one before the line asked for, and starts anew when the text before it has changed or none is
+/// near. To be cleared when the document's tables, styles or languages change.
 #[derive(Default)]
-pub struct Memory(Option<(usize, u64, Standing)>);
+pub struct Memory(Vec<(usize, u64, Standing)>);
+
+impl Memory {
+    /// The nearest place before `place` (or `place`) whose standing is still right. What stands after `place` or is not
+    /// right any more is forgotten.
+    fn nearest(&mut self, doc: &Shown, place: usize) -> Option<(usize, Standing)> {
+        while let Some((p, h, at)) = self.0.last() {
+            if *p <= place && place - p > READ_BEFORE {
+                self.0.clear();
+            } else if *p <= place && *h == before(doc, *p) {
+                return Some((*p, at.clone()));
+            } else {
+                self.0.pop();
+            }
+        }
+        None
+    }
+
+    fn remember(&mut self, doc: &Shown, place: usize, at: &Standing) {
+        if self.0.last().is_some_and(|m| m.0 == place) {
+            return;
+        }
+        if self.0.len() == REMEMBERED {
+            self.0.remove(0);
+        }
+        self.0.push((place, before(doc, place), at.clone()));
+    }
+}
 
 /// What a document's lines are translated with.
 pub struct Translation<'a> {
@@ -69,9 +100,9 @@ impl Translation<'_> {
 
     /// The standing at document place `place`.
     fn standing(&self, doc: &Shown, place: usize, memory: &mut Memory) -> Result<Standing, EngineError> {
-        let (from, mut at) = match memory.0.take() {
-            Some((p, h, at)) if p <= place && place - p <= READ_BEFORE && h == before(doc, p) => (p, at),
-            _ => {
+        let (mut from, mut at) = match memory.nearest(doc, place) {
+            Some(near) => near,
+            None => {
                 let mut at = self.start()?;
                 let mut from = 0;
                 if place > READ_BEFORE {
@@ -80,13 +111,23 @@ impl Translation<'_> {
                     from = near + doc.text.chars().skip(near).take(READ_BEFORE).position(|c| c == '\n').map_or(READ_BEFORE, |n| n + 1);
                     self.go_on(&mut at, &codes_before(doc, from))?;
                 }
+                memory.remember(doc, from, &at);
                 (from, at)
             }
         };
+        // On the way, the standing at the start of a line of the text now and then: the next line up begins there.
+        while place - from > REMEMBER_EVERY {
+            let skip = from + REMEMBER_EVERY;
+            let Some(n) = doc.text.chars().skip(skip).take(place - skip).position(|c| c == '\n') else { break };
+            let to = skip + n + 1;
+            self.go_on(&mut at, &doc.slice(from, to))?;
+            memory.remember(doc, to, &at);
+            from = to;
+        }
         if from < place {
             self.go_on(&mut at, &doc.slice(from, place))?;
         }
-        memory.0 = Some((place, before(doc, place), at.clone()));
+        memory.remember(doc, place, &at);
         Ok(at)
     }
 
@@ -188,9 +229,30 @@ fn before(doc: &Shown, place: usize) -> u64 {
 
 /// Every code of `doc` before `place`, with the line breaks between them.
 fn codes_before(doc: &Shown, place: usize) -> Shown {
+    // In one walk through the text: a book has thousands of codes.
     let mut out = Shown::default();
+    let mut chars = doc.text.chars().enumerate().peekable();
+    let mut inner = doc.inner.iter().peekable();
+    let mut len = 0;
     for &(s, e) in doc.codes.iter().take_while(|c| c.1 <= place) {
-        out.push(&doc.slice(s, if doc.is_own_break(e) { e + 1 } else { e }));
+        while chars.next_if(|c| c.0 < s).is_some() {}
+        let (from, byte) = (len, out.text.len());
+        while let Some((_, c)) = chars.next_if(|c| c.0 < e) {
+            out.text.push(c);
+            len += 1;
+        }
+        // The editor's own line break after the code goes with it.
+        let mut name = out.text[byte..].chars();
+        (name.next(), name.next_back());
+        if crate::doctext::breaks_line(name.as_str()) && chars.next_if(|c| c.1 == '\n').is_some() {
+            out.text.push('\n');
+            len += 1;
+        }
+        out.codes.push((from, from + e - s));
+        while inner.next_if(|c| c.0 < s).is_some() {}
+        while let Some(c) = inner.next_if(|c| c.1 <= e) {
+            out.inner.push((from + c.0 - s, from + c.1 - s));
+        }
     }
     out
 }
@@ -252,6 +314,39 @@ mod tests {
         // A grade code in the paragraph.
         let doc = Shown::marked("[p]the [g1l]the the the the");
         assert_eq!(lines("enuncp", &doc, &Layout::braille(16, 25)), ["! the the", "the the"]);
+    }
+
+    #[test]
+    fn codes_before_a_place_are_the_codes_with_their_own_line_breaks() {
+        let doc = Shown::marked("[p]ab [g1]c[es~h1.]d[l]e\nf[p]g[q~x[g2]y]h[p]");
+        let len = doc.text.chars().count();
+        for place in 0..=len {
+            let mut slow = Shown::default();
+            for &(s, e) in doc.codes.iter().take_while(|c| c.1 <= place) {
+                slow.push(&doc.slice(s, if doc.is_own_break(e) { e + 1 } else { e }));
+            }
+            let fast = codes_before(&doc, place);
+            assert_eq!((fast.text, fast.codes, fast.inner), (slow.text, slow.codes, slow.inner), "{place}");
+        }
+    }
+
+    #[test]
+    fn a_line_far_down_reads_the_same_from_wherever_the_caret_came() {
+        let set = TableSet::open(concat!(env!("CARGO_MANIFEST_DIR"), "/../../tables")).unwrap();
+        let translator = set.translator("enuncb").unwrap();
+        let styles = StyleTable::from_text([("initial", "", "")]);
+        let t = Translation { translator: &translator, styles: &styles, languages: None, read: &|s| s.clone() };
+        let doc = Shown::marked(&(0..1500).map(|n| format!("[p],! cat{} sat on ! mat4", if n == 1400 { " ;;;c d" } else { "" })).collect::<String>());
+        let pages = format(&doc, &Layout::braille(40, 25), None);
+        let lines: Vec<&Line> = pages.iter().flat_map(|p| &p.lines).filter(|l| !l.text.trim().is_empty()).collect();
+        let fresh = |l: &Line| t.page_line(&doc, l, &mut Memory::default()).unwrap();
+        let mut memory = Memory::default();
+        // Down to the end, up a good way, a jump to the start and back.
+        let way = (1490..1500).chain((1380..1500).rev()).chain([0, 1, 1499, 1401, 1400]);
+        for k in way {
+            assert_eq!(t.page_line(&doc, lines[k], &mut memory).unwrap(), fresh(lines[k]), "{k}");
+            assert!(memory.0.len() <= REMEMBERED);
+        }
     }
 
     #[test]

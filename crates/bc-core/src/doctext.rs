@@ -552,7 +552,7 @@ impl Shown {
     /// Whether the line break at character `pos` is the editor's own, after a [p] or [l] code.
     pub fn is_own_break(&self, pos: usize) -> bool {
         pos > 0
-            && self.codes.iter().find(|c| c.1 == pos).is_some_and(|c| {
+            && self.codes.binary_search_by_key(&pos, |c| c.1).ok().map(|k| self.codes[k]).is_some_and(|c| {
                 let name: String = self.text.chars().skip(c.0 + 1).take(c.1 - c.0 - 2).collect();
                 breaks_line(&name)
             })

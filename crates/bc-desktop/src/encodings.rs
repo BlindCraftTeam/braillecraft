@@ -18,6 +18,9 @@ pub struct Encoding {
     pub order: u32,
     /// Per cell (dot pattern 0 to 63): the characters for it, the first being the one written.
     cells: Vec<Entry>,
+    /// The cell of each character: made once, as every line shown and every run translated asks for it.
+    #[serde(skip)]
+    reverse: OnceLock<HashMap<char, usize>>,
 }
 
 #[derive(Deserialize)]
@@ -91,7 +94,11 @@ impl Encoding {
             .collect()
     }
 
-    fn reverse(&self) -> HashMap<char, usize> {
+    fn reverse(&self) -> &HashMap<char, usize> {
+        self.reverse.get_or_init(|| self.make_reverse())
+    }
+
+    fn make_reverse(&self) -> HashMap<char, usize> {
         let mut map = HashMap::new();
         for (p, e) in self.cells.iter().enumerate() {
             for c in e.chars() {

@@ -552,9 +552,12 @@ fn show_margins(device: &Dlg, m: &emboss_sheet::Margins) {
 /// Write to File and Send to Network (plan line D11, BrailleCraft's own).
 const OUTPUTS: [i32; 4] = [13, 14, 15, 32];
 
-/// The ports the Write to Port list holds for `model`: the FTDI devices read last and the Bluetooth ports there now.
+/// The ports the Write to Port list holds for `model`: the FTDI devices read last, and the USB serial
+/// adapters and Bluetooth ports there now.
 fn port_list(model: Option<&Model>) -> Vec<String> {
-    bc_core::emboss_setup::ports_with(model, &crate::ftdi::devices(), &bc_core::emboss_out::bluetooth_ports())
+    let mut others = bc_core::emboss_out::other_serial_ports();
+    others.extend(bc_core::emboss_out::bluetooth_ports());
+    bc_core::emboss_setup::ports_with(model, &crate::ftdi::devices(), &others)
 }
 
 /// The Write to Port list (17) for `model` when the sheet opens (spec 25 16.1 and 16.3): with Write to Port chosen the
@@ -600,7 +603,7 @@ fn show_general(general: &Dlg, has_model: bool, printer_only: bool) {
 
 /// The output controls for the output now chosen (spec 25 16.3): only the chosen
 /// output's own fields are usable (the printer list, the port list, the file name and its note, or the address and port); the Serial group
-/// and Initialize Serial Port only for a port whose name begins with "com", and the serial settings below it only
+/// and Initialize Serial Port only for a serial port with settings (comN or a USB serial adapter), and the serial settings below it only
 /// while it is checked; Advanced's Send one character at a time (20) only for a port or a file. With no model none
 /// of them is usable. A model that prints only through its printer driver (`printer_only`) is sent to a printer:
 /// the output becomes Send to Printer (spec A17.6).

@@ -21,7 +21,7 @@ computer.</li>
 the model has.</li>
 <li><strong>Output Options</strong>: <strong>Send to Printer</strong> (a printer the system knows, chosen in the
 list), <strong>Write to Port</strong> (a serial port com1 to com9 or a parallel port lpt1 to lpt3, as the model allows, and
-for some models an FTDI device; a Bluetooth embosser is listed too, see below), <strong>Write to File</strong> (a file name;
+for some models an FTDI device; a USB serial adapter and a Bluetooth embosser are listed too, see below), <strong>Write to File</strong> (a file name;
 when it is blank BrailleCraft asks for one at each job) or <strong>Send to Network</strong> (an embosser on your network,
 by its <strong>Address</strong> and <strong>Port</strong>, see below).</li>
 <li><strong>Serial</strong>: for a serial port, <strong>Initialize Serial Port</strong> and the baud rate, parity,
@@ -36,6 +36,11 @@ system. While the embosser is busy or out of paper the job waits, and Cancel in 
 Printer only: install the printer for its network address with the ViewPlus software, and choose it there.</p>
 <p>In the web version a page cannot connect to an embosser on the network: the job is saved as a file, and BrailleCraft
 says so.</p>
+<h2>A USB serial adapter</h2>
+<p>A serial embosser on a USB serial adapter is listed under <strong>Write to Port</strong> while the adapter is plugged
+in: on Linux and the Mac by the system's name for it with "(USB)" after it, such as ttyUSB0 (USB) or usbserial-1420 (USB),
+and on Windows by its com number, also above com9. The Serial settings apply to it. On Linux your account needs the right
+to use serial ports, usually by being in the group dialout or uucp.</p>
 <h2>A Bluetooth embosser</h2>
 <p>An embosser, or a Bluetooth serial adapter plugged into one, is listed under <strong>Write to Port</strong> with
 "(Bluetooth)" after its name once it is paired with the computer in the system's Bluetooth settings. On Linux the

@@ -75,7 +75,7 @@ extern "C" fn on_row(data: *mut c_void, row: c_int, which: c_int) -> *const c_ch
                 Some(Row::Line { line, .. }) => format!("{:02}", line + 1),
                 _ => String::new(),
             },
-            1 => access_row(ed, row, d.area_rows.forms.access),
+            1 => access_row(ed, row, ed.caret_place().0, d.area_rows.forms.access),
             // The picture on the row, which the window draws (spec 39 section 6).
             3 => match ed.row(row) {
                 Some(Row::Line { page, line }) if !ed.coded => bc_core::picture::editor_row(&ed.pages[page], line),
@@ -154,15 +154,16 @@ const CODE_END: char = '\u{e001}';
 
 /// Row `r`'s text for the window: its cells (never its code text) written as Unicode braille patterns through `enc`
 /// when one is given, and, with `mark`, each code (its display form) between the window's code markers.
-/// Row `r` as screen readers get it: a picture's first line gives the picture's description (spec 39 section 6).
-fn access_row(ed: &Editor, r: usize, enc: Option<&crate::encodings::Encoding>) -> String {
+/// Row `r` as screen readers get it, the caret being in row `caret_row`: a picture's first line gives the picture's
+/// description (spec 39 section 6).
+fn access_row(ed: &Editor, r: usize, caret_row: usize, enc: Option<&crate::encodings::Encoding>) -> String {
     match ed.row(r) {
         Some(Row::Line { page, line }) if !ed.coded => bc_core::picture::line_access_text(&ed.pages[page], line),
         _ => None,
     }
     .unwrap_or_else(|| {
         // The blanks the caret's line ends with are not drawn, yet a screen reader names them at Backspace and the arrows.
-        let (before, after) = if ed.caret_place().0 == r { ed.end_blanks(ed.caret) } else { (0, 0) };
+        let (before, after) = if caret_row == r { ed.end_blanks(ed.caret) } else { (0, 0) };
         row_form(ed, r, &(ed.row_text(r) + &" ".repeat(before + after)), enc, false)
     })
 }
@@ -212,10 +213,12 @@ impl Area {
         let mut lengths: Vec<c_int> = Vec::with_capacity(count);
         let mut now = String::with_capacity(last.access_text.len());
         let mut longest = ed.row_width();
+        // Found once: finding the caret's row takes as long as the document has pages.
+        let (row, col) = ed.caret_place();
         for r in 0..count {
             match ed.row(r) {
                 Some(Row::Line { .. }) | Some(Row::Coded { .. }) => {
-                    let access = access_row(ed, r, forms.access);
+                    let access = access_row(ed, r, row, forms.access);
                     let len = access.chars().count();
                     kinds.push(0);
                     lengths.push(len as c_int);
@@ -257,7 +260,6 @@ impl Area {
             unsafe { ffi::wxd_DocEditor_SetLineNumbers(self.0, numbers.0, numbers.1) };
             last.line_numbers = Some(numbers);
         }
-        let (row, col) = ed.caret_place();
         let (arow, acol) = ed.place(ed.anchor);
         let keep = keep_from_top.map_or(-1, |k| k as c_int);
         // Screen readers' caret stands after the blanks before it (access_row).

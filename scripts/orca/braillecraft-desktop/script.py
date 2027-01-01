@@ -113,6 +113,7 @@ SPELL_TITLE = "Spell Check..."
 SPELL_WORD_LABEL = "Unknown word:"
 HARD_HYPHEN = "\u2011"
 GROUP = "BrailleCraft"
+DOCUMENT_GROUP = "BrailleCraft document"
 
 
 def _ui_words():
@@ -261,17 +262,25 @@ def _labels(obj, depth=0):
         return names
     for child in AXObject.iter_children(obj):
         if AXObject.get_role_name(child) == "label":
+            # Its name as it is now: the one the accessibility library keeps is a moment old after a change.
+            AXObject.clear_cache(child, False, "BrailleCraft: label")
             names.append(AXObject.get_name(child) or "")
         else:
             names.extend(_labels(child, depth + 1))
     return names
 
 
+def spell_dialog(obj):
+    """The Spell Check dialog that holds `obj`, or None."""
+    while obj is not None and AXObject.get_name(obj) != ui_word(SPELL_TITLE):
+        obj = AXObject.get_parent(obj)
+    return obj
+
+
 def unknown_word(obj):
     """The word shown by the Spell Check dialog that holds `obj`: the label after "Unknown word:"; None when `obj` is
     not in that dialog."""
-    while obj is not None and AXObject.get_name(obj) != ui_word(SPELL_TITLE):
-        obj = AXObject.get_parent(obj)
+    obj = spell_dialog(obj)
     if obj is None:
         return None
     names = _labels(obj)
@@ -446,9 +455,12 @@ class Script(gtk.Script):
         self.last_place = None
         self._watched = None
         self._states = None
+        self._spelling = None
+        self._editor_seen = None
         self.review_on_trans = False
         self.contracted_saved = None
         self._last_key = None
+        self._keys_given_back = []
         self._last_key_time = 0.0
 
     # --- speech ---
@@ -513,8 +525,7 @@ class Script(gtk.Script):
         # In the Spell Check dialog the unknown word, spelled (Alt+Shift+L of the JAWS scripts, which Orca uses itself).
         word = unknown_word(focused_object())
         if word is not None:
-            self._say(word)
-            self._speak(", ".join(word))
+            self._say_unknown_word(word)
             return True
         ed = self._editor()
         if ed is None:
@@ -725,6 +736,32 @@ class Script(gtk.Script):
             self._say("not in a table")
         return True
 
+    def _say_unknown_word(self, word):
+        self._say(word)
+        self._speak(", ".join(word))
+
+    def _watch_spelling(self, dialog):
+        """Speaks and spells the unknown word when the Spell Check dialog opens, and the next one after OK: the
+        dialog stays open with the focus where it was, so Orca itself has nothing to say then."""
+        seen = [None]
+
+        def look():
+            word = unknown_word(dialog) if AXObject.get_name(dialog) == ui_word(SPELL_TITLE) else ""
+            if not word:
+                self._spelling = None
+                return False
+            now = (word, AXText.get_caret_offset(self._editor_seen) if self._editor_seen is not None else -1)
+            # The caret moves a moment before the dialog shows the next word: said once both have stayed.
+            if now == seen[0] and now != self._spelling:
+                self._spelling = now
+                self._say_unknown_word(word)
+            seen[0] = now
+            return True
+
+        if self._spelling is None:
+            self._spelling = ("", -1)
+            GLib.timeout_add(250, look)
+
     def hot_key_help(self, script=None, event=None):
         self._say(HELP)
         return True
@@ -747,6 +784,29 @@ class Script(gtk.Script):
         ("braillecraft_table_entry", "say_table_entry", "Speaks the current table entry", "Orca+Up"),
         ("braillecraft_help", "hot_key_help", "Lists the BrailleCraft keys", "Orca+h"),
     ]
+
+    # A dialog has keys of its own with Alt and a letter: these are taken in the editing area only.
+    DOCUMENT_COMMANDS = ("braillecraft_line_level", "braillecraft_announcements", "braillecraft_braille_keyboard")
+
+    def _take_document_keys(self, on):
+        if not OLD_API and command_manager is not None:
+            command_manager.get_manager().set_group_suspended(DOCUMENT_GROUP, not on)
+            return
+        # Orca 45 to 49 has no suspending: the keys leave the script's bindings, and come back.
+        bindings = getattr(self, "key_bindings", None) or self.keyBindings
+        held = getattr(bindings, "key_bindings", None) or bindings.keyBindings
+        handlers = getattr(self, "input_event_handlers", None) or self.inputEventHandlers
+        own = [handlers.get(name) for name in self.DOCUMENT_COMMANDS]
+        there = [b for b in held if any(b.handler is h for h in own)]
+        grabs = (True,) if hasattr(keybindings.KeyBinding, "set_enabled") else ()
+        if on and not there:
+            for binding in self._keys_given_back:
+                bindings.add(binding, *grabs)
+            self._keys_given_back = []
+        elif not on and there:
+            self._keys_given_back = there
+            for binding in there:
+                bindings.remove(binding, *grabs)
 
     @staticmethod
     def _keys(key):
@@ -789,7 +849,8 @@ class Script(gtk.Script):
         manager = command_manager.get_manager()
         for name, method, description, key in self.COMMANDS:
             try:
-                manager.register_command(name, getattr(self, method), description, *self._keys(key), 1, GROUP)
+                manager.register_command(name, getattr(self, method), description, *self._keys(key), 1,
+                    DOCUMENT_GROUP if name in self.DOCUMENT_COMMANDS else GROUP)
             except Exception as e:
                 log(debug.LEVEL_WARNING, "BRAILLECRAFT: command %s: %s" % (name, e), True)
 
@@ -835,7 +896,29 @@ class Script(gtk.Script):
         self._focus_moved(new_focus)
         super().locus_of_focus_changed(event, old_focus, new_focus)
 
+    # A key pressed as a dialog closes makes Orca take the editing area as its place without telling the script: the
+    # area's own event for the focus tells it.
+    def onFocusedChanged(self, event):
+        self._focus_event(event)
+        return super().onFocusedChanged(event)
+
+    def on_focused_changed(self, event):
+        self._focus_event(event)
+        return super().on_focused_changed(event)
+
+    def _on_focused_changed(self, event):
+        self._focus_event(event)
+        return super()._on_focused_changed(event)
+
+    def _focus_event(self, event):
+        if event.detail1 and self._is_editor(event.source):
+            self._focus_moved(event.source)
+
     def _focus_moved(self, new_focus):
+        try:
+            self._take_document_keys(self._is_editor(new_focus))
+        except Exception as e:
+            log(debug.LEVEL_WARNING, "BRAILLECRAFT: document keys: %s" % e, True)
         # Contracted braille off while a braille document's editing area has focus, as the JAWS scripts turn Grade 2
         # translation off there, so a display shows the document's cells; the user's choice comes back on leaving.
         if self._in_braille_doc(new_focus):
@@ -848,7 +931,12 @@ class Script(gtk.Script):
                 self._set_contracted(True)
             self.contracted_saved = None
         if self._is_editor(new_focus):
+            self._editor_seen = new_focus
             self._watch_states(new_focus)
+            return
+        dialog = spell_dialog(new_focus)
+        if dialog is not None:
+            self._watch_spelling(dialog)
 
     def deactivate(self):
         if self.contracted_saved is not None:

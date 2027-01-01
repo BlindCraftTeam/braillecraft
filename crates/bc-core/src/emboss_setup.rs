@@ -314,9 +314,10 @@ impl TranSendPrinters {
 /// always empty, so it adds nothing. YesFTDI adds the FTDI devices by their descriptions (spec 25 16.2), which the
 /// caller reads from the FTDI library (ftd2xx) where it is installed; without it there are none. The port names are
 /// lower case; the list is sorted without
-/// regard to case. `bluetooth`, the Bluetooth serial ports of paired devices (emboss_out::bluetooth_ports, plan line
-/// D11), come last, for a model that takes a serial port. No model, no ports.
-pub fn ports_with(model: Option<&Model>, ftdi: &[String], bluetooth: &[String]) -> Vec<String> {
+/// regard to case. `others`, the system's other serial ports (emboss_out::other_serial_ports) and the Bluetooth ones of
+/// paired devices (emboss_out::bluetooth_ports, plan line D11), come last, for a model that takes a serial port. No
+/// model, no ports.
+pub fn ports_with(model: Option<&Model>, ftdi: &[String], others: &[String]) -> Vec<String> {
     let Some(m) = model else { return Vec::new() };
     let mut out = Vec::new();
     if !m.flag("NoSerial") {
@@ -330,7 +331,7 @@ pub fn ports_with(model: Option<&Model>, ftdi: &[String], bluetooth: &[String]) 
     }
     out.sort_by_key(|p| p.to_lowercase());
     if !m.flag("NoSerial") {
-        out.extend(bluetooth.iter().cloned());
+        out.extend(others.iter().cloned());
     }
     out
 }
