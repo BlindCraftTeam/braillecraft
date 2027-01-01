@@ -468,15 +468,7 @@ fn main() {
                 commands::close_for_batch(key);
             }
             recent::save();
-            app::with(|a| {
-                for d in a.docs.drain(..) {
-                    d.page.destroy();
-                    if let Some(w) = d.window {
-                        w.destroy();
-                    }
-                }
-                a.frame.destroy();
-            });
+            documents::end_all();
             return;
         }
         wxdragon::call_after(Box::new(crash::crash_to_order));

@@ -7,13 +7,16 @@
 -- row is the insertion point line number), the status line (a static text: Current Style: x  Page:n  Line:n
 -- Column:n  c  Keys:1, or the table text with Row r/n Col c/n in a table; Page, Line and Column are left out in the
 -- coded view; Keys:6 for six-key entry, H after it for highlighting, + for a connected braille keyboard), and the
--- translated line (a read-only text field, Error message 0 when the document has no translation, absent while View,
--- Translated Line is off). They speak through VoiceOver (VoiceOver Utility, General, Allow VoiceOver to be controlled
+-- translated line (a field that is not editable, which the system calls a static text, named Translated line; Error
+-- message 0 when the document has no translation, absent while View, Translated Line is off). They speak through VoiceOver (VoiceOver Utility, General, Allow VoiceOver to be controlled
 -- with AppleScript), and through the system voice when that is off.
 
 property bundleId : "dev.blindcraft.braillecraft"
 property editorName : "Document Editing Window"
 property twiceSeconds : 0.7
+-- When this script was started, and the key whose second form it has, in milliseconds (pressedTwice).
+property startedAt : 0
+property stampKey : ""
 property stampFile : "/tmp/braillecraft-voiceover-stamp"
 
 -- Speaks `t`: VoiceOver when it takes AppleScript, else the system voice.
@@ -23,6 +26,7 @@ on speak(t)
 	on error
 		say t
 	end try
+	if stampKey is not "" then my writeStamp()
 end speak
 
 -- A word of the program's window in the language of its menus: the program writes the words these scripts look for in
@@ -86,22 +90,27 @@ on partsOf(w)
 	set area to missing value
 	set statusLine to missing value
 	set trans to missing value
+	set transName to my uiWord("Translated line")
 	tell application "System Events"
 		repeat with e in (my elementsOf(w))
 			set r to ""
 			try
 				set r to role of e
 			end try
+			set d to ""
+			try
+				set d to description of e
+			end try
 			if r is "AXTextArea" and area is missing value then
 				set area to e
+			else if d is transName and trans is missing value then
+				set trans to e
 			else if r is "AXStaticText" and statusLine is missing value then
 				set v to ""
 				try
 					set v to value of e
 				end try
 				if v starts with (my uiWord("Current Style:")) or v contains (my uiWord("Row") & " ") then set statusLine to e
-			else if r is "AXTextField" and trans is missing value then
-				set trans to e
 			end if
 		end repeat
 	end tell
@@ -207,14 +216,24 @@ on transText(trans)
 	tell application "System Events" to return value of trans
 end transText
 
--- Turns View, Translated Line on through the menu and finds the field again.
+-- Turns View, Translated Line on through the menu and finds the line again. The menu item's check mark says whether it
+-- is on: a line that was not found although it is on (the window was being laid out again) is only looked for again.
 on showTranslatedLine()
 	set proc to bcProcess()
-	tell application "System Events" to click menu item (my uiWord("Translated Line")) of menu (my uiWord("View")) of menu bar 1 of proc
-	delay 0.4
-	set parts to my docParts()
-	if parts is missing value then return missing value
-	return item 4 of parts
+	set mark to missing value
+	tell application "System Events"
+		set viewItem to menu item (my uiWord("Translated Line")) of menu (my uiWord("View")) of menu bar 1 of proc
+		try
+			set mark to value of attribute "AXMenuItemMarkCharacter" of viewItem
+		end try
+		if mark is missing value or mark is "" then click viewItem
+	end tell
+	repeat 4 times
+		delay 0.4
+		set parts to my docParts()
+		if parts is not missing value and item 4 of parts is not missing value then return item 4 of parts
+	end repeat
+	return missing value
 end showTranslatedLine
 
 -- The caret: {row number from 1, column from 1, the text of the row}.
@@ -241,19 +260,55 @@ on caretOf(area)
 	end repeat
 	set rowText to ""
 	if (count of rowList) > 0 then set rowText to item (n + 1) of rowList
-	return {n + 1, loc - startOfRow + 1, rowText}
+	return {n + 1, loc - startOfRow + 1, my asciiCells(rowText)}
 end caretOf
 
--- True when this key was pressed again within twiceSeconds (the second form of a key).
+-- The North American ASCII character of each cell, by its Unicode braille pattern from U+2800: a braille document shown
+-- in a braille font gives its cells, the blank one too, as patterns.
+property naCells : " a1b'k2l@cif/msp\"e3h9o6r^djg>ntq,*5<-u8v.%[$+x!&;:4\\0z7(_?w]#y)="
+on asciiCells(t)
+	if t is "" then return ""
+	set codes to id of t
+	if class of codes is integer then set codes to {codes}
+	set naCodes to id of naCells
+	set out to {}
+	set found to false
+	repeat with v in codes
+		if v >= 10240 and v < 10304 then
+			set end of out to item (v - 10239) of naCodes
+			set found to true
+		else
+			set end of out to contents of v
+		end if
+	end repeat
+	if not found then return t
+	return string id out
+end asciiCells
+
+-- The time in milliseconds, as an integer, so no decimal separator is read.
+on nowMs()
+	return do shell script "perl -MTime::HiRes=time -e 'printf \"%d\", time * 1000'"
+end nowMs
+
+-- The key, and when its script was started and ended.
+on writeStamp()
+	do shell script "printf '%s\\n%s\\n%s\\n' " & quoted form of stampKey & " " & startedAt & " " & my nowMs() & " > " & quoted form of stampFile
+end writeStamp
+
+-- True when this key was pressed again within twiceSeconds (the second form of a key). VoiceOver runs one script after
+-- the other: a second press made while the first script still ran starts right after that one's end.
 on pressedTwice(keyName)
-	-- Milliseconds as an integer, so no decimal separator is read.
-	set now to (do shell script "perl -MTime::HiRes=time -e 'printf \"%d\", time * 1000'") as integer
+	if startedAt is 0 then set startedAt to my nowMs()
 	set again to false
 	try
 		set prev to paragraphs of (do shell script "cat " & quoted form of stampFile)
-		if (item 1 of prev) is keyName and (now - ((item 2 of prev) as integer)) < (twiceSeconds * 1000) then set again to true
+		if (item 1 of prev) is keyName then
+			set t to startedAt as number
+			if t - ((item 2 of prev) as number) < twiceSeconds * 1000 or t - ((item 3 of prev) as number) < 500 then set again to true
+		end if
 	end try
-	do shell script "printf '%s\\n%s\\n' " & quoted form of keyName & " " & quoted form of (now as text) & " > " & quoted form of stampFile
+	set stampKey to keyName
+	my writeStamp()
 	return again
 end pressedTwice
 
@@ -335,6 +390,8 @@ end cellsOf
 
 -- The whole: the document parts, or the message and missing value when no document window is in front.
 on needDoc()
+	set startedAt to my nowMs()
+	set stampKey to ""
 	set parts to my docParts()
 	if parts is missing value then my speak("not in document window")
 	return parts

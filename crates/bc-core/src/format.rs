@@ -479,6 +479,20 @@ pub fn table_at(pages: &[Page], pos: usize) -> Option<&TableRegion> {
     pages.iter().flat_map(|p| p.tables.iter()).find(|t| t.holds(pos) && t.first_cell_start().is_some_and(|s| pos >= s))
 }
 
+/// Whether a table's start code comes before document place `pos` with no end code after it that is passed by then: a
+/// quick look before a document is laid out for `table_at`.
+pub fn table_codes_around(doc: &Shown, pos: usize) -> bool {
+    let mut inside = false;
+    for (name, span) in doc.code_names().iter().zip(&doc.codes).take_while(|(_, span)| span.0 < pos) {
+        if name.starts_with("htbs") {
+            inside = true;
+        } else if name.starts_with("htbe") && span.1 <= pos {
+            inside = false;
+        }
+    }
+    inside
+}
+
 /// The table regions of a document from its codes alone (no layout): what Table Properties and the cell moves
 /// read when the pages are not at hand.
 pub fn table_regions(doc: &Shown) -> Vec<TableRegion> {
@@ -5963,6 +5977,11 @@ mod tests {
         let twelve = doc.text.find("12").unwrap();
         assert_eq!(region.place(twelve), (0, Some((1, 1))));
         assert_eq!(region.status(twelve), "Columnar Table (Auto) Row 2/2 Col 2/2");
+        // The codes alone tell whether a place is worth the layout: at every place table_at finds the table.
+        for pos in 0..=doc.text.chars().count() {
+            assert!(table_at(&pages, pos).is_none() || table_codes_around(&doc, pos), "place {pos}");
+        }
+        assert!(!table_codes_around(&doc, 0) && !table_codes_around(&doc, doc.text.find("After").unwrap()));
         assert_eq!(table_at(&pages, twelve).map(|r| r.start), Some(0));
         // The caret finds its cell: the "12" lands on the third line at column 7 (page, line, column from 1).
         assert_eq!(locate(&pages, twelve), (1, 3, 7));

@@ -805,9 +805,12 @@ impl App {
                 _ => None,
             }
         };
+        // The coded view has no pages of its own; the document is laid out for a caret in a table alone.
+        let coded_pages = (ed.coded && bc_core::format::table_codes_around(&shown, pos.max(0) as usize)).then(|| self.laid_out(i, &shown));
         let d = &self.docs[i];
-        // Inside a table the style text gives way to the table's text (spec 35 7.5).
-        let table = bc_core::format::table_at(&ed.pages, pos.max(0) as usize);
+        // Inside a table the style text gives way to the table's text (spec 35 7.5), in the coded view too.
+        let pages = coded_pages.as_ref().unwrap_or(&d.ed.pages);
+        let table = bc_core::format::table_at(pages, pos.max(0) as usize);
         // Table, Create is enabled outside a table and Table Properties inside one, by the same test (spec 33
         // unknown 6): a table holds the caret and the caret is at or after its first cell's start.
         self.menus.enable(1501, table.is_none());

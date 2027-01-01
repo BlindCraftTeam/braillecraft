@@ -481,8 +481,10 @@ Exit, each with its keyboard shortcut.](docs/screenshots/web-file-menu.png)
   comes in the application (`BrailleCraft.app/Contents/Resources/VoiceOver`) with `BrailleCraft.voprefs` beside the
   application in the disk image: put BrailleCraft in Applications, turn on Allow VoiceOver to be controlled with
   AppleScript in VoiceOver Utility, General, then import the file with File, Import Preferences (it is a Command
-  Assignments file, so it replaces your Keyboard Commander key assignments; export yours first). With the Keyboard
-  Commander on, the Option key with 7, 8, 9, 0, Comma, Period, Semicolon and C do what the JAWS keys do; L is the last
+  Assignments file, so it replaces your Keyboard Commander key assignments; export yours first). Turn on Option
+  Key in the Commands category (on macOS 14 and earlier, the Keyboard Commander), and at the first key let VoiceOver's
+  helper `scrod` control the computer in System Settings, Privacy & Security, Accessibility. Then the Option key (the
+  right one unless you choose otherwise there) with 7, 8, 9, 0, Comma, Period, Semicolon and C do what the JAWS keys do; L is the last
   word on the line and T the table entry (End and the arrows are not commander keys), and H lists the keys; Option+0
   also says which tab of the window the document is ("tab 2 of 3") when it has several. The document tabs need no
   VoiceOver assignment: their keys are the program's, and VoiceOver reads the tab bar as a tab group. VoiceOver

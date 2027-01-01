@@ -389,6 +389,25 @@ pub fn destroy(key: u64) {
     });
 }
 
+/// Every document's tab, page and window gone, then the main window, as the program ends. No document is the active one
+/// any more: what still runs before the end looks at the active one. Each page is taken out of the tab bar before it
+/// goes, as the tab bar deletes the pages it still holds when it goes itself.
+pub fn end_all() {
+    let (tabs, docs, frame) = app::with(|a| {
+        a.active = None;
+        (a.tabs, a.docs.drain(..).collect::<Vec<_>>(), a.frame)
+    });
+    for (i, d) in docs.into_iter().enumerate().rev() {
+        tabs.remove_page(i);
+        d.page.destroy();
+        // macOS: the document's own window.
+        if let Some(w) = d.window {
+            w.destroy();
+        }
+    }
+    frame.destroy();
+}
+
 /// The tab bar selected tab `index` (a click on it, the keys in the tab bar): its document becomes the active one
 /// and its editing area takes the keyboard once the tab bar has finished switching.
 pub fn tab_changed(index: usize) {

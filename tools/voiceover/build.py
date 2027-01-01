@@ -96,10 +96,14 @@ README = """BrailleCraft keys for VoiceOver
 3. In VoiceOver Utility choose File, Import Preferences, and open BrailleCraft.voprefs.
    It is a Command Assignments file: VoiceOver replaces its Keyboard Commander key assignments with
    these, so export yours first if you have any (File, Export Preferences, Command Assignments).
-4. Make sure the Keyboard Commander is on (Commanders, Keyboard, Enable Keyboard Commander on macOS 14
-   and earlier; the Option Key inputs of the Commands category on later versions).
+4. Turn the Option key on for VoiceOver: VoiceOver Utility, Commands, Also control VoiceOver with
+   Option Key (macOS 14 and earlier: Commanders, Keyboard, Enable Keyboard Commander). It is the
+   right Option key unless you choose the left one or both beside it.
+5. The first key you press brings a question: "scrod" (VoiceOver's own helper, which runs the
+   scripts) asks to control this computer. Choose Open System Settings, turn scrod on in the
+   Accessibility list, and press the key again.
 
-The keys, each with the Option key, in a BrailleCraft document window:
+The keys, each with that Option key, in a BrailleCraft document window:
   7  the translated line
   8  the current style; twice quickly in a table, the row and column
   9  the location: page, line and column

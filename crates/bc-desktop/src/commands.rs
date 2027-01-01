@@ -3312,16 +3312,7 @@ pub(crate) fn end_program() {
     // program had ended crashed it (seen on macOS).
     crate::autosave::stop_timer();
     crate::control::stop_timers();
-    app::with(|a| {
-        for d in a.docs.drain(..) {
-            d.page.destroy();
-            // macOS: the document's own window.
-            if let Some(w) = d.window {
-                w.destroy();
-            }
-        }
-        a.frame.destroy();
-    });
+    documents::end_all();
 }
 
 /// File, Print (dialog 1040, spec 24): copies, the page range, and interline print for a braille document; then the

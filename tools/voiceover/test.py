@@ -43,6 +43,9 @@ KEYS = [
     ("line-length", PLAIN, "   ab", None, False, True, "3 left spaces"),
     ("last-word", PLAIN, "Some words here  ", None, False, False, "here"),
     ("last-word", PLAIN, ",a cd", None, True, False, "c, d"),
+    # The cells as Unicode braille patterns, as a braille font shows them.
+    ("last-word", PLAIN, "\u2800\u2800\u283c\u2801\u2803\u2800\u2800", None, True, False, "number sign, a, b"),
+    ("line-length", PLAIN, "\u2800\u2800\u283c\u2801\u2803", None, True, True, "2 left spaces"),
     ("braille-keyboard", PLAIN, "", None, False, False, "braille keyboard connected"),
     ("braille-keyboard", TABLE, "", None, False, False, "braille keyboard not connected"),
     ("document-name", PLAIN, "", None, False, False, "x.dxp -- Print Document, tab 2 of 3: " + PLAIN),
@@ -72,7 +75,7 @@ def spoken(key, status, line, translated, braille, twice):
     script = replaced((SCRIPTS / f"keys/{key}.applescript").read_text(encoding="utf-8"), [
         ("my needDoc()", '{"w", "a", ' + f"{quoted(status)}, {given}" + "}"),
         ("my statusText(statusLine)", "statusLine"),
-        ("my caretOf(area)", "{1, 4, " + quoted(line) + "}"),
+        ("my caretOf(area)", "{1, 4, my asciiCells(" + quoted(line) + ")}"),
         ("my isBrailleDoc(w)", "true" if braille else "false"),
         ("my transText(trans)", "trans"),
         ("my docTitle(w)", '"x.dxp -- Print Document"'),
@@ -82,7 +85,7 @@ def spoken(key, status, line, translated, braille, twice):
     STAMP.unlink(missing_ok=True)
     if twice:
         # Starting a script takes longer than a quick second press.
-        common = common.replace("property twiceSeconds : 0.7", "property twiceSeconds : 30")
+        common = common.replace("property twiceSeconds : 0.7", "property twiceSeconds : 600")
         run(common + "\n" + script)
     return run(common + "\n" + script)
 
