@@ -729,7 +729,11 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url || steps.again.outputs.page_url }}help/
     steps:
       - uses: actions/checkout@v7
-      - run: mkdir pages && cp -r help pages/help
+      # The help, with the sample documents and the user manual that its pages samples.htm and manual.htm link to.
+      - run: |
+          mkdir -p pages/manual
+          cp -r help samples pages/
+          cp -r manual/BrailleCraft* manual/images manual/fonts pages/manual/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: pages
