@@ -136,7 +136,10 @@ def model_section(model, plain, once):
     else:
         facts.append(("Sides", "Embosses on one side of the paper."))
     if p.get("maximumcells") or p.get("maximumlines"):
-        facts.append(("Largest page", "%s cells per line, %s lines per page." % (p.get("maximumcells", "?"), p.get("maximumlines", "?"))))
+        # A model that names only one of the two takes the other from the paper (its Forms).
+        cells, lines = p.get("maximumcells"), p.get("maximumlines")
+        facts.append(("Largest page", "%s, %s." % ("%s cells per line" % cells if cells else "As many cells per line as the paper holds",
+                                                   "%s lines per page" % lines if lines else "as many lines as the paper holds")))
     # Write to Port lists com1 to com9 (and paired Bluetooth devices) unless NoSerial, lpt1 to lpt3 unless NoParallel, and FTDI devices with
     # YesFTDI (emboss_setup::ports_with); every setup can also go to a printer or a file.
     ports = []
@@ -157,6 +160,9 @@ def model_section(model, plain, once):
     pics = sorted({d for f, d in PICTURES if p.get(f.lower())}, key=lambda d: (not d[0].isdigit(), d))
     if pics:
         facts.append(("Pictures", "Embosses pictures in a document: " + (", ".join(pics[:-1]) + " and " + pics[-1] if len(pics) > 1 else pics[0]) + "."))
+    elif p.get("driver") == "Emb_TigerEmbosserDriver":
+        # It draws every page through the system's printer driver, pictures too, with no flag of its own.
+        facts.append(("Pictures", "Embosses pictures in a document: 2.5 mm dots, 2.0 mm dots and 1.6 mm dots."))
     else:
         facts.append(("Pictures", "Does not emboss pictures: their rows are left out."))
     if model["encodings"]:

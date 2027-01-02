@@ -6,6 +6,7 @@ Comment=Braille translation, formatting and embossing
 Exec=braillecraft %F
 Icon=braillecraft
 Terminal=false
+StartupWMClass=braillecraft-desktop
 Categories=Office;Accessibility;
 MimeType=application/x-braillecraft-print;application/x-braillecraft-braille;
 Keywords=braille;embosser;translation;BRF;

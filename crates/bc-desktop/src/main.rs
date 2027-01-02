@@ -186,6 +186,59 @@ fn set_program_name() {
 #[cfg(not(target_os = "linux"))]
 fn set_program_name() {}
 
+/// Under Wayland a window has no picture of its own: the desktop takes its icon and its group in the task bar from the
+/// .desktop file the window's application id names. GTK gives every window the program name (`set_program_name`,
+/// which the screen reader scripts need as it is) and no installed file has that name, so each window is given the
+/// name of the installed file as it comes up: braillecraft, or the Flatpak's id. Under X11 nothing is done.
+#[cfg(target_os = "linux")]
+fn set_application_id() {
+    use std::ffi::{c_char, c_int, c_uint, c_void, CString};
+    type Hook = unsafe extern "C" fn(*mut c_void, c_uint, *const c_void, *mut c_void) -> c_int;
+    #[link(name = "gobject-2.0")]
+    extern "C" {
+        fn g_signal_lookup(name: *const c_char, of: usize) -> c_uint;
+        fn g_signal_add_emission_hook(signal: c_uint, detail: u32, hook: Hook, data: *mut c_void, destroy: *mut c_void) -> usize;
+        fn g_value_get_object(value: *const c_void) -> *mut c_void;
+        fn g_type_check_instance_is_a(instance: *mut c_void, of: usize) -> c_int;
+        fn g_type_class_ref(of: usize) -> *mut c_void;
+    }
+    #[link(name = "gtk-3")]
+    extern "C" {
+        fn gtk_widget_get_type() -> usize;
+        fn gtk_window_get_type() -> usize;
+        fn gtk_widget_get_window(widget: *mut c_void) -> *mut c_void;
+    }
+    extern "C" {
+        fn dlsym(handle: *mut c_void, name: *const c_char) -> *mut c_void;
+    }
+    /// A window has come up ("map-event"); the hook stays (1).
+    unsafe extern "C" fn mapped(_: *mut c_void, _: c_uint, values: *const c_void, _: *mut c_void) -> c_int {
+        // A GTK built with no Wayland has neither function.
+        let kind = dlsym(std::ptr::null_mut(), c"gdk_wayland_window_get_type".as_ptr());
+        let set = dlsym(std::ptr::null_mut(), c"gdk_wayland_window_set_application_id".as_ptr());
+        let widget = g_value_get_object(values);
+        if kind.is_null() || set.is_null() || widget.is_null() || g_type_check_instance_is_a(widget, gtk_window_get_type()) == 0 {
+            return 1;
+        }
+        let kind: unsafe extern "C" fn() -> usize = std::mem::transmute(kind);
+        let set: unsafe extern "C" fn(*mut c_void, *const c_char) -> c_int = std::mem::transmute(set);
+        let window = gtk_widget_get_window(widget);
+        if !window.is_null() && g_type_check_instance_is_a(window, kind()) != 0 {
+            let id = std::env::var("FLATPAK_ID").ok().and_then(|id| CString::new(id).ok());
+            set(window, id.as_deref().unwrap_or(c"braillecraft").as_ptr());
+        }
+        1
+    }
+    unsafe {
+        g_type_class_ref(gtk_widget_get_type());
+        let signal = g_signal_lookup(c"map-event".as_ptr(), gtk_widget_get_type());
+        g_signal_add_emission_hook(signal, 0, mapped, std::ptr::null_mut(), std::ptr::null_mut());
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn set_application_id() {}
+
 /// Windows: a program started from a console (cmd, PowerShell) with arguments writes its messages there, as before
 /// it became a windowed program (/prompt:continue, /prompt:stop, the usage). Started from Explorer, or with no
 /// arguments, there is no console to write to and nothing is done. Attaching points the program's output at the
@@ -239,6 +292,7 @@ fn main() {
             unsafe { wxdragon_sys::wxd_Log_NoDebug() };
         }
         set_program_name();
+        set_application_id();
         speech::describe_message_boxes();
         let fonts = early.unwrap_or_else(load_fonts);
         ui_language::start();

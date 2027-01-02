@@ -1,0 +1,30 @@
+# Appendix H. Glossary
+
+- **Back-translation.** Turning braille into print.
+- **BANA.** The Braille Authority of North America, which sets the braille rules for the United States and Canada.
+- **BRF.** A plain text file with the lines and pages of braille. Nearly every braille program and device reads it.
+- **Cell.** The space of one braille character, two dots wide and three dots high.
+- **Code.** An instruction in the document, written in square brackets, such as `[pg]` for a new page.
+- **Coded view.** The way of showing a document with all its codes.
+- **Computer braille.** Braille in which each keyboard character has one cell, for web addresses and programs.
+- **Contraction.** A short braille sign for a word or a group of letters.
+- **eBraille.** A standard for digital braille books that fit any display.
+- **Embosser.** A printer that makes raised dots.
+- **Formatted view.** The way of showing a document as it is laid out in pages.
+- **Grade 1 and grade 2.** Uncontracted and contracted braille.
+- **Guide dots.** A row of dots that leads the finger from an entry to its page number.
+- **Interline print.** Print above each line of braille.
+- **Interpoint.** Braille on both sides of the sheet.
+- **Learning table.** A translation table with only the contractions taught so far.
+- **MCP.** The Model Context Protocol, through which an AI agent can use a program.
+- **Nemeth Code.** A braille code for mathematics, used mostly in the United States.
+- **PEF.** Portable Embosser Format, a file with finished braille pages.
+- **Reference page number.** The number of a page in the print book.
+- **Runover.** The second and later lines of an entry or paragraph.
+- **SimBraille.** Braille shown in print, with small marks for the dots that are not raised.
+- **Six-key entry.** Typing braille with six keys pressed together.
+- **Style.** A name for a kind of text, such as a heading, that decides its layout.
+- **Template.** The starting point of a new document: its language, styles and settings.
+- **Transcriber's note.** A note to the reader from the person who made the braille.
+- **Translation table.** The rules BrailleCraft uses to turn the print of one language into braille.
+- **UEB.** Unified English Braille, the braille code for English in use today.
