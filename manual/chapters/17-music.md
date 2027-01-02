@@ -15,7 +15,7 @@ The score opens at once as a braille document. It is laid out on the page of new
 <!-- index: music!layout; Global menu!Music Importer; keyboard music; bar over bar -->
 Set these in **Global, Music Importer** before you open the score.
 
-![The Music Importer dialog. Under Several instruments or voices are the choices Each part by itself, which is chosen, and All parts together, as a score. Under Keyboard music are Bar over bar, which is chosen, and Section by section. Below is the check box Include damper pedal marks, which is checked.](images/music-importer.png "Global, Music Importer")
+![The Music Importer dialog. Under Several instruments or voices are the choices Each part by itself, which is chosen, and All parts together, as a score. Under Keyboard music are Bar over bar, which is chosen, and Section by section. Below is the check box Include damper pedal marks, which is checked.](../images/music-importer.png "Global, Music Importer")
 
 - **Each part by itself** is for a player or singer, who needs one part. **All parts together** is for a conductor or a student of the score.
 - **Bar over bar** puts the right hand above the left, measure by measure. **Section by section** writes some measures of the right hand, then the same of the left.

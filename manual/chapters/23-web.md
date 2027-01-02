@@ -2,7 +2,7 @@
 
 The web version is the same program in a browser. It needs nothing installed, so it is a good way to work on a school computer, a tablet or a borrowed one.
 
-![BrailleCraft in a web browser. At the top is the same menu bar, then the document's tab and the text Braille is a system of raised dots. Below are the translated line in braille, the status line, and a row of buttons: Translated line, Style, Location, Document and status, Line position, Line length and Last word.](images/web-print.png "A print document in the web version")
+![BrailleCraft in a web browser. At the top is the same menu bar, then the document's tab and the text Braille is a system of raised dots. Below are the translated line in braille, the status line, and a row of buttons: Translated line, Style, Location, Document and status, Line position, Line length and Last word.](../images/web-print.png "A print document in the web version")
 
 ## Your documents stay with you
 
@@ -23,7 +23,7 @@ Below the status line are buttons that say what the scripts of the desktop progr
 
 They have keys too. **Reading keys** shows the keys and lets you change them, or turn them off when they get in the way of your screen reader.
 
-![The Reading Keys dialog. Keyboard shortcuts on is checked. A list gives a key for each button: Translated line Alt+7, Style Alt+8, Location Alt+9, Document and status Alt+6, and so on. At the bottom are Reset to defaults, OK and Cancel.](images/web-keys.png "The Reading Keys dialog of the web version")
+![The Reading Keys dialog. Keyboard shortcuts on is checked. A list gives a key for each button: Translated line Alt+7, Style Alt+8, Location Alt+9, Document and status Alt+6, and so on. At the bottom are Reset to defaults, OK and Cancel.](../images/web-keys.png "The Reading Keys dialog of the web version")
 
 ## What is different
 

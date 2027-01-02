@@ -24,6 +24,6 @@ To save such pages as a file instead, choose **File, Save as** and the type **PD
 <!-- index: paper size!for printing; Document menu!Printer Setup -->
 **Document, Printer Setup** holds the paper, the margins, the printer and the size of the page for this document. **Global, Printer Setup** has the same settings for all documents that have none of their own.
 
-![The Printer Setup dialog. At the top is a small picture of the page. Below are Paper with Size, Letter (8.5 x 11 inches), and Source; Orientation with Portrait chosen; four margins of 1 inch; and Formatted Page Size with 54 lines per page and 65 characters per line. At the bottom are Help, OK, Cancel and Printer.](images/printer-setup.png "Document, Printer Setup")
+![The Printer Setup dialog. At the top is a small picture of the page. Below are Paper with Size, Letter (8.5 x 11 inches), and Source; Orientation with Portrait chosen; four margins of 1 inch; and Formatted Page Size with 54 lines per page and 65 characters per line. At the bottom are Help, OK, Cancel and Printer.](../images/printer-setup.png "Document, Printer Setup")
 
 The pages print in the font the document is shown in. So choose **View, Braille Font** or **View, SimBraille Font** first, if you want to see cells on the paper. The sizes for printing are in **Global, Fonts**.

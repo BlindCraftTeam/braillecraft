@@ -19,7 +19,7 @@ Table: Keys for moving around
 
 To go to a certain place, press Ctrl+G for **Edit, Goto**. Type the page, line and column. Check **Use reference page number** to go to a page of the print book instead.
 
-![The Edit Goto dialog with the boxes Page Number, Line Number and Column Number, each holding 1, the check box Use reference page number, and OK and Cancel.](images/goto-dialog.png "Edit, Goto")
+![The Edit Goto dialog with the boxes Page Number, Line Number and Column Number, each holding 1, the check box Use reference page number, and OK and Cancel.](../images/goto-dialog.png "Edit, Goto")
 
 ## Selecting text
 
@@ -64,7 +64,7 @@ Press Shift+F3 for **Edit, Change Case**. Each press changes the selected text, 
 3. Choose **OK**. The cursor goes to the first place after where you are.
 4. Press Ctrl+I to find the next one.
 
-![The Edit Find dialog. It has the box Text to find, the check boxes Case sensitive, Backward search and Find whole words only, and three advanced options: Find literal, which is chosen, Find stylename, and Allow wildcard at end of codes.](images/find-dialog.png "Edit, Find")
+![The Edit Find dialog. It has the box Text to find, the check boxes Case sensitive, Backward search and Find whole words only, and three advanced options: Find literal, which is chosen, Find stylename, and Allow wildcard at end of codes.](../images/find-dialog.png "Edit, Find")
 
 You can look for more than words:
 

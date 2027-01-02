@@ -52,6 +52,8 @@ Every picture in this book has a description for readers who cannot see it. Noth
 <!-- index: help; F1 key -->
 Press F1 at any time. In a dialog, F1 opens the help page for that dialog. On a highlighted menu item, it opens the page for that command. **Help, Help Topics** opens the whole help, with a table of contents, an index and a search.
 
-![The help window. On the left are the tabs Contents, Index, Search and Favorites, with a tree of topics starting with Welcome to BrailleCraft. Above the page on the right are buttons such as Hide, Back, Forward, Print, Font and Emboss. The page shown is Welcome to BrailleCraft, with the heading How the work goes.](images/help-window.png "The help window, open at its first page")
+![The help window. On the left are the tabs Contents, Index, Search and Favorites, with a tree of topics starting with Welcome to BrailleCraft. Above the page on the right are buttons such as Hide, Back, Forward, Print, Font and Emboss. The page shown is Welcome to BrailleCraft, with the heading How the work goes.](../images/help-window.png "The help window, open at its first page")
 
 Inside the help window, F6 moves between the tabs on the left and the page on the right, and Escape closes the window. The **Emboss** button translates the page you are reading and sends it to your embosser.
+
+This book comes with the program as well, for Word, as an EPUB, as a web page, in contracted braille and in Markdown. The help page *User manual* says where the files are.

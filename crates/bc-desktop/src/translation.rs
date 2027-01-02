@@ -367,8 +367,8 @@ pub fn template_style_list(name: &str) -> Vec<Style> {
                 .map(|(name, begin, end)| Style {
                     name: name.to_string(),
                     nested: !name.ends_with('.'),
-                    begin: codes_from_dialog(&begin),
-                    end: codes_from_dialog(&end),
+                    begin,
+                    end,
                 })
                 .collect()
         })

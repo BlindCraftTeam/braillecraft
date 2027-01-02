@@ -4018,10 +4018,13 @@ impl Formatter {
     /// margin), those of [svprg] when not given.
     fn level_margins(&mut self, code: &Code) {
         self.line_ended = false;
-        if self.fill.is_some() {
-            self.end_line();
+        // Lines waiting to be skipped end the line too: a line end before them would be one line more.
+        if self.pending == 0 {
+            if self.fill.is_some() {
+                self.end_line();
+            }
+            self.settle();
         }
-        self.settle();
         self.begin();
         self.flush();
         self.clear();
@@ -5775,6 +5778,50 @@ mod tests {
         // A list: level 1 starts at cell 1 and runs over to cell 3, each level two cells further in.
         let pages = format(&m("[hi1:3:0:2:2][hl1]aaa bbb ccc[hl2]aaa bbb ccc[hi]x"), &Layout::braille(9, 8), None);
         assert_eq!(texts(&pages[0])[..6], ["aaa bbb", "  ccc", "  aaa bbb", "    ccc", "x", ""]);
+    }
+
+    #[test]
+    fn a_table_with_no_room_for_a_row_starts_on_the_next_page() {
+        // Six lines, the last of them the page number's: after `n` lines of text the table has less and less room.
+        for n in 1..6 {
+            let doc = format!("{}[htbs;r:1:1:b:n:c]Name[>]Age[<]Ann[>]12[<]Bob[>]9[htbe]", "x[l]".repeat(n));
+            let pages = shown(&doc, &Layout::braille(20, 6));
+            let has = |p: &[String], w: &str| p.iter().any(|l| l.starts_with(w));
+            assert!(pages.iter().all(|p| !has(p, "Name") || (has(p, "\"333") && (has(p, "Ann") || has(p, "Bob")))), "after {n} lines: {pages:?}");
+            assert_eq!(pages.concat().iter().filter(|l| l.starts_with("Ann") || l.starts_with("Bob")).count(), 2, "after {n} lines: {pages:?}");
+        }
+    }
+
+    /// Every word of a long table is on the pages once, in order, with a caption or without, whatever its place.
+    #[test]
+    fn a_long_table_loses_no_cell_and_writes_none_over_another() {
+        let words = |n: usize, k: usize| (0..k).map(|i| format!("w{n}x{i}")).collect::<Vec<_>>().join(" ");
+        for (rows, first, second) in [(7, 5, 9), (8, 7, 4), (12, 3, 6), (5, 9, 12), (10, 6, 3)] {
+            let cells: Vec<String> = (0..rows).map(|r| format!("{}[>]{}", words(2 * r, first + r % 3), words(2 * r + 1, second + r % 4))).collect();
+            let all: Vec<String> = cells.iter().flat_map(|c| c.replace("[>]", " ").split(' ').map(str::to_string).collect::<Vec<_>>()).collect();
+            for caption in ["", "[htbcs]The[l]title[l][l][htbce]"] {
+                for before in [0, 1, 9, 17] {
+                    let doc = format!("{}[htbs;r:1:1:b:n:a]{caption}Name[>]Use[<]{}[htbe]", "a[l]".repeat(before), cells.join("[<]"));
+                    let text = shown(&doc, &Layout::braille(40, 25)).concat().join(" ");
+                    for w in &all {
+                        assert_eq!(text.split(' ').filter(|x| x == w).count(), 1, "{w}, {rows} rows, {caption:?}, after {before} lines: {text}");
+                    }
+                    // No line holds words of two rows.
+                    for line in shown(&doc, &Layout::braille(40, 25)).concat() {
+                        let of: std::collections::HashSet<usize> = line.split(' ').filter_map(|w| w.strip_prefix('w')?.split('x').next()?.parse::<usize>().ok()).map(|n| n / 2).collect();
+                        assert!(of.len() < 2, "{line:?}, {rows} rows, {caption:?}, after {before} lines");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn level_margins_after_a_skip_add_no_line() {
+        for margins in ["", "[hi1:3]", "[mfcs~list]"] {
+            let pages = format(&m(&format!("a[hi][sc1:1:1]{margins}b[mfce][sc1]{margins}c")), &Layout::braille(9, 8), None);
+            assert_eq!(texts(&pages[0])[..5], ["a", "", "b", "", "c"], "{margins}");
+        }
     }
 
     #[test]

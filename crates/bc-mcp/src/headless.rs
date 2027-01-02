@@ -949,6 +949,7 @@ impl Headless {
                 self.inspect()
             }
             1213 => self.insert_file(&p),
+            1413 => self.contents(&p),
             1701..=2404 => {
                 use bc_core::menu_codes::{Dynamic, Insert};
                 let Some(what) = bc_core::menu_codes::insert(id) else { return Err(format!("command {id} inserts nothing")) };
@@ -1000,6 +1001,66 @@ impl Headless {
         }
     }
 
+    /// Layout, Generate Table of Contents for a braille document, as the program makes it after its dialog, with what
+    /// the dialog asks as parameters: `style` (a contents style by name; the document's own when left out), `levels`,
+    /// `page_numbers` (braille, print or both), and the headings `title`, `left` and `right` in ASCII braille. The
+    /// heading styles get the codes the table is made from when they lack them.
+    fn contents(&mut self, p: &Value) -> Result<Value, String> {
+        use bc_core::toc;
+        if !self.doc.braille {
+            return Err("a table of contents is made in a braille document: translate first (command 1109)".into());
+        }
+        let text = std::fs::read_to_string(self.dirs.templates.join("tocdef.txt")).map_err(|e| format!("tocdef.txt: {e}"))?;
+        let shipped = toc::parse(&text).map_err(|e| e.message("tocdef.txt"))?;
+        let end = |d: &Doc, name: &str| d.style_list.iter().find(|s| s.0.eq_ignore_ascii_case(name)).map(|s| s.2.clone());
+        let (number, own) = toc::from_settings(self.doc.file.as_ref().map_or(&[][..], |f| &f.settings));
+        let mut t = match p.get("style").and_then(Value::as_str) {
+            Some(name) => shipped.iter().find(|s| !s.name.is_empty() && s.name.eq_ignore_ascii_case(name)).cloned().ok_or_else(|| {
+                let names: Vec<&str> = shipped.iter().map(|s| s.name.as_str()).filter(|n| !n.is_empty()).collect();
+                format!("no contents style named {name}; styles: {}", names.join(", "))
+            })?,
+            None => toc::effective(number, &own, &shipped, &end(&self.doc, toc::NUMPOS_STYLE).unwrap_or_default(), &end(&self.doc, toc::END_STYLE).unwrap_or_default()),
+        };
+        if let Some(n) = p.get("levels").and_then(Value::as_i64) {
+            t.lowest = n.clamp(1, 99);
+        }
+        match p.get("page_numbers").and_then(Value::as_str) {
+            Some("braille") => t.page_numbers = 0,
+            Some("print") => t.page_numbers = 1,
+            Some("both") => t.page_numbers = 2,
+            Some(other) => return Err(format!("unknown page_numbers {other}: braille, print or both")),
+            None => {}
+        }
+        let heading = |key: &str, style: &str| p.get(key).and_then(Value::as_str).map(|s| Shown::marked(s).to_running()).or_else(|| end(&self.doc, style));
+        let headings = toc::Headings {
+            title: heading("title", toc::TITLE_STYLE),
+            left: heading("left", toc::LEFT_STYLE).unwrap_or_default(),
+            right: heading("right", toc::RIGHT_STYLE).unwrap_or_default(),
+        };
+        self.remember();
+        let list = &mut self.doc.style_list;
+        if let Some(k) = toc::missing_rp_codes(|n| list.iter().find(|s| s.0.eq_ignore_ascii_case(n)).map(|s| s.1.clone())) {
+            for (i, name) in toc::RP_STYLES[k].iter().enumerate() {
+                if let Some(s) = list.iter_mut().find(|s| s.0.eq_ignore_ascii_case(name)) {
+                    (s.1, s.2) = toc::with_rp_codes(i + 1, &s.1, &s.2);
+                }
+            }
+            self.doc.styles = style_table(&self.doc.style_list);
+        }
+        let layout = self.layout(None, None);
+        let g = toc::generate(&self.doc.shown, self.doc.caret, &t, &headings, self.doc.cells as usize, &mut |s| format::format(s, &layout, Some(&self.doc.styles)));
+        let len = self.doc.shown.text.chars().count();
+        let mut out = self.doc.shown.slice(0, g.from);
+        out.push(&g.insert);
+        out.push(&self.doc.shown.slice(g.to, len));
+        self.doc.shown = out;
+        self.doc.caret = g.caret;
+        self.doc.anchor = g.caret;
+        let mut answer = self.inspect()?;
+        answer["entries"] = json!(g.entries);
+        with_notice(Ok(answer), g.missing_print.then(|| toc::NO_PRINT_NUMBERS.to_string()))
+    }
+
     fn translate_document(&mut self) -> Result<Value, String> {
         if self.doc.shown.text.is_empty() {
             return Err("The file that you are trying to translate is empty.".into());
@@ -1040,7 +1101,7 @@ impl Headless {
             COMMANDS
                 .iter()
                 .map(|c| {
-                    let headless = matches!(c.id, 1101 | 1102 | 1105 | 1106 | 1109 | 1201 | 1202 | 1206 | 1207 | 1213 | 1701..=2404);
+                    let headless = matches!(c.id, 1101 | 1102 | 1105 | 1106 | 1109 | 1201 | 1202 | 1206 | 1207 | 1213 | 1413 | 1701..=2404);
                     json!({"id": c.id, "label": c.label, "menu": c.menu, "shortcut": c.shortcut, "headless": headless})
                 })
                 .collect(),
@@ -1257,11 +1318,10 @@ impl Doc {
             self.tables = t;
         }
         self.styles = templates::styles(text);
-        // As a document file keeps them: codes marked in running text.
         self.style_list = self
             .styles
             .entries()
-            .map(|(n, b, e)| (n.to_string(), Shown::marked(&b).to_running(), Shown::marked(&e).to_running()))
+            .map(|(n, b, e)| (n.to_string(), b, e))
             .collect();
         self.numbering = templates::page_numbers(text);
         self.hyphenation = templates::hyphenation(text);

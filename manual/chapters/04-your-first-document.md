@@ -10,7 +10,7 @@ This chapter goes through the whole work once: write a short text, translate it,
 3. In the list of templates, choose **English (UEB) - basic**, or the template for your own language.
 4. Choose **OK**.
 
-![The File New dialog. Document Type has the choices Print, which is chosen, and Braille. Below is the list Document Settings Template with English (UEB) - basic chosen, then the buttons Mark template as default, Hide Template and Select Region, a Show Hidden Templates check box, and OK and Cancel.](images/new-dialog.png "File, New asks for the kind of document and its template")
+![The File New dialog. Document Type has the choices Print, which is chosen, and Braille. Below is the list Document Settings Template with English (UEB) - basic chosen, then the buttons Mark template as default, Hide Template and Select Region, a Show Hidden Templates check box, and OK and Cancel.](../images/new-dialog.png "File, New asks for the kind of document and its template")
 
 A template sets the language, the braille code and the styles of a new document. If you will use the same one each time, choose **Mark template as default** first, and it is chosen for you from then on.
 
@@ -31,7 +31,7 @@ The line moves to the centre of the page, as a main heading does in braille. Whi
 <!-- index: translating!print to braille; File menu!Translate; braille documents -->
 Choose **File, Translate**, or press Ctrl+T. The braille opens in a tab of its own, laid out in pages. The print document stays as it was.
 
-![A braille document made by File, Translate. It has two tabs, one for the print document and one for the braille. The braille text stands in lines of six-dot cells with a centred heading at the top and a numbered list below. The yellow translated line shows Getting Started, the print of the first line, and the status line ends with Keys:6.](images/braille-document.png "The braille document made from the print")
+![A braille document made by File, Translate. It has two tabs, one for the print document and one for the braille. The braille text stands in lines of six-dot cells with a centred heading at the top and a numbered list below. The yellow translated line shows Getting Started, the print of the first line, and the status line ends with Keys:6.](../images/braille-document.png "The braille document made from the print")
 
 The braille document is separate from the print. You can correct it by hand, but the next translation starts from the print again. So correct the **print** whenever you can, then press Ctrl+T again to make new braille.
 

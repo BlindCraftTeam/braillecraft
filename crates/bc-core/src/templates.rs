@@ -525,6 +525,10 @@ mod tests {
         assert_eq!(tables(&text).unwrap(), ["enuncp", "enudxp", "enuncb", "gendxb"].map(String::from));
         let s = styles(&text);
         assert_eq!(s.lookup(b"biblical-langs", 0), Some(b"\x1clnb~qbi\x1f\x1cg1l\x1f".to_vec()));
+        // A backslash before a bracket makes it text: the French numbers 7 to 9 are ] \ [.
+        let french = styles(&t.text(t.entries.iter().find(|e| t.text(e).is_ok_and(|x| x.contains("[svgan~,#*<%?:$"))).unwrap()).unwrap());
+        assert!(french.lookup(b"initial", 0).unwrap().windows(17).any(|w| w == b"\x1csvgan~,#*<%?:$]\\"));
+        assert_eq!(styles(&t.text(t.by_name("English (UEB) - BANA").unwrap()).unwrap()).lookup(b"TOC:left", 1), Some(b",*apt]".to_vec()));
         for e in &t.entries {
             assert!(tables(&t.text(e).unwrap()).is_some(), "{}", e.name);
         }

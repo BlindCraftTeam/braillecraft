@@ -665,8 +665,9 @@ cargo build --release -p bc-desktop
 builds the desktop program, with Rust 1.95 or later, CMake and a C++ compiler. On Linux, `packaging/linux/install.sh`
 builds it and installs it for you alone, with no administrator.
 
-The [user manual](docs/manual) has one file for each chapter; `tools/manual/build_docx.py` makes the book for Word from
-them with WordCraft.
+The [user manual](manual) comes with the program as .docx, .epub, .html, .brl and .md. Its text has one file for each
+chapter, in `manual/chapters`; `tools/manual/build_docx.py` makes the book for Word from them with WordCraft, and
+`tools/manual/build_books.py` the others, the braille one with BrailleCraft itself.
 
 The guides for contributors:
 
@@ -699,7 +700,8 @@ The guides for contributors:
 | `scripts/voiceover` | The VoiceOver scripts for macOS (compiled, with `BrailleCraft.voprefs`, by `tools/voiceover/build.py`; `test.py` beside it checks on a Mac what each key speaks). |
 | `scripts/orca` | The Orca script for Linux, with its installer. |
 | `packaging` | Icons and the installers for Windows, macOS and Linux; `packaging/word` holds the Word add-in's macro source and the script that builds it (`make_dotm.py`). |
-| `docs` | The guides for contributors, and the user manual's chapters and pictures (`docs/manual`). |
+| `manual` | The user manual in its five formats, with its chapters, pictures and fonts (made by `tools/manual`). |
+| `docs` | The guides for contributors. |
 | `tools` | The generators for menus, dialogs, fonts, icons, templates, language lists and the web tables. |
 | `vendor/wxdragon-sys` | wxDragon's wxWidgets binding with what BrailleCraft needs added: printing, the drawn editing window with its text for screen readers on each system (UI Automation, the macOS accessibility interface, ATK), the Cursor Locator, About box texts a screen reader reaches by Tab, and F1 and the help page for systems without a browser engine. The list is in `CHANGES-BrailleCraft.txt`. |
 | `vendor/pdf-extract` | The PDF text reader, with marked content, font descent and figures reported for PDF import. The list is in `CHANGES-BrailleCraft.txt`. |

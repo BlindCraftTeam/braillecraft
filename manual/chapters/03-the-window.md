@@ -2,7 +2,7 @@
 
 BrailleCraft has one window. Your open documents are in it as tabs, as a web browser shows its pages.
 
-![The BrailleCraft window with a print document named Getting-started. From top to bottom: the menu bar with File, Edit, View, Layout, Table, Document, Global and Help; a tab with the document's name; the text, with the heading Getting Started; a yellow line of braille cells; and the status line, which reads Current Style: para. Page:1 Line:6 Column:33 d Keys:1.](images/window.png "A print document in the BrailleCraft window")
+![The BrailleCraft window with a print document named Getting-started. From top to bottom: the menu bar with File, Edit, View, Layout, Table, Document, Global and Help; a tab with the document's name; the text, with the heading Getting Started; a yellow line of braille cells; and the status line, which reads Current Style: para. Page:1 Line:6 Column:33 d Keys:1.](../images/window.png "A print document in the BrailleCraft window")
 
 ## The parts of the window
 
@@ -15,7 +15,7 @@ From top to bottom, the window has five parts.
 4. **The translated line.** The braille for the line you are on, or the print when you are in a braille document.
 5. **The status line.** Where you are in the document.
 
-![The File menu open over a document. Its items are New, Open, Close, Save, Save as, Save eBraille, Translate, Print, Emboss and Exit, most with their shortcut keys beside them, and below them one recent document, Getting-started.](images/file-menu.png "The File menu")
+![The File menu open over a document. Its items are New, Open, Close, Save, Save as, Save eBraille, Translate, Print, Emboss and Exit, most with their shortcut keys beside them, and below them one recent document, Getting-started.](../images/file-menu.png "The File menu")
 
 ## Moving between documents
 
@@ -56,7 +56,7 @@ A document can be shown in two ways. **View, Codes**, or Alt+F3, switches betwee
 - The **formatted view** shows the document as it is laid out in pages, with a line across after each page. This is the view a document opens in.
 - The **coded view** shows the text in one run, with every code and style in it. Use it to see why a page looks the way it does, and to take out a code you do not want.
 
-![The same document in the coded view. Each paragraph stands between its style marks, such as h1 before the heading Getting Started and para before a paragraph, each in a small rounded box. The status line gives the style and the keys, and no page or line.](images/coded-view.png "The coded view shows the styles and codes in the text")
+![The same document in the coded view. Each paragraph stands between its style marks, such as h1 before the heading Getting Started and para before a paragraph, each in a small rounded box. The status line gives the style and the keys, and no page or line.](../images/coded-view.png "The coded view shows the styles and codes in the text")
 
 Your place in the document stays the same when you switch. There are no page and line numbers in the coded view, so **Edit, Goto** works only in the formatted view.
 
@@ -72,7 +72,7 @@ Table: Fonts for a braille document
 | **View, Braille Font** | Ctrl+F6 | The raised dots of each cell |
 | **View, SimBraille Font** | Ctrl+F7 | The raised dots, and a small mark at each place that is not raised |
 
-![A braille document in the SimBraille font: lines of six-dot cells, where small marks show the dots that are not raised. The yellow translated line below shows the print, Getting Started.](images/simbraille.png "A braille document in the SimBraille font")
+![A braille document in the SimBraille font: lines of six-dot cells, where small marks show the dots that are not raised. The yellow translated line below shows the print, Getting Started.](../images/simbraille.png "A braille document in the SimBraille font")
 
 **View, Full-Page** makes the font as large as it can be with a whole page in the window.
 

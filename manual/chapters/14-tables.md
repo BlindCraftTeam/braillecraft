@@ -11,7 +11,7 @@ A print table uses lines and narrow columns that the eye takes in at once. A fin
 4. Set how many of them are **Header rows** and **Header columns**.
 5. Leave the type at **Table: [Automatic]** and choose **OK**.
 
-![The Table Properties dialog. The list Table type holds Unrelated Columns, Matrix, Table: [Automatic], which is chosen, Table: Columnar, Table: Stairstep and Table: Listed. Below are X/Y (Row/Column) Swap set to Do Not Swap, and the numbers Total Rows 3, Total Columns 4, Header rows 1 and Header columns 1.](images/table-properties.png "Table, Create opens the Table Properties dialog")
+![The Table Properties dialog. The list Table type holds Unrelated Columns, Matrix, Table: [Automatic], which is chosen, Table: Columnar, Table: Stairstep and Table: Listed. Below are X/Y (Row/Column) Swap set to Do Not Swap, and the numbers Total Rows 3, Total Columns 4, Header rows 1 and Header columns 1.](../images/table-properties.png "Table, Create opens the Table Properties dialog")
 
 The cursor goes to the first cell. Type, and move on with Tab.
 
@@ -23,9 +23,9 @@ Table: Keys inside a table
 | Alt+Right and Alt+Left Arrow | The next or previous cell of the row |
 | Alt+Down and Alt+Up Arrow | The cell below or above |
 
-![A print document with a small table titled The three longest rivers. Its columns are River, Continent, Miles and Kilometers, and its rows are for the Nile in Africa and the Amazon in South America.](images/table-print.png "A table in a print document")
+![A print document with a small table titled The three longest rivers. Its columns are River, Continent, Miles and Kilometers, and its rows are for the Nile in Africa and the Amazon in South America.](../images/table-print.png "A table in a print document")
 
-![The same table after translation, in braille cells. The columns stand side by side with a line of cells under each column heading, and guide dots lead from a short entry to the next column.](images/table-braille.png "The same table in braille, laid out in columns")
+![The same table after translation, in braille cells. The columns stand side by side with a line of cells under each column heading, and guide dots lead from a short entry to the next column.](../images/table-braille.png "The same table in braille, laid out in columns")
 
 ## Ways to lay out a table
 

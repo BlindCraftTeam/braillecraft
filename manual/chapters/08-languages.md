@@ -11,7 +11,7 @@ A new document gets its language from its template. To change it:
 2. If your language is not listed, choose its region at the top of the menu first, or **All Regions/All Languages**. Then open the menu again.
 3. Choose the language. A check mark shows the one in use.
 
-![The Document menu open at Translation Tables. The submenu begins with the regions Western Hemisphere, Europe, Asia, Africa, Pacific and All Regions/All Languages. Below are languages in alphabetical order, from Biblical language studies to Spanish, with a check mark at English/Unified (UEB).](images/translation-tables.png "Document, Translation Tables lists the languages of a region")
+![The Document menu open at Translation Tables. The submenu begins with the regions Western Hemisphere, Europe, Asia, Africa, Pacific and All Regions/All Languages. Below are languages in alphabetical order, from Biblical language studies to Spanish, with a check mark at English/Unified (UEB).](../images/translation-tables.png "Document, Translation Tables lists the languages of a region")
 
 The change holds for this document only, and is saved with it. [Appendix E](#appendix-e-languages-and-braille-codes) lists all the languages.
 
@@ -49,7 +49,7 @@ Most courses teach a few contractions at a time. A learning table uses only the 
 2. Choose the level your student has reached.
 3. Press Ctrl+T to translate.
 
-![The Document menu open at Learning Tables. The submenu has Uncontracted, then courses such as RNZFB STAR Level, S.A. Syllabus Level, UK UEB Fingerprint, NLS I.M.B.T. (UEB), TSBVI and Mangold Method, and last Fully Contracted, which is checked.](images/learning-tables.png "The learning tables for UEB")
+![The Document menu open at Learning Tables. The submenu has Uncontracted, then courses such as RNZFB STAR Level, S.A. Syllabus Level, UK UEB Fingerprint, NLS I.M.B.T. (UEB), TSBVI and Mangold Method, and last Fully Contracted, which is checked.](../images/learning-tables.png "The learning tables for UEB")
 
 When the student moves on, choose the next level and translate again. The print document stays the same.
 

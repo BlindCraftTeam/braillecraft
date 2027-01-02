@@ -18,7 +18,7 @@ Leave words out of the picture, because print letters made of dots cannot be rea
 4. Choose **OK**.
 5. Type a description of the picture. Screen readers give it, and so does the status line.
 
-![The Picture from Image dialog. At the top are Dot resolution, 2.5 mm, Width in cells, 40, Raise dots darker than, 50 percent, and the check box Raise the light parts instead. A line says 40 cells by 18 lines, 26% of the dots raised. The preview below shows a chart with four bars of raised dots.](images/picture-dialog.png "A bar chart in the Picture from Image dialog")
+![The Picture from Image dialog. At the top are Dot resolution, 2.5 mm, Width in cells, 40, Raise dots darker than, 50 percent, and the check box Raise the light parts instead. A line says 40 cells by 18 lines, 26% of the dots raised. The preview below shows a chart with four bars of raised dots.](../images/picture-dialog.png "A bar chart in the Picture from Image dialog")
 
 Table: Settings in Picture from Image
 | Setting | When to change it |
@@ -30,7 +30,7 @@ Table: Settings in Picture from Image
 
 You can read the preview with the arrow keys on a braille display, a line of cells for each row.
 
-![A braille document with the bar chart in it, drawn as raised dots across the page. The status line gives its description, bar-chart, and its size, 40 cells by 18 lines.](images/picture-page.png "The picture in a braille document")
+![A braille document with the bar chart in it, drawn as raised dots across the page. The status line gives its description, bar-chart, and its size, 40 cells by 18 lines.](../images/picture-page.png "The picture in a braille document")
 
 ## Placing a picture
 

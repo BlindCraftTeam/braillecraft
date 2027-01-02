@@ -7,7 +7,7 @@ Good braille needs a last look. This chapter has the tools for it, in the order 
 <!-- index: spell check; Edit menu!Spell Check; dictionary, your own -->
 A wrong letter in the print is a wrong letter in the braille. In the print document, press Shift+F11 for **Edit, Spell Check**. It goes from the cursor to the end, and stops at each word it does not know.
 
-![The Spell Check dialog. It says Checking: to end of document, and Unknown word: jumpd. The options are Ignore once, which is chosen, Ignore all, Add to dictionary, and Replace. Suggested replacements are jump, jumped, jumps and jumpy.](images/spell-check.png "Edit, Spell Check")
+![The Spell Check dialog. It says Checking: to end of document, and Unknown word: jumpd. The options are Ignore once, which is chosen, Ignore all, Add to dictionary, and Replace. Suggested replacements are jump, jumped, jumps and jumpy.](../images/spell-check.png "Edit, Spell Check")
 
 - To correct the word, choose one of the **Suggested replacements** and then **OK**.
 - To keep it, choose **Ignore once** or **Ignore all**.

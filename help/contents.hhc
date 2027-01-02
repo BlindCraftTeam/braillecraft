@@ -15,6 +15,10 @@
 			<param name="Local" value="menus/help/whats-new.htm">
 			</OBJECT>
 		<LI> <OBJECT type="text/sitemap">
+			<param name="Name" value="User manual">
+			<param name="Local" value="manual.htm">
+			</OBJECT>
+		<LI> <OBJECT type="text/sitemap">
 			<param name="Name" value="Sample documents">
 			<param name="Local" value="samples.htm">
 			</OBJECT>

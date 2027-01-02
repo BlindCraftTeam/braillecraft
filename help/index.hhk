@@ -130,6 +130,10 @@
 		<param name="Local" value="menus/layout/block-protect.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Book about BrailleCraft">
+		<param name="Local" value="manual.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Bosnian">
 		<param name="Local" value="languages/bos.htm">
 		</OBJECT>
@@ -1206,6 +1210,10 @@
 		<param name="Local" value="languages/mlt.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="Manual">
+		<param name="Local" value="manual.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Marathi">
 		<param name="Local" value="languages/mar.htm">
 		</OBJECT>
@@ -1964,6 +1972,10 @@
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Urdu/Pakistani">
 		<param name="Local" value="languages/urd-pak.htm">
+		</OBJECT>
+	<LI> <OBJECT type="text/sitemap">
+		<param name="Name" value="User manual">
+		<param name="Local" value="manual.htm">
 		</OBJECT>
 	<LI> <OBJECT type="text/sitemap">
 		<param name="Name" value="Uzbek">

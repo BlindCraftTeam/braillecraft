@@ -70,7 +70,7 @@ In a braille document, the display shows exactly the cells of the document, and 
 
 This works best with **Report Braille to Screen Readers as Unicode Braille Patterns**, which is chosen from the start in **Global, Internationalization**.
 
-![The Internationalization dialog. Language for menus and dialogs is English. Local/National Encoding is North American English. Use Local/National Encoding for all Braille Display is chosen. Support UI Automation is checked, and under it Report Braille to Screen Readers as Unicode Braille Patterns is chosen.](images/internationalization.png "Global, Internationalization")
+![The Internationalization dialog. Language for menus and dialogs is English. Local/National Encoding is North American English. Use Local/National Encoding for all Braille Display is chosen. Support UI Automation is checked, and under it Report Braille to Screen Readers as Unicode Braille Patterns is chosen.](../images/internationalization.png "Global, Internationalization")
 
 ## Tips for working by ear or touch
 

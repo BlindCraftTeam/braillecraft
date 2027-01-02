@@ -18,7 +18,7 @@ There are three ways.
 - **From the Code List.** Press F5. Check the categories you want to see, choose a code, and type what belongs inside it under **Code Parameters**.
 - **By typing it.** Press F9, type the code without its brackets, and press Enter.
 
-![The Code List dialog. At the top are check boxes for the categories All, Page, Line, Tab, European, Greek Letters, CBC, Math and Miscellaneous. Below is the list of codes, each with a short description, then Chosen Code and the box Code Parameters, and the buttons Help, OK and Cancel.](images/code-list.png "Layout, Code List")
+![The Code List dialog. At the top are check boxes for the categories All, Page, Line, Tab, European, Greek Letters, CBC, Math and Miscellaneous. Below is the list of codes, each with a short description, then Chosen Code and the box Code Parameters, and the buttons Help, OK and Cancel.](../images/code-list.png "Layout, Code List")
 
 Square brackets you type into the text are only brackets. So a sentence such as "see page [12]" is safe.
 

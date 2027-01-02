@@ -606,6 +606,9 @@ jobs:
           cp -r templates site/templates
           # The sample documents, which the help page samples.htm links to.
           cp -r samples site/samples
+          # The user manual, which the help page manual.htm links to.
+          mkdir -p site/manual
+          cp -r manual/BrailleCraft* manual/images manual/fonts site/manual/
           # The help, with its own viewer page (help/index.html) for Help, Help Topics and F1.
           cp -r help site/help
 

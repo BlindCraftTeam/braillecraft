@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Writes the manual's appendices that list what the program knows: the menus with their keys, the codes, the
-languages and the embossers (docs/manual/90, 93, 94 and 95). Run it after the menus, the codes, the languages or the
+languages and the embossers (manual/chapters/90, 93, 94 and 95). Run it after the menus, the codes, the languages or the
 embossers change, from the repository root: python3 tools/manual/make_appendices.py
 """
 
@@ -9,7 +9,7 @@ import importlib.util
 import re
 from pathlib import Path
 
-OUT = Path("docs/manual")
+OUT = Path("manual/chapters")
 NOTE = "<!-- Written by tools/manual/make_appendices.py; edit that, not this. -->\n"
 
 

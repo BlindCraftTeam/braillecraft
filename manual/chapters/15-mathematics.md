@@ -45,9 +45,9 @@ Use the real minus sign, multiplication sign and the like. They are in the **Cod
 <!-- index: Nemeth Code -->
 In the template with Nemeth, select each formula and give it the style `math`. BrailleCraft then puts the opening and closing Nemeth Code indicators around it and translates the formula in Nemeth. For longer passages, the style `math-NLE` closes the passage on a line of its own. The samples *Math in UEB* and *Math in Nemeth* show both codes.
 
-![A print document with the heading Fractions, Powers and Roots. Each formula stands between the signs that open and close Nemeth Code, such as 1/5+3/5=4/5 and the area of a circle.](images/nemeth-print.png "Mathematics in a print document, for Nemeth Code")
+![A print document with the heading Fractions, Powers and Roots. Each formula stands between the signs that open and close Nemeth Code, such as 1/5+3/5=4/5 and the area of a circle.](../images/nemeth-print.png "Mathematics in a print document, for Nemeth Code")
 
-![The same page translated. Lines of braille cells show the text in UEB and each formula in Nemeth Code between its opening and closing indicators.](images/nemeth-braille.png "The braille, with Nemeth Code inside UEB text")
+![The same page translated. Lines of braille cells show the text in UEB and each formula in Nemeth Code between its opening and closing indicators.](../images/nemeth-braille.png "The braille, with Nemeth Code inside UEB text")
 
 ## Checking mathematics
 

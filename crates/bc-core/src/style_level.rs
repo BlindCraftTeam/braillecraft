@@ -91,7 +91,7 @@ pub fn max_level_with(running: &str, line_start: usize, styles: Option<&crate::e
             let style = name.strip_prefix("es~").map(|n| (n, true)).or_else(|| name.strip_prefix("ee~").map(|n| (n, false)));
             if let Some((begin, end)) = style.and_then(|(n, _)| codes.get(&n.to_ascii_lowercase())) {
                 let text = if style.is_some_and(|s| s.1) { begin } else { end };
-                for code in text.split('[').skip(1).filter_map(|c| c.split(']').next()) {
+                for code in text.split(crate::doctext::OPEN).skip(1).filter_map(|c| c.split(crate::doctext::CLOSE).next()) {
                     hi(&code.to_ascii_lowercase(), &mut m);
                 }
             }

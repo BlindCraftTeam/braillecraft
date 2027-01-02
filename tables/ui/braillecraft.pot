@@ -7107,6 +7107,7 @@ msgstr ""
 msgid "BrailleCraft has detected that a newer version of {what} is installed than the one packaged with BrailleCraft.  Would you like to replace your version with the older one packaged with this version of BrailleCraft?"
 msgstr ""
 
+#: crates/bc-mcp/src/headless.rs
 #: crates/bc-web/src/lib.rs
 msgid "tocdef.txt"
 msgstr ""

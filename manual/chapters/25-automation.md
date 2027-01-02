@@ -67,6 +67,6 @@ The program folder has `braillecraft-cli` for this. Add it to your agent as an M
 
 To let the agent work on the documents you have open, choose **Global, MCP Server**, check **Run the MCP server now** and choose **OK**. The message that follows gives the command for the agent.
 
-![The MCP Server dialog. It says that an AI agent works on the open documents through braillecraft-cli, and that the server listens on this computer only. Below are the check box Run the MCP server now, the Port, 7991, the check box Start the server when BrailleCraft starts, and the line Not running.](images/mcp-server.png "Global, MCP Server")
+![The MCP Server dialog. It says that an AI agent works on the open documents through braillecraft-cli, and that the server listens on this computer only. Below are the check box Run the MCP server now, the Port, 7991, the check box Start the server when BrailleCraft starts, and the line Not running.](../images/mcp-server.png "Global, MCP Server")
 
 Only programs you run on this computer can reach the server. Each change an agent makes is one step for **Edit, Undo**. The agent's own company may see the text of your documents, so think about what you share.

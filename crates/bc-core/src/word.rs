@@ -1422,6 +1422,10 @@ fn combine_in(e: &mut Element, inherited: u32, styles: &StyleBits, opt: &Options
                 }
             }
             Node::Element(mut other) => {
+                // The emphasis of a link's words ends inside the link.
+                if other.name == "bc:hyperlink-byte" && matches!(out.last(), Some(Node::Element(e)) if e.name == "text") {
+                    close_codes(&mut out, &mut current, inherited, opt);
+                }
                 combine_in(&mut other, flags, styles, opt);
                 out.push(Node::Element(other));
             }
@@ -2675,6 +2679,16 @@ mod tests {
         let mut parts: Vec<(&str, &[u8])> = vec![("word/document.xml", document.as_bytes()), ("word/styles.xml", styles.as_bytes())];
         parts.extend(more);
         import(&docx::stored_zip(&parts), map, opt).unwrap().text.replace(O, "[").replace(C, "]")
+    }
+
+    #[test]
+    fn a_links_emphasis_ends_inside_it() {
+        let rels = br#"<Relationships><Relationship Id="rId1" Type="t/hyperlink" Target="https://example.org/" TargetMode="External"/></Relationships>"#;
+        let run = |text: &str| format!(r#"<w:r><w:rPr><w:rStyle w:val="Strong"/></w:rPr><w:t xml:space="preserve">{text}</w:t></w:r>"#);
+        let map = format!("{MAP}User \"Strong\"\n{{\n  MappedName = \"Link\"\n}}\n");
+        let body = format!(r#"<w:p><w:r><w:t xml:space="preserve">See </w:t></w:r><w:hyperlink r:id="rId1">{}</w:hyperlink><w:r><w:t>.</w:t></w:r></w:p>"#, run("the site"));
+        let got = whole(&body, &[("word/_rels/document.xml.rels", rels)], &map, &Options::default());
+        assert!(got.contains("<bc:hyperlink-byte/>[es~Link][fts~b]the site[fte~b][ee~Link]<bc:hyperlink-byte/>."), "{got}");
     }
 
     #[test]

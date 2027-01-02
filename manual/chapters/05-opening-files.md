@@ -11,11 +11,11 @@ BrailleCraft opens its own documents, braille files, and the files of many other
 4. Check that **Import Filter** names the right kind of file. BrailleCraft has chosen it for you.
 5. Choose **OK**.
 
-![The Import File dialog. At the top is a list of templates with English (UEB) - basic chosen, then the buttons Set template as default, Hide Template and Select Region. Below is the list Import Filter with OpenXML / Word 2007-2019, 365 chosen, above Excel, OpenDocument, Hangul and Pages. OK and Cancel are at the bottom.](images/import-dialog.png "The Import File dialog, for a Word document")
+![The Import File dialog. At the top is a list of templates with English (UEB) - basic chosen, then the buttons Set template as default, Hide Template and Select Region. Below is the list Import Filter with OpenXML / Word 2007-2019, 365 chosen, above Excel, OpenDocument, Hangul and Pages. OK and Cancel are at the bottom.](../images/import-dialog.png "The Import File dialog, for a Word document")
 
 The template decides the language, the braille code and the look of the headings and lists. For a school book in the United States, for example, choose **English (UEB) - BANA**. For one with Nemeth mathematics, choose **English (UEB) - BANA with Nemeth**.
 
-![A Word document opened in BrailleCraft. The text begins with the centred headings Chapter 3: Rivers and What is a river?, then two paragraphs, the heading Three long rivers, and a list with a bullet before each river.](images/imported-word.png "A Word document after it is opened, with its headings and list")
+![A Word document opened in BrailleCraft. The text begins with the centred headings Chapter 3: Rivers and What is a river?, then two paragraphs, the heading Three long rivers, and a list with a bullet before each river.](../images/imported-word.png "A Word document after it is opened, with its headings and list")
 
 BrailleCraft's own documents, `.dxp` and `.dxb`, open at once with no questions. So do PEF files and music scores.
 
@@ -59,7 +59,7 @@ After opening a file, read it through before you translate it.
 
 On Windows and the Mac, BrailleCraft can also put an add-in into Word. It marks where each page of the Word document starts, so the print page numbers come out right.
 
-![The Global Word Importer dialog. At the top are check boxes such as Transcribe Courier to CBC, Preserve hard page breaks and Preserve Skipped Lines, and the list Print Page Breaks set to Ignore. Below are check boxes for what to ignore, with only language switches checked, and the rows UEB Typeform Mappings for Script and Transcriber-defined 1 to 5.](images/word-importer.png "Global, Word Importer")
+![The Global Word Importer dialog. At the top are check boxes such as Transcribe Courier to CBC, Preserve hard page breaks and Preserve Skipped Lines, and the list Print Page Breaks set to Ignore. Below are check boxes for what to ignore, with only language switches checked, and the rows UEB Typeform Mappings for Script and Transcriber-defined 1 to 5.](../images/word-importer.png "Global, Word Importer")
 
 **UEB Typeform Mappings** is for books where a colour or a font has a meaning. Set, for example, **Transcriber-defined #1** to **Text Color Is** and `dark red`, and every dark red word gets the first transcriber-defined sign of UEB.
 
@@ -88,7 +88,7 @@ A `.brf` file holds only lines of braille, with no styles. BrailleCraft works ou
 
 To keep every line and page exactly as in the file, check **Read formatted braille without interpretation** there.
 
-![The Global Formatted Braille Importer dialog. At the top is the check box Read formatted braille without interpretation. Below are rows of choices for the places of braille and print page numbers on even and odd pages, for the header and the footer, and the boxes Maximum lines per input page, 30, and Cells per line on input page, 40.](images/formatted-braille.png "Global, Formatted Braille Importer")
+![The Global Formatted Braille Importer dialog. At the top is the check box Read formatted braille without interpretation. Below are rows of choices for the places of braille and print page numbers on even and odd pages, for the header and the footer, and the boxes Maximum lines per input page, 30, and Cells per line on input page, 40.](../images/formatted-braille.png "Global, Formatted Braille Importer")
 
 ### Older braille, to redo in UEB
 
@@ -106,7 +106,7 @@ BrailleCraft can turn a file in older English braille into UEB:
 <!-- index: links in imported files; Global menu!Import Options -->
 **Global, Import Options** decides what happens to web links: only the text, only the address, or both. It also decides what stands in place of a character BrailleCraft does not know, and how Chinese characters are read.
 
-![The Global Import Options dialog. Import from Hyperlinks is set to Both Text and URLs, with two samples of how a link comes in. Below are check boxes such as Auto-Tag URLs as Computer Notation, the list Unknown characters set to Mark with asterisk, and the choice of language for Han (Chinese) script with Pinyin (Mandarin) chosen.](images/import-options.png "Global, Import Options")
+![The Global Import Options dialog. Import from Hyperlinks is set to Both Text and URLs, with two samples of how a link comes in. Below are check boxes such as Auto-Tag URLs as Computer Notation, the list Unknown characters set to Mark with asterisk, and the choice of language for Han (Chinese) script with Pinyin (Mandarin) chosen.](../images/import-options.png "Global, Import Options")
 
 ## Putting one file into another
 

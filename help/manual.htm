@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>User manual - BrailleCraft Help</title>
+</head>
+<body>
+<main>
+<h1>User manual</h1>
+<p>The <cite>BrailleCraft User Manual</cite> is a book to read from the beginning: it takes you from your first
+document to embossing, with pictures, lists of the keys, menus, codes, languages and embossers, a glossary and an
+index. It comes with BrailleCraft in five formats, all with the same text:</p>
+<ul>
+<li><strong class="manual">BrailleCraft User Manual.docx</strong>: for Word and other word processors.</li>
+<li><strong class="manual">BrailleCraft User Manual.epub</strong>: for an e-book reader or a reading app.</li>
+<li><strong class="manual">BrailleCraft User Manual.html</strong>: one page for a web browser.</li>
+<li><strong class="manual">BrailleCraft User Manual.brl</strong>: contracted Unified English Braille, 40 cells by 25 lines, to read on a braille display or to open and emboss with BrailleCraft.</li>
+<li><strong class="manual">BrailleCraft User Manual.md</strong>: plain text with Markdown.</li>
+</ul>
+<h2>Where it is</h2>
+<ul>
+<li>Windows: the manual folder in the folder BrailleCraft is installed in.</li>
+<li>macOS: the User Manual folder on the disk image, beside the program.</li>
+<li>Linux: /opt/braillecraft/manual, or ~/.local/share/braillecraft/manual when installed for one user.</li>
+<li>In the browser: on this page, each name above is a link to the file.</li>
+</ul>
+<p>It can also be read and downloaded from
+<a href="https://blindcraftteam.github.io/braillecraft/help/manual.htm">this page on the web</a>, for the Flatpak and
+the AppImage as well.</p>
+<p>See also <a href="samples.htm">Sample documents</a>.</p>
+</main>
+<script>
+// In the web build the files are on the site: each name becomes a link to its file.
+if (location.protocol.startsWith("http")) {
+  for (const name of document.querySelectorAll(".manual")) {
+    const a = document.createElement("a");
+    a.href = "../manual/" + encodeURIComponent(name.textContent);
+    if (name.textContent.endsWith(".html")) a.target = "_top";
+    else a.download = name.textContent;
+    a.textContent = name.textContent;
+    name.replaceChildren(a);
+  }
+}
+</script>
+</body>
+</html>

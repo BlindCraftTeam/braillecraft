@@ -16,7 +16,7 @@ A print document has a page size of its own, in **Document, Printer Setup**.
 <!-- index: page numbers!placing; Document menu!Page Numbering; print page numbers -->
 A braille book often has two numbers on a page: the number of the braille page, and the number of the page in the print book. BrailleCraft calls the second one the *reference* page number.
 
-![The Page Numbering dialog. Four rows of choices, Page Numbering for Even Pages and for Odd Pages and Reference Page Numbering for Even Pages and for Odd Pages, each offer None, Upper Left, Upper Right, Lower Left and Lower Right. The braille numbers are at Lower Right and the reference numbers at Upper Right. Below is the box First page number to display.](images/page-numbering.png "Document, Page Numbering")
+![The Page Numbering dialog. Four rows of choices, Page Numbering for Even Pages and for Odd Pages and Reference Page Numbering for Even Pages and for Odd Pages, each offer None, Upper Left, Upper Right, Lower Left and Lower Right. The braille numbers are at Lower Right and the reference numbers at Upper Right. Below is the box First page number to display.](../images/page-numbering.png "Document, Page Numbering")
 
 **Document, Page Numbering** sets the corner for each, on even and on odd pages. The two cannot share a corner. To leave the number off the first page, type 2 at **First page number to display**.
 
@@ -44,7 +44,7 @@ A header is a line that stands at the top of each page, such as the title of the
 2. Choose **Layout, Header**.
 3. Type the text and choose **All Pages**, **Odd Pages** or **Even Pages**.
 
-![The Header dialog with the box Header text and the choices All Pages, Even Pages, Odd Pages and No Header.](images/header-dialog.png "Layout, Header")
+![The Header dialog with the box Header text and the choices All Pages, Even Pages, Odd Pages and No Header.](../images/header-dialog.png "Layout, Header")
 
 To stop it from some page on, go there and choose **No Header**. **Layout, Footer** does the same for the last line of the page.
 

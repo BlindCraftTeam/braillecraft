@@ -10,28 +10,20 @@ use super::chars::{latin1, split_lines, strip};
 use super::{EngineError, RuleTable, ScanTable, TableSet};
 use crate::table_list::TableList;
 
-/// Template code text ("[l][kps]") to engine codes: "[" is 0x1C and "]" is 0x1F.
+/// Style codes as a template writes them: "[" and "]" mark a code, and a backslash makes the next character text.
 fn codes_from_text(text: &str) -> Vec<u8> {
-    text.chars()
-        .filter(|&c| (c as u32) < 256)
-        .map(|c| match c {
-            '[' => 0x1c,
-            ']' => 0x1f,
-            c => c as u8,
-        })
-        .collect()
-}
-
-/// Engine codes back to template code text: 0x1C is "[" and 0x1F is "]".
-fn text_from_codes(codes: &[u8]) -> String {
-    codes
-        .iter()
-        .map(|&b| match b {
-            0x1c => '[',
-            0x1f => ']',
-            b => b as char,
-        })
-        .collect()
+    let mut out = Vec::with_capacity(text.len());
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        let c = match c {
+            '[' => '\u{1c}',
+            ']' => '\u{1f}',
+            '\\' => chars.next().unwrap_or(c),
+            c => c,
+        };
+        out.extend(u8::try_from(c as u32));
+    }
+    out
 }
 
 /// The styles of a document or template: per style name, the codes that begin it and the codes that end it.
@@ -71,9 +63,9 @@ impl StyleTable {
         )
     }
 
-    /// Each style in order: its name, begin codes and end codes, written as a template writes them.
+    /// Each style in order: its name, begin codes and end codes, as running text.
     pub fn entries(&self) -> impl Iterator<Item = (&str, String, String)> + '_ {
-        self.styles.iter().map(|(name, begin, end)| (name.as_str(), text_from_codes(begin), text_from_codes(end)))
+        self.styles.iter().map(|(name, begin, end)| (name.as_str(), latin1(begin), latin1(end)))
     }
 
     /// The Styles section of a template file: after the line "Styles:", a name line and then two indented lines,

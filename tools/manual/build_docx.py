@@ -1,141 +1,21 @@
 #!/usr/bin/env python3
-"""Makes the user manual's Word document (.docx) from docs/manual/*.md with WordCraft.
+"""Makes the user manual's Word document (.docx) from manual/chapters/*.md with WordCraft.
 
   build_docx.py [--wordcraft PATH] [--out DIR] [--only 03,07]
 
-The chapters are plain Markdown, read in the order of their file names, so the other formats can come from the same
-text. What is used of Markdown: #, ## and ### headings, paragraphs, - and 1. lists, **names of things on the screen**,
-*emphasis*, `codes and keys typed`, [links](#heading) and web links, tables with a "Table: caption" line above them,
-pictures ![what the picture shows](images/name.png "caption"), ``` blocks, and > notes. A line
-<!-- index: entry; entry!under it --> gives the next block's index entries.
-
-WordCraft is worked through its MCP server (wordcraft-cli mcp --headless). One step follows it: the fonts, which are
-free (SIL Open Font License), are embedded in the file, so the book looks the same on every computer.
+book.py reads the chapters. WordCraft is worked through its MCP server (wordcraft-cli mcp --headless). One step follows
+it: the fonts, which are free (SIL Open Font License), are embedded in the file, so the book looks the same on every
+computer.
 """
-import argparse, glob, json, os, re, shutil, subprocess, sys, tempfile, uuid, zipfile
+import argparse, json, os, re, shutil, subprocess, sys, tempfile, uuid, zipfile
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(os.path.dirname(HERE))
-SRC = os.path.join(ROOT, 'docs', 'manual')
+from book import CHAPTERS, MANUAL, NAME, ROOT, blocks, chapter, files, runs, slug, version
+
 BLUE, INK, PALE, RULE = '0B3D7A', '1A1A1A', 'E9F0F9', '5B7FA8'
 BODY, CODE = 'Atkinson Hyperlegible', 'DejaVu Sans Mono'
 PAGE = {'width': 504, 'height': 720}          # 7 by 10 inches
 MARGINS = {'top': 72, 'bottom': 66, 'left': 62, 'right': 54, 'mirror': True}
 TEXT_WIDTH = PAGE['width'] - MARGINS['left'] - MARGINS['right']
-
-
-# ---- reading the chapters -------------------------------------------------------------------------------------------
-
-def slug(text):
-    """The anchor GitHub gives a heading."""
-    text = re.sub(r'[`*]', '', text).strip().lower()
-    return re.sub(r'[^\w\- ]', '', text).replace(' ', '-')
-
-
-INLINE = re.compile(r'(\*\*.+?\*\*|\*[^*\s][^*]*?\*|``.+?``|`[^`]+`|\[[^\]]+\]\([^)]+\)|<https?://[^>]+>|\\[\\`*\[\]<>|])')
-
-
-def runs(text):
-    """Inline Markdown as (kind, text, target) pieces."""
-    out = []
-    for part in INLINE.split(text):
-        if not part:
-            continue
-        if part.startswith('**'):
-            out.append(('strong', part[2:-2], None))
-        elif part.startswith('``'):
-            out.append(('code', part[2:-2].strip(), None))
-        elif part.startswith('`'):
-            out.append(('code', part[1:-1], None))
-        elif part.startswith('*') and len(part) > 2:
-            out.append(('em', part[1:-1], None))
-        elif part.startswith('[') and '](' in part:
-            label, target = part[1:-1].split('](', 1)
-            out.append(('link', label, target))
-        elif part.startswith('<http'):
-            out.append(('link', part[1:-1], part[1:-1]))
-        elif part.startswith('\\'):
-            out.append(('text', part[1:], None))
-        else:
-            out.append(('text', part, None))
-    return out
-
-
-def blocks(source):
-    """A chapter's blocks: dicts with a kind and what it holds."""
-    lines, i, out, index, caption = source.split('\n'), 0, [], [], None
-
-    def add(kind, **more):
-        nonlocal index
-        out.append({'kind': kind, 'index': index, **more})
-        index = []
-
-    while i < len(lines):
-        line = lines[i]
-        if not line.strip():
-            i += 1
-        elif line.startswith('<!--'):
-            comment = line
-            while '-->' not in comment:
-                i += 1
-                comment += ' ' + lines[i].strip()
-            m = re.match(r'<!--\s*index:(.*?)-->', comment)
-            if m:
-                index += [e.strip() for e in m[1].split(';') if e.strip()]
-            i += 1
-        elif m := re.match(r'(#{1,4}) (.*)', line):
-            add('heading', level=len(m[1]), text=m[2].strip())
-            i += 1
-        elif line.startswith('```'):
-            code = []
-            i += 1
-            while not lines[i].startswith('```'):
-                code.append(lines[i])
-                i += 1
-            add('code', lines=code)
-            i += 1
-        elif line.startswith('Table: '):
-            caption = line[7:].strip()
-            i += 1
-        elif line.startswith('|'):
-            rows = []
-            while i < len(lines) and lines[i].startswith('|'):
-                cells = [c.strip().replace('\\|', '|') for c in re.split(r'(?<!\\)\|', lines[i].strip())[1:-1]]
-                rows.append(cells)
-                i += 1
-            widths = [len(c) for c in rows[1]]
-            del rows[1]
-            add('table', rows=rows, widths=widths, caption=caption)
-            caption = None
-        elif m := re.match(r'!\[(.*?)\]\((\S+) "(.*)"\)$', line):
-            add('picture', alt=m[1], path=m[2], caption=m[3])
-            i += 1
-        elif line.startswith('>'):
-            text = []
-            while i < len(lines) and lines[i].startswith('>'):
-                text.append(lines[i][1:].strip())
-                i += 1
-            add('note', text=' '.join(text))
-        elif re.match(r'\s*(- |\d+\. )', line):
-            number = 0
-            while i < len(lines) and (m := re.match(r'(\s*)(- |\d+\. )(.*)', lines[i])):
-                text = m[3]
-                i += 1
-                while i < len(lines) and re.match(r'\s+\S', lines[i]) and not re.match(r'\s*(- |\d+\. )', lines[i]):
-                    text += ' ' + lines[i].strip()
-                    i += 1
-                number += 1
-                add('item', ordered=m[2] != '- ', level=len(m[1]) // 3, first=number == 1, text=text)
-        else:
-            text = [line.strip()]
-            i += 1
-            while i < len(lines) and lines[i].strip() and not re.match(r'(#|- |\d+\. |\||>|```|!\[|<!--|Table: )', lines[i]):
-                text.append(lines[i].strip())
-                i += 1
-            add('para', text=' '.join(text))
-    for b, after in zip(out, out[1:]):
-        b['keep'] = b['kind'] == 'para' and after['kind'] in ('item', 'code', 'table')
-    return out
 
 
 # ---- WordCraft ------------------------------------------------------------------------------------------------------
@@ -329,7 +209,7 @@ class Book:
         elif kind == 'picture':
             self.figure += 1
             name = os.path.basename(b['path'])
-            shutil.copy(os.path.join(SRC, b['path']), self.work)
+            shutil.copy(os.path.join(CHAPTERS, b['path']), self.work)
             self.start('Picture')
             self.note_index(b['index'])
             width, height = picture_size(os.path.join(self.work, name))
@@ -580,18 +460,6 @@ def font_files(family):
     return found
 
 
-def chapter(path):
-    """A chapter's text with the facts it names in braces filled in."""
-    def lines(*name):
-        return [l for l in open(os.path.join(ROOT, *name), encoding='utf-8') if l.strip() and not l.startswith('#')]
-    facts = {'version': version(), 'languages': str(len(lines('tables', 'languages.tsv'))), 'embossers': str(sum(l.startswith('{') for l in lines('embossers', 'embossers.txt')))}
-    return re.sub(r'\{(version|languages|embossers)\}', lambda m: facts[m[1]], open(path, encoding='utf-8').read())
-
-
-def version():
-    return re.search(r'(?m)^version = "(.+?)"', open(os.path.join(ROOT, 'Cargo.toml')).read())[1]
-
-
 def build(program, out, only=None):
     work = tempfile.mkdtemp(prefix='manual-', dir=out)
     try:
@@ -601,9 +469,7 @@ def build(program, out, only=None):
         do('file.properties', title='BrailleCraft User Manual', author='BlindCraft Team', subject='How to use BrailleCraft '
            + version(), keywords='braille, translation, embossing, accessibility')
         do('review.language', lang='en-US', default=True, scope='document')
-        files = sorted(glob.glob(os.path.join(SRC, '[0-9]*.md')))
-        front = [f for f in files if os.path.basename(f).startswith('00')]
-        body = [f for f in files if f not in front and (not only or os.path.basename(f)[:2] in only)]
+        front, body = files()[:1], [f for f in files()[1:] if not only or os.path.basename(f)[:2] in only]
 
         # title page and the page with the copyright on its back
         book.start('Title'); do('text.insert', text='BrailleCraft')
@@ -679,7 +545,7 @@ def build(program, out, only=None):
                 do('caret.set', pos={'story': 'body', 'path': [b['index']], 'off': 0})
                 do('para.style', style='Index Letter')
         wc.flush()
-        path = os.path.join(work, 'BrailleCraft User Manual.docx')
+        path = os.path.join(work, NAME + '.docx')
         wc.tool('save_document', path=path)
         report = wc.now('file.accessibility')
         wc.close()
@@ -705,7 +571,7 @@ def find_wordcraft():
 if __name__ == '__main__':
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument('--wordcraft', default=find_wordcraft(), help='the wordcraft-cli program')
-    a.add_argument('--out', default=os.path.join(ROOT, 'target', 'manual'), help='where the book goes')
+    a.add_argument('--out', default=MANUAL, help='where the book goes')
     a.add_argument('--only', help='chapters to build, as 03,07, to look at a few pages')
     args = a.parse_args()
     if not args.wordcraft:

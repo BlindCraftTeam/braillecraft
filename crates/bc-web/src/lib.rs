@@ -2571,7 +2571,7 @@ pub fn new_document(braille: bool, text: &str, template: &str) -> Document {
     use bc_core::templates;
     let styles = templates::styles(template)
         .entries()
-        .map(|(name, begin, end)| (name.to_string(), Shown::marked(&begin).to_running(), Shown::marked(&end).to_running()))
+        .map(|(name, begin, end)| (name.to_string(), begin, end))
         .collect();
     Document(DxDocument {
         kind: if braille { DocumentKind::Braille } else { DocumentKind::Print },

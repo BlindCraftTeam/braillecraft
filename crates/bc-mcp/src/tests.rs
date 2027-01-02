@@ -42,6 +42,33 @@ fn lifecycle_and_tool_list() {
     assert_eq!(serde_json::from_str::<Value>(&s.handle_line("{not json").unwrap()).unwrap()["error"]["code"], -32700);
 }
 
+/// Layout, Generate Table of Contents from the headings of a translated document, and again in its place.
+#[test]
+fn contents_list() {
+    let mut s = server();
+    let make = json!({"command": 1413, "params": {"page_numbers": "braille"}});
+    let (err, text) = tool(&mut s, "execute", make.clone());
+    assert!(err && text.contains("1109"), "{text}");
+    tool(&mut s, "execute", json!({"command": 1101, "params": {"template": "English (UEB) - BANA"}}));
+    tool(&mut s, "type_text", json!({"text": "[es~h1.]The Cat[ee~h1.][es~para.]Words.[ee~para.][pg][es~h2.]The Dog[ee~h2.][es~para.]More.[ee~para.]"}));
+    tool(&mut s, "execute", json!({"command": 1109}));
+    tool(&mut s, "select_text", json!({"from": 0, "to": 0}));
+    let mut before = String::new();
+    for _ in 0..2 {
+        let (err, text) = tool(&mut s, "execute", make.clone());
+        assert!(!err, "{text}");
+        assert_eq!(serde_json::from_str::<Value>(&text).unwrap()["entries"], 2);
+        let (_, text) = tool(&mut s, "format_document", json!({}));
+        let v: Value = serde_json::from_str(&text).unwrap();
+        let first: Vec<&str> = v["shown"][0]["lines"].as_array().unwrap().iter().map(|l| l.as_str().unwrap()).collect();
+        assert!(first[0].contains(",3t5ts"), "{first:?}");
+        assert!(first.iter().any(|l| l.starts_with(",! ,cat \"\"") && l.ends_with("#b")), "{first:?}");
+        assert!(first.iter().any(|l| l.starts_with("  ,! ,dog \"\"") && l.ends_with("#c")), "{first:?}");
+        assert!(before.is_empty() || before == text);
+        before = text;
+    }
+}
+
 /// Chinese characters typed into a print document are written as Pinyin, as when a file with them is opened.
 #[test]
 fn typed_chinese_is_pinyin() {

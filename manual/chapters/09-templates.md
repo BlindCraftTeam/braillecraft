@@ -39,7 +39,7 @@ When you have set up a document just as you like it, keep the settings for the n
 4. Choose **Save for Me Only** or **Share with Others** who use this computer.
 5. Choose **OK**.
 
-![The Create Template dialog. At the top is the box Create New Template with the name Untitled Template, then a list of templates to replace. Below are check boxes for including the printer setup, the embosser setup, and the text and codes, a list of Word style maps with bana chosen, the button Table of Contents Options, and the choices Save for Me Only and Share with Others.](images/create-template.png "Document, Create Template")
+![The Create Template dialog. At the top is the box Create New Template with the name Untitled Template, then a list of templates to replace. Below are check boxes for including the printer setup, the embosser setup, and the text and codes, a list of Word style maps with bana chosen, the button Table of Contents Options, and the choices Save for Me Only and Share with Others.](../images/create-template.png "Document, Create Template")
 
 Your template is now in the list of **File, New**. **Document, Delete Template** takes it away again. The templates that came with BrailleCraft cannot be deleted.
 

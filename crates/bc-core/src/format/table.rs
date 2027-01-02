@@ -831,7 +831,7 @@ impl Collector {
             }
             self.rows_needed[r] = extra + height;
             total += self.rows_needed[r];
-            if total >= self.cur_depth {
+            if total + self.out_row >= self.cur_depth {
                 break;
             }
             r += 1;
@@ -902,7 +902,7 @@ impl Collector {
                 height += 1;
             }
             total += height + extra;
-            if total >= self.cur_depth {
+            if total + self.out_row >= self.cur_depth {
                 break;
             }
             r += 1;
@@ -913,8 +913,10 @@ impl Collector {
         }
         let mut limit: isize = -1;
         let mut round = 1;
+        let mut measured = true;
         while round < 0x15 {
             n = self.pass(start_row, widths);
+            measured = true;
             if widths[0] < self.width && widths[1] < self.width {
                 break;
             }
@@ -940,7 +942,12 @@ impl Collector {
                     limit = w;
                 }
             }
+            measured = !changed;
             round += 1;
+        }
+        // A cell wrapped in the last round has one more line: the heights again, or the next row is written over it.
+        if !measured {
+            n = self.pass(start_row, widths);
         }
         Ok(n)
     }
@@ -1008,6 +1015,7 @@ impl Collector {
         let mut shrink = first;
         if first {
             row = 0;
+            self.out_row = 0;
             self.cur_depth = self.geometry.other_depth;
         }
         loop {
@@ -1049,7 +1057,12 @@ impl Collector {
     fn populate_columnar(&mut self) -> R<bool> {
         let right_half = self.layout == TWOPAGE && self.col_fmt > 0;
         if !right_half {
-            self.rows_fmt = self.format_columnar(false)?;
+            self.rows_fmt = match self.format_columnar(false) {
+                // No row fits under the headings in what is left of the page: the table starts on the next one.
+                // (BrailleCraft's own: the original gives the layout up, and the cells run on as text.)
+                Err(_) if self.row_fmt == 0 && self.images.len() == 1 && self.geometry.first_depth < self.geometry.other_depth => return Ok(true),
+                rows => rows?,
+            };
         }
         let cols_to = if self.layout == TWOPAGE && self.col_fmt == 0 { self.boundary_cur } else { self.n_cols() };
         let rows = self.n_rows();

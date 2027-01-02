@@ -17,7 +17,7 @@ A style says what a piece of text is: a heading, a paragraph, a list, a poem. Th
 2. Press F8, or choose **Layout, Apply Style**.
 3. Choose the style and then **OK**. Typing the first letters of its name finds it in the list.
 
-![The Apply Style dialog with the list Choose a style to apply. It shows the styles used in the document: h1., h2., list. and para. Below it is the box Show, set to Styles In-Use, with OK and Cancel.](images/apply-style.png "Layout, Apply Style, showing the styles in use")
+![The Apply Style dialog with the list Choose a style to apply. It shows the styles used in the document: h1., h2., list. and para. Below it is the box Show, set to Styles In-Use, with OK and Cancel.](../images/apply-style.png "Layout, Apply Style, showing the styles in use")
 
 The **Show** box makes the list shorter or longer: the recommended styles, the ones in use in this document, or all of them.
 

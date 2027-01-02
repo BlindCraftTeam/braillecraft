@@ -15,7 +15,7 @@ The entries come from text in the heading styles `h1.`, `h2.` and `h3.` So give 
 4. Set **Include Levels One Through**. With 2, the list has main headings and the headings under them.
 5. Choose **OK**.
 
-![The Generate Table of Contents dialog. Style to Use is set to BANA Textbook, and Include Levels One Through to 99. Below are greyed settings for margins and runovers of a single level and of several levels, the boxes for the centred heading and the column headings in braille, Character for Guide Dots, Place Numbers, Use, and End Codes.](images/contents-dialog.png "Layout, Generate Table of Contents")
+![The Generate Table of Contents dialog. Style to Use is set to BANA Textbook, and Include Levels One Through to 99. Below are greyed settings for margins and runovers of a single level and of several levels, the boxes for the centred heading and the column headings in braille, Character for Guide Dots, Place Numbers, Use, and End Codes.](../images/contents-dialog.png "Layout, Generate Table of Contents")
 
 The page numbers already allow for the pages the list itself takes.
 

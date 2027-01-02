@@ -14,6 +14,8 @@ test -f /usr/share/mime/packages/braillecraft.xml
 grep -q -- "-print %F" /usr/share/kio/servicemenus/braillecraft-print-document.desktop
 grep -q -- "-simulate %F" /usr/share/kio/servicemenus/braillecraft-braille-document.desktop
 test -f "/opt/braillecraft/samples/Getting started.dxp"
+for kind in docx epub html brl md; do test -f "/opt/braillecraft/manual/BrailleCraft User Manual.$kind"; done
+test -d /opt/braillecraft/manual/images
 test -f /opt/braillecraft/help/licenses.htm
 test "$(stat -c %a /var/lib/braillecraft/Templates)" = 1777
 fonts=$(ls /opt/braillecraft/fonts/*.ttf | wc -l)

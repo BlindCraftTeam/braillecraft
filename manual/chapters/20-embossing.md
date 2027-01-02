@@ -15,7 +15,7 @@ An embosser is a printer that makes raised dots. BrailleCraft knows {embossers} 
 8. Back in the first dialog, choose the paper at **Form**, and check the characters per line and lines per page.
 9. Choose **OK**. New documents now use this embosser.
 
-![The Embosser Setup sheet, open at the General tab. Embosser Model is Enabling Juliet 120 V5, and Setup Name is Classroom embosser. Under Output Options are Send to Printer, Write to Port, Write to File, which is chosen, and Send to Network with an address and the port 9100. Below are the greyed Serial settings. The other tabs are Device Settings, TranSend SE and Advanced.](images/embosser-sheet.png "The setup sheet of an embosser")
+![The Embosser Setup sheet, open at the General tab. Embosser Model is Enabling Juliet 120 V5, and Setup Name is Classroom embosser. Under Output Options are Send to Printer, Write to Port, Write to File, which is chosen, and Send to Network with an address and the port 9100. Below are the greyed Serial settings. The other tabs are Device Settings, TranSend SE and Advanced.](../images/embosser-sheet.png "The setup sheet of an embosser")
 
 Table: How the embosser is connected
 | Connection | Choose | Good to know |
@@ -35,7 +35,7 @@ The **Device Settings** tab has what is special to your model. For an Index embo
 <!-- index: embosser!for one document; interpoint; double-sided braille -->
 A new document takes the embosser and the page of **Global, Embosser Setup**. To change them for one document, press Ctrl+F11 for **Document, Embosser Setup**.
 
-![The Document Embosser Setup dialog. The list Brailler Device has No Target Embosser and Classroom embosser, which is chosen. Below are the Form, Letter (8.5 by 11 inches), 35 characters per line, 25 lines per page, a top margin and a binding margin of 0, and the check boxes Emboss in Interpoint, Emboss Banner Page and Interline Print.](images/document-embosser.png "Document, Embosser Setup")
+![The Document Embosser Setup dialog. The list Brailler Device has No Target Embosser and Classroom embosser, which is chosen. Below are the Form, Letter (8.5 by 11 inches), 35 characters per line, 25 lines per page, a top margin and a binding margin of 0, and the check boxes Emboss in Interpoint, Emboss Banner Page and Interline Print.](../images/document-embosser.png "Document, Embosser Setup")
 
 - **Emboss in Interpoint** embosses both sides of the sheet, if your embosser can.
 - **Binding margin in characters** leaves room for holes or a comb.
@@ -49,7 +49,7 @@ A new document takes the embosser and the page of **Global, Embosser Setup**. To
 3. Set the number of copies and the pages.
 4. Choose **OK**.
 
-![The Emboss dialog. It has Copies, 1, and a Page range with the choices All, Current page, Selection, Braille page number(s) and Page sequence number(s). Below it names the Brailler Device, Classroom embosser, and the Form, Letter (8.5 by 11 inches).](images/emboss-dialog.png "File, Emboss")
+![The Emboss dialog. It has Copies, 1, and a Page range with the choices All, Current page, Selection, Braille page number(s) and Page sequence number(s). Below it names the Brailler Device, Classroom embosser, and the Form, Letter (8.5 by 11 inches).](../images/emboss-dialog.png "File, Emboss")
 
 A window shows the page that is being sent, and **Cancel** there stops the job. Pages already in the embosser's own memory still come out.
 
